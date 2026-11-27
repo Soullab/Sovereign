@@ -69,11 +69,13 @@ interface ChunkDecisionLog {
 }
 
 function logChunkDecision(ctx: ChunkDecisionLog): void {
+  // Session speech is never written to operational logs — only its length.
+  const { whisperText, finalizedTextPreview, ...rest } = ctx;
   const payload = {
     ts: new Date().toISOString(),
-    ...ctx,
-    whisperText: ctx.whisperText?.slice(0, 120) ?? '',
-    finalizedTextPreview: ctx.finalizedTextPreview?.slice(0, 120),
+    ...rest,
+    whisperTextChars: whisperText?.length ?? 0,
+    finalizedTextChars: finalizedTextPreview?.length,
   };
   console.log(`[GateTelemetry] ${JSON.stringify(payload)}`);
 }
@@ -92,7 +94,7 @@ export async function POST(request: NextRequest) {
     // Feature gate: audio uploads disabled by default (local-only policy)
     if (process.env.ALLOW_AUDIO_UPLOADS !== 'true') {
       return NextResponse.json(
-        { success: false, error: 'Audio uploads are disabled. Audio is stored locally on-device by default.' },
+        { success: false, error: 'Audio uploads are disabled on this server. Audio is not being saved or transcribed.' },
         { status: 410 }
       );
     }
