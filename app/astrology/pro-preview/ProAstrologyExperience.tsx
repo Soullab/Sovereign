@@ -754,7 +754,7 @@ function Cockpit({ verifiedSessionMemberId, helpEnabled }: { verifiedSessionMemb
     <main className={`${styles.studio} ${cockpit.cockpit}`} id="astrology-pro-preview">
       <header className={cockpit.statusBar}>
         <Link href="/astrology" className={cockpit.brand} aria-label="Return to Soullab Astrology">
-          <span aria-hidden="true">✧</span> <b>Astrology Pro</b>
+          <span aria-hidden="true">✧</span> <b>Astrology Studio</b>
         </Link>
 
         <div className={cockpit.identity}>
