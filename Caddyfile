@@ -902,102 +902,6 @@ elementalalchemy.soullab.life {
 }
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# Loralee Starweaver - Stellium Astrology Portal
-# ═══════════════════════════════════════════════════════════════════════════════
-loralee.soullab.life {
-    import deny_disabled_routes
-    # Writer rollback compensation — export generation remains held until certified.
-    @writer_member_render_post_loralee {
-        method POST
-        path_regexp ^/api/sovereign/manuscripts/[^/]+/render/?$
-    }
-    handle @writer_member_render_post_loralee {
-        header Cache-Control "private, no-store"
-        respond "Book file downloads are awaiting certification" 423
-    }
-
-    @founder_original_render_post_loralee {
-        method POST
-        path_regexp ^/api/book-studio/render(?:/epub)?/?$
-    }
-    handle @founder_original_render_post_loralee {
-        header Cache-Control "private, no-store"
-        respond "Book rendering is awaiting authorization review" 423
-    }
-
-    @historical_public_export_path_loralee path /exports /exports/* /exports%*
-    handle @historical_public_export_path_loralee {
-        header Cache-Control "private, no-store"
-        respond "Not found" 404
-    }
-    # Handle root path - rewrite to portal without trailing slash
-    handle / {
-        rewrite * /portal/loralee
-        reverse_proxy maia-sovereign:3000 {
-            header_up Host {host}
-            header_up X-Real-IP {remote_host}
-            header_up X-Forwarded-For {remote_host}
-            header_up X-Forwarded-Proto {scheme}
-        }
-    }
-
-    # Handle /portal/* paths directly (already correct path)
-    handle /portal/* {
-        reverse_proxy maia-sovereign:3000 {
-            header_up Host {host}
-            header_up X-Real-IP {remote_host}
-            header_up X-Forwarded-For {remote_host}
-            header_up X-Forwarded-Proto {scheme}
-        }
-    }
-
-    # Handle all other page paths - rewrite to portal namespace
-    # loralee.soullab.life/admin → /portal/loralee/admin
-    # loralee.soullab.life/services → /portal/loralee/services
-    @pages {
-        not path /api/* /_next/* /icons/* /manifest.json /favicon.ico /*.png /*.svg /*.jpg /*.webp
-    }
-    handle @pages {
-        rewrite * /portal/loralee{uri}
-        reverse_proxy maia-sovereign:3000 {
-            header_up Host {host}
-            header_up X-Real-IP {remote_host}
-            header_up X-Forwarded-For {remote_host}
-            header_up X-Forwarded-Proto {scheme}
-        }
-    }
-
-    # Fallback for static assets and API routes - pass through unchanged
-    reverse_proxy maia-sovereign:3000 {
-        header_up Host {host}
-        header_up X-Real-IP {remote_host}
-        header_up X-Forwarded-For {remote_host}
-        header_up X-Forwarded-Proto {scheme}
-    }
-
-    # Security headers
-    header {
-        X-MAIA-Origin "caddy-sovereign-portal"
-        X-Stellium-Portal "loralee"
-        Strict-Transport-Security "max-age=31536000; includeSubDomains"
-        X-Frame-Options "SAMEORIGIN"
-        X-Content-Type-Options "nosniff"
-        Referrer-Policy "no-referrer"
-        Permissions-Policy "camera=(), microphone=(), geolocation=()"
-        -Server
-    }
-
-    encode gzip zstd
-
-    log {
-        output file /var/log/caddy/loralee-access.log {
-            roll_size 10mb
-            roll_keep 5
-        }
-    }
-}
-
-# ═══════════════════════════════════════════════════════════════════════════════
 # Demo Plaster - White-Label Demo Site
 # ═══════════════════════════════════════════════════════════════════════════════
 demo.soullab.life {
@@ -1031,38 +935,9 @@ demo.soullab.life {
 }
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# Jeremy Larson's Business Site (Palisades Master Handyman)
-# jlmasterhandyman.com is canonical; jeremy.soullab.life redirects to it
+# jeremy.soullab.life → jlmasterhandyman.com (released 2026-11-28: that domain is
+# no longer hosted here; this redirect still points at its canonical address)
 # ═══════════════════════════════════════════════════════════════════════════════
-jlmasterhandyman.com, www.jlmasterhandyman.com {
-    # Canonical: reverse-proxy the Palisades Handyman container.
-    reverse_proxy palisades-handyman:4321 {
-        header_up Host {host}
-        header_up X-Real-IP {remote_host}
-        header_up X-Forwarded-For {remote_host}
-        header_up X-Forwarded-Proto {scheme}
-    }
-
-    # Security headers
-    header {
-        Strict-Transport-Security "max-age=31536000; includeSubDomains"
-        X-Frame-Options "SAMEORIGIN"
-        X-Content-Type-Options "nosniff"
-        Referrer-Policy "no-referrer"
-        Permissions-Policy "camera=(), microphone=(), geolocation=()"
-        -Server
-    }
-
-    encode gzip zstd
-
-    log {
-        output file /var/log/caddy/palisades-access.log {
-            roll_size 10mb
-            roll_keep 5
-        }
-    }
-}
-
 jeremy.soullab.life {
     import deny_disabled_routes
     redir https://jlmasterhandyman.com{uri} permanent
