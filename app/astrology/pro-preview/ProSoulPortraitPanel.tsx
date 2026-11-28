@@ -23,6 +23,7 @@
 import { useState } from 'react';
 import { PORTRAIT_THEMES, DEFAULT_PORTRAIT_THEME, type PortraitMode, type PortraitThemeKey } from '@/lib/soulPortrait/schema';
 import { parseTransitReport } from '@/lib/soulPortrait/generator/transitReportParser';
+import { requestPortraitDraft, type DraftResult } from '@/lib/soulPortrait/requestDraft';
 import styles from './pro-saved-charts.module.css';
 
 const MODES: Array<[PortraitMode, string]> = [
@@ -50,7 +51,7 @@ type State =
 
 function openInThisTab(url: string) { window.location.assign(url); }
 
-export default function ProSoulPortraitPanel({ source, label, chartLine, birthDate, onClose, openDraft = openInThisTab }: {
+export default function ProSoulPortraitPanel({ source, label, chartLine, birthDate, onClose, openDraft = openInThisTab, requestDraft = requestPortraitDraft }: {
   /** 'mine' or a saved chart id. */
   source: 'mine' | string;
   /** Name shown on the portrait, prefilled; '' when Pro does not know it. */
@@ -61,6 +62,8 @@ export default function ProSoulPortraitPanel({ source, label, chartLine, birthDa
   onClose: () => void;
   /** Opens the written draft; this tab by default. */
   openDraft?: (url: string) => void;
+  /** Writes the draft; a background job by default. */
+  requestDraft?: (payload: Record<string, unknown>) => Promise<DraftResult>;
 }) {
   const knownAge = birthDate ? ageOn(birthDate) : null;
   const [name, setName] = useState(label);
@@ -84,26 +87,20 @@ export default function ProSoulPortraitPanel({ source, label, chartLine, birthDa
 
   async function write() {
     setState({ kind: 'writing' });
-    try {
-      const res = await fetch('/api/soul-portrait/generate', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
-        body: JSON.stringify({
-          name: name.trim(), mode, theme, isMinor,
-          age: ageNumber ?? undefined,
-          transitReport: pasted || undefined,
-          transitSource: yearAhead === 'calculated' ? 'calculated' : undefined,
-          proChartSource: source,
-        }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (res.status === 401) setState({ kind: 'error', message: 'Please sign in again to write a portrait.' });
-      else if (!res.ok || !data.previewUrl) setState({ kind: 'error', message: data.error || 'The draft could not be written. Please try again.' });
-      else {
-        setState({ kind: 'done', previewUrl: data.previewUrl, minor: isMinor });
-        openDraft(data.previewUrl);
-      }
-    } catch {
-      setState({ kind: 'error', message: 'The draft could not be written. Please try again.' });
+    // Background job + polling (lib/soulPortrait/requestDraft.ts): a portrait
+    // with a Year Ahead can outlast a single request.
+    const result = await requestDraft({
+      name: name.trim(), mode, theme, isMinor,
+      age: ageNumber ?? undefined,
+      transitReport: pasted || undefined,
+      transitSource: yearAhead === 'calculated' ? 'calculated' : undefined,
+      proChartSource: source,
+    });
+    if (result.kind === 'unauthorized') setState({ kind: 'error', message: 'Please sign in again to write a portrait.' });
+    else if (result.kind === 'error') setState({ kind: 'error', message: result.message });
+    else {
+      setState({ kind: 'done', previewUrl: result.previewUrl, minor: isMinor });
+      openDraft(result.previewUrl);
     }
   }
 

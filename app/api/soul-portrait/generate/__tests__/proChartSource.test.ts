@@ -10,6 +10,8 @@ import { proMemberAllowed, proPreviewEnabled } from '@/lib/astrology/proAccess';
 import { generateSoulPortrait } from '@/lib/soulPortrait/generator/generatePortrait';
 import { createDraftPortrait } from '@/lib/soulPortrait/portraitStore';
 import { POST } from '../route';
+import { GET } from '../[jobId]/route';
+import { _resetGenerateJobs } from '@/lib/soulPortrait/generateJobs';
 
 jest.mock('@/lib/auth/getMemberFromRequest', () => ({ getMemberIdFromRequest: jest.fn() }));
 jest.mock('@/lib/db/postgres', () => ({ query: jest.fn() }));
@@ -106,5 +108,64 @@ describe('Soul Portrait from a Pro chart', () => {
     expect(res.status).toBe(201);
     expect(generate.mock.calls[0][0].calculator).toBe('standard');
     expect(allowed).not.toHaveBeenCalled();
+  });
+});
+
+describe('background generation (a long Year Ahead must not depend on one open request)', () => {
+  const B = '22222222-2222-4222-8222-222222222222';
+  const ordinary = { name: 'Sam', birthData: { date: '1990-06-15', time: '14:30', location: { lat: 40.7, lng: -74, timezone: 'America/New_York' } } };
+
+  function status(jobId: string) {
+    return GET(new NextRequest(`http://localhost/api/soul-portrait/generate/${jobId}`), { params: Promise.resolve({ jobId }) });
+  }
+
+  beforeEach(() => _resetGenerateJobs());
+
+  it('answers 202 with a job at once, then reports the draft when it is written', async () => {
+    let finish!: () => void;
+    generate.mockImplementation(() => new Promise((r) => {
+      finish = () => r({ portrait: { person: { slug: 'sam-1' } } as never, provenance: { provider: 'claude', model: 'm' } });
+    }));
+    const res = await post({ ...ordinary, background: true });
+    expect(res.status).toBe(202);
+    const { jobId, statusUrl } = await res.json();
+    expect(statusUrl).toBe(`/api/soul-portrait/generate/${jobId}`);
+
+    expect(await (await status(jobId)).json()).toEqual({ state: 'pending' });
+    finish();
+    await new Promise((r) => setImmediate(r));
+    expect(await (await status(jobId)).json()).toEqual({
+      state: 'done', status: 201, id: 'p1', slug: 'sam-1', previewUrl: '/soul-portrait/preview/p1',
+    });
+  });
+
+  it('keeps the generator’s own error message for a failed job', async () => {
+    generate.mockRejectedValue(new Error('year_ahead_incomplete_output'));
+    const { jobId } = await (await post({ ...ordinary, background: true })).json();
+    await new Promise((r) => setImmediate(r));
+    const view = await (await status(jobId)).json();
+    expect(view.state).toBe('done');
+    expect(view.status).toBe(502);
+    expect(view.error).toMatch(/Year Ahead came back incomplete/);
+  });
+
+  it('still refuses directly, before any job, when access is missing', async () => {
+    allowed.mockResolvedValue(false);
+    const res = await post({ name: 'Sam', proChartSource: CHART, background: true });
+    expect(res.status).toBe(403);
+    expect(generate).not.toHaveBeenCalled();
+  });
+
+  it('shows a job only to the member who started it', async () => {
+    const { jobId } = await (await post({ ...ordinary, background: true })).json();
+    identity.mockResolvedValue(B);
+    const res = await status(jobId);
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ state: 'unknown' });
+  });
+
+  it('asks for sign-in before reading any job', async () => {
+    identity.mockResolvedValue(null as never);
+    expect((await status('x')).status).toBe(401);
   });
 });
