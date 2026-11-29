@@ -1945,7 +1945,10 @@ ${studioCtx?.clientId ? `Client context ID: ${studioCtx.clientId}` : 'No specifi
     // evidence of the runtime being changed by encounter. No raw content persisted — scores and
     // markers only, into agent_runs.meta. Sanctuary turns are refused here AND inside the module.
     // Observation instrument, not an interpreter: rows accumulate; nothing is concluded or surfaced.
-    if (!isSanctuary && sovereignText && process.env.INTERRUPTION_LEDGER_ENABLED !== '0') {
+    // LM-03 (founder gate, 2026-11-29): OPT-IN only (INTERRUPTION_LEDGER_ENABLED='1'), and no
+    // member identifier is written. The ledger is operator-facing aggregate evidence by its own
+    // charter; per-member attribution is the inversion failure mode it excludes by construction.
+    if (!isSanctuary && sovereignText && process.env.INTERRUPTION_LEDGER_ENABLED === '1') {
       try {
         const _priorResponses = (Array.isArray(_convHistory) ? _convHistory : [])
           .map((h: any) => h?.maiaResponse ?? (h?.role === 'assistant' ? h?.content : null))
@@ -1965,7 +1968,6 @@ ${studioCtx?.clientId ? `Client context ID: ${studioCtx.clientId}` : 'No specifi
           });
           logAgentRun({
             sessionId: session.id,
-            userId: effectiveUserId ?? undefined,
             agentName: 'interruption-ledger',
             epistemicMode: 'structured',
             source: 'interruption-ledger',
