@@ -7,6 +7,10 @@ export const dynamic = 'force-dynamic';
  * unpublished `soul_portraits` row owned by the caller. Returns a private preview
  * URL. Records NO consent. Enables NO Mentor. Publishes nothing. Not a client path.
  *
+ * `background: true` in the body returns 202 { jobId, statusUrl } once the request
+ * is validated, and generation runs on; GET statusUrl reads the outcome. Without it
+ * the request waits for the draft, as before — which a long Year Ahead can outlast.
+ *
  * Auth: real session (getMemberIdFromRequest). Owner = the generating member.
  */
 
@@ -21,6 +25,7 @@ import { cookies } from 'next/headers';
 import { proMemberAllowed, proPreviewEnabled } from '@/lib/astrology/proAccess';
 import { isProChartSource, loadProChartBirth } from '@/lib/soulPortrait/proChartSource';
 import { PORTRAIT_THEMES, type PortraitMode, type PortraitThemeKey } from '@/lib/soulPortrait/schema';
+import { startGenerateJob, type GenerateOutcome } from '@/lib/soulPortrait/generateJobs';
 
 const MODES: PortraitMode[] = ['self', 'parent-child', 'gift', 'legacy'];
 
@@ -108,13 +113,43 @@ export async function POST(request: NextRequest) {
     }
   }
 
+  const work = (): Promise<GenerateOutcome> => generateAndStore({
+    memberId, body, name, mode, theme, birthData: birthData!, transitReport, calculator,
+    calculateTransits, subjectPersonId,
+  });
+
+  // Background: return a job id at once and let the page ask for the outcome
+  // (lib/soulPortrait/generateJobs.ts). Every refusal above still answers
+  // directly, before any generation starts.
+  if (body?.background === true) {
+    const jobId = startGenerateJob(memberId, work);
+    return NextResponse.json({ jobId, statusUrl: `/api/soul-portrait/generate/${jobId}` }, { status: 202 });
+  }
+
+  const outcome = await work();
+  return NextResponse.json(outcome.body, { status: outcome.status });
+}
+
+async function generateAndStore(args: {
+  memberId: string;
+  body: any;
+  name: string;
+  mode: PortraitMode;
+  theme: PortraitThemeKey | undefined;
+  birthData: { date: string; time: string; location: any };
+  transitReport: string | undefined;
+  calculator: 'standard' | 'pro';
+  calculateTransits: boolean;
+  subjectPersonId: string | null;
+}): Promise<GenerateOutcome> {
+  const { memberId, body, name, mode, theme, birthData, transitReport, calculator, calculateTransits, subjectPersonId } = args;
   try {
     const { portrait: draft, provenance } = await generateSoulPortrait({
       name,
       slug: slugify(name),
       mode,
       theme,
-      birthData: birthData!,
+      birthData,
       birthPlace: body?.birthPlace ? String(body.birthPlace) : undefined,
       age: typeof body?.age === 'number' ? body.age : undefined,
       pronouns: body?.pronouns ? String(body.pronouns) : undefined,
@@ -138,33 +173,33 @@ export async function POST(request: NextRequest) {
     });
 
     console.log(`[soul-portrait/generate] draft created { id: ${stored.id}, ownerPrefix: ${memberId.slice(0, 8)}, provider: ${provenance.provider}, model: ${provenance.model} }`);
-    return NextResponse.json(
-      { id: stored.id, slug: stored.slug, previewUrl: `/soul-portrait/preview/${stored.id}` },
-      { status: 201 },
-    );
+    return {
+      status: 201,
+      body: { id: stored.id, slug: stored.slug, previewUrl: `/soul-portrait/preview/${stored.id}` },
+    };
   } catch (err: any) {
     if (err?.message === 'generator_incomplete_output') {
-      return NextResponse.json({ error: 'The draft came back incomplete — please try again.' }, { status: 502 });
+      return { status: 502, body: { error: 'The draft came back incomplete — please try again.' } };
     }
     if (err?.message === 'transit_report_unparseable') {
-      return NextResponse.json(
-        { error: 'No transit data found in the pasted report — check it contains lines like "Transiting Pluto in opposition with natal Jupiter" with dates, or clear the field to generate Part I only.' },
-        { status: 400 },
-      );
+      return {
+        status: 400,
+        body: { error: 'No transit data found in the pasted report — check it contains lines like "Transiting Pluto in opposition with natal Jupiter" with dates, or clear the field to generate Part I only.' },
+      };
     }
     if (err?.message === 'calculated_transits_empty') {
-      return NextResponse.json(
-        { error: 'No slow-planet transits fall in the next 12 months for this chart — generate Part I only.' },
-        { status: 422 },
-      );
+      return {
+        status: 422,
+        body: { error: 'No slow-planet transits fall in the next 12 months for this chart — generate Part I only.' },
+      };
     }
     if (err?.message === 'year_ahead_incomplete_output' || String(err?.message || '').startsWith('year_ahead_manufactured_transit')) {
-      return NextResponse.json(
-        { error: 'The Year Ahead came back incomplete — please try again. (Part I was not saved; nothing was published.)' },
-        { status: 502 },
-      );
+      return {
+        status: 502,
+        body: { error: 'The Year Ahead came back incomplete — please try again. (Part I was not saved; nothing was published.)' },
+      };
     }
     console.error('[soul-portrait/generate] error', err);
-    return NextResponse.json({ error: 'Generation failed' }, { status: 500 });
+    return { status: 500, body: { error: 'Generation failed' } };
   }
 }
