@@ -14,7 +14,8 @@ export const dynamic = 'force-dynamic';
 
 import { NextRequest, NextResponse } from 'next/server';
 import { getLLMProvider } from '@/lib/consciousness/LLMProvider';
-import { analyzeSafetyCues } from '@/lib/comms/SafetyService';
+import { askSafetyGate, withSafetyAddendum } from '@/lib/astrology/askSafetyGate';
+import { crisisLogLine } from '@/lib/safety/crisisAssessment';
 import { proMemberAllowed, proPreviewEnabled } from '@/lib/astrology/proAccess';
 import { consumeAskMaiaQuestion, readSharedChartBirth } from '@/lib/astrology/proChartShares';
 import { admitProCalculation } from '@/lib/astrology/proCalculationPolicy';
@@ -71,8 +72,11 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     if (!limit.ok) return reply({ error: 'slow_down', retryAfter: limit.retryAfter }, 429, { 'Retry-After': String(limit.retryAfter) });
 
     // Safety first: MAIA is not asked when a question shows crisis or serious distress.
-    const safety = analyzeSafetyCues(question);
-    if (safety.severity === 'crisis' || safety.severity === 'red') {
+    // PA26-15 G-7: the canonical SAFETY-CRISIS-01 detector plus the earlier checks,
+    // now including concern about someone else.
+    const safety = askSafetyGate(question);
+    if (safety.assessment.tier !== 'none') console.log(crisisLogLine(safety.assessment, 'shared-chart/ask'));
+    if (safety.divert) {
       console.log('[shared-chart/ask] safety reply given');
       return reply({ answer: ASK_MAIA_SAFETY_REPLY, safety: true });
     }
@@ -88,10 +92,10 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 
     const llm = await getLLMProvider().generateSimple({
       tier: 'core',
-      systemPrompt: askMaiaSystemPrompt({
+      systemPrompt: withSafetyAddendum(askMaiaSystemPrompt({
         firstName: shared.label.trim().split(/\s+/)[0] || 'them',
         offeredBy: shared.askMaiaOfferedBy, context, includeElemental: shared.includeElemental,
-      }),
+      }), safety),
       messages: [{ role: 'user', content: question }],
       maxTokens: 450,
       temperature: 0.6,

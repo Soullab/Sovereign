@@ -72,7 +72,7 @@ ${input.context}`;
 /** The fixed reply when a question shows crisis or serious distress. MAIA is not asked. */
 export const ASK_MAIA_SAFETY_REPLY =
   'I’m really glad you said something. I’m an AI and not a crisis service, and what you’re carrying deserves a real person right now. ' +
-  'If you’re in the US you can call or text 988 (Suicide & Crisis Lifeline); elsewhere, findahelpline.com lists free, confidential lines in your country. ' +
+  'If you’re in the US you can call or text 988 (Suicide & Crisis Lifeline) or text HOME to 741741 (Crisis Text Line); elsewhere, findahelpline.com lists free, confidential lines in your country. ' +
   'If you are in immediate danger, call your local emergency number. Please also reach out to someone you trust — and to your astrologer, who shared this chart with you.';
 
 /** Plain text for display: drops markdown headings, emphasis and list markers a model may still send. */

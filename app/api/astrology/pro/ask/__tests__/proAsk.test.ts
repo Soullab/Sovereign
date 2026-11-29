@@ -8,6 +8,7 @@ import { NextRequest } from 'next/server';
 import { getLLMProvider } from '@/lib/consciousness/LLMProvider';
 import { loadSubjectBirth } from '@/lib/astrology/proSubjectBirth';
 import { PRO_ASK_SAFETY_REPLY } from '@/lib/astrology/proAskMaiaSections';
+import { CRISIS_ADDENDUM } from '@/lib/safety/crisisAssessment';
 import { loadMemberMemoryAtomsForPrompt } from '@/lib/maia/memoryAtomsLoader';
 import { appendExchange, openThread, ownsKeptThread, recallSubjectExchanges } from '@/lib/astrology/proConversationStore';
 import { POST } from '../route';
@@ -157,6 +158,20 @@ describe('Ask MAIA inside Pro', () => {
     expect((await res.json()).answer).toBe(PRO_ASK_SAFETY_REPLY);
     expect(generateSimple).not.toHaveBeenCalled();
     expect(loadSubjectBirth).not.toHaveBeenCalled();
+  });
+
+  it('PA26-15 G-7: diverts what SAFETY-CRISIS-01 rates CLEAR, before any chart work', async () => {
+    for (const question of ['I took too many pills tonight', "I'm thinking about suicide"]) {
+      const res = await ask({ section: 'natal', subject: 'first', question });
+      expect((await res.json()).answer).toBe(PRO_ASK_SAFETY_REPLY);
+    }
+    expect(generateSimple).not.toHaveBeenCalled();
+    expect(loadSubjectBirth).not.toHaveBeenCalled();
+  });
+
+  it('PA26-15 G-7: an AMBIGUOUS question reaches MAIA with the check-in context', async () => {
+    await ask({ section: 'natal', subject: 'first', question: "I don't want to be alive anymore" });
+    expect(generateSimple.mock.calls[0][0].systemPrompt).toContain(CRISIS_ADDENDUM.ambiguous);
   });
 
   it('catches concern about a client in the third person, which the shared check misses', async () => {
