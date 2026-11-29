@@ -85,6 +85,21 @@ describe('HONEST-AI-01', () => {
   it('the chat composer carries a static, always-rendered AI disclosure', () => {
     const ui = W('components/OracleConversation.tsx');
     expect(ui).toContain('data-testid="maia-ai-disclosure"');
-    expect(ui).toContain('MAIA is an AI companion, not a person.');
+    expect(W('lib/maia/aiNotice.ts')).toContain('MAIA is an AI companion, not a person.');
+  });
+
+  it('voice mode carries the same notice: it sits in the block rendered whenever the composer is absent', () => {
+    const ui = W('components/OracleConversation.tsx');
+    const at = ui.indexOf('data-testid="maia-ai-disclosure-voice"');
+    const block = ui.slice(ui.lastIndexOf('{!showChatInterface && (', at), at);
+    expect(block.length).toBeGreaterThan(0);
+    // No other render condition opens between the voice-mode gate and the notice.
+    expect(block.match(/\{[^}]*&& \(/g)).toEqual(['{!showChatInterface && (']);
+    expect(ui).toMatch(/data-testid="maia-ai-disclosure-voice"[\s\S]{0,200}\{MAIA_AI_NOTICE\}/);
+  });
+
+  it('the Arrival field carries the same notice', () => {
+    const af = W('components/maia/MaiaArrivalField.tsx');
+    expect(af).toMatch(/data-testid="maia-ai-disclosure-arrival"[\s\S]{0,200}\{MAIA_AI_NOTICE\}/);
   });
 });

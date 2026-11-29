@@ -21,6 +21,7 @@ import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion } from 'framer-motion';
 import { Home } from 'lucide-react';
+import { MAIA_AI_NOTICE } from '@/lib/maia/aiNotice';
 
 const SERIF = 'Spectral, Georgia, serif';
 
@@ -299,6 +300,15 @@ export function MaiaArrivalField({ greeting, subtext, userInitial = 'K', onSend,
             ◍
           </button>
         </form>
+
+        {/* HONEST-AI-01: Arrival hides the conversation's composer and its
+            notice, so the field carries the same static notice itself. */}
+        <p
+          data-testid="maia-ai-disclosure-arrival"
+          className="mt-3 text-center text-[11px] leading-snug text-[#9a9182]"
+        >
+          {MAIA_AI_NOTICE}
+        </p>
 
         {/* The House now lives as the icon at the upper left — deliberately not
             repeated here, so the composition still offers exactly one doorway. */}

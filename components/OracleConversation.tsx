@@ -213,6 +213,7 @@ import RelationalDoorway from '@/components/maia/RelationalDoorway';
 import WorldDoorway from '@/components/maia/WorldDoorway';
 import { useFeatureFlags } from '@/lib/utils/feature-flags-client';
 import { MaiaArrivalField } from './maia/MaiaArrivalField';
+import { MAIA_AI_NOTICE } from '@/lib/maia/aiNotice';
 import type { MaiaUiAction } from '@/lib/types/ai';
 import { detectIntent, getIntentRoute, buildUiAction } from '@/lib/consciousness/intentRouter';
 import { detectKeepIntent } from '@/lib/consciousness/keepIntent';
@@ -10599,7 +10600,7 @@ I'm not sure what I'm feeling yet.`;
                     data-testid="maia-ai-disclosure"
                     className="mt-1.5 px-3 text-center text-[11px] leading-snug text-white/45"
                   >
-                    MAIA is an AI companion, not a person. Not a substitute for professional care. In crisis, call or text 988.
+                    {MAIA_AI_NOTICE}
                   </p>
                 </div>
               </div>
@@ -10685,7 +10686,7 @@ I'm not sure what I'm feeling yet.`;
              screen (2026-08-02, Correction 3 feature walk, halted at F4/F5).
              The child already declares `pointer-events-auto`; that declaration
              only means anything once the parent opts out. */
-          className={`pointer-events-none fixed left-0 right-0 z-below-nav flex justify-center ${shouldRenderArrival ? 'invisible' : ''}`}
+          className={`pointer-events-none fixed left-0 right-0 z-below-nav flex flex-col items-center ${shouldRenderArrival ? 'invisible' : ''}`}
           style={{ bottom: 'calc(5rem + env(safe-area-inset-bottom, 0px))' }}
         >
           <button
@@ -10697,6 +10698,16 @@ I'm not sure what I'm feeling yet.`;
             <MessageCircle className="h-4 w-4" strokeWidth={2} />
             <span>Text</span>
           </button>
+          {/* HONEST-AI-01, voice mode: the composer (and its notice) is not
+              rendered when the member speaks, so the same static notice lives
+              here, in the one block rendered whenever the composer is absent.
+              Hidden only while Arrival owns the viewport; Arrival shows its own. */}
+          <p
+            data-testid="maia-ai-disclosure-voice"
+            className="mt-1 px-4 text-center text-[11px] leading-snug text-white/45"
+          >
+            {MAIA_AI_NOTICE}
+          </p>
         </div>
       )}
 
