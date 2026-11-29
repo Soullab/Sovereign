@@ -16,6 +16,7 @@ import type { RefusalCheck } from './harness';
 
 const ROUTE = 'app/api/open/session-room/[roomId]/turn-credentials/route.ts';
 const PAGE = 'app/open/session-room/[roomId]/page.tsx';
+const RUNTIME = 'lib/encounters/roomRuntime.ts';
 
 // Any well-known third-party ICE host literal is a violation. This is intentionally broad:
 // the correct config references only our own host (an env var), never a hardcoded provider.
@@ -48,7 +49,21 @@ export const check: RefusalCheck = {
     }
 
     // Fail-closed: an unconfigured TURN must NOT silently substitute a public relay.
-    if (/turn_unconfigured/.test(route) && /status:\s*503/.test(route)) {
+    // Re-anchored 2026-11-29 (LM-03): since `350e58dfa` the route only delegates to
+    // createTurnHandlers in the room runtime, with no minter. The fail-closed path is
+    // followed there: no minter → 503 ROOM_INTEGRATION_HELD, and any relay server
+    // in an admission → 503 LIVE_RELAY_HELD. The legacy inline form still passes.
+    const legacyFailClosed = /turn_unconfigured/.test(route) && /status:\s*503/.test(route);
+    const delegated =
+      /createTurnHandlers\(\s*\{\s*service:\s*createRoomRuntimeService\(\)\s*\}\s*\)\.GET/.test(route) &&
+      !/mint\s*:/.test(route);
+    const runtime = delegated ? io.read(RUNTIME) : '';
+    const runtimeFailClosed =
+      delegated &&
+      !THIRD_PARTY.test(runtime) &&
+      /if\s*\(\s*!deps\.mint\s*\)\s*return\s+json\(\s*\{\s*code:\s*'ROOM_INTEGRATION_HELD'\s*\}\s*,\s*503\s*\)/.test(runtime) &&
+      /if\s*\(\s*result\.iceServers\.length\s*!==\s*0\s*\)\s*return\s+json\(\s*\{\s*code:\s*'LIVE_RELAY_HELD'\s*\}\s*,\s*503\s*\)/.test(runtime);
+    if (legacyFailClosed || runtimeFailClosed) {
       io.pass('turn-credentials fails closed when unconfigured (no public fallback)');
     } else {
       io.fail('turn-credentials lacks a fail-closed path — a public fallback could leak in', 'R-A5 at risk');
