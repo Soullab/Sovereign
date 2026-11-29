@@ -428,6 +428,14 @@ const Editor = memo(function Editor({
   // the last value observed. Refused replacements never become its baseline.
   const acknowledgedPropRef = useRef(initial.body);
   const composingRef = useRef(false);
+  /**
+   * R4 (#1800, X2): an input-method composition in progress. `range` is the raw
+   * source range it replaces, recorded before the browser draws anything;
+   * null means no unambiguous source position, so the composition is refused.
+   * `finalText` holds a finished word the browser has already drawn and will
+   * announce with `input`.
+   */
+  const compositionRef = useRef<{ range: [number, number] | null; finalText: string | null } | null>(null);
   const [reconciliationTick, setReconciliationTick] = useState(0);
 
   const reportReadback = useCallback((state: WriteRoomReadback['state'], visibleBody: string | null) => {
@@ -796,6 +804,10 @@ const Editor = memo(function Editor({
         default:
           return false;
       }
+      return apply(start, end, insert);
+    };
+    const apply = (start: number, end: number, insert: string) => {
+      const raw = canonicalRef.current;
       const next = raw.slice(0, start) + insert + raw.slice(end);
       const caret = start + insert.length;
       // Render the new projection first. The raw value is not committed and no
@@ -807,7 +819,56 @@ const Editor = memo(function Editor({
       reportReadback(canonicalBody === next ? 'current' : 'refused', next);
       return true;
     };
+    /**
+     * R4: finish a composition. The browser's temporary drawing is discarded
+     * by re-rendering canonical source, then the finished text is inserted at
+     * the range recorded when the composition began: one edit, exact text
+     * (no Unicode normalization). Empty text is a cancelled composition.
+     */
+    const finishComposition = (text: string) => {
+      const composition = compositionRef.current;
+      compositionRef.current = null;
+      composingRef.current = false;
+      if (!composition?.range) return false;
+      const [start, end] = composition.range;
+      if (!text) {
+        renderCanonical(canonicalRef.current, start);
+        root.dataset.j7Reconcile = 'composition-cancelled';
+        return false;
+      }
+      return apply(start, end, normalizeInsertedEols(text));
+    };
+    const beginComposition = () => {
+      if (compositionRef.current) return;
+      const range = selected();
+      compositionRef.current = { range, finalText: null };
+      composingRef.current = true;
+      if (!range) root.dataset.j7Reconcile = 'composition-unmapped';
+      reportReadback('deferred', null);
+    };
     const before = (event: InputEvent) => {
+      const composing = Boolean(compositionRef.current) || event.isComposing
+        || event.inputType.startsWith('insertComposition') || event.inputType === 'deleteCompositionText'
+        || event.inputType === 'insertFromComposition';
+      if (composing && !event.inputType.startsWith('history')) {
+        beginComposition();
+        if (compositionRef.current?.range) {
+          // The in-progress characters are the browser's to draw; source is
+          // untouched and nothing is saved until the word is finished.
+          if (event.inputType === 'insertCompositionText' || event.inputType === 'deleteCompositionText') return;
+          // A finished word delivered as text (Safari's insertFromComposition,
+          // automation's insertText) ends the composition here, exactly once.
+          if ((event.inputType === 'insertText' || event.inputType === 'insertFromComposition') && typeof event.data === 'string') {
+            if (event.cancelable) {
+              event.preventDefault();
+              finishComposition(event.data);
+            } else {
+              compositionRef.current.finalText = event.data;
+            }
+            return;
+          }
+        }
+      }
       if (event.isComposing || event.inputType.startsWith('insertComposition') || event.inputType.startsWith('history')) {
         root.dataset.j7Reconcile = 'unsupported:' + event.inputType;
         if (event.cancelable) event.preventDefault();
@@ -834,6 +895,12 @@ const Editor = memo(function Editor({
       if (!committed) root.dataset.j7Reconcile = 'unsupported-or-unmapped:' + event.inputType;
     };
     const onInput = () => {
+      const finalText = compositionRef.current?.finalText;
+      if (typeof finalText === 'string') {
+        finishComposition(finalText);
+        setReconciliationTick((value) => value + 1);
+        return;
+      }
       const pending = pendingRef.current;
       if (!pending) return;
       pendingRef.current = null;
@@ -842,10 +909,10 @@ const Editor = memo(function Editor({
       setReconciliationTick((value) => value + 1);
     };
     const compositionStart = () => {
-      composingRef.current = true;
-      reportReadback('deferred', null);
+      beginComposition();
     };
-    const compositionEnd = () => {
+    const compositionEnd = (event: CompositionEvent) => {
+      if (compositionRef.current) finishComposition(typeof event.data === 'string' ? event.data : '');
       composingRef.current = false;
       setReconciliationTick((value) => value + 1);
     };
