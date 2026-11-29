@@ -16,7 +16,6 @@ import { persistDetectedSignal } from '@/lib/relationships/relationshipSignalSer
 import { getMemberActiveRelationalContext } from '@/lib/relationships/relationshipContextService';
 import { formatRelationalContextForPrompt } from '@/lib/relationships/formatRelationalContextForPrompt';
 import { emitSignal } from '@/lib/observation/observationService';
-import { computeInterruptionMetadata } from '@/lib/consciousness/interruptionLedger';
 import { classifyExplicitIdentityInquiry } from '@/lib/consciousness/explicitIdentityInquiryClassifier';
 import {
   composeResolvedInquiry,
@@ -24,7 +23,6 @@ import {
   resolveExplicitCapabilityInquiry,
 } from '@/lib/maia/explicitCapabilityInquiry';
 import { validatePlaceContext, buildPlaceAddendum } from '@/lib/maia/presence/place';
-import { logAgentRun } from '@/lib/services/corpusCallosumService';
 
 // =============================================================================
 // CORS HELPERS - Required for Capacitor/mobile app cross-origin requests
@@ -1939,47 +1937,6 @@ ${studioCtx?.clientId ? `Client context ID: ${studioCtx.clientId}` : 'No specifi
       }).catch((err) => {
         console.warn('[sovereign/maia/list] AIN shape telemetry write failed:', err?.message);
       });
-    }
-
-    // 📓 INTERRUPTION LEDGER (fire-and-forget, observation-only): per-turn friction/novelty/elegance
-    // evidence of the runtime being changed by encounter. No raw content persisted — scores and
-    // markers only, into agent_runs.meta. Sanctuary turns are refused here AND inside the module.
-    // Observation instrument, not an interpreter: rows accumulate; nothing is concluded or surfaced.
-    // LM-03 (founder gate, 2026-11-29): OPT-IN only (INTERRUPTION_LEDGER_ENABLED='1'), and no
-    // member identifier is written. The ledger is operator-facing aggregate evidence by its own
-    // charter; per-member attribution is the inversion failure mode it excludes by construction.
-    if (!isSanctuary && sovereignText && process.env.INTERRUPTION_LEDGER_ENABLED === '1') {
-      try {
-        const _priorResponses = (Array.isArray(_convHistory) ? _convHistory : [])
-          .map((h: any) => h?.maiaResponse ?? (h?.role === 'assistant' ? h?.content : null))
-          .filter((t: any): t is string => typeof t === 'string' && t.length > 0)
-          .slice(-5);
-        const _ledger = computeInterruptionMetadata({
-          memberMessage: message as string,
-          assistantResponse: sovereignText,
-          priorResponses: _priorResponses,
-          sanctuary: isSanctuary,
-        });
-        if (_ledger) {
-          console.log('[MAIA] interruption-ledger', {
-            isInterruption: _ledger.isInterruption,
-            markers: _ledger.friction.markers,
-            novelty: Number(_ledger.novelty.toFixed(3)),
-          });
-          logAgentRun({
-            sessionId: session.id,
-            agentName: 'interruption-ledger',
-            epistemicMode: 'structured',
-            source: 'interruption-ledger',
-            status: 'ok',
-            latencyMs: duration,
-            meta: { ..._ledger, turnIndex: _historyLen },
-            originRoute: '/api/sovereign/app/maia/list',
-          }).catch(() => { /* fire-and-forget; never blocks the turn */ });
-        }
-      } catch (ledgerErr: any) {
-        console.warn('[MAIA] interruption-ledger failed (non-blocking):', ledgerErr?.message);
-      }
     }
 
     // 💫 ANAMNESIS WRITE (fire-and-forget): Capture relationship essence after each turn.
