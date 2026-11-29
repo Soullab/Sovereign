@@ -309,21 +309,26 @@ function pairTurnsToExchanges(
   return exchanges;
 }
 
-// Initialize the session table (create if not exists)
+// Session table shape check. The schema is owned by migrations (20260210200001_fix_session_schema.sql +
+// 20261129000001_maia_sessions_runtime_columns.sql); request handlers do not run DDL (least-privilege
+// DB role, SEC-IP-R0). This keeps the existing call seam but only reads the catalog, once per process.
+let sessionTableChecked: Promise<void> | null = null;
 export async function initializeSessionTable(): Promise<void> {
-  await query(`
-    CREATE TABLE IF NOT EXISTS maia_sessions (
-      id TEXT PRIMARY KEY,
-      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-      turn_count INTEGER NOT NULL DEFAULT 0,
-      conversation_history JSONB DEFAULT '[]'::jsonb
-    )
-  `);
-
-  // Add conversation_history column to existing tables if it doesn't exist
-  await query(`
-    ALTER TABLE maia_sessions
-    ADD COLUMN IF NOT EXISTS conversation_history JSONB DEFAULT '[]'::jsonb
-  `);
+  if (!sessionTableChecked) {
+    sessionTableChecked = (async () => {
+      const res = await query(
+        `SELECT count(*)::int AS n FROM information_schema.columns
+          WHERE table_schema = 'public' AND table_name = 'maia_sessions'
+            AND column_name IN ('turn_count', 'conversation_history')`
+      );
+      const n = Number((res.rows?.[0] as { n?: number } | undefined)?.n ?? 0);
+      if (n < 2) {
+        console.error('[SESSION] maia_sessions is missing migrated columns; run database migrations.');
+      }
+    })().catch((err) => {
+      sessionTableChecked = null; // retry on the next call
+      throw err;
+    });
+  }
+  return sessionTableChecked;
 }
