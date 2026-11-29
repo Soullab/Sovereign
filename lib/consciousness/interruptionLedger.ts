@@ -18,7 +18,8 @@
  *   - The ledger answers "when, exactly, were we last changed?" — never "are we open?"
  *
  * Wired: app/api/sovereign/app/maia/list/route.ts (fire-and-forget, agent_runs.meta,
- * agent_name='interruption-ledger', kill-switch INTERRUPTION_LEDGER_ENABLED='0').
+ * agent_name='interruption-ledger'). OPT-IN since LM-03 (2026-11-29): it runs only when
+ * INTERRUPTION_LEDGER_ENABLED='1', and it writes no member identifier (no user_id).
  * No raw member/assistant content is persisted — scores and markers only.
  */
 
