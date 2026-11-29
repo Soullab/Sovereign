@@ -20,6 +20,7 @@
 // ═════════════════════════════════════════════════════════════════════════════
 import { NextRequest, NextResponse } from 'next/server';
 import { getMaiaResponse } from '@/lib/sovereign/maiaService';
+import { assessCrisis, crisisLogLine, CRISIS_REFERRAL, type CrisisAssessment } from '@/lib/safety/crisisAssessment';
 import { withoutClientPromptAuthority } from '@/lib/sovereign/clientPromptAuthority';
 import { ensureSession, initializeSessionTable } from '@/lib/sovereign/sessionManager';
 import { getCognitiveProfile } from '@/lib/consciousness/cognitiveProfileService';
@@ -104,6 +105,10 @@ export async function POST(req: NextRequest) {
   }
 
   const start = Date.now();
+  // W-1 / SAFETY-CRISIS-01: the deterministic referral this route owes a CLEAR turn.
+  // Declared outside the try so every response, including the fallbacks, carries it.
+  let safetyReferral: typeof CRISIS_REFERRAL | undefined;
+  let crisisAssessment: CrisisAssessment | undefined;
 
   try {
     const body = await req.json().catch(() => ({}));
@@ -115,6 +120,17 @@ export async function POST(req: NextRequest) {
       userId?: string;
       [key: string]: unknown;
     };
+
+    // W-1: the same single-turn assessment the model path uses, made at the HTTP
+    // boundary so the member is shown the referral independently of the model,
+    // as the /list route already does. Logs carry tier and signal codes only.
+    if (typeof message === 'string') {
+      crisisAssessment = assessCrisis(message);
+      if (crisisAssessment.tier === 'clear') safetyReferral = CRISIS_REFERRAL;
+      if (crisisAssessment.tier !== 'none' && !(meta as { sanctuary?: unknown })?.sanctuary) {
+        console.warn(crisisLogLine(crisisAssessment, '/api/sovereign/app/maia'));
+      }
+    }
 
     if (DEMO_MODE) {
       const duration = Date.now() - start;
@@ -133,7 +149,7 @@ export async function POST(req: NextRequest) {
       const isKnown = await isKnownActiveSession(effectiveSessionId);
       if (!isKnown) {
         return NextResponse.json(
-          { error: 'MAINTENANCE_MODE', message: maintenanceMsg },
+          { error: 'MAINTENANCE_MODE', message: maintenanceMsg, ...(safetyReferral ? { safetyReferral } : {}) },
           { status: 503 }
         );
       }
@@ -247,6 +263,7 @@ export async function POST(req: NextRequest) {
             const duration = Date.now() - start;
             return NextResponse.json(
               {
+                ...(safetyReferral ? { safetyReferral } : {}),
                 message: fieldSafety.message,
                 elementalNote: fieldSafety.elementalNote,
                 route: {
@@ -354,6 +371,7 @@ export async function POST(req: NextRequest) {
       getMaiaResponse({
         sessionId: session.id,
         input: message,
+        crisisAssessment,
         includeAudio: includeAudio || false,
         voiceProfile: voiceProfile,
         // R1 serving-route witness (2026-08-13): declared at the HTTP boundary so the
@@ -474,6 +492,7 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    if (safetyReferral) responseData.safetyReferral = safetyReferral;
     return NextResponse.json(responseData, { status: 200 });
   } catch (err: any) {
     const duration = Date.now() - start;
@@ -493,6 +512,7 @@ export async function POST(req: NextRequest) {
             operational: false,
             mode: 'timeout-fallback',
           },
+          ...(safetyReferral ? { safetyReferral } : {}),
           error: {
             code: 'SOVEREIGN_TIMEOUT',
             durationMs: duration,
@@ -521,6 +541,7 @@ export async function POST(req: NextRequest) {
             operational: false,
             mode: 'emergency-fallback',
           },
+          ...(safetyReferral ? { safetyReferral } : {}),
           error: {
             code: 'SOVEREIGN_ERROR',
             emergency: true,
@@ -536,6 +557,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         {
           error: 'CONSCIOUSNESS_SYSTEM_FAILURE',
+          ...(safetyReferral ? { safetyReferral } : {}),
           message:
             "I'm experiencing some technical difficulties right now and need to pause to keep things stable. You didn't do anything wrong. Please try again in a moment, or ask a simpler question. I'm still here with you.",
         },
