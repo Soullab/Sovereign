@@ -10591,6 +10591,16 @@ I'm not sure what I'm feeling yet.`;
                       You can still type “stop the music” or “stop the focus session.”
                     </p>
                   )}
+                  {/* HONEST-AI-01 (founder ruling 2026-11-29; CT PA 26-15 § 5(b)):
+                      a static AI notice that stays visible for the whole chat. Do not
+                      make it dismissible or conditional; the statute's static option
+                      requires it to be visible throughout the interaction. */}
+                  <p
+                    data-testid="maia-ai-disclosure"
+                    className="mt-1.5 px-3 text-center text-[11px] leading-snug text-white/45"
+                  >
+                    MAIA is an AI companion, not a person. Not a substitute for professional care. In crisis, call or text 988.
+                  </p>
                 </div>
               </div>
               )}
