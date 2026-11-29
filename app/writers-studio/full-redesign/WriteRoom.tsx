@@ -474,6 +474,8 @@ const Editor = memo(function Editor({
       const fallback = document.createElement('p');
       fallback.dataset.j7ProjectionRefused = '';
       fallback.style.whiteSpace = 'pre-wrap';
+      // R3 (#1800 X3): each line takes its own direction (Arabic, Hebrew, mixed).
+      fallback.style.unicodeBidi = 'plaintext';
       fallback.textContent = body.replace(/\r\n?/g, '\n');
       root.appendChild(fallback);
       root.setAttribute('contenteditable', 'false');
@@ -526,6 +528,9 @@ const Editor = memo(function Editor({
         p.dataset.j7BlockIndex = String(segment.blockIndex);
         p.dataset.j7NormalizedStart = String(segment.normalizedStart);
         p.dataset.j7NormalizedEnd = String(segment.normalizedEnd);
+        // R3 (#1800 X3): the paragraph's own text sets its direction, so an
+        // Arabic or Hebrew paragraph reads right-to-left. Presentation only.
+        p.dir = 'auto';
         p.style.whiteSpace = 'pre-wrap';
         p.style.fontSize = '21px';
         p.style.lineHeight = '1.72';
