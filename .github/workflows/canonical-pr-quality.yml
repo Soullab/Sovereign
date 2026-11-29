@@ -73,6 +73,13 @@ on:
 permissions:
   contents: read
 
+# Supersede stale PR runs only (CI-PR-CONCURRENCY-01, 2026-11-29). A newer push to the
+# same PR cancels the older run; push runs on canonical are grouped by exact SHA and
+# never cancelled, preserving the per-SHA witness (CI-EXACT-SHA-CHECKS-01).
+concurrency:
+  group: canonical-pr-quality-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   jarvis-native-patch-admission:
     name: JARVIS native patch-admission falsifiers
