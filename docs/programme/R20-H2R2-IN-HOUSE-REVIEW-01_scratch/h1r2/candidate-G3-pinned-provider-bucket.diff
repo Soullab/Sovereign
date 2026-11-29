@@ -1,0 +1,23 @@
+--- cand/lib/cabin/r20HybridRelease.ts	2026-10-26 20:45:37
++++ tight3/lib/cabin/r20HybridRelease.ts	2026-10-26 20:49:48
+@@ -109,6 +109,7 @@
+   retentionHorizonSeconds: number;
+   maxReceiptAgeMs: number;
+   source: CabinR20SourceIdentity;
++  expectedProviderBucketSha256?: string;
+ };
+ 
+ export type CabinR20TrustConfigurationRecord = {
+@@ -826,6 +827,12 @@
+       pin.record.sourceArtifactSha256 !== domain.source.releaseArtifactSha256
+     ) fail(CABIN_R20_FEDERATED_COMPLETION_SIGNATURE_INVALID);
+ 
++    if (
++      domain.expectedProviderBucketSha256 !== undefined &&
++      pin.record.providerObjectLock.bucketNameSha256 !==
++        domain.expectedProviderBucketSha256
++    ) fail(CABIN_R20_FEDERATED_COMPLETION_RETENTION_INVALID);
++
+     const admittedAt = Date.parse(head.record.admittedAt);
+     const pinnedAt = Date.parse(pin.record.pinnedAt);
+     const headExpires = Date.parse(head.record.expiresAt);

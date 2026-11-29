@@ -1,0 +1,47 @@
+[Event "Petrov (Russian) Defence"]
+[Site "Club Openings Database (to ~1500)"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Classical main line"]
+[Black "Petrov Defence"]
+[Result "*"]
+[ECO "C42-C43"]
+[Opening "Petrov (Russian) Defence"]
+[Variation "Classical main line"]
+[Annotator "Level 1200 | for black"]
+
+1. e4 e5 2. Nf3 Nf6 3. Nxe5 d6 $1 { Kick the knight first. } 4. Nf3 Nxe4 5. d4
+d5 6. Bd3 Nc6 7. O-O Be7 8. c4 Nb4 9. Be2 O-O
+{ Balanced; the e4-knight is well anchored. } *
+
+[Event "Petrov (Russian) Defence"]
+[Site "Club Openings Database (to ~1500)"]
+[Date "????.??.??"]
+[Round "-"]
+[White "3.d4 Steinitz Attack"]
+[Black "Petrov Defence"]
+[Result "*"]
+[ECO "C42-C43"]
+[Opening "Petrov (Russian) Defence"]
+[Variation "3.d4 Steinitz Attack"]
+[Annotator "Level 1200 | for black"]
+
+1. e4 e5 2. Nf3 Nf6 3. d4 Nxe4 4. Bd3 d5 5. Nxe5 Nd7 6. Nxd7 Bxd7 7. O-O Bd6
+{ Symmetrical and equal. } *
+
+[Event "Petrov (Russian) Defence"]
+[Site "Club Openings Database (to ~1500)"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Trap: 3...Nxe4? 4.Qe2"]
+[Black "Petrov Defence"]
+[Result "*"]
+[ECO "C42-C43"]
+[Opening "Petrov (Russian) Defence"]
+[Variation "Trap: 3...Nxe4? 4.Qe2"]
+[Annotator "Level 1200 | for black"]
+
+1. e4 e5 2. Nf3 Nf6 3. Nxe5 Nxe4 $2 4. Qe2 Nf6 $4
+{ Natural, but it loses the queen. } 5. Nc6+
+{ Discovered check from the queen on e2 wins Black's queen on d8. After 4...Qe7 5.Qxe4 d6 6.d4 White is just a pawn up. }
+*

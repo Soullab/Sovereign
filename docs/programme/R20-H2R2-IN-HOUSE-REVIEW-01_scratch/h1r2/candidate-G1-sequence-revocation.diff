@@ -1,0 +1,102 @@
+--- /private/tmp/claude-501/-Users-soullab-MAIA-SOVEREIGN/f66b9663-0428-4eaa-b3c3-8086ee3a31f3/scratchpad/r20HybridRelease.orig.ts	2026-10-27 08:41:06
++++ lib/cabin/r20HybridRelease.ts	2026-10-27 08:41:48
+@@ -30,6 +30,10 @@
+   'CABIN_R20_TRUST_CONFIGURATION_SIGNATURE_INVALID';
+ export const CABIN_R20_TRUST_KEY_COLLISION =
+   'CABIN_R20_TRUST_KEY_COLLISION';
++export const CABIN_R20_TRUST_CONFIGURATION_SUPERSEDED =
++  'CABIN_R20_TRUST_CONFIGURATION_SUPERSEDED';
++export const CABIN_R20_TRUST_CONFIGURATION_REVOKED =
++  'CABIN_R20_TRUST_CONFIGURATION_REVOKED';
+ export const CABIN_R20_LOCAL_RECALL_REQUIRED =
+   'CABIN_R20_LOCAL_RECALL_REQUIRED';
+ export const CABIN_R20_LOCAL_RECALL_INVALID =
+@@ -119,6 +123,16 @@
+   domains: CabinR20DomainTrustConfiguration[];
+   issuedAt: string;
+   expiresAt: string;
++  /** SCRATCH G1: signed, monotonically increasing per installation. */
++  sequence?: number;
++};
++
++/** SCRATCH G1: verifier-held state. Persisting it is the caller's act and is NOT solved here. */
++export type CabinR20TrustVerifierState = {
++  minimumSequence: number;
++  revokedConfigurationDigests?: readonly string[];
++  /** Digest accepted at `minimumSequence`; a different record at the same sequence is a fork and is refused. */
++  acceptedDigestAtMinimum?: string;
+ };
+ 
+ export type CabinR20TrustConfigurationEnvelope =
+@@ -378,12 +392,14 @@
+   readonly configurationId: string;
+   readonly configurationDigest: string;
+   readonly expiresAt: string;
++  readonly sequence: number | null;
+   readonly #brand = true;
+ 
+   constructor(record: CabinR20TrustConfigurationRecord) {
+     this.configurationId = record.configurationId;
+     this.configurationDigest = digestCabinR20Head(record);
+     this.expiresAt = record.expiresAt;
++    this.sequence = record.sequence ?? null;
+     trustRecords.set(this, cloneAndFreeze(record));
+     Object.freeze(this);
+   }
+@@ -416,6 +432,7 @@
+   installationRootPublicKeyPem: string,
+   expectedInstallationRootSha256: string,
+   now = new Date(),
++  verifier?: CabinR20TrustVerifierState,
+ ): CabinR20TrustConfiguration {
+   if (!validHex(expectedInstallationRootSha256, 64)) {
+     fail(CABIN_R20_TRUST_CONFIGURATION_INVALID);
+@@ -453,9 +470,48 @@
+     completion.some(domain => !names.has(domain))
+   ) fail(CABIN_R20_TRUST_CONFIGURATION_INVALID);
+ 
++  if (verifier !== undefined) {
++    if (
++      !Number.isSafeInteger(verifier.minimumSequence) ||
++      verifier.minimumSequence < 0 ||
++      !Number.isSafeInteger(record.sequence) ||
++      (record.sequence as number) < 1
++    ) fail(CABIN_R20_TRUST_CONFIGURATION_INVALID);
++    if ((record.sequence as number) < verifier.minimumSequence) {
++      fail(CABIN_R20_TRUST_CONFIGURATION_SUPERSEDED);
++    }
++    if ((verifier.revokedConfigurationDigests ?? []).includes(digestCabinR20Head(record))) {
++      fail(CABIN_R20_TRUST_CONFIGURATION_REVOKED);
++    }
++    if (
++      record.sequence === verifier.minimumSequence &&
++      verifier.acceptedDigestAtMinimum !== undefined &&
++      digestCabinR20Head(record) !== verifier.acceptedDigestAtMinimum
++    ) fail(CABIN_R20_TRUST_CONFIGURATION_SUPERSEDED);
++  }
+   return new CabinR20TrustConfigurationToken(record);
+ }
+ 
++/** SCRATCH G1: re-check an already-admitted configuration against current verifier state. */
++export function assertCabinR20TrustConfigurationCurrent(
++  trust: CabinR20TrustConfiguration | null | undefined,
++  verifier: CabinR20TrustVerifierState,
++  now = new Date(),
++): void {
++  const record = requireTrust(trust, now);
++  if (!Number.isSafeInteger(record.sequence) || (record.sequence as number) < verifier.minimumSequence) {
++    fail(CABIN_R20_TRUST_CONFIGURATION_SUPERSEDED);
++  }
++  if ((verifier.revokedConfigurationDigests ?? []).includes(digestCabinR20Head(record))) {
++    fail(CABIN_R20_TRUST_CONFIGURATION_REVOKED);
++  }
++  if (
++    record.sequence === verifier.minimumSequence &&
++    verifier.acceptedDigestAtMinimum !== undefined &&
++    digestCabinR20Head(record) !== verifier.acceptedDigestAtMinimum
++  ) fail(CABIN_R20_TRUST_CONFIGURATION_SUPERSEDED);
++}
++
+ function domainTrust(
+   record: CabinR20TrustConfigurationRecord,
+   domain: string,

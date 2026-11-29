@@ -1,0 +1,15 @@
+[Event "Queen's Indian Defence"]
+[Site "Club Openings Database (to ~1500)"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Fianchetto 4.g3 Ba6"]
+[Black "Queen's Indian Defence"]
+[Result "*"]
+[ECO "E12-E19"]
+[Opening "Queen's Indian Defence"]
+[Variation "Fianchetto 4.g3 Ba6"]
+[Annotator "Level 1500 | for black"]
+
+1. d4 Nf6 2. c4 e6 3. Nf3 b6 4. g3 Ba6 5. b3 Bb4+ 6. Bd2 Be7 7. Bg2 c6 8. Bc3
+d5 9. Ne5 Nfd7 10. Nxd7 Nxd7 11. Nd2 O-O 12. O-O
+{ Solid; Black plays ...Rc8 and ...c5. } *

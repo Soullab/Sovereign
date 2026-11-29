@@ -1,0 +1,47 @@
+[Event "King's Gambit"]
+[Site "Club Openings Database (to ~1500)"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Accepted, Modern Defence 3...d5"]
+[Black "King's Gambit"]
+[Result "*"]
+[ECO "C30-C39"]
+[Opening "King's Gambit"]
+[Variation "Accepted, Modern Defence 3...d5"]
+[Annotator "Level 1500 | for both"]
+
+1. e4 e5 2. f4 exf4 3. Nf3 d5 { Returning the pawn for free development. } 4.
+exd5 Nf6 5. Bc4 Nxd5 6. O-O Be7
+{ Black is comfortable and still holds the f4 pawn for now. } *
+
+[Event "King's Gambit"]
+[Site "Club Openings Database (to ~1500)"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Declined with 2...Bc5"]
+[Black "King's Gambit"]
+[Result "*"]
+[ECO "C30-C39"]
+[Opening "King's Gambit"]
+[Variation "Declined with 2...Bc5"]
+[Annotator "Level 1500 | for both"]
+
+1. e4 e5 2. f4 Bc5 { The bishop stops White castling short. } 3. Nf3 d6 4. c3
+Nf6 5. d4 exd4 6. cxd4 Bb4+
+{ Black develops with tempo and challenges the centre. } *
+
+[Event "King's Gambit"]
+[Site "Club Openings Database (to ~1500)"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Falkbeer Counter-Gambit"]
+[Black "King's Gambit"]
+[Result "*"]
+[ECO "C30-C39"]
+[Opening "King's Gambit"]
+[Variation "Falkbeer Counter-Gambit"]
+[Annotator "Level 1500 | for both"]
+
+1. e4 e5 2. f4 d5 3. exd5 e4
+{ A cramping pawn on e4 hampers White's development. } 4. d3 Nf6 5. dxe4 Nxe4
+6. Nf3 Bc5 { Active pieces for Black. } *

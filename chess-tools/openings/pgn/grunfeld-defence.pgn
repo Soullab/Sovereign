@@ -1,0 +1,31 @@
+[Event "Grünfeld Defence"]
+[Site "Club Openings Database (to ~1500)"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Exchange Variation (modern 7.Nf3)"]
+[Black "Grünfeld Defence"]
+[Result "*"]
+[ECO "D70-D99"]
+[Opening "Grünfeld Defence"]
+[Variation "Exchange Variation (modern 7.Nf3)"]
+[Annotator "Level 1500 | for black"]
+
+1. d4 Nf6 2. c4 g6 3. Nc3 d5 4. cxd5 Nxd5 5. e4 Nxc3 6. bxc3 Bg7 7. Nf3 c5 8.
+Be3 Qa5 9. Qd2 O-O 10. Rc1
+{ Black trades queens or plays ...cxd4 with an active queenside majority. } *
+
+[Event "Grünfeld Defence"]
+[Site "Club Openings Database (to ~1500)"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Exchange Variation with Bc4"]
+[Black "Grünfeld Defence"]
+[Result "*"]
+[ECO "D70-D99"]
+[Opening "Grünfeld Defence"]
+[Variation "Exchange Variation with Bc4"]
+[Annotator "Level 1500 | for black"]
+
+1. d4 Nf6 2. c4 g6 3. Nc3 d5 4. cxd5 Nxd5 5. e4 Nxc3 6. bxc3 Bg7 7. Bc4 c5 8.
+Ne2 Nc6 9. Be3 O-O 10. O-O
+{ Black continues ...Bg4 and ...cxd4 to undermine the centre. } *

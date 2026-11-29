@@ -1,0 +1,48 @@
+[Event "Vienna Game"]
+[Site "Club Openings Database (to ~1500)"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Vienna Gambit 3.f4 d5"]
+[Black "Vienna Game"]
+[Result "*"]
+[ECO "C25-C29"]
+[Opening "Vienna Game"]
+[Variation "Vienna Gambit 3.f4 d5"]
+[Annotator "Level 1200 | for white"]
+
+1. e4 e5 2. Nc3 Nf6 3. f4 d5 $1 { Black hits back in the centre. } 4. fxe5 Nxe4
+5. Nf3 Be7 6. d4 O-O 7. Bd3 f5 8. exf6 Bxf6
+{ Equal; Black's pieces are active and the e4-knight was well supported. } *
+
+[Event "Vienna Game"]
+[Site "Club Openings Database (to ~1500)"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Quiet Vienna with Bc4 and d3"]
+[Black "Vienna Game"]
+[Result "*"]
+[ECO "C25-C29"]
+[Opening "Vienna Game"]
+[Variation "Quiet Vienna with Bc4 and d3"]
+[Annotator "Level 1200 | for white"]
+
+1. e4 e5 2. Nc3 Nf6 3. Bc4 Nc6 4. d3 Bb4 { Pinning to pressure e4. } 5. Nf3 d6
+6. O-O Bxc3 7. bxc3
+{ White gets the bishop pair; Black gets a better pawn structure. } *
+
+[Event "Vienna Game"]
+[Site "Club Openings Database (to ~1500)"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Frankenstein-Dracula (know the danger)"]
+[Black "Vienna Game"]
+[Result "*"]
+[ECO "C25-C29"]
+[Opening "Vienna Game"]
+[Variation "Frankenstein-Dracula (know the danger)"]
+[Annotator "Level 1200 | for white"]
+
+1. e4 e5 2. Nc3 Nf6 3. Bc4 Nxe4 { The fork trick. } 4. Qh5 Nd6 5. Bb3 Nc6 6.
+Nb5 g6 7. Qf3 f5 8. Qd5 Qe7 9. Nxc7+ Kd8 10. Nxa8 b6
+{ Black is a rook down but traps the a8-knight and gets a big centre. Very sharp: at club level 4.Qh5 players should know this line exists. }
+*

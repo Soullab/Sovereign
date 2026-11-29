@@ -1,0 +1,601 @@
+[Event "London System"]
+[Site "Club Openings Database (to ~1500)"]
+[Date "????.??.??"]
+[Round "-"]
+[White "vs ...d5 and ...c5"]
+[Black "London System"]
+[Result "*"]
+[ECO "D02, A46-A48"]
+[Opening "London System"]
+[Variation "vs ...d5 and ...c5"]
+[Annotator "Level 1000 | for both"]
+
+1. d4 d5 2. Bf4 Nf6 3. e3 e6 4. Nf3 c5 5. c3 Nc6 6. Nbd2 Bd6 7. Bg3 O-O 8. Bd3
+b6 9. Ne5 Bb7 { White can play f4 and Qf3 for a kingside attack. } *
+
+[Event "London System"]
+[Site "Club Openings Database (to ~1500)"]
+[Date "????.??.??"]
+[Round "-"]
+[White "vs King's Indian set-up"]
+[Black "London System"]
+[Result "*"]
+[ECO "D02, A46-A48"]
+[Opening "London System"]
+[Variation "vs King's Indian set-up"]
+[Annotator "Level 1000 | for both"]
+
+1. d4 Nf6 2. Bf4 g6 3. e3 Bg7 4. Nf3 O-O 5. Be2 d6 6. h3
+{ A retreat square for the bishop against ...Nh5. } 6... c5 7. c3 Nc6 8. O-O *
+
+[Event "London System"]
+[Site "Club Openings Database (to ~1500)"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Black's ...Qb6 plan"]
+[Black "London System"]
+[Result "*"]
+[ECO "D02, A46-A48"]
+[Opening "London System"]
+[Variation "Black's ...Qb6 plan"]
+[Annotator "Level 1000 | for both"]
+
+1. d4 d5 2. Bf4 c5 3. e3 Nc6 4. c3 Qb6 { Attacks b2. } 5. Qb3 c4 6. Qc2 Bf5
+{ Hits the queen with tempo. } 7. Qc1 e6 8. Nd2
+{ Black has gained space and comfortable development. } *
+
+[Event "1.d4 Gambits and Traps (Albin, Englund, Budapest)"]
+[Site "Club Openings Database (to ~1500)"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Albin Counter-Gambit: Lasker Trap"]
+[Black "Traps"]
+[Result "*"]
+[ECO "A40, A51-A52, D08-D09"]
+[Opening "1.d4 Gambits and Traps (Albin, Englund, Budapest)"]
+[Variation "Albin Counter-Gambit: Lasker Trap"]
+[Annotator "Level 1000 | for both"]
+
+1. d4 d5 2. c4 e5 3. dxe5 d4 4. e3 $2 Bb4+ 5. Bd2 dxe3 $1 6. Bxb4 $4 exf2+ 7.
+Ke2 fxg1=N+
+{ Under-promotion with check: Black wins material. Correct for White is 4.Nf3. }
+*
+
+[Event "1.d4 Gambits and Traps (Albin, Englund, Budapest)"]
+[Site "Club Openings Database (to ~1500)"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Albin Counter-Gambit: main line"]
+[Black "Traps"]
+[Result "*"]
+[ECO "A40, A51-A52, D08-D09"]
+[Opening "1.d4 Gambits and Traps (Albin, Englund, Budapest)"]
+[Variation "Albin Counter-Gambit: main line"]
+[Annotator "Level 1000 | for both"]
+
+1. d4 d5 2. c4 e5 3. dxe5 d4 4. Nf3 Nc6 5. g3 Be6 6. Nbd2 Qd7 7. Bg2 O-O-O 8.
+O-O { White keeps the extra pawn; Black has attacking chances. } *
+
+[Event "1.d4 Gambits and Traps (Albin, Englund, Budapest)"]
+[Site "Club Openings Database (to ~1500)"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Englund Gambit Trap"]
+[Black "Traps"]
+[Result "*"]
+[ECO "A40, A51-A52, D08-D09"]
+[Opening "1.d4 Gambits and Traps (Albin, Englund, Budapest)"]
+[Variation "Englund Gambit Trap"]
+[Annotator "Level 1000 | for both"]
+
+1. d4 e5 $2 2. dxe5 Nc6 3. Nf3 Qe7 4. Bf4 Qb4+ 5. Bd2 Qxb2 6. Bc3 $4
+{ Natural but losing. } 6... Bb4 $1 7. Qd2 Bxc3 8. Qxc3 Qc1#
+{ Correct is 6.Nc3, keeping White clearly better. } *
+
+[Event "1.d4 Gambits and Traps (Albin, Englund, Budapest)"]
+[Site "Club Openings Database (to ~1500)"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Budapest Gambit: Kieninger Trap"]
+[Black "Traps"]
+[Result "*"]
+[ECO "A40, A51-A52, D08-D09"]
+[Opening "1.d4 Gambits and Traps (Albin, Englund, Budapest)"]
+[Variation "Budapest Gambit: Kieninger Trap"]
+[Annotator "Level 1000 | for both"]
+
+1. d4 Nf6 2. c4 e5 3. dxe5 Ng4 4. Nf3 Nc6 5. Bf4 Bb4+ 6. Nbd2 Qe7 7. a3 Ngxe5
+8. axb4 $4 Nd3# { A smothered mate on d3. Correct is 8.Nxe5. } *
+
+[Event "1.d4 Gambits and Traps (Albin, Englund, Budapest)"]
+[Site "Club Openings Database (to ~1500)"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Budapest Gambit: main line"]
+[Black "Traps"]
+[Result "*"]
+[ECO "A40, A51-A52, D08-D09"]
+[Opening "1.d4 Gambits and Traps (Albin, Englund, Budapest)"]
+[Variation "Budapest Gambit: main line"]
+[Annotator "Level 1000 | for both"]
+
+1. d4 Nf6 2. c4 e5 3. dxe5 Ng4 4. Bf4 Nc6 5. Nf3 Bb4+ 6. Nbd2 Qe7 7. e3 Ngxe5
+8. Nxe5 Nxe5 9. Be2 O-O 10. O-O
+{ Black regains the pawn; White's position is slightly better. } *
+
+[Event "Italian Game: Giuoco Piano"]
+[Site "Club Openings Database (to ~1500)"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Giuoco Pianissimo (slow build-up)"]
+[Black "Italian Game"]
+[Result "*"]
+[ECO "C50-C54"]
+[Opening "Italian Game: Giuoco Piano"]
+[Variation "Giuoco Pianissimo (slow build-up)"]
+[Annotator "Level 1000 | for both"]
+
+1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 4. c3 { Preparing d4 and giving the bishop a2. }
+4... Nf6 5. d3 { The quiet modern approach: no early central tension. } 5... d6
+6. O-O a6
+{ Black gives the c5-bishop a retreat to a7 before b4 can harass it. } 7. a4
+O-O 8. Re1 Ba7 9. h3 { Stops ...Bg4 pinning the f3-knight. } 9... h6 10. Nbd2
+Re8 11. Nf1 { The classic manoeuvre Nd2-f1-g3, eyeing f5 and h5. } *
+
+[Event "Italian Game: Giuoco Piano"]
+[Site "Club Openings Database (to ~1500)"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Giuoco Piano with c3 and d4"]
+[Black "Italian Game"]
+[Result "*"]
+[ECO "C50-C54"]
+[Opening "Italian Game: Giuoco Piano"]
+[Variation "Giuoco Piano with c3 and d4"]
+[Annotator "Level 1000 | for both"]
+
+1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 4. c3 Nf6 5. d4
+{ White grabs the centre immediately. } 5... exd4 6. cxd4 Bb4+ 7. Bd2 Bxd2+ 8.
+Nbxd2 d5 $1 { The key freeing break: without it Black is squeezed. } 9. exd5
+Nxd5 10. Qb3 Nce7 11. O-O O-O 12. Rfe1 c6
+{ White has an isolated d-pawn but active pieces; Black is solid and aims to blockade on d5. }
+*
+
+[Event "Italian Game: Giuoco Piano"]
+[Site "Club Openings Database (to ~1500)"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Two Knights: 4.d3 (safe main line)"]
+[Black "Italian Game"]
+[Result "*"]
+[ECO "C50-C54"]
+[Opening "Italian Game: Giuoco Piano"]
+[Variation "Two Knights: 4.d3 (safe main line)"]
+[Annotator "Level 1000 | for both"]
+
+1. e4 e5 2. Nf3 Nc6 3. Bc4 Nf6 4. d3
+{ Defends e4 and avoids the sharp 4.Ng5 complications. } 4... Be7 5. O-O O-O 6.
+Re1 d6 7. c3 { Same plans as the Pianissimo: Nbd2-f1-g3, a4, h3. } *
+
+[Event "Italian Game: Giuoco Piano"]
+[Site "Club Openings Database (to ~1500)"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Two Knights: 4.Ng5 d5 5.exd5 Na5 (correct defence)"]
+[Black "Italian Game"]
+[Result "*"]
+[ECO "C50-C54"]
+[Opening "Italian Game: Giuoco Piano"]
+[Variation "Two Knights: 4.Ng5 d5 5.exd5 Na5 (correct defence)"]
+[Annotator "Level 1000 | for both"]
+
+1. e4 e5 2. Nf3 Nc6 3. Bc4 Nf6 4. Ng5 { Attacks f7 twice. } 4... d5 5. exd5 Na5
+$1 { The principled reply: Black gives a pawn for rapid development. } 6. Bb5+
+c6 7. dxc6 bxc6 8. Be2 h6 9. Nf3 e4 10. Ne5 Bd6 11. d4 exd3 12. Nxd3 Qc7
+{ Black has excellent compensation for the pawn: a lead in development and pressure on the kingside. }
+*
+
+[Event "Italian Game: Giuoco Piano"]
+[Site "Club Openings Database (to ~1500)"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Two Knights: the Fried Liver (5...Nxd5? 6.Nxf7)"]
+[Black "Italian Game"]
+[Result "*"]
+[ECO "C50-C54"]
+[Opening "Italian Game: Giuoco Piano"]
+[Variation "Two Knights: the Fried Liver (5...Nxd5? 6.Nxf7)"]
+[Annotator "Level 1000 | for both"]
+
+1. e4 e5 2. Nf3 Nc6 3. Bc4 Nf6 4. Ng5 d5 5. exd5 Nxd5 $2
+{ Natural but risky; 5...Na5 is correct. } 6. Nxf7 $1
+{ The Fried Liver sacrifice. } 6... Kxf7 7. Qf3+ Ke6 8. Nc3 Nb4 9. a3 Nxc2+ 10.
+Kd1 Nxa1 11. Nxd5
+{ White's attack on the exposed king is decisive in practice. Black players: play 5...Na5. }
+*
+
+[Event "Italian Game: Giuoco Piano"]
+[Site "Club Openings Database (to ~1500)"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Evans Gambit"]
+[Black "Italian Game"]
+[Result "*"]
+[ECO "C50-C54"]
+[Opening "Italian Game: Giuoco Piano"]
+[Variation "Evans Gambit"]
+[Annotator "Level 1000 | for both"]
+
+1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 4. b4 $5 { A pawn to gain time for c3 and d4. }
+4... Bxb4 5. c3 Ba5 6. d4 exd4 7. O-O Nge7
+{ Black prepares ...d5 to return the pawn safely. } 8. cxd4 d5 $1 9. exd5 Nxd5
+{ Black returns the pawn and reaches an equal position with a safe king. } *
+
+[Event "Scotch Game and Scotch Gambit"]
+[Site "Club Openings Database (to ~1500)"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Classical 4...Bc5"]
+[Black "Scotch Game"]
+[Result "*"]
+[ECO "C44-C45"]
+[Opening "Scotch Game and Scotch Gambit"]
+[Variation "Classical 4...Bc5"]
+[Annotator "Level 1000 | for white"]
+
+1. e4 e5 2. Nf3 Nc6 3. d4 exd4 4. Nxd4 Bc5
+{ Develops with an attack on the d4-knight. } 5. Be3 Qf6
+{ Black adds pressure on d4. } 6. c3 Nge7 7. Bc4 O-O 8. O-O Bb6
+{ Both sides are developed; White's centre gives slightly easier play. } *
+
+[Event "Scotch Game and Scotch Gambit"]
+[Site "Club Openings Database (to ~1500)"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Mieses Variation 4...Nf6"]
+[Black "Scotch Game"]
+[Result "*"]
+[ECO "C44-C45"]
+[Opening "Scotch Game and Scotch Gambit"]
+[Variation "Mieses Variation 4...Nf6"]
+[Annotator "Level 1000 | for white"]
+
+1. e4 e5 2. Nf3 Nc6 3. d4 exd4 4. Nxd4 Nf6 5. Nxc6 bxc6 6. e5
+{ Kicks the knight. } 6... Qe7 7. Qe2 Nd5 8. c4 Ba6 9. b3
+{ A rich middlegame: White has space, Black has the bishop pair and open files. }
+*
+
+[Event "Scotch Game and Scotch Gambit"]
+[Site "Club Openings Database (to ~1500)"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Scotch Gambit main line"]
+[Black "Scotch Game"]
+[Result "*"]
+[ECO "C44-C45"]
+[Opening "Scotch Game and Scotch Gambit"]
+[Variation "Scotch Gambit main line"]
+[Annotator "Level 1000 | for white"]
+
+1. e4 e5 2. Nf3 Nc6 3. d4 exd4 4. Bc4
+{ White prefers development to regaining the pawn. } 4... Nf6 5. e5 d5 $1
+{ The correct counter-strike. } 6. Bb5 Ne4 7. Nxd4 Bd7 8. Bxc6 bxc6 9. O-O Bc5
+{ Roughly equal; Black is fully developed. } *
+
+[Event "Open Game Traps"]
+[Site "Club Openings Database (to ~1500)"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Stopping Scholar's Mate"]
+[Black "Traps"]
+[Result "*"]
+[ECO "C20-C57"]
+[Opening "Open Game Traps"]
+[Variation "Stopping Scholar's Mate"]
+[Annotator "Level 1000 | for both"]
+
+1. e4 e5 2. Qh5 Nc6 3. Bc4 g6 $1 { Blocks the queen and gains time. } 4. Qf3
+Nf6 $1
+{ Blocks the queen's line to f7 and develops. Black is already comfortable. }
+5. Ne2 Bg7 *
+
+[Event "Open Game Traps"]
+[Site "Club Openings Database (to ~1500)"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Blackburne Shilling Gambit (punishing greed)"]
+[Black "Traps"]
+[Result "*"]
+[ECO "C20-C57"]
+[Opening "Open Game Traps"]
+[Variation "Blackburne Shilling Gambit (punishing greed)"]
+[Annotator "Level 1000 | for both"]
+
+1. e4 e5 2. Nf3 Nc6 3. Bc4 Nd4 $6 4. Nxe5 $2
+{ Greedy; 4.Nxd4 or 4.O-O is correct. } 4... Qg5 $1 5. Nxf7 Qxg2 6. Rf1 Qxe4+
+7. Be2 Nf3# { A smothered-style mate. } *
+
+[Event "Open Game Traps"]
+[Site "Club Openings Database (to ~1500)"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Damiano Defence refuted"]
+[Black "Traps"]
+[Result "*"]
+[ECO "C20-C57"]
+[Opening "Open Game Traps"]
+[Variation "Damiano Defence refuted"]
+[Annotator "Level 1000 | for both"]
+
+1. e4 e5 2. Nf3 f6 $2 { Weakens the king. } 3. Nxe5 $1 fxe5 4. Qh5+ Ke7 5.
+Qxe5+ Kf7 6. Bc4+
+{ White's attack is overwhelming. 3...Qe7 is Black's only try, and it is still bad. }
+*
+
+[Event "Open Game Traps"]
+[Site "Club Openings Database (to ~1500)"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Stafford Gambit: 7.Bg5?? trap"]
+[Black "Traps"]
+[Result "*"]
+[ECO "C20-C57"]
+[Opening "Open Game Traps"]
+[Variation "Stafford Gambit: 7.Bg5?? trap"]
+[Annotator "Level 1000 | for both"]
+
+1. e4 e5 2. Nf3 Nf6 3. Nxe5 Nc6 4. Nxc6 dxc6 5. d3 Bc5 6. Bg5 $4
+{ Pinning the knight looks natural. } 6... Nxe4 $1 7. Bxd8 Bxf2+ 8. Ke2 Bg4#
+{ Correct for White is 5.e5 or 5.d3 followed by Be2. } *
+
+[Event "Open Game Traps"]
+[Site "Club Openings Database (to ~1500)"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Fishing Pole (Ruy Lopez, don't open the h-file)"]
+[Black "Traps"]
+[Result "*"]
+[ECO "C20-C57"]
+[Opening "Open Game Traps"]
+[Variation "Fishing Pole (Ruy Lopez, don't open the h-file)"]
+[Annotator "Level 1000 | for both"]
+
+1. e4 e5 2. Nf3 Nc6 3. Bb5 Nf6 4. O-O Ng4 5. h3 h5 6. hxg4 $2
+{ Taking the bait opens the h-file. } 6... hxg4 7. Nh2 $2 Qh4
+{ Black threatens ...Qxh2 with the rook behind it. Simply 6.d3 or 6.c3 ignores the knight and keeps White better. }
+*
+
+[Event "Anti-Sicilians (Alapin, Smith-Morra, Closed, Grand Prix)"]
+[Site "Club Openings Database (to ~1500)"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Alapin 2...Nf6"]
+[Black "Sicilian Defence"]
+[Result "*"]
+[ECO "B21-B26"]
+[Opening "Anti-Sicilians (Alapin, Smith-Morra, Closed, Grand Prix)"]
+[Variation "Alapin 2...Nf6"]
+[Annotator "Level 1000 | for both"]
+
+1. e4 c5 2. c3 Nf6 3. e5 Nd5 4. d4 cxd4 5. Nf3 Nc6 6. cxd4 d6 7. Bc4 Nb6 8. Bb5
+dxe5 9. Nxe5 Bd7 { Equal: Black has dissolved White's centre. } *
+
+[Event "Anti-Sicilians (Alapin, Smith-Morra, Closed, Grand Prix)"]
+[Site "Club Openings Database (to ~1500)"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Alapin 2...d5"]
+[Black "Sicilian Defence"]
+[Result "*"]
+[ECO "B21-B26"]
+[Opening "Anti-Sicilians (Alapin, Smith-Morra, Closed, Grand Prix)"]
+[Variation "Alapin 2...d5"]
+[Annotator "Level 1000 | for both"]
+
+1. e4 c5 2. c3 d5 3. exd5 Qxd5 4. d4 Nf6 5. Nf3 e6 6. Be2 Nc6 7. O-O cxd4 8.
+cxd4 Be7 { White gets an isolated d-pawn; Black aims to blockade on d5. } *
+
+[Event "Anti-Sicilians (Alapin, Smith-Morra, Closed, Grand Prix)"]
+[Site "Club Openings Database (to ~1500)"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Smith-Morra Gambit accepted"]
+[Black "Sicilian Defence"]
+[Result "*"]
+[ECO "B21-B26"]
+[Opening "Anti-Sicilians (Alapin, Smith-Morra, Closed, Grand Prix)"]
+[Variation "Smith-Morra Gambit accepted"]
+[Annotator "Level 1000 | for both"]
+
+1. e4 c5 2. d4 cxd4 3. c3 dxc3 4. Nxc3
+{ A pawn for fast development and open lines. } 4... Nc6 5. Nf3 d6 6. Bc4 e6 7.
+O-O Nf6 8. Qe2 Be7 9. Rd1 e5
+{ Black closes the d-file and keeps the extra pawn. } *
+
+[Event "Anti-Sicilians (Alapin, Smith-Morra, Closed, Grand Prix)"]
+[Site "Club Openings Database (to ~1500)"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Smith-Morra declined 3...Nf6"]
+[Black "Sicilian Defence"]
+[Result "*"]
+[ECO "B21-B26"]
+[Opening "Anti-Sicilians (Alapin, Smith-Morra, Closed, Grand Prix)"]
+[Variation "Smith-Morra declined 3...Nf6"]
+[Annotator "Level 1000 | for both"]
+
+1. e4 c5 2. d4 cxd4 3. c3 Nf6 4. e5 Nd5 5. cxd4 d6 6. Nf3 Nc6 7. Bc4 Nb6 8. Bb5
+dxe5 { Transposes to a comfortable Alapin for Black. } *
+
+[Event "Anti-Sicilians (Alapin, Smith-Morra, Closed, Grand Prix)"]
+[Site "Club Openings Database (to ~1500)"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Siberian Trap (Smith-Morra)"]
+[Black "Sicilian Defence"]
+[Result "*"]
+[ECO "B21-B26"]
+[Opening "Anti-Sicilians (Alapin, Smith-Morra, Closed, Grand Prix)"]
+[Variation "Siberian Trap (Smith-Morra)"]
+[Annotator "Level 1000 | for both"]
+
+1. e4 c5 2. d4 cxd4 3. c3 dxc3 4. Nxc3 Nc6 5. Nf3 e6 6. Bc4 Qc7 7. O-O Nf6 8.
+Qe2 Ng4 $1 9. h3 $4 Nd4 $1 { Hits the queen and clears the way for ...Qh2. }
+10. Nxd4 Qh2# *
+
+[Event "Anti-Sicilians (Alapin, Smith-Morra, Closed, Grand Prix)"]
+[Site "Club Openings Database (to ~1500)"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Closed Sicilian"]
+[Black "Sicilian Defence"]
+[Result "*"]
+[ECO "B21-B26"]
+[Opening "Anti-Sicilians (Alapin, Smith-Morra, Closed, Grand Prix)"]
+[Variation "Closed Sicilian"]
+[Annotator "Level 1000 | for both"]
+
+1. e4 c5 2. Nc3 Nc6 3. g3 g6 4. Bg2 Bg7 5. d3 d6 6. Be3 e6 7. Qd2 Rb8 8. Nge2
+Nd4 { Black expands on the queenside with ...b5-b4; White plans f4-f5. } *
+
+[Event "Anti-Sicilians (Alapin, Smith-Morra, Closed, Grand Prix)"]
+[Site "Club Openings Database (to ~1500)"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Grand Prix Attack"]
+[Black "Sicilian Defence"]
+[Result "*"]
+[ECO "B21-B26"]
+[Opening "Anti-Sicilians (Alapin, Smith-Morra, Closed, Grand Prix)"]
+[Variation "Grand Prix Attack"]
+[Annotator "Level 1000 | for both"]
+
+1. e4 c5 2. Nc3 Nc6 3. f4 g6 4. Nf3 Bg7 5. Bc4 e6 $1
+{ Blunts the c4-bishop and prepares ...d5. } 6. O-O Nge7 7. d3 d5 8. Bb3 O-O
+{ Black is solid; White's f4-f5 is no longer dangerous. } *
+
+[Event "Caro-Kann Defence"]
+[Site "Club Openings Database (to ~1500)"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Advance Variation (Short system)"]
+[Black "Caro-Kann Defence"]
+[Result "*"]
+[ECO "B10-B19"]
+[Opening "Caro-Kann Defence"]
+[Variation "Advance Variation (Short system)"]
+[Annotator "Level 1000 | for black"]
+
+1. e4 c6 2. d4 d5 3. e5 Bf5 { The bishop gets out before ...e6. } 4. Nf3 e6 5.
+Be2 c5 6. O-O Nc6 7. c3 cxd4 8. cxd4 Nge7 9. Nc3 Nc8
+{ The knight heads to b6 to control c4 and d5. } *
+
+[Event "Caro-Kann Defence"]
+[Site "Club Openings Database (to ~1500)"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Classical 4...Bf5"]
+[Black "Caro-Kann Defence"]
+[Result "*"]
+[ECO "B10-B19"]
+[Opening "Caro-Kann Defence"]
+[Variation "Classical 4...Bf5"]
+[Annotator "Level 1000 | for black"]
+
+1. e4 c6 2. d4 d5 3. Nc3 dxe4 4. Nxe4 Bf5 5. Ng3 Bg6 6. h4 h6 7. Nf3 Nd7 8. h5
+Bh7 9. Bd3 Bxd3 10. Qxd3 e6 11. Bd2 Ngf6 12. O-O-O Be7
+{ Black is solid; plans ...c5 or ...Qc7 and ...O-O-O. } *
+
+[Event "Caro-Kann Defence"]
+[Site "Club Openings Database (to ~1500)"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Exchange Variation"]
+[Black "Caro-Kann Defence"]
+[Result "*"]
+[ECO "B10-B19"]
+[Opening "Caro-Kann Defence"]
+[Variation "Exchange Variation"]
+[Annotator "Level 1000 | for black"]
+
+1. e4 c6 2. d4 d5 3. exd5 cxd5 4. Bd3 Nc6 5. c3 Nf6 6. Bf4 Bg4 7. Qb3 Qd7 8.
+Nd2 e6 9. Ngf3 Bxf3
+{ A Carlsbad-type structure: Black plays the minority attack ...b5-b4. } *
+
+[Event "Caro-Kann Defence"]
+[Site "Club Openings Database (to ~1500)"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Panov-Botvinnik Attack"]
+[Black "Caro-Kann Defence"]
+[Result "*"]
+[ECO "B10-B19"]
+[Opening "Caro-Kann Defence"]
+[Variation "Panov-Botvinnik Attack"]
+[Annotator "Level 1000 | for black"]
+
+1. e4 c6 2. d4 d5 3. exd5 cxd5 4. c4 Nf6 5. Nc3 e6 6. Nf3 Bb4 7. cxd5 Nxd5 8.
+Bd2 Nc6 9. Bd3 O-O 10. O-O Be7
+{ An isolated queen's pawn position: blockade on d5 and trade pieces. } *
+
+[Event "Caro-Kann Defence"]
+[Site "Club Openings Database (to ~1500)"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Trap: smothered mate 6.Nd6#"]
+[Black "Caro-Kann Defence"]
+[Result "*"]
+[ECO "B10-B19"]
+[Opening "Caro-Kann Defence"]
+[Variation "Trap: smothered mate 6.Nd6#"]
+[Annotator "Level 1000 | for black"]
+
+1. e4 c6 2. d4 d5 3. Nc3 dxe4 4. Nxe4 Nd7 5. Qe2 Ngf6 $4 6. Nd6#
+{ The e7 pawn cannot capture and the king is smothered. 5...Ndf6 or 5...e6 is safe. }
+*
+
+[Event "Scandinavian Defence"]
+[Site "Club Openings Database (to ~1500)"]
+[Date "????.??.??"]
+[Round "-"]
+[White "3...Qa5 main line"]
+[Black "Scandinavian Defence"]
+[Result "*"]
+[ECO "B01"]
+[Opening "Scandinavian Defence"]
+[Variation "3...Qa5 main line"]
+[Annotator "Level 1000 | for black"]
+
+1. e4 d5 2. exd5 Qxd5 3. Nc3 Qa5 4. d4 Nf6 5. Nf3 c6 6. Bc4 Bf5 7. Bd2 e6 8.
+Nd5 { A trick to know. } 8... Qd8 9. Nxf6+ Qxf6
+{ Black is solid: ...Nd7, ...Bd6, ...O-O. } *
+
+[Event "Scandinavian Defence"]
+[Site "Club Openings Database (to ~1500)"]
+[Date "????.??.??"]
+[Round "-"]
+[White "3...Qd6 Modern line"]
+[Black "Scandinavian Defence"]
+[Result "*"]
+[ECO "B01"]
+[Opening "Scandinavian Defence"]
+[Variation "3...Qd6 Modern line"]
+[Annotator "Level 1000 | for black"]
+
+1. e4 d5 2. exd5 Qxd5 3. Nc3 Qd6 4. d4 Nf6 5. Nf3 a6
+{ Prevents Nb5 hitting the queen. } 6. Be2 Bf5 7. O-O e6 *
+
+[Event "Scandinavian Defence"]
+[Site "Club Openings Database (to ~1500)"]
+[Date "????.??.??"]
+[Round "-"]
+[White "2...Nf6"]
+[Black "Scandinavian Defence"]
+[Result "*"]
+[ECO "B01"]
+[Opening "Scandinavian Defence"]
+[Variation "2...Nf6"]
+[Annotator "Level 1000 | for black"]
+
+1. e4 d5 2. exd5 Nf6 3. d4 Nxd5 4. Nf3 g6 5. c4 Nb6 6. Nc3 Bg7
+{ Black pressures d4 with ...O-O, ...Nc6 and ...Bg4. } *

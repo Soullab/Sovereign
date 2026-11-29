@@ -1,0 +1,107 @@
+[Event "Italian Game: Giuoco Piano"]
+[Site "Club Openings Database (to ~1500)"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Giuoco Pianissimo (slow build-up)"]
+[Black "Italian Game"]
+[Result "*"]
+[ECO "C50-C54"]
+[Opening "Italian Game: Giuoco Piano"]
+[Variation "Giuoco Pianissimo (slow build-up)"]
+[Annotator "Level 1000 | for both"]
+
+1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 4. c3 { Preparing d4 and giving the bishop a2. }
+4... Nf6 5. d3 { The quiet modern approach: no early central tension. } 5... d6
+6. O-O a6
+{ Black gives the c5-bishop a retreat to a7 before b4 can harass it. } 7. a4
+O-O 8. Re1 Ba7 9. h3 { Stops ...Bg4 pinning the f3-knight. } 9... h6 10. Nbd2
+Re8 11. Nf1 { The classic manoeuvre Nd2-f1-g3, eyeing f5 and h5. } *
+
+[Event "Italian Game: Giuoco Piano"]
+[Site "Club Openings Database (to ~1500)"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Giuoco Piano with c3 and d4"]
+[Black "Italian Game"]
+[Result "*"]
+[ECO "C50-C54"]
+[Opening "Italian Game: Giuoco Piano"]
+[Variation "Giuoco Piano with c3 and d4"]
+[Annotator "Level 1000 | for both"]
+
+1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 4. c3 Nf6 5. d4
+{ White grabs the centre immediately. } 5... exd4 6. cxd4 Bb4+ 7. Bd2 Bxd2+ 8.
+Nbxd2 d5 $1 { The key freeing break: without it Black is squeezed. } 9. exd5
+Nxd5 10. Qb3 Nce7 11. O-O O-O 12. Rfe1 c6
+{ White has an isolated d-pawn but active pieces; Black is solid and aims to blockade on d5. }
+*
+
+[Event "Italian Game: Giuoco Piano"]
+[Site "Club Openings Database (to ~1500)"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Two Knights: 4.d3 (safe main line)"]
+[Black "Italian Game"]
+[Result "*"]
+[ECO "C50-C54"]
+[Opening "Italian Game: Giuoco Piano"]
+[Variation "Two Knights: 4.d3 (safe main line)"]
+[Annotator "Level 1000 | for both"]
+
+1. e4 e5 2. Nf3 Nc6 3. Bc4 Nf6 4. d3
+{ Defends e4 and avoids the sharp 4.Ng5 complications. } 4... Be7 5. O-O O-O 6.
+Re1 d6 7. c3 { Same plans as the Pianissimo: Nbd2-f1-g3, a4, h3. } *
+
+[Event "Italian Game: Giuoco Piano"]
+[Site "Club Openings Database (to ~1500)"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Two Knights: 4.Ng5 d5 5.exd5 Na5 (correct defence)"]
+[Black "Italian Game"]
+[Result "*"]
+[ECO "C50-C54"]
+[Opening "Italian Game: Giuoco Piano"]
+[Variation "Two Knights: 4.Ng5 d5 5.exd5 Na5 (correct defence)"]
+[Annotator "Level 1000 | for both"]
+
+1. e4 e5 2. Nf3 Nc6 3. Bc4 Nf6 4. Ng5 { Attacks f7 twice. } 4... d5 5. exd5 Na5
+$1 { The principled reply: Black gives a pawn for rapid development. } 6. Bb5+
+c6 7. dxc6 bxc6 8. Be2 h6 9. Nf3 e4 10. Ne5 Bd6 11. d4 exd3 12. Nxd3 Qc7
+{ Black has excellent compensation for the pawn: a lead in development and pressure on the kingside. }
+*
+
+[Event "Italian Game: Giuoco Piano"]
+[Site "Club Openings Database (to ~1500)"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Two Knights: the Fried Liver (5...Nxd5? 6.Nxf7)"]
+[Black "Italian Game"]
+[Result "*"]
+[ECO "C50-C54"]
+[Opening "Italian Game: Giuoco Piano"]
+[Variation "Two Knights: the Fried Liver (5...Nxd5? 6.Nxf7)"]
+[Annotator "Level 1000 | for both"]
+
+1. e4 e5 2. Nf3 Nc6 3. Bc4 Nf6 4. Ng5 d5 5. exd5 Nxd5 $2
+{ Natural but risky; 5...Na5 is correct. } 6. Nxf7 $1
+{ The Fried Liver sacrifice. } 6... Kxf7 7. Qf3+ Ke6 8. Nc3 Nb4 9. a3 Nxc2+ 10.
+Kd1 Nxa1 11. Nxd5
+{ White's attack on the exposed king is decisive in practice. Black players: play 5...Na5. }
+*
+
+[Event "Italian Game: Giuoco Piano"]
+[Site "Club Openings Database (to ~1500)"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Evans Gambit"]
+[Black "Italian Game"]
+[Result "*"]
+[ECO "C50-C54"]
+[Opening "Italian Game: Giuoco Piano"]
+[Variation "Evans Gambit"]
+[Annotator "Level 1000 | for both"]
+
+1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 4. b4 $5 { A pawn to gain time for c3 and d4. }
+4... Bxb4 5. c3 Ba5 6. d4 exd4 7. O-O Nge7
+{ Black prepares ...d5 to return the pawn safely. } 8. cxd4 d5 $1 9. exd5 Nxd5
+{ Black returns the pawn and reaches an equal position with a safe king. } *

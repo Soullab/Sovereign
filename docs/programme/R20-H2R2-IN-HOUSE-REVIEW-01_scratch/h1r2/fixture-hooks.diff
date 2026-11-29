@@ -1,0 +1,36 @@
+--- cand/tests/cabin/r20-h1r2-test-fixture.mjs	2026-10-26 20:45:37
++++ cand/tests/cabin/scratch-fixture.mjs	2026-10-26 20:48:11
+@@ -51,7 +51,7 @@
+   };
+ }
+ 
+-export function createR20H1R2Fixture(api, options = {}) {
++export function createR20H1R2FixtureScratch(api, options = {}) {
+   const rootKeys = generateKeyPairSync('ed25519');
+   const localKeys = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+   const domains = options.domains || [
+@@ -63,6 +63,7 @@
+     domains.map(domain => [domain, domainKeySet()]),
+   );
+ 
++  if (options.mutateKeys) options.mutateKeys({ domainKeys, rootKeys, localKeys });
+   const rootPem = publicKeyPem(rootKeys.publicKey);
+   const rootSha256 = publicKeySha256(rootKeys.publicKey);
+   const localPem = publicKeyPem(localKeys.publicKey);
+@@ -127,7 +128,7 @@
+     );
+   }
+ 
+-  const trustRecord = buildTrustRecord();
++  const trustRecord = buildTrustRecord(options.trustOverrides || {});
+   const trustEnvelope = signTrustRecord(trustRecord);
+   const trust = api.admitCabinR20TrustConfiguration(
+     trustEnvelope,
+@@ -284,6 +285,7 @@
+         mode: 'COMPLIANCE',
+         retainUntil: retainUntil.toISOString(),
+       };
++      if (options.providerMutate) options.providerMutate(providerObjectLock, domain);
+       const pinRecord = {
+         protocol: api.CABIN_R20_DOMAIN_PIN_PROTOCOL,
+         purpose: 'erasure-completion',

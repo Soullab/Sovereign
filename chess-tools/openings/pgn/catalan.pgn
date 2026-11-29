@@ -1,0 +1,15 @@
+[Event "Catalan Opening"]
+[Site "Club Openings Database (to ~1500)"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Open Catalan"]
+[Black "Catalan"]
+[Result "*"]
+[ECO "E01-E09"]
+[Opening "Catalan Opening"]
+[Variation "Open Catalan"]
+[Annotator "Level 1500 | for white"]
+
+1. d4 Nf6 2. c4 e6 3. g3 d5 4. Bg2 Be7 5. Nf3 O-O 6. O-O dxc4 7. Qc2 a6 8. Qxc4
+b5 9. Qc2 Bb7
+{ Black has solved the c8-bishop; White has a small, lasting edge. } *
