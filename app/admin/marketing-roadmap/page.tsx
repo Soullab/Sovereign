@@ -4,24 +4,54 @@
  * Admin: Soullab Strategic Marketing Roadmap (proposal for review).
  *
  * The roadmap content is fetched from the admin-guarded API route and is never
- * bundled into this client file. Checkmarks and Studio statuses are planning
- * notes kept in this browser's localStorage only: they write nothing to the
- * server and authorize nothing.
+ * bundled into this client file. Checkmarks and Studio statuses are SHARED planning
+ * notes (MKT-CC-01): saved on the server with who changed them and when, so the
+ * founder and the Marketing Director see the same board. They authorize nothing;
+ * each Studio's release stays with its owner issue.
+ *
+ * Earlier versions kept these notes in this browser's localStorage. Those notes are
+ * never uploaded automatically: the page offers a one-time import the person reviews
+ * and confirms, and never deletes the browser copy.
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, ClipboardCopy, Map as MapIcon, Palette, RefreshCw } from 'lucide-react';
 import { adminFetch } from '@/lib/admin/adminFetch';
-import type { StrategicRoadmap } from '@/lib/marketing/strategicRoadmap2027';
+import type { PlanningStatus, StrategicRoadmap } from '@/lib/marketing/strategicRoadmap2027';
+
+type Entry = { version: string; changedAt: string; changedByRole: string | null };
+type TaskEntry = Entry & { done: boolean };
+type StudioEntry = Entry & { status: PlanningStatus };
+type SharedState = { tasks: Record<string, TaskEntry>; studios: Record<string, StudioEntry> };
 
 type Payload = {
   standing: { status: 'proposal'; ratified: boolean; notice: string };
   roadmap: StrategicRoadmap;
+  state: SharedState | null;
+  stateError: string | null;
+  canEdit: boolean;
+  role: string;
 };
 
-const CHECKS_KEY = 'soullab_admin_marketing_plan_checks';
-const STATUS_KEY = 'soullab_admin_marketing_studio_status';
+type Change =
+  | { kind: 'task'; id: string; done: boolean }
+  | { kind: 'studio'; id: string; status: PlanningStatus };
+
+/** Pre-MKT-CC-01 browser-only keys. Read for the import offer; never written or deleted. */
+const LEGACY_CHECKS_KEY = 'soullab_admin_marketing_plan_checks';
+const LEGACY_STATUS_KEY = 'soullab_admin_marketing_studio_status';
+/** Remembers that this browser's old notes were imported or set aside, so the offer isn't repeated. */
+const LEGACY_HANDLED_KEY = 'soullab_admin_marketing_legacy_handled';
+
+const ROLE_LABEL: Record<string, string> = { founder: 'Founder', cto: 'CTO', operations: 'Operations' };
+
+function who(entry: Entry | undefined): string {
+  if (!entry) return '';
+  const role = entry.changedByRole ? ROLE_LABEL[entry.changedByRole] ?? entry.changedByRole : 'Someone';
+  const when = new Date(entry.changedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+  return `${role} · ${when}`;
+}
 
 const STATUS_OPTIONS = [
   { value: 'unassessed', label: 'Unassessed', cls: 'border-white/15 bg-white/[0.03]' },
@@ -40,12 +70,44 @@ function loadJson<T>(key: string, fallback: T): T {
   }
 }
 
-function saveJson(key: string, value: unknown) {
+function markLegacyHandled() {
   try {
-    window.localStorage.setItem(key, JSON.stringify(value));
+    window.localStorage.setItem(LEGACY_HANDLED_KEY, new Date().toISOString());
   } catch {
-    /* storage unavailable: planning notes simply are not kept */
+    /* storage unavailable: the offer may simply appear again */
   }
+}
+
+/**
+ * The notes this browser kept before progress was shared, mapped to stable ids, that differ
+ * from what is shared now. Positional keys are mapped against today's roadmap.
+ */
+function legacyDifferences(rm: StrategicRoadmap, state: SharedState): Change[] {
+  try {
+    if (window.localStorage.getItem(LEGACY_HANDLED_KEY)) return [];
+  } catch {
+    return [];
+  }
+  const out: Change[] = [];
+  const checks = loadJson<Record<string, boolean>>(LEGACY_CHECKS_KEY, {});
+  rm.plan.forEach((m) =>
+    m.weeks.forEach((w, wi) =>
+      w.tasks.forEach((t, ti) => {
+        const local = checks[`${m.id}-${wi}-${ti}`];
+        if (typeof local === 'boolean' && local !== (state.tasks[t.id]?.done ?? false)) {
+          out.push({ kind: 'task', id: t.id, done: local });
+        }
+      }),
+    ),
+  );
+  const statuses = loadJson<Record<string, string>>(LEGACY_STATUS_KEY, {});
+  rm.studios.forEach((s) => {
+    const local = statuses[s.name] as PlanningStatus | undefined;
+    if (local && local !== (state.studios[s.id]?.status ?? 'unassessed')) {
+      out.push({ kind: 'studio', id: s.id, status: local });
+    }
+  });
+  return out;
 }
 
 async function copyText(text: string): Promise<boolean> {
@@ -107,9 +169,16 @@ export default function MarketingRoadmapAdminPage() {
   const [phase, setPhase] = useState<'loading' | 'ready' | 'error'>('loading');
   const [error, setError] = useState('');
   const [month, setMonth] = useState<'dec' | 'jan' | 'feb'>('dec');
-  const [checks, setChecks] = useState<Record<string, boolean>>({});
-  const [status, setStatus] = useState<Record<string, string>>({});
+  const [shared, setShared] = useState<SharedState>({ tasks: {}, studios: {} });
+  const [pending, setPending] = useState<Record<string, boolean>>({});
+  const [legacy, setLegacy] = useState<Change[]>([]);
+  const [importing, setImporting] = useState(false);
   const [toast, setToast] = useState('');
+
+  const flash = (msg: string) => {
+    setToast(msg);
+    window.setTimeout(() => setToast(''), 3500);
+  };
 
   const load = useCallback(async () => {
     setPhase('loading');
@@ -122,7 +191,11 @@ export default function MarketingRoadmapAdminPage() {
         return;
       }
       if (!res.ok) throw new Error(String(res.status));
-      setPayload((await res.json()) as Payload);
+      const body = (await res.json()) as Payload;
+      setPayload(body);
+      const state = body.state ?? { tasks: {}, studios: {} };
+      setShared(state);
+      setLegacy(body.state && body.canEdit ? legacyDifferences(body.roadmap, state) : []);
       setPhase('ready');
     } catch {
       setError('The roadmap could not be loaded just now. Try Refresh.');
@@ -131,40 +204,91 @@ export default function MarketingRoadmapAdminPage() {
   }, []);
 
   useEffect(() => {
-    setChecks(loadJson(CHECKS_KEY, {}));
-    setStatus(loadJson(STATUS_KEY, {}));
     void load();
   }, [load]);
 
-  const flash = (msg: string) => {
-    setToast(msg);
-    window.setTimeout(() => setToast(''), 2500);
-  };
-
   const rm = payload?.roadmap;
+  const canEdit = !!payload?.canEdit && !!payload?.state;
   const totalTasks = useMemo(
     () => (rm ? rm.plan.reduce((n, m) => n + m.weeks.reduce((k, w) => k + w.tasks.length, 0), 0) : 0),
     [rm],
   );
-  const doneTasks = Object.values(checks).filter(Boolean).length;
+  const doneTasks = Object.values(shared.tasks).filter((t) => t.done).length;
+  const statusOf = (studioId: string): PlanningStatus => shared.studios[studioId]?.status ?? 'unassessed';
   const counts = useMemo(() => {
     const c: Record<string, number> = {};
     (rm?.studios ?? []).forEach((s) => {
-      const v = status[s] ?? 'unassessed';
+      const v = shared.studios[s.id]?.status ?? 'unassessed';
       c[v] = (c[v] ?? 0) + 1;
     });
     return c;
-  }, [rm, status]);
+  }, [rm, shared]);
 
-  const toggle = (id: string, value: boolean) => {
-    const next = { ...checks, [id]: value };
-    setChecks(next);
-    saveJson(CHECKS_KEY, next);
+  /** Saves one change against the version this page last saw. Returns false if it wasn't saved. */
+  const save = async (change: Change, via?: 'browser-import'): Promise<boolean> => {
+    const key = `${change.kind}:${change.id}`;
+    const map = change.kind === 'task' ? shared.tasks : shared.studios;
+    setPending((p) => ({ ...p, [key]: true }));
+    try {
+      const res = await adminFetch('/api/admin/marketing-roadmap', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...change, expectedVersion: map[change.id]?.version ?? null, ...(via ? { via } : {}) }),
+      });
+      const body = (await res.json().catch(() => ({}))) as { entry?: Entry; current?: Entry | null; error?: string };
+      if (res.ok && body.entry) {
+        setShared((s) =>
+          change.kind === 'task'
+            ? { ...s, tasks: { ...s.tasks, [change.id]: body.entry as TaskEntry } }
+            : { ...s, studios: { ...s.studios, [change.id]: body.entry as StudioEntry } },
+        );
+        return true;
+      }
+      if (res.status === 409) {
+        setShared((s) => {
+          if (change.kind === 'task') {
+            const tasks = { ...s.tasks };
+            if (body.current) tasks[change.id] = body.current as TaskEntry; else delete tasks[change.id];
+            return { ...s, tasks };
+          }
+          const studios = { ...s.studios };
+          if (body.current) studios[change.id] = body.current as StudioEntry; else delete studios[change.id];
+          return { ...s, studios };
+        });
+        flash('Someone else changed this just now. Showing their change; nothing of yours was saved.');
+        return false;
+      }
+      flash(body.error ?? 'That change could not be saved.');
+      return false;
+    } catch {
+      flash('That change could not be saved. Check your connection and try again.');
+      return false;
+    } finally {
+      setPending((p) => {
+        const next = { ...p };
+        delete next[key];
+        return next;
+      });
+    }
   };
-  const setStudio = (studio: string, value: string) => {
-    const next = { ...status, [studio]: value };
-    setStatus(next);
-    saveJson(STATUS_KEY, next);
+
+  const importLegacy = async () => {
+    setImporting(true);
+    let saved = 0;
+    for (const change of legacy) if (await save(change, 'browser-import')) saved += 1;
+    setImporting(false);
+    if (saved === legacy.length) {
+      markLegacyHandled();
+      setLegacy([]);
+      flash(`Imported ${saved} planning note${saved === 1 ? '' : 's'} from this browser.`);
+    } else {
+      flash(`Imported ${saved} of ${legacy.length}. The rest changed meanwhile; refresh to review them.`);
+    }
+  };
+
+  const keepLegacyLocal = () => {
+    markLegacyHandled();
+    setLegacy([]);
   };
 
   const copyPlan = async () => {
@@ -174,7 +298,7 @@ export default function MarketingRoadmapAdminPage() {
       out.push(`${m.label.toUpperCase()} — ${m.title}${m.draft ? ' [draft to confirm]' : ''}`);
       m.weeks.forEach((w, wi) => {
         out.push(`  Week ${wi + 1}: ${w.title}`);
-        w.tasks.forEach((t, ti) => out.push(`    [${checks[`${m.id}-${wi}-${ti}`] ? 'x' : ' '}] ${t}`));
+        w.tasks.forEach((t) => out.push(`    [${shared.tasks[t.id]?.done ? 'x' : ' '}] ${t.text}`));
       });
       out.push('');
     });
@@ -185,8 +309,22 @@ export default function MarketingRoadmapAdminPage() {
     if (!rm) return;
     const label = Object.fromEntries(STATUS_OPTIONS.map((o) => [o.value, o.label]));
     const out = ['Soullab Studio portfolio status (planning notes only; not authorization)', ''];
-    rm.studios.forEach((s) => out.push(`${s}: ${label[status[s] ?? 'unassessed']}`));
+    rm.studios.forEach((s) =>
+      out.push(`${s.name}: ${label[statusOf(s.id)]}${s.ownerIssue ? ` (release: #${s.ownerIssue})` : ' (no owner lane)'}`),
+    );
     flash((await copyText(out.join('\n'))) ? 'Status copied' : 'Copy was blocked by the browser');
+  };
+
+  const legacyLabel = (c: Change): string => {
+    if (!rm) return c.id;
+    if (c.kind === 'studio') {
+      const s = rm.studios.find((x) => x.id === c.id);
+      return `${s?.name ?? c.id} → ${STATUS_OPTIONS.find((o) => o.value === c.status)?.label ?? c.status}`;
+    }
+    for (const m of rm.plan) for (const w of m.weeks) for (const t of w.tasks) {
+      if (t.id === c.id) return `${c.done ? '✓' : '○'} ${t.text}`;
+    }
+    return c.id;
   };
 
   const current = rm?.plan.find((m) => m.id === month);
@@ -248,6 +386,33 @@ export default function MarketingRoadmapAdminPage() {
                 <div className="mb-1 font-semibold text-amber-300">Proposal for review, not ratified</div>
                 {payload.standing.notice}
               </div>
+              {payload.stateError && (
+                <p className="rounded-xl border border-rose-400/30 bg-rose-400/10 p-4 text-sm text-rose-200">
+                  {payload.stateError} Checkmarks and statuses below are not showing shared progress, and changes are switched off until it loads. Try Refresh.
+                </p>
+              )}
+              {!payload.stateError && !payload.canEdit && (
+                <p className="rounded-xl border border-white/15 bg-white/[0.03] p-4 text-sm text-white/70">
+                  You can read shared progress but not change it: you are signed in with the shared admin password, which identifies no one. Sign in with your own admin account to make changes.
+                </p>
+              )}
+              {legacy.length > 0 && (
+                <div className="space-y-3 rounded-xl border border-teal-400/30 bg-teal-400/10 p-4 text-sm text-teal-50">
+                  <div className="font-semibold text-teal-200">This browser has {legacy.length} planning note{legacy.length === 1 ? '' : 's'} from before progress was shared</div>
+                  <p className="text-teal-50/80">They differ from the shared board. Importing saves them under your name, as if you made each change now. Nothing is imported unless you choose to, and this browser&apos;s copy is left in place.</p>
+                  <ul className="max-h-48 space-y-1 overflow-y-auto font-mono text-xs text-teal-50/80">
+                    {legacy.map((c) => <li key={`${c.kind}:${c.id}`}>{legacyLabel(c)}</li>)}
+                  </ul>
+                  <div className="flex flex-wrap gap-2">
+                    <button type="button" disabled={importing} onClick={() => void importLegacy()} className="rounded-lg bg-teal-400/20 px-3 py-2 text-xs font-medium text-teal-50 hover:bg-teal-400/30 disabled:opacity-50">
+                      {importing ? 'Importing…' : `Import ${legacy.length} to the shared board`}
+                    </button>
+                    <button type="button" disabled={importing} onClick={keepLegacyLocal} className="rounded-lg border border-white/15 px-3 py-2 text-xs text-white/70 hover:bg-white/5 disabled:opacity-50">
+                      Don&apos;t import
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
 
             <Section num="§1" title="The twelve-month roadmap" note="Proposed planning windows. Campaign activation depends on verified product readiness, approved offerings and release authorization.">
@@ -303,18 +468,24 @@ export default function MarketingRoadmapAdminPage() {
                         <div key={w.title} className="space-y-2 rounded-lg border border-white/10 p-3">
                           <div className="font-mono text-[11px] uppercase tracking-wider text-white/40">Week {wi + 1}</div>
                           <h4 className="text-sm font-semibold">{w.title}</h4>
-                          {w.tasks.map((t, ti) => {
-                            const id = `${current.id}-${wi}-${ti}`;
+                          {w.tasks.map((t) => {
+                            const entry = shared.tasks[t.id];
+                            const done = !!entry?.done;
+                            const busy = !!pending[`task:${t.id}`];
                             return (
-                              <label key={id} htmlFor={id} className="flex cursor-pointer items-start gap-2 text-sm leading-snug">
+                              <label key={t.id} htmlFor={t.id} className={`flex items-start gap-2 text-sm leading-snug ${canEdit ? 'cursor-pointer' : 'cursor-default'}`}>
                                 <input
-                                  id={id}
+                                  id={t.id}
                                   type="checkbox"
-                                  checked={!!checks[id]}
-                                  onChange={(e) => toggle(id, e.target.checked)}
+                                  checked={done}
+                                  disabled={!canEdit || busy}
+                                  onChange={(e) => void save({ kind: 'task', id: t.id, done: e.target.checked })}
                                   className="mt-0.5 accent-teal-400"
                                 />
-                                <span className={checks[id] ? 'text-white/40 line-through' : 'text-white/80'}>{t}</span>
+                                <span>
+                                  <span className={done ? 'text-white/40 line-through' : 'text-white/80'}>{t.text}</span>
+                                  {entry && <span className="block font-mono text-[10px] text-white/35">{done ? 'done' : 'reopened'} · {who(entry)}</span>}
+                                </span>
                               </label>
                             );
                           })}
@@ -326,9 +497,6 @@ export default function MarketingRoadmapAdminPage() {
                 <div className="flex flex-wrap items-center gap-3">
                   <button type="button" onClick={() => void copyPlan()} className="flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-xs text-white/70 hover:bg-white/5 hover:text-white">
                     <ClipboardCopy className="h-3.5 w-3.5" /> Copy complete 90-day plan
-                  </button>
-                  <button type="button" onClick={() => { setChecks({}); saveJson(CHECKS_KEY, {}); }} className="rounded-lg border border-white/10 px-3 py-2 text-xs text-white/50 hover:bg-white/5 hover:text-white">
-                    Clear my checkmarks
                   </button>
                   <span aria-live="polite" className="text-xs text-emerald-300">{toast}</span>
                 </div>
@@ -429,7 +597,7 @@ export default function MarketingRoadmapAdminPage() {
               />
             </Section>
 
-            <Section num="§12" title="Marketing Command Center" note="Planning prototype. Every Studio starts unassessed. Statuses are planning notes kept in this browser; they do not authorize or activate campaigns.">
+            <Section num="§12" title="Marketing Command Center" note="Every Studio starts unassessed. Statuses are shared planning notes; they do not authorize or activate campaigns. Each Studio's release is decided in its owner issue.">
               <div className="space-y-4 rounded-xl border border-white/10 bg-white/[0.02] p-4">
                 <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
                   {[
@@ -445,21 +613,33 @@ export default function MarketingRoadmapAdminPage() {
                   ))}
                 </div>
                 <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-5">
-                  {rm.studios.map((s, i) => {
-                    const v = status[s] ?? 'unassessed';
+                  {rm.studios.map((s) => {
+                    const v = statusOf(s.id);
+                    const entry = shared.studios[s.id];
                     const opt = STATUS_OPTIONS.find((o) => o.value === v) ?? STATUS_OPTIONS[0];
                     return (
-                      <div key={s} className="space-y-2">
-                        <div className={`flex h-20 items-end justify-center rounded-t-full border border-b-0 pb-3 text-center text-sm font-medium ${opt.cls}`}>{s}</div>
+                      <div key={s.id} className="space-y-2">
+                        <div className={`flex h-20 items-end justify-center rounded-t-full border border-b-0 pb-3 text-center text-sm font-medium ${opt.cls}`}>{s.name}</div>
                         <select
-                          id={`studio-status-${i}`}
-                          aria-label={`${s} status`}
+                          id={`studio-status-${s.id}`}
+                          aria-label={`${s.name} planning status`}
                           value={v}
-                          onChange={(e) => setStudio(s, e.target.value)}
-                          className="w-full rounded-md border border-white/10 bg-[#0d1117] px-2 py-1.5 text-xs text-white"
+                          disabled={!canEdit || !!pending[`studio:${s.id}`]}
+                          onChange={(e) => void save({ kind: 'studio', id: s.id, status: e.target.value as PlanningStatus })}
+                          className="w-full rounded-md border border-white/10 bg-[#0d1117] px-2 py-1.5 text-xs text-white disabled:opacity-60"
                         >
                           {STATUS_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                         </select>
+                        {entry && <div className="font-mono text-[10px] text-white/35">{who(entry)}</div>}
+                        <div className="text-[11px] text-white/45">
+                          {s.ownerIssue ? (
+                            <a href={`https://github.com/Soullab/Sovereign/issues/${s.ownerIssue}`} target="_blank" rel="noreferrer" className="underline decoration-white/20 hover:text-white">
+                              Release decided in #{s.ownerIssue}
+                            </a>
+                          ) : (
+                            'No owner lane yet: vision storytelling only'
+                          )}
+                        </div>
                       </div>
                     );
                   })}
