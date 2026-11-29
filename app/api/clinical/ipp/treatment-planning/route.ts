@@ -1,4 +1,5 @@
 export const dynamic = 'force-dynamic';
+import { CLINICAL_IPP_HOLD, clinicalIppHoldResponse } from '@/lib/clinical/ippClinicalHold';
 import { NextRequest, NextResponse } from 'next/server';
 
 export const revalidate = false;
@@ -128,6 +129,8 @@ type Element = 'earth' | 'water' | 'fire' | 'air' | 'aether';
 type TheoreticalOrientation = 'attachment' | 'trauma_informed' | 'cognitive_behavioral' | 'systemic' | 'mindfulness' | 'somatic' | 'ipp_specific';
 
 export async function POST(request: NextRequest) {
+  // CLINICAL-IPP-HOLD (W-2): deliberate, unconditional refusal. See lib/clinical/ippClinicalHold.ts.
+  if (CLINICAL_IPP_HOLD) return clinicalIppHoldResponse();
   try {
     const body: TreatmentPlanRequest = await request.json();
     const {
