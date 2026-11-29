@@ -104,8 +104,12 @@ describe('AUTHOR-FIRST Class A design falsifier — explicitly NOT wired to pers
   });
   it('preserves original CRLF/Unicode and refuses UTF-16 mistaken offsets', () => {
     expect(review()).toEqual({ status: 'candidate_only_NOT_AUTHORIZED' });
+    /* R2 (#1800, founder ruling 2026-11-29 "Yes, update it"): the shifted
+       range now lands inside a character, so it is refused one step earlier,
+       as an invalid selection rather than a text mismatch. Still refused;
+       never accepted. */
     expect(review({ range: { start: start + 1, end: end + 1 } }))
-      .toEqual(refused('selection_mismatch'));
+      .toEqual(refused('invalid_selection'));
     expect(review({ heldText: '🜂 turns.\n' })).toEqual(refused('selection_mismatch'));
   });
   it('rejects an ambiguous repeated phrase even when its characters match', () => {
