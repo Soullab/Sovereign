@@ -23,6 +23,13 @@ on:
   pull_request:
     types: [opened, edited, synchronize, reopened, ready_for_review, labeled, unlabeled]
 
+# Supersede stale PR runs only (CI-PR-CONCURRENCY-01, 2026-11-29). A newer push to the
+# same PR cancels the older run; push runs on canonical are grouped by exact SHA and
+# never cancelled, preserving the per-SHA witness (CI-EXACT-SHA-CHECKS-01).
+concurrency:
+  group: covenant-gates-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   covenant-gates:
     runs-on: ubuntu-latest
