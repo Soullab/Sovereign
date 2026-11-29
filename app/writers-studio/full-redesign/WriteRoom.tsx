@@ -69,6 +69,51 @@ export type WriteRoomData = {
   unsaved: string;
 };
 
+const isHigh = (c: number) => c >= 0xd800 && c <= 0xdbff;
+const isLow = (c: number) => c >= 0xdc00 && c <= 0xdfff;
+/** True when `i` falls between the two halves of a surrogate pair or of CRLF. */
+const splitsUnit = (raw: string, i: number) => i > 0 && i < raw.length
+  && ((isHigh(raw.charCodeAt(i - 1)) && isLow(raw.charCodeAt(i))) || raw.slice(i - 1, i + 1) === '\r\n');
+
+/**
+ * R1 (#1800, Phase 0 crossing X1): the raw span a Backspace/Delete removes.
+ *
+ * A deletion may never split a character. Before this, a collapsed Backspace
+ * removed one UTF-16 code unit, so one keystroke after an emoji left a lone
+ * surrogate: text PostgreSQL cannot store.
+ *
+ * The browser's own target range is preferred, because native deletion already
+ * follows each script's convention (a whole emoji family; one Devanagari or
+ * Arabic vowel sign at a time). It is trusted only when it ends (backward) or
+ * starts (forward) at the caret and neither boundary splits a surrogate pair
+ * or CRLF. Otherwise: one whole code point, or CRLF as a pair.
+ */
+export function deletionSpan(
+  raw: string,
+  start: number,
+  end: number,
+  direction: 'backward' | 'forward',
+  target: readonly [number, number] | null,
+): [number, number] {
+  if (start !== end) return [start, end];
+  const caret = start;
+  if (target && target[0] < target[1] && target[0] >= 0 && target[1] <= raw.length
+    && (direction === 'backward' ? target[1] === caret : target[0] === caret)
+    && !splitsUnit(raw, target[0]) && !splitsUnit(raw, target[1])) {
+    return [target[0], target[1]];
+  }
+  if (direction === 'backward') {
+    if (caret === 0) return [caret, caret];
+    const step = raw.slice(caret - 2, caret) === '\r\n'
+      || (caret >= 2 && isLow(raw.charCodeAt(caret - 1)) && isHigh(raw.charCodeAt(caret - 2))) ? 2 : 1;
+    return [caret - step, caret];
+  }
+  if (caret >= raw.length) return [caret, caret];
+  const step = raw.slice(caret, caret + 2) === '\r\n'
+    || (isHigh(raw.charCodeAt(caret)) && isLow(raw.charCodeAt(caret + 1))) ? 2 : 1;
+  return [caret, caret + step];
+}
+
 export type WriteRoomReadback = {
   sectionId: string;
   requestedBody: string;
@@ -711,12 +756,24 @@ const Editor = memo(function Editor({
       return Object.entries(counts).sort((a,b) => b[1]-a[1])[0]![0];
     };
     const normalizeInsertedEols = (value: string) => value.replace(/\r\n?/g, '\n').replace(/\n/g, dominantEol(canonicalRef.current));
-    const commit = (type: string, data: string | null) => {
+    const commit = (type: string, data: string | null, targetRange?: StaticRange | null) => {
       const range = selected();
       if (!range) { root.dataset.j7Reconcile = 'unmapped-selection'; return false; }
       let [start, end] = range;
       let insert = '';
       const raw = canonicalRef.current;
+      // The browser's own deletion extent (one emoji family, one Devanagari
+      // vowel sign, …), mapped to raw offsets. deletionSpan decides whether
+      // it can be trusted; it never is when it would split a character.
+      let target: [number, number] | null = null;
+      const projection = projectionRef.current;
+      if (targetRange && projection?.ok) {
+        const s = domPointToNormalized(root, targetRange.startContainer, targetRange.startOffset);
+        const e = domPointToNormalized(root, targetRange.endContainer, targetRange.endOffset);
+        const sRaw = s === null ? undefined : projection.normalizedBoundaryToRaw[s];
+        const eRaw = e === null ? undefined : projection.normalizedBoundaryToRaw[e];
+        if (sRaw !== undefined && eRaw !== undefined) target = [Math.min(sRaw, eRaw), Math.max(sRaw, eRaw)];
+      }
       switch (type) {
         case 'insertText':
         case 'insertReplacementText':
@@ -728,16 +785,10 @@ const Editor = memo(function Editor({
         case 'insertParagraph':
           insert = dominantEol(raw); break;
         case 'deleteContentBackward':
-          if (start === end && start > 0) {
-            if (raw.slice(start-2,start) === '\r\n') start -= 2;
-            else start -= 1;
-          }
+          [start, end] = deletionSpan(raw, start, end, 'backward', target);
           break;
         case 'deleteContentForward':
-          if (start === end && end < raw.length) {
-            if (raw.slice(end,end+2) === '\r\n') end += 2;
-            else end += 1;
-          }
+          [start, end] = deletionSpan(raw, start, end, 'forward', target);
           break;
         case 'deleteByCut':
         case 'deleteContent':
@@ -775,7 +826,8 @@ const Editor = memo(function Editor({
         return;
       }
       if (event.inputType === 'insertFromPaste') return;
-      const committed = commit(event.inputType, event.data);
+      const committed = commit(event.inputType, event.data,
+        typeof event.getTargetRanges === 'function' ? event.getTargetRanges()[0] ?? null : null);
       // Unsupported operations are refused rather than allowed to mutate a
       // DOM model that cannot be reconciled to canonical source.
       event.preventDefault();
