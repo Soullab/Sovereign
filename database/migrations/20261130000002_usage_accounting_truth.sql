@@ -12,6 +12,9 @@
 -- Additive only: one view, one table, one trigger. No existing row is changed.
 -- Order-independent: guarded on the tables it reads.
 
+BEGIN;
+SET LOCAL lock_timeout = '5s';
+
 DO $$
 BEGIN
   IF to_regclass('public.conversation_turns') IS NULL THEN
@@ -73,3 +76,5 @@ BEGIN
     RAISE EXCEPTION 'usage_daily_aggregate must not carry an identity or content column';
   END IF;
 END $$;
+
+COMMIT;
