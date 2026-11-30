@@ -1,0 +1,21 @@
+-- Rollback for 20261130000001_astrology_studio_release_evidence.sql (ASTRO-PRO-04 evidence frame).
+--
+-- Refuses if any release row exists: release records and their append-only evidence
+-- are the stewardship history. Export them deliberately first.
+-- With the tables gone the admin evidence route fails closed (500); no member surface reads them.
+BEGIN;
+SET LOCAL lock_timeout = '5s';
+
+DO $$
+BEGIN
+  IF to_regclass('public.astrology_studio_releases') IS NOT NULL
+     AND EXISTS (SELECT 1 FROM astrology_studio_releases) THEN
+    RAISE EXCEPTION 'Refusing rollback: astrology_studio_releases has rows (stewardship history). Export them deliberately first.';
+  END IF;
+END $$;
+
+DROP TABLE IF EXISTS astrology_studio_metric_snapshots;
+DROP TABLE IF EXISTS astrology_studio_release_evidence;
+DROP TABLE IF EXISTS astrology_studio_releases;
+
+COMMIT;

@@ -176,6 +176,7 @@ export default function AdminPage() {
               {[
                 { label: 'Monitor', href: '/admin/monitor' },
                 { label: 'Writer’s Studio', href: '/admin/writers-studio' },
+                { label: 'Astrology Studio', href: '/admin/astrology-studio' },
                 { label: 'Marketing Roadmap', href: '/admin/marketing-roadmap' },
                 { label: 'Creative Field', href: '/admin/creative-field' },
                 { label: 'Platform Pulse', href: '/admin/activity-feed' },
