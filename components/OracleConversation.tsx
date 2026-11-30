@@ -73,6 +73,7 @@ import { ConsciousnessComputingPrompt } from './ConsciousnessComputingPrompt';
 import { QuickSettingsSheet } from './QuickSettingsSheet';
 import { SoulprintMetricsWidget } from './SoulprintMetricsWidget';
 import { ModernTextInput } from './ui/ModernTextInput';
+import AdultConfirmationGate from './safety/AdultConfirmationGate';
 import { MotionState, CoherenceShift } from './motion/MotionOrchestrator';
 import { OracleResponse, ConversationContext as OracleConversationContext } from '@/lib/oracle-response';
 // import { useElementalVoice } from '@/hooks/useElementalVoice'; // DISABLED - was causing OpenAI Realtime browser errors
@@ -1760,13 +1761,24 @@ export const OracleConversation: React.FC<OracleConversationProps> = ({
   //
   // Presentation-only: it never gates audio and never re-implements the mic
   // path. `isListening` remains authoritative for whether voice is actually live.
-  type MicRequestState = 'idle' | 'pending' | 'failed';
+  //
+  // `not_started` (2026-11-29, iOS "Still preparing…" hang): the tap was
+  // declined before activation began — MAIA still speaking/thinking, or the
+  // session not ready. That is an EVENT, not elapsed time, and it is not a
+  // failure: the member is told why and may tap again. `failed` stays reserved
+  // for an attempt that was made and ended without a live mic.
+  type MicRequestState = 'idle' | 'pending' | 'not_started' | 'failed';
   const [micRequestState, setMicRequestState] = useState<MicRequestState>('idle');
   const [micPreparingLong, setMicPreparingLong] = useState(false);
+  // The reason shown under the button when a tap did not lead to listening.
+  const [micRequestNote, setMicRequestNote] = useState<string | null>(null);
+  // Read by the voice-status callback, which must only resolve a PENDING tap.
+  const micRequestStateRef = useRef<MicRequestState>('idle');
+  micRequestStateRef.current = micRequestState;
 
   // Confirmation by the real event: listening actually started.
   useEffect(() => {
-    if (isListening) { setMicRequestState('idle'); setMicPreparingLong(false); }
+    if (isListening) { setMicRequestState('idle'); setMicPreparingLong(false); setMicRequestNote(null); }
   }, [isListening]);
 
   // Elapsed time qualifies the wait. It does NOT conclude failure.
@@ -8211,12 +8223,20 @@ I'm not sure what I'm feeling yet.`;
     }
     setIsMuted(false);
     lastSendWasVoiceRef.current = true;
+    setMicRequestNote(null);
     setMicRequestState('pending');
     enableAudio().then(() => {
       setTimeout(async () => {
         if (voiceSession.state.capabilities.canStartListening) {
-          await voiceSession.methods.startListening('speak_button_gesture');
-          console.log('🎤 [mode] Speak tapped — mic armed');
+          try {
+            await voiceSession.methods.startListening('speak_button_gesture');
+            console.log('🎤 [mode] Speak tapped — mic armed');
+          } catch (err) {
+            // Authoritative failure event: the activation call itself threw.
+            console.warn('🎤 [mode] Speak tap: startListening threw', err);
+            setMicRequestNote('The microphone did not start. Tap to try again.');
+            setMicRequestState('failed');
+          }
         } else {
           // NOT a failure. `canStartListening` is
           // `phase === 'idle' && !error && !isSpeaking && !isProcessing`
@@ -8226,21 +8246,29 @@ I'm not sure what I'm feeling yet.`;
           // "cannot" — and `failed` may only mean an event has
           // ESTABLISHED that activation failed.
           //
-          // The one authoritative signal here is the session's own
-          // recoverable-error phase; everything else stays `pending`,
-          // where elapsed time will soften the wording instead of
-          // concluding failure.
+          // The one authoritative failure signal here is the session's own
+          // recoverable-error phase. Otherwise this tap was simply NOT
+          // STARTED — that is an event (activation was not attempted), not a
+          // failure, and leaving it `pending` is what stranded members on
+          // "Still preparing…" with nothing in flight (iOS, 2026-11-29).
           const sessionError = voiceSession.state.error;
           console.warn('🎤 [mode] Speak tapped but canStartListening=false', {
             phase: voiceSession.state.phase,
             hasError: !!sessionError,
           });
-          if (sessionError) setMicRequestState('failed');
+          if (sessionError) {
+            setMicRequestNote('Voice hit a problem. Tap to try again.');
+            setMicRequestState('failed');
+          } else {
+            setMicRequestNote("MAIA isn't ready to listen yet. Tap again in a moment.");
+            setMicRequestState('not_started');
+          }
         }
       }, 100);
     }).catch((err) => {
-      // Authoritative failure event — the only route to 'failed'.
+      // Authoritative failure event.
       console.warn('🎤 [mode] Speak tap: enableAudio failed', err);
+      setMicRequestNote('Audio could not be enabled. Tap to try again.');
       setMicRequestState('failed');
     });
   };
@@ -8267,6 +8295,9 @@ I'm not sure what I'm feeling yet.`;
       style={isContainedPresentation ? { transform: 'translateZ(0)' } : undefined}
     >
       <div className="bg-soul-background absolute inset-0 pointer-events-none" aria-hidden="true" />
+      {/* 🔞 ADULTS-ONLY-01: one-time 18+ confirmation before the first turn. The
+          server enforces the same check on every MAIA chat route. */}
+      <AdultConfirmationGate />
       {musicCommandFeedback && (
         <div data-listen56-member-feedback="true" role="status" aria-live="polite"
           className="fixed bottom-48 left-1/2 -translate-x-1/2 z-[110] w-[min(92vw,640px)] rounded-xl border border-amber-300/30 bg-[#0b1720]/95 px-5 py-4 text-center text-sm leading-relaxed text-[#f1e3cd] shadow-xl"
@@ -9569,6 +9600,17 @@ I'm not sure what I'm feeling yet.`;
                 ? 'Listening'
                 : 'Tap to Speak'}
             </button>
+            {(micRequestState === 'failed' || micRequestState === 'not_started') && micRequestNote && (
+              <p
+                role="status"
+                aria-live="polite"
+                data-testid="mic-request-note"
+                className="mx-auto mt-1 max-w-xs px-3 text-[11px] leading-snug text-amber-100/75"
+                style={{ textShadow: '0 1px 2px rgba(0,0,0,0.45)' }}
+              >
+                {micRequestNote}
+              </p>
+            )}
           </div>
         )}
       </motion.div>
@@ -10805,6 +10847,13 @@ I'm not sure what I'm feeling yet.`;
               // surface where a voice failure actually reaches the member —
               // which is why a dead mic used to look exactly like a live one.
               console.warn(`🎙️ [voice-status] ${level} ${cause} (recoverable=${recoverable})`);
+              // A tap waiting on "Preparing to listen…" is resolved by this
+              // event: `info` = the tap was not started; anything else = the
+              // attempt ended without a live mic. Either way the member sees why.
+              if (micRequestStateRef.current === 'pending') {
+                setMicRequestNote(userMessage);
+                setMicRequestState(level === 'info' ? 'not_started' : 'failed');
+              }
               if (level === 'info') return; // expected stand-down: don't interrupt
 
               // A bounded automatic reconnect is NOT a user decision to leave

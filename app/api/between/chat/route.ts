@@ -103,6 +103,7 @@ import { detectIdeaCandidate } from '@/lib/consciousness/ideaDetection';
 import { logAINShapeTelemetry } from '@/lib/db/ainShapeTelemetry';
 import { assessAINResponseShape } from '@/lib/ai/quality/ainResponseShape';
 import { classifyAssistantTurn } from '@/lib/ai/quality/assistantTurnType';
+import { adultGateBody, getAdultStanding, guestAttestedFromRequest, guestStanding } from '@/lib/auth/adultStanding';
 
 // ═══════════════════════════════════════════════════════════════
 // CONTEXT PLUMBING HELPERS
@@ -985,6 +986,21 @@ export async function POST(req: NextRequest) {
     }
     const stableAnonId = isAnon ? (headerAnonId || effectiveUserId) : undefined;
     const selfletEligible = SELFLET_ALLOW_ANON || !isAnon;
+
+    // 🔞 ADULTS-ONLY-01 (founder rulings 2026-11-29; CT PA 26-15 § 6): the single
+    // adult check before MAIA cognition. Members: read from the verified session's
+    // row. Guests: the device's own confirmation. Fails closed.
+    {
+      const standing = authUserId
+        ? await getAdultStanding(authUserId)
+        : guestStanding(guestAttestedFromRequest(req, body));
+      if (standing !== 'adult') {
+        return withSessionCookie(
+          NextResponse.json(adultGateBody(standing), { status: 403 }),
+          sessionCookie
+        );
+      }
+    }
 
     // 🔒 ACTIVE SESSION: Mark this session as active (for maintenance mode tracking)
     await touchActiveSession({
