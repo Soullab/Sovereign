@@ -325,6 +325,51 @@ export const ROADMAP = {
   ],
   dependenciesNote: 'Requirements to evaluate against the existing architecture first, not instructions to create another application.',
 
+  /**
+   * MKT-CC-03 plain-language guide, for a founder working with marketers rather than being one.
+   * `openQuestions` are POINTERS to decisions recorded on their owner issues, transcribed from
+   * #2422 on 2026-11-29. They are not a decision record: rulings are made and kept on the issue.
+   */
+  guide: {
+    glossary: [
+      { term: 'Doorway', meaning: 'The public entrance for one Studio: the page and first experience a newcomer meets before they know anything else about Soullab.' },
+      { term: 'Doorway-led growth', meaning: 'Grow by opening one Studio at a time to the people it suits, instead of launching all of Soullab at once.' },
+      { term: 'Wave', meaning: 'A group of Studios launched together. Four waves are proposed across the year.' },
+      { term: 'Launch cycle', meaning: 'The same eight-week routine for every Studio. T is launch day; T−4 means four weeks before it and T+2 two weeks after.' },
+      { term: 'Readiness gate', meaning: 'The check that the product really works before anyone promotes it. Marketing can prepare early but cannot announce what is not ready.' },
+      { term: 'Readiness Register', meaning: 'The shared list of what each Studio can actually do today, kept by Product and Engineering.' },
+      { term: 'Acquisition', meaning: 'How new people find Soullab and arrive.' },
+      { term: 'Activation', meaning: 'Whether a newcomer reaches a first moment of real value, not just signs up.' },
+      { term: 'Conversion', meaning: 'The share of visitors who take the step you hoped for, such as starting a trial or paying.' },
+      { term: 'Retention', meaning: 'Whether people keep coming back in the weeks that follow.' },
+      { term: 'À la carte', meaning: 'Buying one Studio on its own instead of a whole membership.' },
+      { term: 'Bundle', meaning: 'A few Studios offered together. Here they are ideas to test, not products to build.' },
+      { term: 'Entitlement', meaning: "The system's record of what a member has access to. Changing it is engineering work, never a marketing setting." },
+      { term: 'Attribution', meaning: 'Knowing which campaign or channel brought someone in.' },
+      { term: 'Organic and paid', meaning: 'Organic is reach you earn through content, newsletters and partners. Paid is advertising, which is held until separately ruled.' },
+      { term: 'Baseline', meaning: 'The first real measurements. Targets are set only after there is one, so goals come from evidence, not hope.' },
+      { term: 'Messaging library', meaning: 'Approved wording about what each Studio is and does, so everyone describes it the same way and accurately.' },
+      { term: 'Claim layer', meaning: 'Whether a story is Live (working and witnessed), Designed (built or planned, not yet witnessed) or Vision. Only Live stories may be promoted publicly.' },
+    ],
+    openQuestions: [
+      { id: 'writers-price', question: "What will Writer's Studio cost?", where: 'STUDIO-A-LA-CARTE-01 R1, via #2422', issue: 2422 },
+      { id: 'writers-scope', question: "What exactly is in the Writer's Studio release?", where: "Writer's Studio owner record", issue: 1938 },
+      { id: 'revenue-unit', question: 'Should we build a way to record revenue? It needs its own approval because it changes the database.', where: '#2422', issue: 2422 },
+      { id: 'paid-spend', question: 'Will we spend money on advertising, and when?', where: 'MKT-D2, on #2422', issue: 2422 },
+      { id: 'deletion-claims', question: 'When may marketing promise that members can export or delete their work?', where: "MKT-D3, after Writer's Studio Gate 2 (#1938)", issue: 2422 },
+      { id: 'continuity-wording', question: "How may we describe MAIA's relational continuity in public? The proposed wording is not cleared yet.", where: 'Ruling 4, on #2422', issue: 2422 },
+    ],
+    openQuestionsAsOf: '2026-11-29',
+    studioWave: { maia: 1, writers: 1, astrology: 2, divination: 2, sound: 3, practices: 3, relationships: 4, community: 4, academies: 4 } as Record<string, number>,
+    studioNext: {
+      unassessed: 'Assess readiness with Product and Engineering and add it to the Readiness Register.',
+      preparing: 'Work through Prepare, Build, Introduce and Invite. Public promotion waits for the readiness gate.',
+      ready: 'Take it to the Product & Marketing Council for the readiness gate. Launch is decided on its owner issue.',
+      active: 'Run the two-week Understand and four-week Develop reviews.',
+      held: 'Held. It resumes only when someone records a new status.',
+    } as Record<PlanningStatus, string>,
+  },
+
   studios: [
     { id: 'maia', name: 'MAIA', ownerIssue: 1819 },
     { id: 'writers', name: "Writer's Studio", ownerIssue: 1938 },

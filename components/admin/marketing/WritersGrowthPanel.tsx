@@ -172,19 +172,19 @@ export default function WritersGrowthPanel() {
         </p>
       )}
       {!payload.stateError && !payload.canEdit && (
-        <p className="rounded-xl border border-white/15 bg-white/[0.03] p-4 text-sm text-white/70">
+        <p className="rounded-xl border border-maia-navy-600/70 bg-maia-navy-850/70 p-4 text-sm text-white/70">
           You can read the growth figures but not change them: the shared admin password identifies no one. Sign in with your own admin account to make changes.
         </p>
       )}
-      {message && <p className="rounded-xl border border-white/15 bg-white/[0.04] p-3 text-sm text-white/80">{message}</p>}
+      {message && <p className="rounded-xl border border-maia-navy-600/70 bg-maia-navy-850/70 p-3 text-sm text-white/80">{message}</p>}
 
       <div className="grid gap-3 sm:grid-cols-2">
-        <div className="rounded-xl border border-white/10 bg-white/[0.03] p-4">
+        <div className="rounded-xl border border-maia-navy-700/70 bg-maia-navy-850/70 p-4">
           <div className="font-mono text-[11px] uppercase tracking-wider text-white/45">Run rate at target</div>
           <div className="mt-1 text-2xl font-semibold">{fmt(runRate.target, 'usd_per_month')}</div>
           <div className="text-xs text-white/50">Target paying writers × planning price. Gross, before fees and taxes.</div>
         </div>
-        <div className="rounded-xl border border-white/10 bg-white/[0.03] p-4">
+        <div className="rounded-xl border border-maia-navy-700/70 bg-maia-navy-850/70 p-4">
           <div className="font-mono text-[11px] uppercase tracking-wider text-white/45">Run rate today</div>
           <div className="mt-1 text-2xl font-semibold">{fmt(runRate.actual, 'usd_per_month')}</div>
           <div className="text-xs text-white/50">Observed paying writers × planning price. Not revenue collected.</div>
@@ -193,10 +193,10 @@ export default function WritersGrowthPanel() {
 
       {groups.map((group) => (
         <div key={group} className="space-y-2">
-          <h3 className="font-mono text-xs uppercase tracking-widest text-teal-300">{GROUP_TITLE[group]}</h3>
-          <div className="overflow-x-auto rounded-xl border border-white/10">
+          <h3 className="font-mono text-xs uppercase tracking-widest text-amber-300">{GROUP_TITLE[group]}</h3>
+          <div className="overflow-x-auto rounded-xl border border-maia-navy-700/70">
             <table className="w-full text-left text-sm">
-              <thead className="bg-white/[0.04] font-mono text-[11px] uppercase tracking-wider text-white/45">
+              <thead className="bg-maia-navy-850/70 font-mono text-[11px] uppercase tracking-wider text-white/45">
                 <tr>
                   <th className="px-4 py-2.5 font-medium">Measure</th>
                   <th className="px-4 py-2.5 font-medium">Target</th>
@@ -214,7 +214,7 @@ export default function WritersGrowthPanel() {
                     ? `${Math.round((e.actual / e.target) * 100)}%`
                     : '—';
                   return (
-                    <tr key={m.id} className="border-t border-white/10 align-top">
+                    <tr key={m.id} className="border-t border-maia-navy-700/70 align-top">
                       <td className="px-4 py-2.5">
                         <div className="font-medium text-white">{m.label}</div>
                         {m.note && <div className="text-xs text-white/45">{m.note}</div>}
@@ -231,7 +231,7 @@ export default function WritersGrowthPanel() {
                               aria-label={`${m.label} ${field === 'target' ? 'target' : 'observed'}`}
                               value={d[field]}
                               onChange={(ev) => setDrafts((all) => ({ ...all, [m.id]: { ...d, [field]: ev.target.value } }))}
-                              className="w-28 rounded-md border border-white/15 bg-black/30 px-2 py-1 text-white"
+                              className="w-28 rounded-md border border-maia-navy-600/70 bg-maia-navy-950/60 px-2 py-1 text-white"
                             />
                           ) : (
                             <span className="text-white/70">{fmt(e?.[field] ?? null, m.unit)}</span>
@@ -246,7 +246,7 @@ export default function WritersGrowthPanel() {
                             type="button"
                             disabled={!!pending[m.id]}
                             onClick={() => void save(m)}
-                            className="mt-1 rounded-md bg-teal-400/20 px-2 py-1 text-xs font-medium text-teal-50 hover:bg-teal-400/30 disabled:opacity-50"
+                            className="mt-1 rounded-md bg-amber-400/20 px-2 py-1 text-xs font-medium text-amber-50 hover:bg-amber-400/30 disabled:opacity-50"
                           >
                             {pending[m.id] ? 'Saving…' : 'Save'}
                           </button>
@@ -262,12 +262,12 @@ export default function WritersGrowthPanel() {
       ))}
 
       <div className="space-y-2">
-        <h3 className="font-mono text-xs uppercase tracking-widest text-teal-300">Weekly rhythm</h3>
-        <div className="overflow-x-auto rounded-xl border border-white/10">
+        <h3 className="font-mono text-xs uppercase tracking-widest text-amber-300">Weekly rhythm</h3>
+        <div className="overflow-x-auto rounded-xl border border-maia-navy-700/70">
           <table className="w-full text-left text-sm">
             <tbody>
               {payload.rhythm.map((r) => (
-                <tr key={r.day} className="border-t border-white/10 first:border-t-0">
+                <tr key={r.day} className="border-t border-maia-navy-700/70 first:border-t-0">
                   <td className="px-4 py-2.5 font-medium text-white">{r.day}</td>
                   <td className="px-4 py-2.5 text-white/70">{r.focus}</td>
                   <td className="px-4 py-2.5 text-white/70">{r.deliverable}</td>

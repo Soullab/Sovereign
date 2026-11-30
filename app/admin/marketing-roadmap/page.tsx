@@ -18,6 +18,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, Calculator, ClipboardCopy, Map as MapIcon, Palette, RefreshCw } from 'lucide-react';
 import { adminFetch } from '@/lib/admin/adminFetch';
+import { MarketingFieldGuide } from '@/components/admin/marketing/MarketingFieldGuide';
+import { RoadmapYearTimeline } from '@/components/admin/marketing/RoadmapYearTimeline';
 import type { PlanningStatus, StrategicRoadmap } from '@/lib/marketing/strategicRoadmap2027';
 import WritersGrowthPanel from '@/components/admin/marketing/WritersGrowthPanel';
 
@@ -55,7 +57,7 @@ function who(entry: Entry | undefined): string {
 }
 
 const STATUS_OPTIONS = [
-  { value: 'unassessed', label: 'Unassessed', cls: 'border-white/15 bg-white/[0.03]' },
+  { value: 'unassessed', label: 'Unassessed', cls: 'border-maia-navy-600/70 bg-maia-navy-850/70' },
   { value: 'preparing', label: 'Preparing', cls: 'border-amber-400/40 bg-amber-400/10' },
   { value: 'ready', label: 'Ready for gate review', cls: 'border-teal-400/40 bg-teal-400/10' },
   { value: 'active', label: 'Marked active', cls: 'border-emerald-400/40 bg-emerald-400/10' },
@@ -124,8 +126,8 @@ function Section({ num, title, note, children }: { num?: string; title: string; 
   return (
     <section className="space-y-4">
       <div className="space-y-1">
-        {num && <div className="font-mono text-xs text-teal-300">{num}</div>}
-        <h2 className="text-xl font-semibold tracking-tight">{title}</h2>
+        {num && <div className="font-mono text-xs text-amber-300">{num}</div>}
+        <h2 className="font-cinzel text-xl font-semibold tracking-tight">{title}</h2>
         {note && <p className="max-w-3xl text-sm text-white/55">{note}</p>}
       </div>
       {children}
@@ -135,9 +137,9 @@ function Section({ num, title, note, children }: { num?: string; title: string; 
 
 function PhaseBand({ label, title, note }: { label: string; title: string; note?: string }) {
   return (
-    <div className="space-y-1 border-t border-white/10 pt-8">
+    <div className="space-y-1 border-t border-maia-navy-700/70 pt-8">
       <div className="font-mono text-xs uppercase tracking-widest text-amber-300/80">{label}</div>
-      <h2 className="text-2xl font-semibold tracking-tight">{title}</h2>
+      <h2 className="font-cinzel text-2xl font-semibold tracking-tight">{title}</h2>
       {note && <p className="max-w-3xl text-sm text-white/55">{note}</p>}
     </div>
   );
@@ -145,14 +147,14 @@ function PhaseBand({ label, title, note }: { label: string; title: string; note?
 
 function Table({ head, rows }: { head: string[]; rows: React.ReactNode[][] }) {
   return (
-    <div className="overflow-x-auto rounded-xl border border-white/10">
+    <div className="overflow-x-auto rounded-xl border border-maia-navy-700/70">
       <table className="w-full text-left text-sm">
         <thead className="bg-white/[0.04] font-mono text-[11px] uppercase tracking-wider text-white/45">
           <tr>{head.map((h) => <th key={h} className="px-4 py-2.5 font-medium">{h}</th>)}</tr>
         </thead>
         <tbody>
           {rows.map((r, i) => (
-            <tr key={i} className="border-t border-white/10 align-top">
+            <tr key={i} className="border-t border-maia-navy-700/70 align-top">
               {r.map((c, j) => (
                 <td key={j} className={`px-4 py-2.5 ${j === 0 ? 'font-medium text-white' : 'text-white/70'}`}>{c}</td>
               ))}
@@ -331,22 +333,22 @@ export default function MarketingRoadmapAdminPage() {
   const current = rm?.plan.find((m) => m.id === month);
 
   return (
-    <main className="min-h-screen bg-[#0d1117] text-white">
-      <header className="sticky top-0 z-20 border-b border-white/10 bg-[#0d1117]/90 backdrop-blur">
+    <main className="min-h-screen bg-maia-navy-900 text-white">
+      <header className="sticky top-0 z-20 border-b border-maia-navy-700/70 bg-maia-navy-900/90 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-6 py-4">
           <div className="flex items-center gap-4">
             <button
               type="button"
               aria-label="Back to admin"
               onClick={() => router.push('/admin')}
-              className="rounded-lg p-2 text-white/50 transition hover:bg-white/5 hover:text-white"
+              className="rounded-lg p-2 text-white/50 transition hover:bg-maia-navy-800/60 hover:text-white"
             >
               <ArrowLeft className="h-5 w-5" />
             </button>
             <div>
               <div className="flex items-center gap-2">
-                <MapIcon className="h-5 w-5 text-teal-300" />
-                <h1 className="text-lg font-semibold tracking-tight">Marketing Roadmap</h1>
+                <MapIcon className="h-5 w-5 text-amber-300" />
+                <h1 className="font-cinzel text-lg font-semibold tracking-tight">Marketing Roadmap</h1>
               </div>
               <p className="mt-0.5 text-xs text-white/40">December 2026 – November 2027 · proposal for review</p>
             </div>
@@ -363,7 +365,7 @@ export default function MarketingRoadmapAdminPage() {
             <button
               type="button"
               onClick={() => router.push('/admin/creative-field')}
-              className="flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-xs text-white/60 transition hover:bg-white/5 hover:text-white"
+              className="flex items-center gap-2 rounded-lg border border-maia-navy-700/70 px-3 py-2 text-xs text-white/60 transition hover:bg-maia-navy-800/60 hover:text-white"
             >
               <Palette className="h-3.5 w-3.5" />
               Creative Field
@@ -371,7 +373,7 @@ export default function MarketingRoadmapAdminPage() {
             <button
               type="button"
               onClick={() => void load()}
-              className="flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-xs text-white/60 transition hover:bg-white/5 hover:text-white"
+              className="flex items-center gap-2 rounded-lg border border-maia-navy-700/70 px-3 py-2 text-xs text-white/60 transition hover:bg-maia-navy-800/60 hover:text-white"
             >
               <RefreshCw className="h-3.5 w-3.5" />
               Refresh
@@ -387,8 +389,8 @@ export default function MarketingRoadmapAdminPage() {
         {payload && rm && (
           <>
             <div className="space-y-4">
-              <div className="font-mono text-xs tracking-[0.5em] text-teal-300">S O U L L A B</div>
-              <h2 className="text-3xl font-semibold tracking-tight">{rm.title}</h2>
+              <div className="font-mono text-xs tracking-[0.5em] text-amber-300">S O U L L A B</div>
+              <h2 className="font-cinzel text-3xl font-semibold tracking-tight">{rm.title}</h2>
               <p className="max-w-3xl text-white/65">{rm.strategy}</p>
               <p className="text-sm text-white/50">{rm.owner} · {rm.period} · <i>{rm.tagline}</i></p>
               <div className="rounded-xl border border-amber-400/30 bg-amber-400/10 p-4 text-sm text-amber-100">
@@ -401,13 +403,13 @@ export default function MarketingRoadmapAdminPage() {
                 </p>
               )}
               {!payload.stateError && !payload.canEdit && (
-                <p className="rounded-xl border border-white/15 bg-white/[0.03] p-4 text-sm text-white/70">
+                <p className="rounded-xl border border-maia-navy-600/70 bg-maia-navy-850/70 p-4 text-sm text-white/70">
                   You can read shared progress but not change it: you are signed in with the shared admin password, which identifies no one. Sign in with your own admin account to make changes.
                 </p>
               )}
               {legacy.length > 0 && (
                 <div className="space-y-3 rounded-xl border border-teal-400/30 bg-teal-400/10 p-4 text-sm text-teal-50">
-                  <div className="font-semibold text-teal-200">This browser has {legacy.length} planning note{legacy.length === 1 ? '' : 's'} from before progress was shared</div>
+                  <div className="font-semibold text-amber-200">This browser has {legacy.length} planning note{legacy.length === 1 ? '' : 's'} from before progress was shared</div>
                   <p className="text-teal-50/80">They differ from the shared board. Importing saves them under your name, as if you made each change now. Nothing is imported unless you choose to, and this browser&apos;s copy is left in place.</p>
                   <ul className="max-h-48 space-y-1 overflow-y-auto font-mono text-xs text-teal-50/80">
                     {legacy.map((c) => <li key={`${c.kind}:${c.id}`}>{legacyLabel(c)}</li>)}
@@ -416,13 +418,25 @@ export default function MarketingRoadmapAdminPage() {
                     <button type="button" disabled={importing} onClick={() => void importLegacy()} className="rounded-lg bg-teal-400/20 px-3 py-2 text-xs font-medium text-teal-50 hover:bg-teal-400/30 disabled:opacity-50">
                       {importing ? 'Importing…' : `Import ${legacy.length} to the shared board`}
                     </button>
-                    <button type="button" disabled={importing} onClick={keepLegacyLocal} className="rounded-lg border border-white/15 px-3 py-2 text-xs text-white/70 hover:bg-white/5 disabled:opacity-50">
+                    <button type="button" disabled={importing} onClick={keepLegacyLocal} className="rounded-lg border border-maia-navy-600/70 px-3 py-2 text-xs text-white/70 hover:bg-maia-navy-800/60 disabled:opacity-50">
                       Don&apos;t import
                     </button>
                   </div>
                 </div>
               )}
             </div>
+
+            {/* MKT-CC-03: plain-language guide. Shown only when shared progress loaded, so it never reads an empty board as "nothing done". */}
+            {payload.state && (
+              <MarketingFieldGuide
+                roadmap={rm}
+                tasks={shared.tasks}
+                studios={shared.studios}
+                canEdit={payload.canEdit}
+                pending={pending}
+                onToggleTask={(id, done) => void save({ kind: 'task', id, done })}
+              />
+            )}
 
             <Section
               num="Writer's Studio"
@@ -433,15 +447,16 @@ export default function MarketingRoadmapAdminPage() {
             </Section>
 
             <Section num="§1" title="The twelve-month roadmap" note="Proposed planning windows. Campaign activation depends on verified product readiness, approved offerings and release authorization.">
+              <RoadmapYearTimeline roadmap={rm} />
               <Table head={['Phase', 'Period', 'Strategic objective']} rows={rm.phases.map((p) => [`${p.id} · ${p.name}`, p.period, p.objective])} />
             </Section>
 
             <Section num="§2" title="Six parallel workstreams">
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {rm.workstreams.map((w) => (
-                  <div key={w.n} className="flex flex-col gap-2 rounded-xl border border-white/10 bg-white/[0.02] p-4">
-                    <span className="font-mono text-xs text-teal-300">{w.n}</span>
-                    <h3 className="font-semibold">{w.name}</h3>
+                  <div key={w.n} className="flex flex-col gap-2 rounded-xl border border-maia-navy-700/70 bg-maia-navy-850/70 p-4">
+                    <span className="font-mono text-xs text-amber-300">{w.n}</span>
+                    <h3 className="font-cinzel font-semibold">{w.name}</h3>
                     <p className="text-sm text-white/55">{w.scope}</p>
                     <span className="mt-auto font-mono text-xs text-amber-300/80">{w.owners}</span>
                   </div>
@@ -452,9 +467,9 @@ export default function MarketingRoadmapAdminPage() {
             <PhaseBand label="Phase I · December 2026 – February 2027" title="Establish the foundation" />
 
             <Section num="§3" title="Heather's 90-day working plan">
-              <div className="space-y-4 rounded-xl border border-white/10 bg-white/[0.02] p-4">
+              <div className="space-y-4 rounded-xl border border-maia-navy-700/70 bg-maia-navy-850/70 p-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div role="tablist" aria-label="Month" className="flex gap-1 rounded-lg bg-white/5 p-1">
+                  <div role="tablist" aria-label="Month" className="flex gap-1 rounded-lg bg-maia-navy-800/60 p-1">
                     {rm.plan.map((m) => (
                       <button
                         key={m.id}
@@ -477,12 +492,12 @@ export default function MarketingRoadmapAdminPage() {
                 {current && (
                   <>
                     <div>
-                      <h3 className="font-semibold">{current.title}</h3>
+                      <h3 className="font-cinzel font-semibold">{current.title}</h3>
                       {current.note && <p className="text-sm text-amber-300/80">{current.note}</p>}
                     </div>
                     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                       {current.weeks.map((w, wi) => (
-                        <div key={w.title} className="space-y-2 rounded-lg border border-white/10 p-3">
+                        <div key={w.title} className="space-y-2 rounded-lg border border-maia-navy-700/70 p-3">
                           <div className="font-mono text-[11px] uppercase tracking-wider text-white/40">Week {wi + 1}</div>
                           <h4 className="text-sm font-semibold">{w.title}</h4>
                           {w.tasks.map((t) => {
@@ -512,7 +527,7 @@ export default function MarketingRoadmapAdminPage() {
                   </>
                 )}
                 <div className="flex flex-wrap items-center gap-3">
-                  <button type="button" onClick={() => void copyPlan()} className="flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-xs text-white/70 hover:bg-white/5 hover:text-white">
+                  <button type="button" onClick={() => void copyPlan()} className="flex items-center gap-2 rounded-lg border border-maia-navy-700/70 px-3 py-2 text-xs text-white/70 hover:bg-maia-navy-800/60 hover:text-white">
                     <ClipboardCopy className="h-3.5 w-3.5" /> Copy complete 90-day plan
                   </button>
                   <span aria-live="polite" className="text-xs text-emerald-300">{toast}</span>
@@ -529,10 +544,10 @@ export default function MarketingRoadmapAdminPage() {
             <Section num="§5" title="Studio launch waves" note={rm.wavesNote}>
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 {rm.waves.map((w) => (
-                  <div key={w.n} className="space-y-2 rounded-xl border border-white/10 bg-white/[0.02] p-4">
+                  <div key={w.n} className="space-y-2 rounded-xl border border-maia-navy-700/70 bg-maia-navy-850/70 p-4">
                     <div className="font-mono text-xs text-amber-300/80">Wave {w.n} · {w.when}</div>
                     <div className="flex flex-wrap gap-1.5">
-                      {w.studios.map((s) => <span key={s} className="rounded-full bg-teal-400/15 px-2.5 py-0.5 text-xs font-medium text-teal-200">{s}</span>)}
+                      {w.studios.map((s) => <span key={s} className="rounded-full bg-teal-400/15 px-2.5 py-0.5 text-xs font-medium text-amber-200">{s}</span>)}
                     </div>
                     <p className="text-sm text-white/55">{w.aim}</p>
                   </div>
@@ -543,12 +558,12 @@ export default function MarketingRoadmapAdminPage() {
             <Section num="§5a" title="Story candidates" note={rm.storiesNote}>
               <div className="grid gap-3 md:grid-cols-2">
                 {rm.stories.map((st) => (
-                  <div key={st.name} className="space-y-2 rounded-xl border border-white/10 bg-white/[0.02] p-4">
+                  <div key={st.name} className="space-y-2 rounded-xl border border-maia-navy-700/70 bg-maia-navy-850/70 p-4">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className={`rounded-full px-2.5 py-0.5 font-mono text-[11px] uppercase tracking-wider ${st.layer === 'Live' ? 'bg-emerald-400/15 text-emerald-200' : 'bg-amber-400/15 text-amber-200'}`}>{st.layer}{st.layer === 'Live' ? '' : ' · not for public promotion'}</span>
                       <span className="font-mono text-xs text-white/40">Wave {st.wave} · {st.studio}</span>
                     </div>
-                    <h3 className="font-semibold">{st.name}</h3>
+                    <h3 className="font-cinzel font-semibold">{st.name}</h3>
                     <p className="text-sm text-white/75">{st.story}</p>
                     <p className="text-xs text-white/55"><span className="text-white/40">Center of gravity:</span> {st.centerOfGravity}</p>
                     <p className="text-xs text-white/55"><span className="text-white/40">Standing:</span> {st.standing}</p>
@@ -560,10 +575,10 @@ export default function MarketingRoadmapAdminPage() {
             </Section>
 
             <Section num="§6" title="The repeatable Studio launch cycle">
-              <div className="grid overflow-hidden rounded-xl border border-white/10 md:grid-cols-7">
+              <div className="grid overflow-hidden rounded-xl border border-maia-navy-700/70 md:grid-cols-7">
                 {rm.launchCycle.map(([t, name, desc]) => (
-                  <div key={t} className={`space-y-1 border-b border-white/10 p-3 md:border-b-0 md:border-r ${t === 'Launch' ? 'bg-teal-400/10' : ''}`}>
-                    <div className={`font-mono text-xs ${t === 'Launch' ? 'text-teal-300' : 'text-white/40'}`}>{t}</div>
+                  <div key={t} className={`space-y-1 border-b border-maia-navy-700/70 p-3 md:border-b-0 md:border-r ${t === 'Launch' ? 'bg-teal-400/10' : ''}`}>
+                    <div className={`font-mono text-xs ${t === 'Launch' ? 'text-amber-300' : 'text-white/40'}`}>{t}</div>
                     <div className="text-sm font-semibold">{name}</div>
                     <p className="text-xs text-white/50">{desc}</p>
                   </div>
@@ -574,7 +589,7 @@ export default function MarketingRoadmapAdminPage() {
 
             <Section num="§7" title="À la carte commerce and membership pathways" note="People should be able to move between offerings without creating new accounts or abandoning the relationships and work they have established.">
               <ul className="flex flex-wrap gap-2">
-                {rm.commerceRequirements.map((r) => <li key={r} className="rounded-lg border border-white/10 px-3 py-1.5 text-sm text-white/75">{r}</li>)}
+                {rm.commerceRequirements.map((r) => <li key={r} className="rounded-lg border border-maia-navy-700/70 px-3 py-1.5 text-sm text-white/75">{r}</li>)}
               </ul>
             </Section>
 
@@ -583,9 +598,9 @@ export default function MarketingRoadmapAdminPage() {
             <Section num="§8" title="From individual offerings to interconnected experiences" note={rm.bundlesNote}>
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 {rm.bundles.map((b) => (
-                  <div key={b.name} className="space-y-1 rounded-xl border border-dashed border-white/15 p-4">
+                  <div key={b.name} className="space-y-1 rounded-xl border border-dashed border-maia-navy-600/70 p-4">
                     <div className="font-mono text-[11px] uppercase tracking-wider text-amber-300/80">{b.kind}</div>
-                    <h3 className="font-semibold">{b.name}</h3>
+                    <h3 className="font-cinzel font-semibold">{b.name}</h3>
                     <p className="text-sm text-white/55">{b.parts}</p>
                   </div>
                 ))}
@@ -615,7 +630,7 @@ export default function MarketingRoadmapAdminPage() {
             </Section>
 
             <Section num="§12" title="Marketing Command Center" note="Every Studio starts unassessed. Statuses are shared planning notes; they do not authorize or activate campaigns. Each Studio's release is decided in its owner issue.">
-              <div className="space-y-4 rounded-xl border border-white/10 bg-white/[0.02] p-4">
+              <div className="space-y-4 rounded-xl border border-maia-navy-700/70 bg-maia-navy-850/70 p-4">
                 <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
                   {[
                     ['Studio portfolios', rm.studios.length],
@@ -623,7 +638,7 @@ export default function MarketingRoadmapAdminPage() {
                     ['Preparing', counts.preparing ?? 0],
                     ['Unassessed', counts.unassessed ?? 0],
                   ].map(([k, v]) => (
-                    <div key={k as string} className="rounded-lg bg-white/5 p-3">
+                    <div key={k as string} className="rounded-lg bg-maia-navy-800/60 p-3">
                       <div className="text-2xl font-semibold tabular-nums">{v}</div>
                       <div className="text-xs text-white/50">{k}</div>
                     </div>
@@ -643,7 +658,7 @@ export default function MarketingRoadmapAdminPage() {
                           value={v}
                           disabled={!canEdit || !!pending[`studio:${s.id}`]}
                           onChange={(e) => void save({ kind: 'studio', id: s.id, status: e.target.value as PlanningStatus })}
-                          className="w-full rounded-md border border-white/10 bg-[#0d1117] px-2 py-1.5 text-xs text-white disabled:opacity-60"
+                          className="w-full rounded-md border border-maia-navy-700/70 bg-maia-navy-900 px-2 py-1.5 text-xs text-white disabled:opacity-60"
                         >
                           {STATUS_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                         </select>
@@ -661,7 +676,7 @@ export default function MarketingRoadmapAdminPage() {
                     );
                   })}
                 </div>
-                <button type="button" onClick={() => void copyStatus()} className="flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-xs text-white/70 hover:bg-white/5 hover:text-white">
+                <button type="button" onClick={() => void copyStatus()} className="flex items-center gap-2 rounded-lg border border-maia-navy-700/70 px-3 py-2 text-xs text-white/70 hover:bg-maia-navy-800/60 hover:text-white">
                   <ClipboardCopy className="h-3.5 w-3.5" /> Export portfolio status
                 </button>
               </div>
@@ -671,12 +686,12 @@ export default function MarketingRoadmapAdminPage() {
               <Table head={['Dimension', 'Success indicator']} rows={rm.evaluation} />
             </Section>
 
-            <section className="space-y-4 rounded-2xl border border-white/10 bg-white/[0.02] px-6 py-12 text-center">
+            <section className="space-y-4 rounded-2xl border border-maia-navy-700/70 bg-maia-navy-850/70 px-6 py-12 text-center">
               <div className="font-mono text-xs uppercase tracking-widest text-white/40">§14 · Our North Star</div>
-              <h2 className="text-3xl font-semibold tracking-tight">{rm.northStar.headline}</h2>
+              <h2 className="font-cinzel text-3xl font-semibold tracking-tight">{rm.northStar.headline}</h2>
               <p className="text-white/60">{rm.northStar.subline}</p>
               {rm.northStar.lines.map((l) => <p key={l} className="mx-auto max-w-2xl text-sm text-white/65">{l}</p>)}
-              <p className="mx-auto max-w-2xl font-medium text-teal-300">{rm.northStar.bridge}</p>
+              <p className="mx-auto max-w-2xl font-medium text-amber-300">{rm.northStar.bridge}</p>
             </section>
           </>
         )}
