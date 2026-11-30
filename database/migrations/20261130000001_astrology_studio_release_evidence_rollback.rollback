@@ -14,8 +14,10 @@ BEGIN
   END IF;
 END $$;
 
+DROP TABLE IF EXISTS astrology_studio_release_status_events;
 DROP TABLE IF EXISTS astrology_studio_metric_snapshots;
 DROP TABLE IF EXISTS astrology_studio_release_evidence;
 DROP TABLE IF EXISTS astrology_studio_releases;
+DROP FUNCTION IF EXISTS astrology_studio_refuse_mutation();
 
 COMMIT;

@@ -57,11 +57,55 @@ CREATE TABLE IF NOT EXISTS astrology_studio_metric_snapshots (
   status TEXT NOT NULL DEFAULT 'grey'
     CHECK (status IN ('grey','green','amber','red')),
   notes TEXT,
-  calculated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  calculated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  CHECK (window_start IS NULL OR window_end IS NULL OR window_end >= window_start),
+  CHECK (sample_count >= 0),
+  CHECK (numerator IS NULL OR numerator >= 0),
+  CHECK (denominator IS NULL OR denominator > 0),
+  CHECK (numerator IS NULL OR denominator IS NULL OR numerator <= denominator)
 );
 
 CREATE INDEX IF NOT EXISTS idx_astrology_studio_metric_snapshots_release_metric_time
   ON astrology_studio_metric_snapshots (release_key, metric_id, calculated_at DESC);
+
+-- Every release status change is recorded; the release row holds only the latest status.
+CREATE TABLE IF NOT EXISTS astrology_studio_release_status_events (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  release_key TEXT NOT NULL REFERENCES astrology_studio_releases(release_key) ON DELETE RESTRICT,
+  from_status TEXT,
+  to_status TEXT NOT NULL
+    CHECK (to_status IN ('draft','candidate','founder_witness','beta','released','held','rolled_back')),
+  runtime_sha TEXT,
+  changed_by TEXT,
+  changed_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_astrology_studio_release_status_events_release_time
+  ON astrology_studio_release_status_events (release_key, changed_at DESC);
+
+-- Append-only in the database, not only by convention: evidence, snapshots and
+-- status events refuse UPDATE and DELETE. The rollback drops the tables (and triggers).
+CREATE OR REPLACE FUNCTION astrology_studio_refuse_mutation() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+  RAISE EXCEPTION 'Astrology Studio stewardship evidence is append-only (% on %)', TG_OP, TG_TABLE_NAME;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS astrology_studio_release_evidence_append_only ON astrology_studio_release_evidence;
+CREATE TRIGGER astrology_studio_release_evidence_append_only
+  BEFORE UPDATE OR DELETE ON astrology_studio_release_evidence
+  FOR EACH ROW EXECUTE FUNCTION astrology_studio_refuse_mutation();
+
+DROP TRIGGER IF EXISTS astrology_studio_metric_snapshots_append_only ON astrology_studio_metric_snapshots;
+CREATE TRIGGER astrology_studio_metric_snapshots_append_only
+  BEFORE UPDATE OR DELETE ON astrology_studio_metric_snapshots
+  FOR EACH ROW EXECUTE FUNCTION astrology_studio_refuse_mutation();
+
+DROP TRIGGER IF EXISTS astrology_studio_release_status_events_append_only ON astrology_studio_release_status_events;
+CREATE TRIGGER astrology_studio_release_status_events_append_only
+  BEFORE UPDATE OR DELETE ON astrology_studio_release_status_events
+  FOR EACH ROW EXECUTE FUNCTION astrology_studio_refuse_mutation();
 
 COMMENT ON TABLE astrology_studio_releases IS
   'Release identity and stewardship declarations for Astrology Studio; no member data.';

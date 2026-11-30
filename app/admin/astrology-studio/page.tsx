@@ -24,6 +24,8 @@ type DashboardPayload = {
     candidateMatch: boolean | null;
     observedAt: string;
   };
+  /** Server-derived (contract §9): GREEN only with runtime match, green witness, all gates and hard-red metrics green. */
+  overall: Status;
   currentRelease: null | {
     release_key: string;
     title: string;
@@ -65,6 +67,7 @@ type DashboardPayload = {
     format: string;
     hardRed: boolean;
     status: Status;
+    stale: boolean;
     snapshot: null | {
       value: string | number | null;
       numerator: string | number | null;
@@ -72,6 +75,7 @@ type DashboardPayload = {
       sample_count: string | number;
       status: Status;
       notes: string | null;
+      window_end: string | null;
     };
   }>;
   founderWitness: null | {
@@ -96,7 +100,13 @@ function shortSha(value: string | null | undefined) {
 
 function displayMetric(metric: DashboardPayload['metrics'][number]) {
   const snapshot = metric.snapshot;
-  if (!snapshot || snapshot.value === null) return 'Not instrumented';
+  if (!snapshot) return 'Not instrumented';
+  if (snapshot.value === null) {
+    return snapshot.numerator !== null && snapshot.denominator !== null
+      ? `${snapshot.numerator} / ${snapshot.denominator}`
+      : 'No value recorded';
+  }
+  // Percent values are stored on a 0–100 scale.
   const n = Number(snapshot.value);
   if (!Number.isFinite(n)) return String(snapshot.value);
   return metric.format === 'percent' ? `${n.toFixed(1)}%` : n.toLocaleString();
@@ -125,6 +135,8 @@ export default function AstrologyStudioStewardshipDashboard() {
       setPayload(await res.json() as DashboardPayload);
       setPhase('ready');
     } catch {
+      // Never keep showing an earlier (possibly GREEN) reading after a failed refresh.
+      setPayload(null);
       setPhase('error');
       setMessage('The stewardship dashboard could not read release evidence just now.');
     }
@@ -132,15 +144,7 @@ export default function AstrologyStudioStewardshipDashboard() {
 
   useEffect(() => { void load(); }, [load]);
 
-  const overall = useMemo<Status>(() => {
-    if (!payload) return 'grey';
-    if (payload.runtime.candidateMatch === false) return 'red';
-    const statuses = payload.gates.map((gate) => gate.status);
-    if (statuses.includes('red')) return 'red';
-    if (statuses.includes('amber')) return 'amber';
-    if (statuses.every((status) => status === 'green')) return 'green';
-    return 'grey';
-  }, [payload]);
+  const overall = useMemo<Status>(() => payload?.overall ?? 'grey', [payload]);
 
   if (phase === 'loading' && !payload) {
     return (
@@ -280,7 +284,7 @@ export default function AstrologyStudioStewardshipDashboard() {
                 <div className="mt-4 text-2xl font-semibold">{displayMetric(metric)}</div>
                 <div className="mt-1 text-xs opacity-60">
                   {metric.snapshot
-                    ? `sample ${Number(metric.snapshot.sample_count).toLocaleString()}`
+                    ? `${metric.stale ? "stale · " : ""}sample ${Number(metric.snapshot.sample_count).toLocaleString()}`
                     : 'Grey means insufficient evidence, not pass.'}
                 </div>
               </div>

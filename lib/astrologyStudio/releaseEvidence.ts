@@ -71,65 +71,219 @@ export const ASTROLOGY_FOUNDER_WITNESS_STEPS = [
   'Record PASS / FRICTION / FAIL plus the first falsifier encountered, on desktop and on a physical phone.',
 ] as const;
 
+// ---------------------------------------------------------------------------
+// ASTRO-METRICS-PRIVACY-01 (contract §6)
+// ---------------------------------------------------------------------------
+
 /**
- * ASTRO-METRICS-PRIVACY-01 (contract §6). Stewardship payloads are structural only.
- * Payload keys matching these patterns are refused at write time. This is a
- * guard against accidental capture, not a substitute for the rule itself.
+ * Stewardship evidence is structural only. This guard refuses accidental capture
+ * of member or chart content at write time. It checks JSON keys, string values
+ * (in JSON and in free-text fields) and nesting depth. It cannot prove that a
+ * founder-authored sentence carries no personal data; the rule itself still binds.
  */
-const FORBIDDEN_PAYLOAD_KEY_PATTERNS: ReadonlyArray<RegExp> = [
-  /birth/i,
-  /^(dob|tob|pob)$/i,
-  /latitude|longitude|^lat$|^lng$|^lon$|coordinates?/i,
-  /place_?of|birthplace|location/i,
+const FORBIDDEN_KEY_PATTERNS: ReadonlyArray<RegExp> = [
+  /birth|born|^b_?day$/i,
+  /^(dob|tob|pob)(_|$)/i,
+  /latitude|longitude|^(lat|lng|lon)$|coordinates?/i,
+  /place_?of|^(address|city|location)$/i,
+  /email|phone/i,
   /chart_?id|member_?id|user_?id|person|partner|client_?name|^name$/i,
-  /placement|positions?$|natal|ascendant/i,
-  /prompt|response_?(text|body)|conversation|transcript|reading_?text|interpretation/i,
+  /placements?$|ascendant|natal_?(chart|data|positions?)$/i,
+  /^prompt$|prompt_?(text|body)|response_?(text|body)|conversation|transcript|reading_?text/i,
+  /^interpretation$|interpretation_?(text|body)/i,
   /reflection|keep_?(text|content|body)|journal/i,
-  /^(text|content|body)$/i,
+  /^(text|content|body|message_?text)$/i,
 ];
+
+const FORBIDDEN_VALUE_PATTERNS: ReadonlyArray<{ label: string; pattern: RegExp }> = [
+  { label: 'email', pattern: /[^\s@]+@[^\s@]+\.[a-z]{2,}/i },
+  { label: 'coordinates', pattern: /-?\d{1,3}\.\d{3,}\s*[,;/ ]\s*-?\d{1,3}\.\d{3,}/ },
+  { label: 'birth reference', pattern: /\bborn\b|\bdate of birth\b|\bbirth ?(date|time|place|data)\s*[:=]/i },
+];
+
+export const MAX_TEXT_LENGTH = 2000;
+export const MAX_JSON_DEPTH = 6;
+
+/** Returns human-readable reasons for refusal; empty when the value is structural. */
+export function findForbiddenContent(value: unknown, path = '', depth = 0): string[] {
+  if (value === null || value === undefined) return [];
+  if (typeof value === 'string') {
+    const hit = FORBIDDEN_VALUE_PATTERNS.find(({ pattern }) => pattern.test(value));
+    return hit ? [`${path || '(value)'}: ${hit.label}`] : [];
+  }
+  if (typeof value !== 'object') return [];
+  if (depth >= MAX_JSON_DEPTH) return [`${path || '(value)'}: nested too deep`];
+  const found: string[] = [];
+  if (Array.isArray(value)) {
+    value.forEach((item, index) => found.push(...findForbiddenContent(item, `${path}[${index}]`, depth + 1)));
+    return found;
+  }
+  for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
+    const childPath = path ? `${path}.${key}` : key;
+    if (FORBIDDEN_KEY_PATTERNS.some((pattern) => pattern.test(key))) found.push(`${childPath}: forbidden key`);
+    found.push(...findForbiddenContent(child, childPath, depth + 1));
+  }
+  return found;
+}
+
+// ---------------------------------------------------------------------------
+// Identity
+// ---------------------------------------------------------------------------
+
+/** A short or unknown SHA never counts as a match (G9). */
+export function shaMatches(a: string | null | undefined, b: string | null | undefined): boolean {
+  const x = String(a ?? '').trim().toLowerCase();
+  const y = String(b ?? '').trim().toLowerCase();
+  if (x === 'unknown' || y === 'unknown' || x.length < 7 || y.length < 7) return false;
+  return x.startsWith(y) || y.startsWith(x);
+}
+
+// ---------------------------------------------------------------------------
+// Metrics (contract §4, §5)
+// ---------------------------------------------------------------------------
+
+export type MetricEvidence = {
+  value: number | null;
+  numerator: number | null;
+  denominator: number | null;
+  sampleCount: number;
+};
+
+/** Returns an error code when the numbers cannot be a real measurement, else null. */
+export function validateMetricEvidence(metricId: string, e: MetricEvidence): string | null {
+  const definition = ASTROLOGY_STUDIO_METRICS.find((metric) => metric.id === metricId);
+  if (!definition) return 'unknown_metric';
+  const isCount = (n: number | null) => n === null || (Number.isInteger(n) && n >= 0);
+  if (!isCount(e.sampleCount)) return 'invalid_sample_count';
+  if (!isCount(e.numerator) || !isCount(e.denominator)) return 'invalid_numerator_or_denominator';
+  if ((e.numerator === null) !== (e.denominator === null)) return 'numerator_and_denominator_go_together';
+  if (e.numerator !== null && e.denominator !== null) {
+    if (e.denominator === 0) return 'denominator_must_be_positive';
+    if (e.numerator > e.denominator) return 'numerator_exceeds_denominator';
+  }
+  if (definition.format === 'count' && !isCount(e.value)) return 'count_must_be_non_negative_integer';
+  if (definition.format === 'percent' && e.value !== null && !(e.value >= 0 && e.value <= 100)) {
+    return 'percent_must_be_0_to_100';
+  }
+  return null;
+}
+
+/** Percent metrics derive their value from numerator / denominator when both exist. */
+export function normalizeMetricEvidence(metricId: string, e: MetricEvidence): MetricEvidence {
+  const definition = ASTROLOGY_STUDIO_METRICS.find((metric) => metric.id === metricId);
+  if (definition?.format === 'percent' && e.numerator !== null && e.denominator) {
+    return { ...e, value: (e.numerator / e.denominator) * 100 };
+  }
+  return e;
+}
 
 /**
  * Contract §4 hard-red rules and "grey never means pass".
  * A recorded status can never be better than the evidence supports:
- *  - count metrics with hardRed: any value > 0 is RED;
- *  - percent metrics with hardRed: any numerator below its denominator is RED;
- *  - GREEN with no sample is downgraded to GREY.
+ *  - hard-red count: value > 0 is RED; a missing value cannot be better than GREY;
+ *  - hard-red percent: numerator below denominator is RED; missing numerator or
+ *    denominator cannot be better than GREY;
+ *  - GREEN with no sample is GREY.
  */
 export function enforceMetricStatus(
   metricId: string,
   requested: StewardshipStatus,
-  snapshot: { value: number | null; numerator: number | null; denominator: number | null; sampleCount: number },
+  e: MetricEvidence,
 ): StewardshipStatus {
   const definition = ASTROLOGY_STUDIO_METRICS.find((metric) => metric.id === metricId);
   if (!definition) return 'grey';
   if (definition.hardRed) {
-    if (definition.format === 'count' && snapshot.value !== null && snapshot.value > 0) return 'red';
-    if (
-      definition.format === 'percent'
-      && snapshot.numerator !== null
-      && snapshot.denominator !== null
-      && snapshot.numerator < snapshot.denominator
-    ) return 'red';
+    if (definition.format === 'count') {
+      if (e.value !== null && e.value > 0) return 'red';
+      if (e.value === null) return requested === 'red' ? 'red' : 'grey';
+    } else {
+      if (e.numerator !== null && e.denominator !== null && e.numerator < e.denominator) return 'red';
+      if (e.numerator === null || e.denominator === null) return requested === 'red' ? 'red' : 'grey';
+    }
   }
-  if (requested === 'green' && !(snapshot.sampleCount > 0)) return 'grey';
+  if (requested === 'green' && !(e.sampleCount > 0)) return 'grey';
   return requested;
 }
 
-/** Returns the dotted paths of any forbidden keys found in a payload (depth-limited). */
-export function findForbiddenPayloadKeys(payload: unknown, maxDepth = 6): string[] {
-  const found: string[] = [];
-  const walk = (value: unknown, path: string, depth: number) => {
-    if (depth > maxDepth || value === null || typeof value !== 'object') return;
-    if (Array.isArray(value)) {
-      value.forEach((item, index) => walk(item, `${path}[${index}]`, depth + 1));
-      return;
-    }
-    for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
-      const childPath = path ? `${path}.${key}` : key;
-      if (FORBIDDEN_PAYLOAD_KEY_PATTERNS.some((pattern) => pattern.test(key))) found.push(childPath);
-      walk(child, childPath, depth + 1);
-    }
-  };
-  walk(payload, '', 0);
-  return found;
+/** Contract §5: a snapshot older than its own window is stale and shows grey. */
+export function isSnapshotStale(
+  windowStart: string | Date | null,
+  windowEnd: string | Date | null,
+  now: Date = new Date(),
+): boolean {
+  if (!windowStart || !windowEnd) return false;
+  const start = new Date(windowStart).getTime();
+  const end = new Date(windowEnd).getTime();
+  if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) return true;
+  return now.getTime() - end > end - start;
+}
+
+// ---------------------------------------------------------------------------
+// Gate evidence (contract §2, §3, §9)
+// ---------------------------------------------------------------------------
+
+/**
+ * Returns an error code when a GREEN gate claim is not bound to evidence, else null.
+ *  - GREEN needs an evidence reference and the release's candidate SHA in the payload.
+ *  - G9 GREEN needs the running artifact to match the candidate at recording time.
+ *  - A RED is cleared only by a GREEN that names the RED evidence row it resolves.
+ */
+export function greenGateRefusal(input: {
+  gateId: AstrologyStudioGateId;
+  evidenceRef: string | null;
+  payloadCandidateSha: string | null;
+  releaseCandidateSha: string;
+  runtimeMatchesCandidate: boolean;
+  latest: { id: string; status: StewardshipStatus } | null;
+  resolvesEvidenceId: string | null;
+}): string | null {
+  if (!input.evidenceRef) return 'green_requires_evidence_ref';
+  if (!shaMatches(input.payloadCandidateSha, input.releaseCandidateSha)) return 'green_requires_matching_candidate_sha';
+  if (input.gateId === 'G9' && !input.runtimeMatchesCandidate) return 'g9_green_requires_runtime_match';
+  if (input.latest?.status === 'red' && input.resolvesEvidenceId !== input.latest.id) return 'green_must_resolve_prior_red';
+  return null;
+}
+
+// ---------------------------------------------------------------------------
+// Release status and overall verdict (contract §9)
+// ---------------------------------------------------------------------------
+
+type VerdictInputs = {
+  runtimeMatchesCandidate: boolean;
+  witnessStatus: StewardshipStatus;
+  gateStatuses: StewardshipStatus[];
+  metricStatuses: StewardshipStatus[];
+};
+
+/** Returns an error code when a release may not move to the requested status, else null. */
+export function releaseAdvanceRefusal(target: string, v: VerdictInputs): string | null {
+  if (target !== 'beta' && target !== 'released') return null;
+  if (!v.runtimeMatchesCandidate) return 'runtime_does_not_match_candidate';
+  if (v.witnessStatus !== 'green') return 'founder_witness_not_green';
+  if (v.gateStatuses.includes('red') || v.metricStatuses.includes('red')) return 'red_gate_or_metric';
+  if (target === 'released' && !v.gateStatuses.every((status) => status === 'green')) return 'all_gates_must_be_green';
+  return null;
+}
+
+/** Releases that claim to be what production is running. */
+const RUNNING_CLAIM_STATUSES = new Set(['founder_witness', 'beta', 'released']);
+
+/**
+ * Overall verdict. GREEN only when the runtime matches, the witness is GREEN, and
+ * every gate and every hard-red metric is GREEN. A release that claims to be
+ * running (founder_witness / beta / released) while the runtime does not match is RED.
+ */
+export function deriveOverall(
+  v: VerdictInputs & { hardRedMetricStatuses: StewardshipStatus[]; releaseStatus: string | null },
+): StewardshipStatus {
+  if (!v.releaseStatus) return 'grey';
+  if (!v.runtimeMatchesCandidate && RUNNING_CLAIM_STATUSES.has(v.releaseStatus)) return 'red';
+  const all = [...v.gateStatuses, ...v.metricStatuses, v.witnessStatus];
+  if (all.includes('red')) return 'red';
+  if (all.includes('amber')) return 'amber';
+  const green = v.runtimeMatchesCandidate
+    && v.witnessStatus === 'green'
+    && v.gateStatuses.every((s) => s === 'green')
+    && v.hardRedMetricStatuses.every((s) => s === 'green');
+  return green ? 'green' : 'grey';
 }
