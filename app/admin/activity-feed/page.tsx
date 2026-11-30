@@ -14,7 +14,8 @@ interface PulseData {
   period: { hours: number; start: string; end: string };
   pulse: {
     activeUsers: number; totalSessions: number; newSignups: number; totalOnboarded: number;
-    avgSessionDuration: number; medianSessionDuration: number;
+    totalMembers: number;
+    avgSessionDuration: number | null; medianSessionDuration: number | null;
     dailyActive: { day: string; count: number }[];
     confidence: string;
   };
@@ -119,7 +120,8 @@ function BarChart({ items }: { items: { label: string; value: number }[] }) {
   );
 }
 
-function msToLabel(ms: number): string {
+function msToLabel(ms: number | null): string {
+  if (ms === null || ms === undefined) return 'not recorded';
   if (ms < 1000) return `${ms}ms`;
   return `${(ms / 1000).toFixed(1)}s`;
 }
@@ -196,7 +198,7 @@ export default function PlatformPulsePage() {
                 <Stat label="Active Users" value={data.pulse.activeUsers} />
                 <Stat label="Sessions" value={data.pulse.totalSessions} />
                 <Stat label="New Signups" value={data.pulse.newSignups} />
-                <Stat label="Onboarded" value={data.pulse.totalOnboarded} sub={`of ${data.pulse.totalOnboarded + data.pulse.newSignups} total`} />
+                <Stat label="Onboarded" value={data.pulse.totalOnboarded} sub={`of ${data.pulse.totalMembers} members`} />
               </div>
               <div className="grid grid-cols-2 gap-4 mb-4">
                 <Stat label="Avg Response" value={msToLabel(data.pulse.avgSessionDuration)} sub="per oracle turn" />
