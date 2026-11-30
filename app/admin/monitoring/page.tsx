@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useCallback } from 'react'
 import { apiFetch } from '@/lib/http/apiBase'
+import { monitorVerdict, verdictLabel, formatUptime } from '@/lib/monitoring/monitorVerdict'
 
 type CheckStatus = 'up' | 'down' | 'degraded'
 
@@ -26,6 +27,8 @@ interface ServiceWithStatus {
   uptime_bar: boolean[]
   uptime_pct_24h: number
   uptime_pct_7d: number
+  /** 0 = uptime_pct_24h is a fallback, not a measurement. */
+  checks_24h?: number
   open_incident: IncidentRow | null
 }
 
@@ -121,7 +124,7 @@ function ServiceCard({ svc }: { svc: ServiceWithStatus }) {
       <UptimeBar checks={svc.uptime_bar} />
 
       <div className="text-xs text-zinc-500">
-        {svc.uptime_pct_24h}% uptime (24h)
+        {formatUptime(svc.uptime_pct_24h, svc.checks_24h) === '—' ? 'no checks in 24h' : `${svc.uptime_pct_24h}% uptime (24h)`}
       </div>
     </div>
   )
@@ -304,8 +307,7 @@ export default function MonitoringPage() {
     }
   }
 
-  const downCount = data?.services.filter((s) => s.current_status === 'down').length ?? 0
-  const allUp = data !== null && downCount === 0
+  const verdict = data ? monitorVerdict(data.services) : null
 
   return (
     <div className="min-h-screen bg-zinc-950 text-zinc-100 p-6">
@@ -338,14 +340,14 @@ export default function MonitoringPage() {
         {!loading && data && (
           <div
             className={`px-4 py-3 rounded-lg text-sm font-medium ${
-              allUp
+              verdict?.kind === 'operational'
                 ? 'bg-green-950 border border-green-800 text-green-300'
+                : verdict?.kind === 'unverified'
+                ? 'bg-zinc-900 border border-amber-700 text-amber-300'
                 : 'bg-red-950 border border-red-800 text-red-300'
             }`}
           >
-            {allUp
-              ? 'All Systems Operational'
-              : `${downCount} service${downCount !== 1 ? 's' : ''} down`}
+            {verdict ? verdictLabel(verdict) : ''}
           </div>
         )}
 

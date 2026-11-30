@@ -27,9 +27,14 @@ export async function POST(req: NextRequest) {
     const hours = Math.min(Math.max(body.hours || 48, 1), 720);
 
     // --- Section 1: Platform Pulse ---
+    // Activity is counted from conversation_turns (member turns only, never
+    // content). oracle_usage_events is no longer written by the routes members
+    // use (last row 2026-06-25), so reading it reported zero activity.
+    // No live table records response latency, so those fields stay null
+    // ("not recorded") rather than reporting 0ms.
     let pulse = {
-      activeUsers: 0, totalSessions: 0, newSignups: 0, totalOnboarded: 0,
-      avgSessionDuration: 0, medianSessionDuration: 0,
+      activeUsers: 0, totalSessions: 0, newSignups: 0, totalOnboarded: 0, totalMembers: 0,
+      avgSessionDuration: null as number | null, medianSessionDuration: null as number | null,
       dailyActive: [] as { day: string; count: number }[],
       confidence: 'low' as 'low' | 'medium' | 'high',
     };
@@ -37,29 +42,30 @@ export async function POST(req: NextRequest) {
       const r = await query(`
         SELECT
           COUNT(DISTINCT user_id)::int as active_users,
-          COUNT(DISTINCT session_id)::int as total_sessions,
-          COALESCE(AVG(duration_ms), 0)::int as avg_duration,
-          COALESCE(PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY duration_ms) FILTER (WHERE duration_ms IS NOT NULL), 0)::int as median_duration
-        FROM oracle_usage_events
+          COUNT(DISTINCT session_id)::int as total_sessions
+        FROM conversation_turns
         WHERE created_at >= now() - make_interval(hours => $1)
+          AND role = 'user'
+          AND session_id IS NOT NULL
       `, [hours]);
       const row = r.rows[0] || {};
       pulse.activeUsers = row.active_users || 0;
       pulse.totalSessions = row.total_sessions || 0;
-      pulse.avgSessionDuration = row.avg_duration || 0;
-      pulse.medianSessionDuration = row.median_duration || 0;
       pulse.confidence = confidence(pulse.activeUsers);
 
       const newR = await query(`SELECT COUNT(*)::int as count FROM members WHERE created_at >= now() - make_interval(hours => $1)`, [hours]);
       pulse.newSignups = newR.rows[0]?.count || 0;
 
-      const onbR = await query(`SELECT COUNT(*)::int as count FROM members WHERE onboarded = true`);
-      pulse.totalOnboarded = onbR.rows[0]?.count || 0;
+      const onbR = await query(`SELECT COUNT(*) FILTER (WHERE onboarded = true)::int as onboarded, COUNT(*)::int as total FROM members`);
+      pulse.totalOnboarded = onbR.rows[0]?.onboarded || 0;
+      pulse.totalMembers = onbR.rows[0]?.total || 0;
 
       const dailyR = await query(`
         SELECT date_trunc('day', created_at)::date as day, COUNT(DISTINCT user_id)::int as count
-        FROM oracle_usage_events
+        FROM conversation_turns
         WHERE created_at >= now() - make_interval(hours => $1)
+          AND role = 'user'
+          AND session_id IS NOT NULL
         GROUP BY 1 ORDER BY 1
       `, [hours]);
       pulse.dailyActive = dailyR.rows.map((r: any) => ({ day: r.day, count: r.count }));

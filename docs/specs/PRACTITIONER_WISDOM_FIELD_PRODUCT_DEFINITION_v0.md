@@ -2,7 +2,7 @@
 
 **Status:** CANDIDATE product definition. Cat 1 (preserved direction) + Cat 2 (canonical primitive target).
 **Authorizes:** nothing to be built, migrated, or ingested.
-**Date:** 2026-08-03 · §13 (source custody, founder ruling) added 2026-08-05
+**Date:** 2026-08-03 · §13 (source custody, founder ruling) added 2026-08-05 · §14 (founder instance, founder ruling) added 2026-11-30
 **Upstream of:** `docs/governance/LARRY_SOURCE_AND_CUSTODY_SITTING_AGENDA_v1.md`, the authority schema in commit `c327dd526`, and any future practitioner onboarding.
 
 ---
@@ -663,3 +663,37 @@ Kelly's working examples included *"Harvard notes: read-through only."* The reco
 ### 13.5 What §13 authorizes
 
 Nothing. This section records custody **design only** — no build, no migration, no connector. The Larry materials agreement remains unsigned; Attachment A remains empty; the sequencing in §8 is unchanged and custody work sits inside it, not beside it.
+
+---
+
+## 14. The founder's wisdom is an instance of this system, not a second one (founder ruling 2026-11-30)
+
+**The question.** A conversation on 2026-11-30 proposed a new "Living Wisdom Field" at `/admin/wisdom-field`, to gather Kelly's guidance to clients (journeying, ego as ally, keeping the work simple and everyday). That proposal duplicated this document: a second capture surface, a second review flow, a second path into MAIA.
+
+**The ruling (Kelly, in session, 2026-11-30):** *"Yes, one field."* Kelly's own teaching lives as **one practitioner instance inside the Practitioner Wisdom Field**, under §0 Reframe 1 ("build the system, then instantiate the field inside it"). There is no separate founder wisdom system, Admin route, store or composition path.
+
+### 14.1 What follows from the ruling
+
+- **One owner.** Any later "Living Wisdom Field", "founder wisdom journal" or similar proposal routes here. It is not a new lane.
+- **Custody (§13) applies unchanged.** The default is *external reference*: Kelly's teachings stay in Kelly's own tools; AIN persists the relationship only. Selected excerpts cross only when Kelly approves them.
+- **Client material (§6.3) applies unchanged.** Kelly's guidance written *to* a client is the practitioner teaching about their practice and is the inventoriable part. The client's own account — their name, journeys, images, guides, doubts — is the client's, and never enters the field under this ruling. Teachings are stripped of identifying client detail before they are kept anywhere.
+- **Original language is preserved.** Kelly's words are kept verbatim; any elemental tagging or principle extraction is a separate, unratified interpretive layer (§3, §5) and is labelled as such.
+
+### 14.2 What §14 does NOT authorize
+
+- ⛔ No `/admin/wisdom-field` route, Admin page, table, migration, connector or code.
+- ⛔ No ingestion, and no change to `corpusIsComposable()` or either composition path (§4).
+- ⛔ No change to the §8 sequencing for Larry or any other practitioner. (The founder instance is outside that sequence; see §14.3.)
+- ⛔ No consent instrument for client-derived input (§6.3 stays open).
+- ⛔ No storage of the 2026-11-30 client exchange that prompted this ruling. It was not copied into the repository.
+
+### 14.3 Founder-only access, separate from Larry (founder ruling 2026-11-30, same session)
+
+Kelly, clarifying §14: *"Larry's doesnt belong here"* and *"This is just for me to access."*
+
+- **Access is Kelly's alone.** The founder instance is a private field. No member, practitioner, Co-Lab, Commons surface (§12) or other person reads it.
+- **Nothing composes into MAIA from it.** Founder-only access means no composition path (§4) reaches it. Any later use by MAIA would need its own founder ruling; this one does not open it.
+- **Larry is not part of it.** Larry's field, materials, agreement and the §8 sequencing that governs his onboarding are a separate matter. They are neither changed nor ruled on here, and the founder instance does not wait on them or on the synthetic-practitioner test.
+- **§14.1 still applies:** one owner, §13 custody, §6.3 client material, original language preserved.
+
+Until something further is authorized, the working practice that already satisfies §13, §14.1 and §14.3 is Kelly keeping de-identified teachings in Kelly's own notes (the §13.3 `/AIN Approved` folder shape is the intended crossing surface, still design only).

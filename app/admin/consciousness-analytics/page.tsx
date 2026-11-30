@@ -5,6 +5,7 @@ import { motion } from 'framer-motion';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, LineChart, Line, PieChart, Pie, Cell } from 'recharts';
 import { Holoflower } from '@/components/ui/Holoflower';
 import { Star, TrendingUp, Users, MessageSquare, Brain } from 'lucide-react';
+import { adminFetch } from '@/lib/admin/adminFetch';
 
 interface FeedbackData {
   id: string;
@@ -36,6 +37,8 @@ export default function ConsciousnessAnalyticsPage() {
   const [feedback, setFeedback] = useState<FeedbackData[]>([]);
   const [analytics, setAnalytics] = useState<Analytics | null>(null);
   const [loading, setLoading] = useState(true);
+  // A failed load must not render as zero sessions / N/A / NaN%.
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [timeRange, setTimeRange] = useState('7d');
 
   useEffect(() => {
@@ -45,17 +48,26 @@ export default function ConsciousnessAnalyticsPage() {
   const loadFeedbackData = async () => {
     try {
       setLoading(true);
-      const response = await fetch(`/api/consciousness-computing/feedback?limit=100&timeRange=${timeRange}`);
-      const data = await response.json();
+      setLoadError(null);
+      const response = await adminFetch(`/api/consciousness-computing/feedback?limit=100&timeRange=${timeRange}`);
+      const data = await response.json().catch(() => ({}));
 
-      if (data.success) {
+      if (response.ok && data.success) {
         setFeedback(data.feedback);
         setAnalytics(data.analytics);
       } else {
-        console.error('Failed to load feedback data:', data.error);
+        setFeedback([]);
+        setAnalytics(null);
+        setLoadError(
+          data.error === 'not_provisioned'
+            ? 'Feedback store not provisioned in this database: no data has ever been collected here.'
+            : `Feedback data unavailable: HTTP ${response.status}${data.error ? ` (${data.error})` : ''}`
+        );
       }
     } catch (error) {
-      console.error('Error loading feedback data:', error);
+      setFeedback([]);
+      setAnalytics(null);
+      setLoadError(`Feedback data unavailable: ${error instanceof Error ? error.message : 'request failed'}`);
     } finally {
       setLoading(false);
     }
@@ -117,6 +129,12 @@ export default function ConsciousnessAnalyticsPage() {
           </p>
         </div>
 
+        {loadError && (
+          <div className="p-4 bg-red-900/30 border border-red-500/40 rounded-lg text-red-300 text-sm text-center">
+            {loadError} The figures below are not measurements.
+          </div>
+        )}
+
         {/* Time Range Selector */}
         <div className="flex justify-center space-x-3">
           {[
@@ -157,7 +175,7 @@ export default function ConsciousnessAnalyticsPage() {
           <MetricCard
             icon={<TrendingUp className="w-6 h-6" />}
             title="High Accuracy Rate"
-            value={`${Math.round(((feedback.filter(f => f.accuracy_rating >= 4).length) / feedback.length) * 100)}%`}
+            value={feedback.length > 0 ? `${Math.round(((feedback.filter(f => f.accuracy_rating >= 4).length) / feedback.length) * 100)}%` : 'N/A'}
             subtitle="Sessions rated 4+ out of 5"
           />
           <MetricCard
