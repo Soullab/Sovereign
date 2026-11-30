@@ -11,6 +11,7 @@
 -- Requires 20260407200001_founder_ops_tables.sql (ops_activity_log, update_updated_at_column).
 
 BEGIN;
+SET LOCAL lock_timeout = '5s';
 
 CREATE TABLE IF NOT EXISTS ops_expenses (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
