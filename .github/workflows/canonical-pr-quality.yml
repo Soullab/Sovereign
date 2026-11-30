@@ -139,6 +139,35 @@ jobs:
       - name: Run TypeScript no-regression gate
         run: npm run typecheck
 
+  # J3 · FIDELITY INSTRUMENT, unit J3-4 (lane charter: #1910, D-06).
+  # The refusal registry (tests/constitutional/refusal-registry/, incl. Refusal-16
+  # developmental-state shaping) had an npm script, `check:refusals`, but no CI
+  # caller, so a red refusal never blocked a canonical PR. This job is that caller.
+  # A green run means every registered refusal check passed at source level on this
+  # head. It is not a runtime or member witness. Jest suites are deliberately not
+  # added here: making unit tests blocking is CANONICAL-PR-UNIT-GATE-02's unit.
+  refusal-registry:
+    name: Refusal registry (constitutional refusals)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout PR head
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      # ⛔ NO `|| true`, and no `continue-on-error`. index.ts exits 1 on any failed
+      # refusal; do not re-baseline or skip a red here, attribute and repair it.
+      - name: Run refusal registry
+        run: npm run check:refusals
+
   database-bootstrap:
     name: Empty database reconstruction
     runs-on: ubuntu-latest
