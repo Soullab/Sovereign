@@ -76,10 +76,14 @@ describe('GET /api/admin/marketing-roadmap', () => {
     expect(body.canEdit).toBe(true);
   });
 
-  it('lets the shared password read but not edit', async () => {
+  it('refuses the shared password even for reading (the route is reachable from outside, MKT-CC-02)', async () => {
     mockCheck.mockResolvedValue(PASSWORD);
-    const body = (await (await GET(req())).json()) as { canEdit: boolean };
-    expect(body.canEdit).toBe(false);
+    const res = await GET(req());
+    expect(res.status).toBe(403);
+    expect(mockRead).not.toHaveBeenCalled();
+    const body = (await res.json()) as Record<string, unknown>;
+    expect(body.roadmap).toBeUndefined();
+    expect(body.state).toBeUndefined();
   });
 
   it('says so when shared state cannot be read, instead of showing an empty board', async () => {

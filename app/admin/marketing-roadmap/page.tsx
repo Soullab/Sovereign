@@ -187,7 +187,7 @@ export default function MarketingRoadmapAdminPage() {
     try {
       const res = await adminFetch('/api/admin/marketing-roadmap', { cache: 'no-store' });
       if (res.status === 401 || res.status === 403) {
-        setError('This page is for founder, CTO and operations admins. Sign in with one of those roles to view the roadmap.');
+        setError('This page is for founder, CTO and operations admins. Sign in with your own account in one of those roles to view the roadmap. The shared admin password is not accepted here.');
         setPhase('error');
         return;
       }
@@ -398,11 +398,6 @@ export default function MarketingRoadmapAdminPage() {
               {payload.stateError && (
                 <p className="rounded-xl border border-rose-400/30 bg-rose-400/10 p-4 text-sm text-rose-200">
                   {payload.stateError} Checkmarks and statuses below are not showing shared progress, and changes are switched off until it loads. Try Refresh.
-                </p>
-              )}
-              {!payload.stateError && !payload.canEdit && (
-                <p className="rounded-xl border border-white/15 bg-white/[0.03] p-4 text-sm text-white/70">
-                  You can read shared progress but not change it: you are signed in with the shared admin password, which identifies no one. Sign in with your own admin account to make changes.
                 </p>
               )}
               {legacy.length > 0 && (
