@@ -84,7 +84,9 @@ export default function StudioInspirationOpening(props: {
      18+, or 13–17 with a parent, guardian or teacher supervising. Under 13 is turned away and nothing is kept. The server
      enforces the same at the door and at Begin; this is the member's way to say it. */
   const needsAge = Boolean(studioPath?.requiresAgeAttestation);
-  const [age, setAge] = useState<'checking' | 'ask' | 'teen' | 'under13' | 'ok' | 'error'>(needsAge ? 'checking' : 'ok');
+  /* G-6b (founder rulings 2026-11-30, "Writing-only, opt-in later"): a supervised 13–17 member writes with MAIA off.
+     'writing_only' skips MAIA's Spark and goes straight to Begin; the server refuses every MAIA route for them anyway. */
+  const [age, setAge] = useState<'checking' | 'ask' | 'teen' | 'under13' | 'ok' | 'writing_only' | 'error'>(needsAge ? 'checking' : 'ok');
   const [supervised, setSupervised] = useState(false);
   const [ageBusy, setAgeBusy] = useState(false);
   useEffect(() => {
@@ -95,7 +97,8 @@ export default function StudioInspirationOpening(props: {
         const r = await apiFetch('/api/sovereign/writers-studio/age-attestation', { method: 'GET' });
         const b = await r.json().catch(() => null) as { attested?: unknown } | null;
         if (!live) return;
-        if (r.ok && (b?.attested === 'adult' || b?.attested === 'minor')) setAge('ok');
+        if (r.ok && b?.attested === 'adult') setAge('ok');
+        else if (r.ok && b?.attested === 'minor') setAge('writing_only');
         else if (r.ok) setAge('ask');
         else setAge('error');
       } catch { if (live) setAge('error'); }
@@ -109,7 +112,7 @@ export default function StudioInspirationOpening(props: {
         method: 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify(band === 'adult' ? { band, path: studioPath?.id } : { band, supervised: true, path: studioPath?.id }),
       });
-      setAge(r.ok ? 'ok' : 'error');
+      setAge(!r.ok ? 'error' : band === 'adult' ? 'ok' : 'writing_only');
     } catch { setAge('error'); } finally { setAgeBusy(false); }
   };
 
@@ -420,7 +423,22 @@ export default function StudioInspirationOpening(props: {
     );
   }
 
-  if (needsAge && age !== 'ok') {
+  if (needsAge && age === 'writing_only' && studioPath) {
+    body = (
+      <section className="wsio-stack" data-path-begin={studioPath.id} data-writing-only>
+        <p className="wsio-note" role="note" data-maia-off>MAIA is for members 18 and over, so MAIA is off for you here. You can write, keep and delete your own work as usual.</p>
+        <p className="wsio-maia wsio-small">Begin your {studioPath.name.toLowerCase()}.</p>
+        <label className="wsio-label" htmlFor="wsio-path-title">Its name, for now. You can change it any time.</label>
+        <input id="wsio-path-title" className="wsio-input" value={pathTitle} onChange={(e) => setPathTitle(e.target.value)} />
+        <div className="wsio-row">
+          <button type="button" className="fr-home-primary" disabled={props.busy}
+            onClick={() => props.onPathBegin?.({ title: pathTitle, revisionsPausedConfirmed: true, purpose: null })}>
+            {props.busy ? 'Beginning…' : 'Begin'}
+          </button>
+        </div>
+      </section>
+    );
+  } else if (needsAge && age !== 'ok') {
     body = (
       <div className="wsio-age" data-age-gate={age}>
         {age === 'checking' ? <p className="wsio-note" role="status">One moment…</p> : null}
@@ -437,7 +455,8 @@ export default function StudioInspirationOpening(props: {
         ) : null}
         {age === 'teen' ? (
           <>
-            <p className="wsio-maia wsio-small">You can use this Studio with an adult’s supervision.</p>
+            <p className="wsio-maia wsio-small">You can write in this Studio with an adult’s supervision.</p>
+            <p className="wsio-note">MAIA, the AI companion, is for members 18 and over, so MAIA will be off for you here.</p>
             <label className="wsio-check">
               <input type="checkbox" checked={supervised} onChange={(e) => setSupervised(e.target.checked)} data-age-supervised />
               <span>A parent, guardian or teacher is supervising my use of this Studio.</span>

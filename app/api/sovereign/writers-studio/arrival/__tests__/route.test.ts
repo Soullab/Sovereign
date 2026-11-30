@@ -22,6 +22,7 @@ const latestAge = jest.fn();
 jest.mock('@/lib/studios/ageAttestationRead', () => ({
   latestAgeAttestation: (...a: unknown[]) => latestAge(...a),
   ageAttestationAdmits: jest.requireActual('@/lib/studios/ageAttestationRead').ageAttestationAdmits,
+  isRecordedMinor: jest.requireActual('@/lib/studios/ageAttestationRead').isRecordedMinor,
 }));
 const workGate = jest.fn();
 jest.mock('@/lib/studios/workAgeGate', () => ({
@@ -165,7 +166,13 @@ describe('F17/F20 · Studio paths: the member’s own path, framed by the regist
       expect(await res.json()).toEqual({ refusal: 'age_attestation_required' });
     }
     expect(ask).not.toHaveBeenCalled();
+    // G-6b (founder rulings 2026-11-30): a supervised 13–17 member writes with MAIA off. MAIA does not speak to them.
     latestAge.mockResolvedValueOnce({ band: 'minor', supervised: true });
+    const minor = await POST(post({ answer: 'x', path: 'college-essay' }));
+    expect(minor.status).toBe(403);
+    expect(await minor.json()).toEqual({ refusal: 'maia_adults_only' });
+    expect(ask).not.toHaveBeenCalled();
+    latestAge.mockResolvedValueOnce({ band: 'adult', supervised: false });
     expect((await POST(post({ answer: 'x', path: 'college-essay' }))).status).toBe(200);
     expect(latestAge).toHaveBeenCalledWith(ME);
   });

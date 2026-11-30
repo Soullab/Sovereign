@@ -14,7 +14,7 @@
  */
 import { query } from '@/lib/db/postgres';
 import { studioPathById } from '@/lib/writersStudio/studioPaths';
-import { ageAttestationAdmits, latestAgeAttestation } from './ageAttestationRead';
+import { ageAttestationAdmits, isRecordedMinor, latestAgeAttestation } from './ageAttestationRead';
 
 /* Ids are compared as text so a malformed id reads as "no such Work" (the route's own 404 follows), never as an error. */
 export const WORK_PROGRAM_SQL = `SELECT studio_path FROM living_works WHERE member_id = $2 AND id::text = $1`;
@@ -30,13 +30,16 @@ export const THREAD_SUBJECT_SQL = `SELECT living_work_id::text AS living_work_id
 
 export type AgeGate =
   | { ok: true }
-  | { ok: false; refusal: 'age_attestation_required' | 'age_check_unavailable' };
+  | { ok: false; refusal: 'age_attestation_required' | 'maia_adults_only' | 'age_check_unavailable' };
 
 const UNAVAILABLE: AgeGate = { ok: false, refusal: 'age_check_unavailable' };
 
 async function gateForPrograms(memberId: string, programs: (string | null)[]): Promise<AgeGate> {
   if (!programs.some((p) => studioPathById(p)?.requiresAgeAttestation)) return { ok: true };
-  return ageAttestationAdmits(await latestAgeAttestation(memberId)) ? { ok: true } : { ok: false, refusal: 'age_attestation_required' };
+  const a = await latestAgeAttestation(memberId);
+  if (ageAttestationAdmits(a)) return { ok: true };
+  // G-6b (2026-11-30): a recorded 13–17 member writes with MAIA off; say so rather than asking the age question again.
+  return { ok: false, refusal: isRecordedMinor(a) ? 'maia_adults_only' : 'age_attestation_required' };
 }
 
 async function programsOf(sql: string, id: string, memberId: string): Promise<(string | null)[] | null> {
@@ -84,5 +87,5 @@ export async function ageGateForThread(memberId: string, threadId: string): Prom
 
 /** The refusal a route returns. Both keys, because Studio clients read either `error` or `refusal`. */
 export function ageGateRefusal(gate: Extract<AgeGate, { ok: false }>): { status: number; body: { error: string; refusal: string } } {
-  return { status: gate.refusal === 'age_attestation_required' ? 403 : 503, body: { error: gate.refusal, refusal: gate.refusal } };
+  return { status: gate.refusal === 'age_check_unavailable' ? 503 : 403, body: { error: gate.refusal, refusal: gate.refusal } };
 }

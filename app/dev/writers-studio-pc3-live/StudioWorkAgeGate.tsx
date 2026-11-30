@@ -9,12 +9,14 @@
  * before any room of a Work whose RECORDED program requires it (the server decides `required` from the database).
  * The server enforces the same on every MAIA route (lib/studios/workAgeGate.ts); this is the member's way to say it.
  *
+ * G-6b (founder rulings 2026-11-30, "Writing-only, opt-in later"): a supervised 13–17 member opens their Work with MAIA
+ *    off, and a plain note says so; every MAIA route refuses them server-side (`maia_adults_only`).
  * ⛔ Under 13: turned away, nothing is sent or kept. ⛔ Anything unreadable: nothing opens, nothing is saved, try again.
  */
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { apiFetch } from '@/lib/http/apiBase';
 
-type AgeState = 'checking' | 'ask' | 'teen' | 'under13' | 'ok' | 'error';
+type AgeState = 'checking' | 'ask' | 'teen' | 'under13' | 'ok' | 'writing_only' | 'error';
 
 export default function StudioWorkAgeGate({ workId, children }: { workId: string | null; children: ReactNode }) {
   const [age, setAge] = useState<AgeState>(workId ? 'checking' : 'ok');
@@ -29,7 +31,7 @@ export default function StudioWorkAgeGate({ workId, children }: { workId: string
       const b = await r.json().catch(() => null) as { attested?: unknown; required?: unknown } | null;
       if (!live()) return;
       if (!r.ok || typeof b?.required !== 'boolean') { setAge('error'); return; }
-      setAge(!b.required || b.attested === 'adult' || b.attested === 'minor' ? 'ok' : 'ask');
+      setAge(!b.required || b.attested === 'adult' ? 'ok' : b.attested === 'minor' ? 'writing_only' : 'ask');
     } catch { if (live()) setAge('error'); }
   }, [workId]);
 
@@ -46,11 +48,21 @@ export default function StudioWorkAgeGate({ workId, children }: { workId: string
         method: 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify(band === 'adult' ? { band } : { band, supervised: true }),
       });
-      setAge(r.ok ? 'ok' : 'error');
+      setAge(!r.ok ? 'error' : band === 'adult' ? 'ok' : 'writing_only');
     } catch { setAge('error'); } finally { setBusy(false); }
   };
 
   if (age === 'ok') return <>{children}</>;
+  if (age === 'writing_only') {
+    return (
+      <>
+        <p className="wsio-note" role="note" data-maia-off style={{ maxWidth: 720, margin: '12px auto', padding: '0 16px' }}>
+          MAIA is for members 18 and over, so MAIA is off for you here. Your writing is yours to keep, copy or delete.
+        </p>
+        {children}
+      </>
+    );
+  }
   return (
     <main className="wsio-age" data-work-age-gate={age} style={{ maxWidth: 560, margin: '64px auto', padding: '0 16px' }}>
       {age === 'checking' ? <p className="wsio-note" role="status">One moment…</p> : null}
@@ -67,7 +79,8 @@ export default function StudioWorkAgeGate({ workId, children }: { workId: string
       ) : null}
       {age === 'teen' ? (
         <>
-          <p className="wsio-maia wsio-small">You can use this Studio with an adult’s supervision.</p>
+          <p className="wsio-maia wsio-small">You can write in this Studio with an adult’s supervision.</p>
+          <p className="wsio-note">MAIA, the AI companion, is for members 18 and over, so MAIA will be off for you here.</p>
           <label className="wsio-check">
             <input type="checkbox" checked={supervised} onChange={(e) => setSupervised(e.target.checked)} data-age-supervised />
             <span>A parent, guardian or teacher is supervising my use of this Studio.</span>
