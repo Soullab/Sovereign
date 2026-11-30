@@ -9,6 +9,10 @@
  * client-supplied `userId`. Fixing the URL alone would have opened treatment-plan
  * generation to anyone who could name a practitioner's id.
  *
+ * Also held (founder ruling 2026-11-30): POST /api/maia/ipp-conversation, an IPP
+ * assessment conversation whose access check took a client-supplied `userId` and
+ * allowed access when the check failed.
+ *
  * This hold makes the refusal deliberate. It is unconditional: there is no flag,
  * env var or role that lifts it. Lifting it is a code change that needs counsel
  * review (AI-therapy statutes), the Pro Studio owner, server-derived identity

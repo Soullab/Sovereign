@@ -1,5 +1,6 @@
 // @ts-nocheck
 export const dynamic = 'force-dynamic';
+import { CLINICAL_IPP_HOLD, clinicalIppHoldResponse } from '@/lib/clinical/ippClinicalHold';
 import { NextRequest, NextResponse } from 'next/server';
 
 export const revalidate = false;
@@ -96,6 +97,8 @@ interface SessionUpdate {
 type Element = 'earth' | 'water' | 'fire' | 'air' | 'aether';
 
 export async function POST(request: NextRequest) {
+  // CLINICAL-IPP-HOLD (founder ruling 2026-11-30): deliberate, unconditional refusal. See lib/clinical/ippClinicalHold.ts.
+  if (CLINICAL_IPP_HOLD) return clinicalIppHoldResponse();
   try {
     const body: ConversationRequest = await request.json();
     const { userId, conversationId, message, sessionContext, userProfile } = body;

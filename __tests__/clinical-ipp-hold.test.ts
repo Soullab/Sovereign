@@ -26,6 +26,18 @@ describe('clinical IPP hold', () => {
     expect(src).not.toMatch(/process\.env/);
   });
 
+  it('POST /api/maia/ipp-conversation refuses a fictional caller', async () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const mod = require('@/app/api/maia/ipp-conversation/route');
+    const res = await mod.POST(new NextRequest('http://localhost/api/maia/ipp-conversation', {
+      method: 'POST', body: JSON.stringify({ userId: 'fictional', conversationId: 'c1', message: 'hello' }),
+      headers: { 'content-type': 'application/json' },
+    }));
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ error: 'clinical_ipp_on_hold' });
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
   for (const [name, methods] of ROUTES) {
     for (const method of methods) {
       it(`${method} /api/clinical/ipp/${name} refuses a fictional practitioner claim`, async () => {
