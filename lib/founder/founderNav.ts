@@ -6,6 +6,7 @@ import {
   Rocket,
   Activity,
   Eye,
+  Wallet,
 } from 'lucide-react';
 import type { ComponentType } from 'react';
 
@@ -34,6 +35,12 @@ export const FOUNDER_NAV: FounderNavItem[] = [
     href: '/founder/content',
     icon: FileText,
     description: 'Ideas, drafts, publications',
+  },
+  {
+    label: 'Expenses',
+    href: '/founder/expenses',
+    icon: Wallet,
+    description: 'What Soullab pays for',
   },
   {
     label: 'Rollout',

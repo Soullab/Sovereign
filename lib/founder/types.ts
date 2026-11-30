@@ -155,7 +155,7 @@ export interface UpdateContentInput {
 // ops_activity_log
 // ============================================================
 
-export type ActivityEntityType = 'task' | 'contact' | 'content';
+export type ActivityEntityType = 'task' | 'contact' | 'content' | 'expense';
 export type ActivityAction = 'created' | 'updated' | 'status_changed' | 'deleted';
 
 export interface OpsActivity {
