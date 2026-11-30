@@ -194,6 +194,7 @@ import { classifyAssistantTurn } from '@/lib/ai/quality/assistantTurnType';
 // @ts-ignore
 import type { AetherConsciousnessInterface } from '@/lib/consciousness/aether/AetherConsciousnessInterface';
 import { memberRef } from '@/lib/privacy/memberRef';
+import { adultGateBody, getAdultStanding, guestAttestedFromRequest, guestStanding } from '@/lib/auth/adultStanding';
 
 // Skip during static export (Capacitor builds)
 
@@ -372,6 +373,18 @@ export async function POST(req: NextRequest) {
           : 'absent',
       finalUserId: userId ? memberRef(userId) : 'null',
     });
+
+    // 🔞 ADULTS-ONLY-01 (founder rulings 2026-11-29; CT PA 26-15 § 6): the single
+    // adult check before MAIA cognition. Members: the verified session's row.
+    // Guests: the device's own confirmation. Fails closed.
+    {
+      const standing = userId
+        ? await getAdultStanding(userId)
+        : guestStanding(guestAttestedFromRequest(req, body));
+      if (standing !== 'adult') {
+        return jsonWithCors(req, adultGateBody(standing), 403);
+      }
+    }
 
     // Validate and sanitize timezone (default to UTC if invalid)
     const timezone = (rawTimezone && isValidTimeZone(rawTimezone)) ? rawTimezone : 'UTC';

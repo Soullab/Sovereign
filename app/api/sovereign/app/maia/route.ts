@@ -46,6 +46,7 @@ import { probeAuthPosture } from '@/lib/auth/authPostureProbe';
 import type { AetherConsciousnessInterface } from '@/lib/consciousness/aether/AetherConsciousnessInterface';
 import { getMemberIdFromRequest } from '@/lib/auth/getMemberFromRequest';
 import { unauthenticatedResponse } from '@/lib/auth/authFailure';
+import { adultGateBody, getAdultStanding, guestAttestedFromRequest, guestStanding } from '@/lib/auth/adultStanding';
 
 // Serverless platform config (prevents platform killing long-running DEEP requests)
 export const runtime = 'nodejs';
@@ -183,6 +184,17 @@ export async function POST(req: NextRequest) {
 
     // `memberId` is null for guests. Every member-scoped read/write below keys off it.
     const memberId: string | null = verifiedMemberId;
+
+    // 🔞 ADULTS-ONLY-01 (founder rulings 2026-11-29; CT PA 26-15 § 6): the single
+    // adult check before MAIA cognition. Fails closed.
+    {
+      const standing = memberId
+        ? await getAdultStanding(memberId)
+        : guestStanding(guestAttestedFromRequest(req, body));
+      if (standing !== 'adult') {
+        return NextResponse.json(adultGateBody(standing), { status: 403 });
+      }
+    }
 
     // ⚠️ EXPLICIT GUEST NAMESPACE — required, not cosmetic.
     //

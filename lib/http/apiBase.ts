@@ -578,6 +578,16 @@ async function apiFetchWithHeaders(url: string, options: RequestInit): Promise<R
     headers.set('x-maia-anon-id', visitorId);
   }
 
+  // 🔞 ADULTS-ONLY-01: carry a guest's own 18+ confirmation (recorded by the
+  // one-time confirmation screen) so native requests, which do not send cookies
+  // cross-origin, still reach the single adult check. Members are checked from
+  // their verified row on the server; this header is never member authority.
+  try {
+    if (typeof window !== 'undefined' && localStorage.getItem('maia_adult_attested') === '1') {
+      headers.set('x-maia-adult-attested', '1');
+    }
+  } catch { /* storage unavailable: the server asks again */ }
+
   // Keep/Capture auth diagnostic: surface member/session presence + response
   // status to the VOICE TRACE overlay for the traced endpoints only (no flood).
   const tracedAuth = AUTH_TRACE_PATHS.some((p) => url.includes(p));
