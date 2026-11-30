@@ -3,7 +3,7 @@ export const revalidate = false;
 
 import { NextRequest, NextResponse } from 'next/server';
 import { query } from '@/lib/db/postgres';
-import { isAdminRequest } from '@/lib/admin/requireAdmin';
+import { checkAdminAuth } from '@/lib/admin/adminAuth';
 
 function confidence(samples: number): 'low' | 'medium' | 'high' {
   if (samples < 10) return 'low';
@@ -16,7 +16,9 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Not available in static build' }, { status: 501 });
   }
 
-  if (!isAdminRequest(req)) {
+  // Same admin contract as /admin/monitor: a verified member session with an
+  // admin_role, or the LABTOOLS_ADMIN_PASSWORD fallback. Access is audit-logged.
+  if (!(await checkAdminAuth(req)).authed) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 

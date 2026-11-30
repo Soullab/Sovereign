@@ -19,23 +19,41 @@
 /** docs/canon/MARKETING_CLAIM_DISCIPLINE.md — Live / Designed / Vision. */
 export type ClaimLayer = 'Live' | 'Designed' | 'Vision';
 
+/**
+ * A roadmap task. `id` is permanent: shared progress is stored against it, so it must
+ * never be reused for a different task. Reword `text` freely; to replace a task, give
+ * the new one a new id.
+ */
+export type PlanTask = { id: string; text: string };
+
 export type PlanMonth = {
   id: 'dec' | 'jan' | 'feb';
   label: string;
   title: string;
   draft: boolean;
   note?: string;
-  weeks: { title: string; tasks: string[] }[];
+  weeks: { title: string; tasks: PlanTask[] }[];
 };
+
+/**
+ * A Studio on the portfolio board. `id` is permanent (see PlanTask). `ownerIssue` is the
+ * Soullab/Sovereign issue that owns the Studio's release, per SOULLAB-MARKETING-01 (#2422);
+ * null where no owner lane exists yet (those Studios appear in vision storytelling only).
+ */
+export type PortfolioStudio = { id: string; name: string; ownerIssue: number | null };
+
+/** Marketing planning statuses. A planning note only: never a release state. */
+export const PLANNING_STATUSES = ['unassessed', 'preparing', 'ready', 'active', 'held'] as const;
+export type PlanningStatus = (typeof PLANNING_STATUSES)[number];
 
 export const ROADMAP_STANDING = {
   status: 'proposal' as const,
   ratified: false,
   notice:
     'Proposal for review, not ratified. Launch order, dates, bundles and ownership are recommendations. ' +
-    'Release holds, permissions and product readiness have not been verified. No campaigns, development ' +
-    'work or deployments have been initiated. Checkmarks and statuses on this page are planning notes ' +
-    'kept in your own browser; they do not authorize or activate anything.',
+    'No campaigns or deployments have been initiated. Checkmarks and Studio statuses on this page are ' +
+    'shared planning notes, recorded with who changed them and when. They do not authorize or activate ' +
+    "anything: each Studio's release is decided in its own owner issue.",
 };
 
 export const ROADMAP = {
@@ -68,30 +86,126 @@ export const ROADMAP = {
     {
       id: 'dec', label: 'December', title: 'Establish the foundation', draft: false,
       weeks: [
-        { title: 'Strategic alignment', tasks: ['Founder and Heather strategy session', 'Confirm master brand positioning', 'Inventory existing offerings and assets', 'Establish responsibilities and approval boundaries'] },
-        { title: 'Audience and Doorway mapping', tasks: ['Identify audiences for each Studio', 'Audit existing public Doorways', 'Map à la carte offerings', 'Establish Studio readiness matrix'] },
-        { title: 'Creative identity', tasks: ['Develop shared visual language', 'Establish Studio campaign identities', 'Build approved messaging library', 'Inventory original founder content'] },
-        { title: 'Marketing operations', tasks: ['Establish publishing calendar', 'Set up privacy-preserving measurement', 'Create campaign templates', 'Prepare January creative assets'] },
+        {
+          title: 'Strategic alignment',
+          tasks: [
+            { id: 'dec-w1-founder-and-heather-strategy', text: 'Founder and Heather strategy session' },
+            { id: 'dec-w1-confirm-master-brand-positioning', text: 'Confirm master brand positioning' },
+            { id: 'dec-w1-inventory-existing-offerings-and', text: 'Inventory existing offerings and assets' },
+            { id: 'dec-w1-establish-responsibilities-and-approval', text: 'Establish responsibilities and approval boundaries' },
+          ],
+        },
+        {
+          title: 'Audience and Doorway mapping',
+          tasks: [
+            { id: 'dec-w2-identify-audiences-for-each', text: 'Identify audiences for each Studio' },
+            { id: 'dec-w2-audit-existing-public-doorways', text: 'Audit existing public Doorways' },
+            { id: 'dec-w2-map-a-la-carte', text: 'Map à la carte offerings' },
+            { id: 'dec-w2-establish-studio-readiness-matrix', text: 'Establish Studio readiness matrix' },
+          ],
+        },
+        {
+          title: 'Creative identity',
+          tasks: [
+            { id: 'dec-w3-develop-shared-visual-language', text: 'Develop shared visual language' },
+            { id: 'dec-w3-establish-studio-campaign-identities', text: 'Establish Studio campaign identities' },
+            { id: 'dec-w3-build-approved-messaging-library', text: 'Build approved messaging library' },
+            { id: 'dec-w3-inventory-original-founder-content', text: 'Inventory original founder content' },
+          ],
+        },
+        {
+          title: 'Marketing operations',
+          tasks: [
+            { id: 'dec-w4-establish-publishing-calendar', text: 'Establish publishing calendar' },
+            { id: 'dec-w4-set-up-privacy-preserving', text: 'Set up privacy-preserving measurement' },
+            { id: 'dec-w4-create-campaign-templates', text: 'Create campaign templates' },
+            { id: 'dec-w4-prepare-january-creative-assets', text: 'Prepare January creative assets' },
+          ],
+        },
       ],
     },
     {
       id: 'jan', label: 'January', title: "Prepare Wave 1: Writer's Studio and MAIA", draft: true,
       note: 'Draft for Heather to confirm, derived from the launch waves and launch cycle. The source plan listed only December.',
       weeks: [
-        { title: 'Readiness and positioning', tasks: ["Confirm Writer's Studio and MAIA readiness gate status", 'Finalize Wave 1 positioning and audiences', 'Confirm Wave 1 commercial offering with founder', 'Hold first weekly Product & Marketing Council'] },
-        { title: 'Doorway build', tasks: ["Draft Writer's Studio Doorway", 'Draft MAIA Doorway', 'Prepare demonstrations of verified capabilities only', 'Produce Wave 1 campaign assets'] },
-        { title: 'Introduce', tasks: ['Publish educational content and previews', 'Brief writing-teacher and author partners', 'Launch newsletter series', 'Check every claim against the Readiness Register'] },
-        { title: 'Invite', tasks: ['Open approved early access list', 'Send launch communication for approval', 'Confirm measurement is live before launch', 'Monthly strategy review'] },
+        {
+          title: 'Readiness and positioning',
+          tasks: [
+            { id: 'jan-w1-confirm-writers-studio-and', text: "Confirm Writer's Studio and MAIA readiness gate status" },
+            { id: 'jan-w1-finalize-wave-1-positioning', text: 'Finalize Wave 1 positioning and audiences' },
+            { id: 'jan-w1-confirm-wave-1-commercial', text: 'Confirm Wave 1 commercial offering with founder' },
+            { id: 'jan-w1-hold-first-weekly-product', text: 'Hold first weekly Product & Marketing Council' },
+          ],
+        },
+        {
+          title: 'Doorway build',
+          tasks: [
+            { id: 'jan-w2-draft-writers-studio-doorway', text: "Draft Writer's Studio Doorway" },
+            { id: 'jan-w2-draft-maia-doorway', text: 'Draft MAIA Doorway' },
+            { id: 'jan-w2-prepare-demonstrations-of-verified', text: 'Prepare demonstrations of verified capabilities only' },
+            { id: 'jan-w2-produce-wave-1-campaign', text: 'Produce Wave 1 campaign assets' },
+          ],
+        },
+        {
+          title: 'Introduce',
+          tasks: [
+            { id: 'jan-w3-publish-educational-content-and', text: 'Publish educational content and previews' },
+            { id: 'jan-w3-brief-writing-teacher-and', text: 'Brief writing-teacher and author partners' },
+            { id: 'jan-w3-launch-newsletter-series', text: 'Launch newsletter series' },
+            { id: 'jan-w3-check-every-claim-against', text: 'Check every claim against the Readiness Register' },
+          ],
+        },
+        {
+          title: 'Invite',
+          tasks: [
+            { id: 'jan-w4-open-approved-early-access', text: 'Open approved early access list' },
+            { id: 'jan-w4-send-launch-communication-for', text: 'Send launch communication for approval' },
+            { id: 'jan-w4-confirm-measurement-is-live', text: 'Confirm measurement is live before launch' },
+            { id: 'jan-w4-monthly-strategy-review', text: 'Monthly strategy review' },
+          ],
+        },
       ],
     },
     {
       id: 'feb', label: 'February', title: 'Open Wave 1 and prepare Wave 2', draft: true,
       note: 'Draft for Heather to confirm. Launch proceeds only if the Wave 1 readiness gate is satisfied.',
       weeks: [
-        { title: 'Open the Doorway', tasks: ['Launch Wave 1 if the gate is satisfied', 'Run organic campaigns', 'Monitor introductory experience and purchase', 'Log support questions and member feedback'] },
-        { title: 'Understand', tasks: ['T+2 activation and conversion review', 'Collect member experience in their own words', 'Report findings to the Council', 'Adjust Wave 1 messaging'] },
-        { title: 'Wave 2 preparation', tasks: ['Research Astrology and Divination audiences', 'Confirm Wave 2 readiness with Product', 'Draft Wave 2 positioning', 'Identify astrologer partners'] },
-        { title: 'Develop and review', tasks: ['T+4 retention review for Wave 1', 'Decide whether paid growth is worth testing', 'Record first performance baseline', 'Phase I retrospective and Phase II plan'] },
+        {
+          title: 'Open the Doorway',
+          tasks: [
+            { id: 'feb-w1-launch-wave-1-if', text: 'Launch Wave 1 if the gate is satisfied' },
+            { id: 'feb-w1-run-organic-campaigns', text: 'Run organic campaigns' },
+            { id: 'feb-w1-monitor-introductory-experience-and', text: 'Monitor introductory experience and purchase' },
+            { id: 'feb-w1-log-support-questions-and', text: 'Log support questions and member feedback' },
+          ],
+        },
+        {
+          title: 'Understand',
+          tasks: [
+            { id: 'feb-w2-t-2-activation-and', text: 'T+2 activation and conversion review' },
+            { id: 'feb-w2-collect-member-experience-in', text: 'Collect member experience in their own words' },
+            { id: 'feb-w2-report-findings-to-the', text: 'Report findings to the Council' },
+            { id: 'feb-w2-adjust-wave-1-messaging', text: 'Adjust Wave 1 messaging' },
+          ],
+        },
+        {
+          title: 'Wave 2 preparation',
+          tasks: [
+            { id: 'feb-w3-research-astrology-and-divination', text: 'Research Astrology and Divination audiences' },
+            { id: 'feb-w3-confirm-wave-2-readiness', text: 'Confirm Wave 2 readiness with Product' },
+            { id: 'feb-w3-draft-wave-2-positioning', text: 'Draft Wave 2 positioning' },
+            { id: 'feb-w3-identify-astrologer-partners', text: 'Identify astrologer partners' },
+          ],
+        },
+        {
+          title: 'Develop and review',
+          tasks: [
+            { id: 'feb-w4-t-4-retention-review', text: 'T+4 retention review for Wave 1' },
+            { id: 'feb-w4-decide-whether-paid-growth', text: 'Decide whether paid growth is worth testing' },
+            { id: 'feb-w4-record-first-performance-baseline', text: 'Record first performance baseline' },
+            { id: 'feb-w4-phase-i-retrospective-and', text: 'Phase I retrospective and Phase II plan' },
+          ],
+        },
       ],
     },
   ] as PlanMonth[],
@@ -134,10 +248,13 @@ export const ROADMAP = {
         'with threads only where you carried something into your life — a Change, a Decision, your Daily Anchor.',
       centerOfGravity: 'The member sees their own kept moments over time. MAIA draws nothing and names nothing.',
       standing:
-        'Built (Life Web step 1, 2026-11-26), not yet deployed or witnessed by a member. ' +
+        'Built on a branch, not merged (Life Web step 1, Soullab/Sovereign#2424, 2026-11-26); ' +
+        'not deployed and not witnessed by a member. ' +
         'Threads drawn by the member, named gatherings and MAIA offers are later steps and not built.',
       gate: 'Becomes Live only after a member/device witness on the deployed build is recorded in the Reflections contract.',
       source: 'docs/programme/REFLECTIONS_LIFE_WEB_DESIGN_2026-11-25.md · docs/design/contracts/reflections-room.md',
+      /** Where the member/device witness is recorded. Required before `layer` may be Live. */
+      witness: null as string | null,
     },
   ],
   storiesNote:
@@ -208,7 +325,17 @@ export const ROADMAP = {
   ],
   dependenciesNote: 'Requirements to evaluate against the existing architecture first, not instructions to create another application.',
 
-  studios: ['MAIA', "Writer's Studio", 'Astrology', 'Divination', 'Sound', 'Relationships', 'Practices', 'Community', 'Academies'],
+  studios: [
+    { id: 'maia', name: 'MAIA', ownerIssue: 1819 },
+    { id: 'writers', name: "Writer's Studio", ownerIssue: 1938 },
+    { id: 'astrology', name: 'Astrology', ownerIssue: 1893 },
+    { id: 'divination', name: 'Divination', ownerIssue: 1895 },
+    { id: 'sound', name: 'Sound', ownerIssue: 1979 },
+    { id: 'relationships', name: 'Relationships', ownerIssue: null },
+    { id: 'practices', name: 'Practices', ownerIssue: null },
+    { id: 'community', name: 'Community', ownerIssue: null },
+    { id: 'academies', name: 'Academies', ownerIssue: null },
+  ] as PortfolioStudio[],
 
   evaluation: [
     ['Brand', 'Soullab has a recognizable identity and clear positioning'],
@@ -238,3 +365,32 @@ export const ROADMAP = {
 };
 
 export type StrategicRoadmap = typeof ROADMAP;
+
+/** Every task id, in plan order. */
+export function roadmapTaskIds(): string[] {
+  return ROADMAP.plan.flatMap((m) => m.weeks.flatMap((w) => w.tasks.map((t) => t.id)));
+}
+
+export function findRoadmapTask(id: string): PlanTask | undefined {
+  for (const m of ROADMAP.plan) for (const w of m.weeks) for (const t of w.tasks) if (t.id === id) return t;
+  return undefined;
+}
+
+export function findRoadmapStudio(id: string): PortfolioStudio | undefined {
+  return ROADMAP.studios.find((s) => s.id === id);
+}
+
+/**
+ * Before progress was shared, the page kept checkmarks in the browser under positional keys
+ * (`dec-0-2` = December, week 1, task 3) and Studio statuses under Studio names. These map
+ * those keys onto today's stable ids, for the one-time, person-confirmed import only.
+ */
+export function legacyTaskKeyToId(key: string): string | undefined {
+  const m = /^(dec|jan|feb)-(\d+)-(\d+)$/.exec(key);
+  if (!m) return undefined;
+  return ROADMAP.plan.find((p) => p.id === m[1])?.weeks[Number(m[2])]?.tasks[Number(m[3])]?.id;
+}
+
+export function legacyStudioNameToId(name: string): string | undefined {
+  return ROADMAP.studios.find((s) => s.name === name)?.id;
+}

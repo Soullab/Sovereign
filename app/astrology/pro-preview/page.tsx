@@ -14,7 +14,7 @@ import { proHelpEnabled } from '@/lib/astrology/proHelp';
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
-  title: 'Astrology Pro · Relational Observatory Preview · Soullab',
+  title: 'Astrology Studio · Preview · Soullab',
   description: 'A member-authored, chart-first exploration of celestial and symbolic relationships. Private development preview.',
   robots: { index: false, follow: false },
 };

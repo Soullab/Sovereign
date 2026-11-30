@@ -8,6 +8,8 @@ import { defaultHousePreferences, parseHouseSnapshot, sameHouseOwner, visibleHou
 import { PassingThrough } from './PassingThrough';
 import { DecisionAccessNotice } from './DecisionAccessNotice';
 import type { PassingQuote } from './passingContext';
+import { arrangeMyStudios } from '@/lib/house/myStudios';
+import type { ProRoomDoor } from '@/lib/house/proRooms';
 import house from './house.module.css';
 import styles from './house-preferences.module.css';
 
@@ -231,8 +233,8 @@ export function HousePreferencesProvider({ initial, children }: { initial: House
         <p className={styles.intro}>Placement changes distance, not permission or contents.</p>
 
         <fieldset disabled={busy} className={styles.choices}>
-          <legend>Center · up to five</legend>
-          <p className={styles.help}>These are the five large thresholds in the opening.</p>
+          <legend>My Studios and Living Spaces · up to five</legend>
+          <p className={styles.help}>Studios show under My Studios and living spaces just below. Studios you hold through Pro appear on their own.</p>
           {centerEligible.map(place => {
             const index = draft.center.indexOf(place.id);
             return <div className={styles.choice} key={place.id}>
@@ -311,25 +313,52 @@ export function HousePreferencesProvider({ initial, children }: { initial: House
 
 /** `arrange="wide"`: the House home on phones and iPads already has a full Arrange my House
  *  button beside Here · Now, so the small corner one shows on wide screens only. */
-export function HouseMemberControls({ name, arrange = 'always' }: { name: string; arrange?: 'always' | 'wide' }) {
+export function HouseMemberControls({ name, arrange = 'always', tagline }: { name: string; arrange?: 'always' | 'wide' | 'none'; tagline?: string }) {
   const { active, open, message } = useHousePreferences();
   return <span className={`${house.member} ${styles.member}`}><span>{name}</span>
-    <button type="button" className={`${styles.arrange}${arrange === 'wide' ? ` ${styles.arrangeWide}` : ''}`} disabled={!active} onClick={() => open()}>Arrange my House</button>
+    {tagline && <span className={styles.worldLine}>{tagline}</span>}
+    {arrange !== 'none' && <button type="button" className={`${styles.arrange}${arrange === 'wide' ? ` ${styles.arrangeWide}` : ''}`} disabled={!active} onClick={() => open()}>Arrange my House</button>}
     {message && <span className={styles.notice} role="status">{message}{!active && <> <Link href="/house">Reload House</Link></>}</span>}
   </span>;
 }
 
-export function HouseCenter() {
+/** Wide screens: a clear Arrange my House under Here · Now, matching the stacked phone version. */
+export function HouseArrangeButton() {
   const { active, open } = useHousePreferences();
+  return <button type="button" className={`${styles.arrange} ${styles.arrangeWide} ${styles.arrangeBlock}`} disabled={!active} onClick={() => open()}>Arrange my House</button>;
+}
+
+/** My Studios (founder ruling 2026-11-27, #1875). Held Pro rooms first, admitted on the server by
+ *  their own grant and passed in; then the member's chosen Studios. The member's chosen Living
+ *  Spaces follow in their own row, so nothing they picked is displaced. Phones show five rows,
+ *  then "Show all". Choosing still happens in Arrange my House, at most five places. */
+export function HouseCenter({ proRooms = [] }: { proRooms?: readonly ProRoomDoor[] } = {}) {
+  const { active, open } = useHousePreferences();
+  const [showAll, setShowAll] = useState(false);
   if (!active) return null;
-  const places = visibleHouseCenter(active.preferences, active.eligibleIds);
-  return <section className={house.worlds} aria-label="Your center">
-    {places.map(place => <Link href={place.href} className={house.world} key={place.id} data-place={place.id}>
-      <span className={`${house.worldMark} ${styles.placeMark}`} data-tone={place.tone} data-place={place.id} aria-hidden="true">{place.mark}</span>
-      <strong>{place.label}</strong><small>{place.purpose}</small>
-    </Link>)}
-    {places.length < 5 && <button type="button" className={styles.centerEmpty} onClick={() => open()}>+ Choose a place</button>}
-  </section>;
+  const chosen = visibleHouseCenter(active.preferences, active.eligibleIds);
+  const { studios, livingSpaces } = arrangeMyStudios(chosen, proRooms);
+  const folded = studios.length > 5 && !showAll;
+  return <>
+    <section className={house.worlds} aria-label="My Studios" data-folded={folded ? 'true' : undefined}>
+      {studios.map(card => <Link href={card.href} className={house.world} key={card.key} data-place={card.placeId ?? card.key}
+        data-pro={card.pro ? 'true' : undefined}>
+        <span className={`${house.worldMark} ${styles.placeMark}`} data-tone={card.tone ?? 'gold'} data-place={card.placeId ?? card.key} aria-hidden="true">{card.mark}</span>
+        <strong>{card.label}{card.pro && <span className={house.proTag}>Pro</span>}</strong><small>{card.purpose}</small>
+      </Link>)}
+      {chosen.length < 5 && <button type="button" className={styles.centerEmpty} onClick={() => open()}>+ Add a studio</button>}
+    </section>
+    {folded && <button type="button" className={house.showAllStudios} onClick={() => setShowAll(true)}>Show all {studios.length} studios</button>}
+    {livingSpaces.length > 0 && <section className={house.livingSpaces} aria-labelledby="home-living-spaces-title">
+      <p id="home-living-spaces-title">LIVING SPACES</p>
+      <div className={house.worlds}>
+        {livingSpaces.map(place => <Link href={place.href} className={house.world} key={place.id} data-place={place.id}>
+          <span className={`${house.worldMark} ${styles.placeMark}`} data-tone={place.tone} data-place={place.id} aria-hidden="true">{place.mark}</span>
+          <strong>{place.label}</strong><small>{place.purpose}</small>
+        </Link>)}
+      </div>
+    </section>}
+  </>;
 }
 
 /** Phones and iPads (founder direction 2026-11-05): Here · Now sits below the five chosen
@@ -349,11 +378,37 @@ export function HouseQuickAccessStacked() {
   </section>;
 }
 
+/** Reflections in Here · Now opens onto the rooms where lived material is kept, not only the
+ *  kept-reflections feed (founder direction 2026-11-26). Each door goes to that room's own page;
+ *  nothing is merged, so a journal entry still becomes a Reflection only when the member carries
+ *  it across. A door tied to a House place shows only when that place is eligible. */
+const REFLECTION_DOORS: { label: string; href: string; place?: HousePlaceId }[] = [
+  { label: 'Kept reflections', href: '/reflections?from=house' },
+  { label: 'Keeps', href: '/maia/keep-capture' },
+  { label: 'Journal', href: '/journal?from=house', place: 'journal' },
+  { label: 'Divination insights', href: '/oracle/reflections', place: 'divination' },
+  { label: 'Dreams', href: '/dream?from=house', place: 'dream' },
+];
+
+function ReflectionDoors({ eligible }: { eligible: readonly HousePlaceId[] }) {
+  const doors = REFLECTION_DOORS.filter(door => !door.place || eligible.includes(door.place));
+  return <nav className={styles.reflectionDoors} aria-label="Reflections">
+    {doors.map(door => <Link href={door.href} key={door.href}>{door.label}</Link>)}
+  </nav>;
+}
+
 export function HouseQuickAccess() {
   const { active } = useHousePreferences();
   return <div className={house.quick}><p>HERE · NOW</p>
-    {active ? visibleHouseShortcuts(active.preferences, active.eligibleIds).map(place =>
-      <Link href={place.href} key={place.id} data-place={place.id} aria-label={place.label}>
+    {active ? visibleHouseShortcuts(active.preferences, active.eligibleIds).map(place => place.id === 'reflections'
+      ? <div className={styles.reflectionGroup} key={place.id}>
+          <Link href={place.href} data-place={place.id} aria-label={place.label}>
+            <span className={styles.symbol + ' ' + styles.quickMark} data-place={place.id} aria-hidden="true">{place.mark}</span>
+            <span>{place.label}</span>
+          </Link>
+          <ReflectionDoors eligible={active.eligibleIds} />
+        </div>
+      : <Link href={place.href} key={place.id} data-place={place.id} aria-label={place.label}>
         <span className={styles.symbol + ' ' + styles.quickMark} data-place={place.id} aria-hidden="true">{place.mark}</span>
         <span>{place.label}</span>
       </Link>)
@@ -373,7 +428,7 @@ export function HouseDirectory({ variant = 'full' }: { variant?: 'full' | 'list'
     .some(value => value.toLowerCase().includes(q))), [q]);
   return <section className={styles.directory} aria-label="All places">
     <div className={styles.directoryHead}>
-      <div><p className={styles.marker}>ALL PLACES</p>{variant === 'list' ? <h1>Find what you came for.</h1> : <h3>Find what you came for.</h3>}
+      <div><p className={styles.marker}>EXPLORE SOULLAB</p>{variant === 'list' ? <h1>Find what you came for.</h1> : <h3>Find what you came for.</h3>}
         {variant === 'full' && <p>Plain access to the House. The deeper architecture remains underneath.</p>}</div>
       <label className={styles.search}>Find a tool or space
         <input type="search" value={query} onChange={event => setQuery(event.target.value)}

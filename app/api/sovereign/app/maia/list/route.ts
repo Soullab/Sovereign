@@ -95,7 +95,7 @@ export async function OPTIONS(req: NextRequest) {
   });
 }
 import { getMaiaResponse } from '@/lib/sovereign/maiaService';
-import { assessCrisisWithCheckIn, classifyCheckInAnswer, crisisLogLine, maiaAskedAboutSafety, CRISIS_REFERRAL } from '@/lib/safety/crisisAssessment';
+import { assessCrisisWithCheckIn, classifyCheckInAnswer, crisisLogLine, maiaAskedAboutSafety, referralFor, CRISIS_REFERRAL } from '@/lib/safety/crisisAssessment';
 import { takeSafetyCheckIn, clearSafetyCheckIn, markSafetyCheckIn } from '@/lib/safety/crisisCheckIn';
 import { withoutClientPromptAuthority } from '@/lib/sovereign/clientPromptAuthority';
 import { launchRelationalFieldShadow } from '@/lib/maia/relational-field-shadow/runner';
@@ -194,6 +194,7 @@ import { classifyAssistantTurn } from '@/lib/ai/quality/assistantTurnType';
 // @ts-ignore
 import type { AetherConsciousnessInterface } from '@/lib/consciousness/aether/AetherConsciousnessInterface';
 import { memberRef } from '@/lib/privacy/memberRef';
+import { adultGateBody, getAdultStanding, guestAttestedFromRequest, guestStanding } from '@/lib/auth/adultStanding';
 
 // Skip during static export (Capacitor builds)
 
@@ -373,6 +374,18 @@ export async function POST(req: NextRequest) {
       finalUserId: userId ? memberRef(userId) : 'null',
     });
 
+    // 🔞 ADULTS-ONLY-01 (founder rulings 2026-11-29; CT PA 26-15 § 6): the single
+    // adult check before MAIA cognition. Members: the verified session's row.
+    // Guests: the device's own confirmation. Fails closed.
+    {
+      const standing = userId
+        ? await getAdultStanding(userId)
+        : guestStanding(guestAttestedFromRequest(req, body));
+      if (standing !== 'adult') {
+        return jsonWithCors(req, adultGateBody(standing), 403);
+      }
+    }
+
     // Validate and sanitize timezone (default to UTC if invalid)
     const timezone = (rawTimezone && isValidTimeZone(rawTimezone)) ? rawTimezone : 'UTC';
 
@@ -487,7 +500,7 @@ export async function POST(req: NextRequest) {
     if (crisisAssessment.tier === 'clear' || classifyCheckInAnswer(message) === 'negative') {
       clearSafetyCheckIn(crisisCheckInKey);
     }
-    if (crisisAssessment.tier === 'clear') safetyReferral = CRISIS_REFERRAL;
+    if (crisisAssessment.tier === 'clear') safetyReferral = referralFor(crisisAssessment);
     if (crisisAssessment.tier !== 'none' && !isSanctuary) {
       console.warn(crisisLogLine(crisisAssessment, '/api/sovereign/app/maia/list'));
     }
@@ -1945,7 +1958,10 @@ ${studioCtx?.clientId ? `Client context ID: ${studioCtx.clientId}` : 'No specifi
     // evidence of the runtime being changed by encounter. No raw content persisted — scores and
     // markers only, into agent_runs.meta. Sanctuary turns are refused here AND inside the module.
     // Observation instrument, not an interpreter: rows accumulate; nothing is concluded or surfaced.
-    if (!isSanctuary && sovereignText && process.env.INTERRUPTION_LEDGER_ENABLED !== '0') {
+    // LM-03 (founder gate, 2026-11-29): OPT-IN only (INTERRUPTION_LEDGER_ENABLED='1'), and no
+    // member identifier is written. The ledger is operator-facing aggregate evidence by its own
+    // charter; per-member attribution is the inversion failure mode it excludes by construction.
+    if (!isSanctuary && sovereignText && process.env.INTERRUPTION_LEDGER_ENABLED === '1') {
       try {
         const _priorResponses = (Array.isArray(_convHistory) ? _convHistory : [])
           .map((h: any) => h?.maiaResponse ?? (h?.role === 'assistant' ? h?.content : null))
@@ -1965,7 +1981,6 @@ ${studioCtx?.clientId ? `Client context ID: ${studioCtx.clientId}` : 'No specifi
           });
           logAgentRun({
             sessionId: session.id,
-            userId: effectiveUserId ?? undefined,
             agentName: 'interruption-ledger',
             epistemicMode: 'structured',
             source: 'interruption-ledger',

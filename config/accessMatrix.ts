@@ -479,6 +479,7 @@ export const ACCESS_RULES: AccessRule[] = [
   // deny a member their own reflections as an unmapped route.
   { exact: '/reflections', minTier: 'free', notes: 'Member reflections feed' },
   { prefix: '/reflections/', minTier: 'free', notes: 'A single member reflection' },
+  { exact: '/api/reflections/river', minTier: 'free', notes: 'Reflections Web view data — read-only, member-scoped by requireMemberId() in the route' },
   // ⛔ NO /labtools/reflections RULE — deliberately. Founder ruling 2026-09-04
   // took Reflections OUT of Lab Tools; app/labtools/reflections/ is deleted.
   // The declaration contradiction that stood here (declared 'free', enforced
@@ -630,6 +631,8 @@ export const ACCESS_RULES: AccessRule[] = [
   { exact: '/api/auth/device/trust', minTier: 'free', methods: ['POST'], notes: 'Authenticated device-trust mutation; handler independently validates current session' },
   { exact: '/api/onboarding/telemetry', minTier: 'free', methods: ['POST'], notes: 'Authenticated, non-critical onboarding telemetry' },
   { exact: '/api/members/progress', minTier: 'free', methods: ['POST'], notes: 'Session-owned onboarding progress mutation; handler refuses cross-origin and conflicting member claims' },
+  // ADULTS-ONLY-01 (founder rulings 2026-11-29): session-owned 18+ attestation.
+  { exact: '/api/members/attest-age', minTier: 'free', methods: ['GET', 'POST'], notes: 'Session-owned adult attestation; handler refuses cross-origin mutation and conflicting member claims; a recorded under-18 birth date cannot be overridden' },
   { exact: '/api/members/profile', minTier: 'free', methods: ['GET', 'PUT'], notes: 'Session-owned profile and durable consent; exact methods, same-origin mutation, no email-identity changes' },
   // WRITER-IDENTITY-01: canonical member self-read used by Writer's Studio.
   // The outer matrix requires an authenticated member at any tier; the handler

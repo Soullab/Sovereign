@@ -69,6 +69,51 @@ export type WriteRoomData = {
   unsaved: string;
 };
 
+const isHigh = (c: number) => c >= 0xd800 && c <= 0xdbff;
+const isLow = (c: number) => c >= 0xdc00 && c <= 0xdfff;
+/** True when `i` falls between the two halves of a surrogate pair or of CRLF. */
+const splitsUnit = (raw: string, i: number) => i > 0 && i < raw.length
+  && ((isHigh(raw.charCodeAt(i - 1)) && isLow(raw.charCodeAt(i))) || raw.slice(i - 1, i + 1) === '\r\n');
+
+/**
+ * R1 (#1800, Phase 0 crossing X1): the raw span a Backspace/Delete removes.
+ *
+ * A deletion may never split a character. Before this, a collapsed Backspace
+ * removed one UTF-16 code unit, so one keystroke after an emoji left a lone
+ * surrogate: text PostgreSQL cannot store.
+ *
+ * The browser's own target range is preferred, because native deletion already
+ * follows each script's convention (a whole emoji family; one Devanagari or
+ * Arabic vowel sign at a time). It is trusted only when it ends (backward) or
+ * starts (forward) at the caret and neither boundary splits a surrogate pair
+ * or CRLF. Otherwise: one whole code point, or CRLF as a pair.
+ */
+export function deletionSpan(
+  raw: string,
+  start: number,
+  end: number,
+  direction: 'backward' | 'forward',
+  target: readonly [number, number] | null,
+): [number, number] {
+  if (start !== end) return [start, end];
+  const caret = start;
+  if (target && target[0] < target[1] && target[0] >= 0 && target[1] <= raw.length
+    && (direction === 'backward' ? target[1] === caret : target[0] === caret)
+    && !splitsUnit(raw, target[0]) && !splitsUnit(raw, target[1])) {
+    return [target[0], target[1]];
+  }
+  if (direction === 'backward') {
+    if (caret === 0) return [caret, caret];
+    const step = raw.slice(caret - 2, caret) === '\r\n'
+      || (caret >= 2 && isLow(raw.charCodeAt(caret - 1)) && isHigh(raw.charCodeAt(caret - 2))) ? 2 : 1;
+    return [caret - step, caret];
+  }
+  if (caret >= raw.length) return [caret, caret];
+  const step = raw.slice(caret, caret + 2) === '\r\n'
+    || (isHigh(raw.charCodeAt(caret)) && isLow(raw.charCodeAt(caret + 1))) ? 2 : 1;
+  return [caret, caret + step];
+}
+
 export type WriteRoomReadback = {
   sectionId: string;
   requestedBody: string;
@@ -383,6 +428,14 @@ const Editor = memo(function Editor({
   // the last value observed. Refused replacements never become its baseline.
   const acknowledgedPropRef = useRef(initial.body);
   const composingRef = useRef(false);
+  /**
+   * R4 (#1800, X2): an input-method composition in progress. `range` is the raw
+   * source range it replaces, recorded before the browser draws anything;
+   * null means no unambiguous source position, so the composition is refused.
+   * `finalText` holds a finished word the browser has already drawn and will
+   * announce with `input`.
+   */
+  const compositionRef = useRef<{ range: [number, number] | null; finalText: string | null } | null>(null);
   const [reconciliationTick, setReconciliationTick] = useState(0);
 
   const reportReadback = useCallback((state: WriteRoomReadback['state'], visibleBody: string | null) => {
@@ -711,12 +764,24 @@ const Editor = memo(function Editor({
       return Object.entries(counts).sort((a,b) => b[1]-a[1])[0]![0];
     };
     const normalizeInsertedEols = (value: string) => value.replace(/\r\n?/g, '\n').replace(/\n/g, dominantEol(canonicalRef.current));
-    const commit = (type: string, data: string | null) => {
+    const commit = (type: string, data: string | null, targetRange?: StaticRange | null) => {
       const range = selected();
       if (!range) { root.dataset.j7Reconcile = 'unmapped-selection'; return false; }
       let [start, end] = range;
       let insert = '';
       const raw = canonicalRef.current;
+      // The browser's own deletion extent (one emoji family, one Devanagari
+      // vowel sign, …), mapped to raw offsets. deletionSpan decides whether
+      // it can be trusted; it never is when it would split a character.
+      let target: [number, number] | null = null;
+      const projection = projectionRef.current;
+      if (targetRange && projection?.ok) {
+        const s = domPointToNormalized(root, targetRange.startContainer, targetRange.startOffset);
+        const e = domPointToNormalized(root, targetRange.endContainer, targetRange.endOffset);
+        const sRaw = s === null ? undefined : projection.normalizedBoundaryToRaw[s];
+        const eRaw = e === null ? undefined : projection.normalizedBoundaryToRaw[e];
+        if (sRaw !== undefined && eRaw !== undefined) target = [Math.min(sRaw, eRaw), Math.max(sRaw, eRaw)];
+      }
       switch (type) {
         case 'insertText':
         case 'insertReplacementText':
@@ -728,16 +793,10 @@ const Editor = memo(function Editor({
         case 'insertParagraph':
           insert = dominantEol(raw); break;
         case 'deleteContentBackward':
-          if (start === end && start > 0) {
-            if (raw.slice(start-2,start) === '\r\n') start -= 2;
-            else start -= 1;
-          }
+          [start, end] = deletionSpan(raw, start, end, 'backward', target);
           break;
         case 'deleteContentForward':
-          if (start === end && end < raw.length) {
-            if (raw.slice(end,end+2) === '\r\n') end += 2;
-            else end += 1;
-          }
+          [start, end] = deletionSpan(raw, start, end, 'forward', target);
           break;
         case 'deleteByCut':
         case 'deleteContent':
@@ -745,6 +804,10 @@ const Editor = memo(function Editor({
         default:
           return false;
       }
+      return apply(start, end, insert);
+    };
+    const apply = (start: number, end: number, insert: string) => {
+      const raw = canonicalRef.current;
       const next = raw.slice(0, start) + insert + raw.slice(end);
       const caret = start + insert.length;
       // Render the new projection first. The raw value is not committed and no
@@ -756,7 +819,56 @@ const Editor = memo(function Editor({
       reportReadback(canonicalBody === next ? 'current' : 'refused', next);
       return true;
     };
+    /**
+     * R4: finish a composition. The browser's temporary drawing is discarded
+     * by re-rendering canonical source, then the finished text is inserted at
+     * the range recorded when the composition began: one edit, exact text
+     * (no Unicode normalization). Empty text is a cancelled composition.
+     */
+    const finishComposition = (text: string) => {
+      const composition = compositionRef.current;
+      compositionRef.current = null;
+      composingRef.current = false;
+      if (!composition?.range) return false;
+      const [start, end] = composition.range;
+      if (!text) {
+        renderCanonical(canonicalRef.current, start);
+        root.dataset.j7Reconcile = 'composition-cancelled';
+        return false;
+      }
+      return apply(start, end, normalizeInsertedEols(text));
+    };
+    const beginComposition = () => {
+      if (compositionRef.current) return;
+      const range = selected();
+      compositionRef.current = { range, finalText: null };
+      composingRef.current = true;
+      if (!range) root.dataset.j7Reconcile = 'composition-unmapped';
+      reportReadback('deferred', null);
+    };
     const before = (event: InputEvent) => {
+      const composing = Boolean(compositionRef.current) || event.isComposing
+        || event.inputType.startsWith('insertComposition') || event.inputType === 'deleteCompositionText'
+        || event.inputType === 'insertFromComposition';
+      if (composing && !event.inputType.startsWith('history')) {
+        beginComposition();
+        if (compositionRef.current?.range) {
+          // The in-progress characters are the browser's to draw; source is
+          // untouched and nothing is saved until the word is finished.
+          if (event.inputType === 'insertCompositionText' || event.inputType === 'deleteCompositionText') return;
+          // A finished word delivered as text (Safari's insertFromComposition,
+          // automation's insertText) ends the composition here, exactly once.
+          if ((event.inputType === 'insertText' || event.inputType === 'insertFromComposition') && typeof event.data === 'string') {
+            if (event.cancelable) {
+              event.preventDefault();
+              finishComposition(event.data);
+            } else {
+              compositionRef.current.finalText = event.data;
+            }
+            return;
+          }
+        }
+      }
       if (event.isComposing || event.inputType.startsWith('insertComposition') || event.inputType.startsWith('history')) {
         root.dataset.j7Reconcile = 'unsupported:' + event.inputType;
         if (event.cancelable) event.preventDefault();
@@ -775,13 +887,20 @@ const Editor = memo(function Editor({
         return;
       }
       if (event.inputType === 'insertFromPaste') return;
-      const committed = commit(event.inputType, event.data);
+      const committed = commit(event.inputType, event.data,
+        typeof event.getTargetRanges === 'function' ? event.getTargetRanges()[0] ?? null : null);
       // Unsupported operations are refused rather than allowed to mutate a
       // DOM model that cannot be reconciled to canonical source.
       event.preventDefault();
       if (!committed) root.dataset.j7Reconcile = 'unsupported-or-unmapped:' + event.inputType;
     };
     const onInput = () => {
+      const finalText = compositionRef.current?.finalText;
+      if (typeof finalText === 'string') {
+        finishComposition(finalText);
+        setReconciliationTick((value) => value + 1);
+        return;
+      }
       const pending = pendingRef.current;
       if (!pending) return;
       pendingRef.current = null;
@@ -790,10 +909,10 @@ const Editor = memo(function Editor({
       setReconciliationTick((value) => value + 1);
     };
     const compositionStart = () => {
-      composingRef.current = true;
-      reportReadback('deferred', null);
+      beginComposition();
     };
-    const compositionEnd = () => {
+    const compositionEnd = (event: CompositionEvent) => {
+      if (compositionRef.current) finishComposition(typeof event.data === 'string' ? event.data : '');
       composingRef.current = false;
       setReconciliationTick((value) => value + 1);
     };

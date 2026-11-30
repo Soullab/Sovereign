@@ -11,19 +11,19 @@ const css = read('app/house/house.module.css');
 
 test('the full directory and full sky panel are wide-screen only', () => {
   expect(page).toContain('<div className={styles.wideOnly}><HouseDirectory /></div>');
-  expect(page).toContain('<div className={styles.wideOnly}><CurrentTransitsField variant="house" /></div>');
+  expect(page).toContain('<div className={styles.wideOnly}><CurrentTransitsField variant="house" proAstrology={proAstrologyAdmitted} /></div>');
   expect(css).toMatch(/@media \(max-width: 1200px\) \{\s*\.wideOnly \{ display: none !important; \}/);
 });
 
 test('phones and iPads get an All places door, a Today line and a More of the House fold', () => {
   expect(page).toContain('href="/house/places"');
-  expect(page).toContain('<CurrentTransitsField variant="line" />');
+  expect(page).toContain('<CurrentTransitsField variant="line" proAstrology={proAstrologyAdmitted} />');
   expect(page).toContain('More of the House');
   expect(css).toMatch(/^\.narrowOnly \{ display: none; \}/m);
 });
 
 test('MAIA still comes before the sky line', () => {
-  expect(page.indexOf('<CurrentTransitsField variant="line" />')).toBeGreaterThan(page.indexOf('aria-label="House presence"'));
+  expect(page.indexOf('<CurrentTransitsField variant="line" proAstrology={proAstrologyAdmitted} />')).toBeGreaterThan(page.indexOf('aria-label="House presence"'));
 });
 
 test('All places page lists places without arrangement buttons', () => {
