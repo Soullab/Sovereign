@@ -128,19 +128,30 @@ export default function PlatformPulsePage() {
   const [hours, setHours] = useState(168); // default 7 days
   const [data, setData] = useState<PulseData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
+    setError(null);
     try {
       const res = await adminFetch('/api/admin/activity-feed', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ hours }),
       });
-      const json = await res.json();
-      setData(json);
+      if (!res.ok) {
+        setData(null);
+        setError(
+          res.status === 401
+            ? 'Not authorized. Sign in with an admin member account to view Platform Pulse.'
+            : `Platform Pulse could not load (HTTP ${res.status}).`,
+        );
+      } else {
+        setData(await res.json());
+      }
     } catch {
-      // silent
+      setData(null);
+      setError('Platform Pulse could not load (network error).');
     }
     setLoading(false);
   }, [hours]);
@@ -172,6 +183,8 @@ export default function PlatformPulsePage() {
 
         {loading ? (
           <p className="text-white/20 text-sm italic">Loading pulse data...</p>
+        ) : error ? (
+          <p className="text-red-300/80 text-sm">{error}</p>
         ) : !data ? (
           <p className="text-white/20 text-sm italic">No data available</p>
         ) : (
