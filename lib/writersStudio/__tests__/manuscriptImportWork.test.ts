@@ -35,7 +35,10 @@ type Stage = 'manuscript' | 'section' | 'work' | 'expression';
 let failStage: Stage | null;
 let unconfirmedStage: Stage | null;
 let events: string[];
+let reads: string[];
 let clientQuery: jest.Mock;
+/** The import's writes, in order (the guard's reads come first and are checked separately). */
+const writeCalls = () => clientQuery.mock.calls.filter(([sql]) => String(sql).includes('INSERT INTO'));
 let cabin: { createManuscript: jest.Mock; addManuscriptSections: jest.Mock; close: jest.Mock };
 const env = { capacitor: process.env.CAPACITOR_BUILD, cabin: process.env.MAIA_CABIN_MODE };
 
@@ -65,7 +68,17 @@ beforeEach(() => {
     events.push('claim');
     return true;
   });
+  reads = [];
   clientQuery = jest.fn(async (sql: string) => {
+    /* The double-submit guard (66e5159b2, 2026-11-04) serialises the member's saves and looks for the same save arriving
+     * twice within moments, BEFORE anything is written. Exactly these two reads are allowed; they are kept out of `events`
+     * (which records writes and the transaction's fate) and the duplicate lookup finds no recent import here. Any other
+     * SQL still fails the transaction. */
+    if (sql.startsWith('SELECT pg_advisory_xact_lock(hashtext($1))')) { reads.push('lock'); return { rows: [] }; }
+    if (/^SELECT m\.id,[\s\S]*FROM member_manuscripts m\s+WHERE m\.member_id = \$1 AND m\.title = \$2/.test(sql)) {
+      reads.push('duplicate-check');
+      return { rows: [] };
+    }
     const stage: Stage = sql.includes('INSERT INTO member_manuscripts') ? 'manuscript'
       : sql.includes('INSERT INTO manuscript_sections') ? 'section'
       : sql.includes('INSERT INTO living_work_expressions') ? 'expression'
@@ -109,11 +122,17 @@ it('commits the exact confirmed manuscript and an explicitly declared same-membe
   expect(transaction).toHaveBeenCalledTimes(1);
   expect(query).not.toHaveBeenCalled();
   expect(events).toEqual(['begin', 'manuscript', 'section', 'section', 'work', 'expression', 'arrival', 'claim', 'commit']);
-  expect(clientQuery.mock.calls[0][1]).toEqual([MEMBER, 'Window and Rain']);
-  expect(clientQuery.mock.calls[1][1]).toEqual([MANUSCRIPT, 0, sections[0].heading, sections[0].body, 1, 'chapter']);
-  expect(clientQuery.mock.calls[2][1]).toEqual([MANUSCRIPT, 1, null, sections[1].body, null, null]);
-  expect(clientQuery.mock.calls[3][1]).toEqual([MEMBER, 'Window and Rain']);
-  expect(clientQuery.mock.calls[4][1]).toEqual([WORK, MANUSCRIPT, MEMBER]);
+  // The guard runs first, scoped to the authenticated member, before any write.
+  expect(reads).toEqual(['lock', 'duplicate-check']);
+  expect(clientQuery.mock.calls[0][1]).toEqual([`manuscript-import:${MEMBER}`]);
+  expect(clientQuery.mock.calls[1][1]).toEqual([MEMBER, 'Window and Rain', expect.any(Number)]);
+  const writes = writeCalls();
+  expect(writes).toHaveLength(5);
+  expect(writes[0][1]).toEqual([MEMBER, 'Window and Rain']);
+  expect(writes[1][1]).toEqual([MANUSCRIPT, 0, sections[0].heading, sections[0].body, 1, 'chapter']);
+  expect(writes[2][1]).toEqual([MANUSCRIPT, 1, null, sections[1].body, null, null]);
+  expect(writes[3][1]).toEqual([MEMBER, 'Window and Rain']);
+  expect(writes[4][1]).toEqual([WORK, MANUSCRIPT, MEMBER]);
   expect(claimArrivalWithClient).toHaveBeenCalledWith(expect.objectContaining({ query: clientQuery }), ARRIVAL, MANUSCRIPT, MEMBER, null);
   expect(clientQuery.mock.calls.every(([sql]) => !/consent|editorial|reading_runs|conversation/i.test(sql))).toBe(true);
 });

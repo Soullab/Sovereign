@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from '@jest/globals';
 import { inches, kdpPaperbackCoverGeometry } from '../kdpCoverGeometry';
 
 describe('KDP paperback cover geometry · 6×9 no-bleed interior', () => {

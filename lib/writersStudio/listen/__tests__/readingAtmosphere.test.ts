@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from '@jest/globals';
 import {
   READING_ATMOSPHERES, isReadingAtmosphere,
   readingAtmosphereById,
@@ -28,13 +28,12 @@ describe('Writer’s Studio Listen · optional reading atmospheres', () => {
       .toBe(true);
   });
 
-  it('keeps primary and supporting text readable on every background', () => {
-    for (const a of READING_ATMOSPHERES) {
-      expect(contrast(a.paper, a.text), a.label + ' main').toBeGreaterThanOrEqual(7);
-      expect(contrast(a.paper, a.heading), a.label + ' heading').toBeGreaterThanOrEqual(7);
-      expect(contrast(a.paper, a.muted), a.label + ' supporting').toBeGreaterThanOrEqual(4.5);
-      expect(contrast(a.paper, a.accent), a.label + ' accent').toBeGreaterThanOrEqual(4.5);
-    }
+  // One case per atmosphere so a failure names it (Jest's expect takes no message argument).
+  it.each(READING_ATMOSPHERES.map((a) => [a.label, a] as const))('keeps primary and supporting text readable on the %s background', (_label, a) => {
+    expect(contrast(a.paper, a.text)).toBeGreaterThanOrEqual(7);
+    expect(contrast(a.paper, a.heading)).toBeGreaterThanOrEqual(7);
+    expect(contrast(a.paper, a.muted)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(a.paper, a.accent)).toBeGreaterThanOrEqual(4.5);
   });
 
   it('refuses unknown palette values and safely defaults', () => {

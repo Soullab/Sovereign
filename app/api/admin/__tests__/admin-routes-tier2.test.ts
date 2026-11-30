@@ -15,6 +15,12 @@ jest.mock('@/lib/db/postgres', () => ({
   default: { query: (...a: unknown[]) => mockQuery(...a) },
   query: (...a: unknown[]) => mockQuery(...a),
 }));
+// The opus-pulse routes read through the second pool module. Since 0f726b4db (2026-10-26) getPool() refuses to start
+// without DATABASE_URL, so unmocked it threw before the handler could answer; the guard under test was never reached.
+jest.mock('@/lib/database/postgres', () => ({
+  __esModule: true,
+  getPool: () => ({ query: (...a: unknown[]) => mockQuery(...a) }),
+}));
 jest.mock('@/lib/ai/agentMonitorQueries', () => ({
   __esModule: true,
   getAgentRuns: jest.fn(async () => []),
