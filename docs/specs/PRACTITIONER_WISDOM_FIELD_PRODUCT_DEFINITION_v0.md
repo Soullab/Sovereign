@@ -683,8 +683,17 @@ Nothing. This section records custody **design only** — no build, no migration
 
 - ⛔ No `/admin/wisdom-field` route, Admin page, table, migration, connector or code.
 - ⛔ No ingestion, and no change to `corpusIsComposable()` or either composition path (§4).
-- ⛔ No change to the §8 sequencing. Whether the founder instance comes before, after or alongside the first Larry instance is **not ruled**.
+- ⛔ No change to the §8 sequencing for Larry or any other practitioner. (The founder instance is outside that sequence; see §14.3.)
 - ⛔ No consent instrument for client-derived input (§6.3 stays open).
 - ⛔ No storage of the 2026-11-30 client exchange that prompted this ruling. It was not copied into the repository.
 
-Until something further is authorized, the working practice that already satisfies §13 and §14.1 is Kelly keeping de-identified teachings in Kelly's own notes (the §13.3 `/AIN Approved` folder shape is the intended crossing surface, still design only).
+### 14.3 Founder-only access, separate from Larry (founder ruling 2026-11-30, same session)
+
+Kelly, clarifying §14: *"Larry's doesnt belong here"* and *"This is just for me to access."*
+
+- **Access is Kelly's alone.** The founder instance is a private field. No member, practitioner, Co-Lab, Commons surface (§12) or other person reads it.
+- **Nothing composes into MAIA from it.** Founder-only access means no composition path (§4) reaches it. Any later use by MAIA would need its own founder ruling; this one does not open it.
+- **Larry is not part of it.** Larry's field, materials, agreement and the §8 sequencing that governs his onboarding are a separate matter. They are neither changed nor ruled on here, and the founder instance does not wait on them or on the synthetic-practitioner test.
+- **§14.1 still applies:** one owner, §13 custody, §6.3 client material, original language preserved.
+
+Until something further is authorized, the working practice that already satisfies §13, §14.1 and §14.3 is Kelly keeping de-identified teachings in Kelly's own notes (the §13.3 `/AIN Approved` folder shape is the intended crossing surface, still design only).
