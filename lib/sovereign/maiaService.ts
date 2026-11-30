@@ -27,7 +27,7 @@ import {
 const DEEP_CONSULTATION_APERTURE = 5;
 import { PLATFORM_KNOWLEDGE_ADDENDUM } from './platformKnowledge';
 import { generateText, type ProviderMeta } from '../ai/modelService';
-import { assessCrisis, CRISIS_ADDENDUM, type CrisisAssessment } from '../safety/crisisAssessment';
+import { assessCrisis, addendumFor, type CrisisAssessment } from '../safety/crisisAssessment';
 
 /**
  * SAFETY-CRISIS-01: append the server-authored crisis safety context, if this
@@ -3065,8 +3065,9 @@ export async function getMaiaResponse(req: MaiaRequest): Promise<MaiaResponse> {
   // suppress or replace safety context through the request body (PBR-001). Pure,
   // in-memory, content-free: nothing here is logged or persisted.
   const crisisAssessment = req.crisisAssessment ?? assessCrisis(input);
-  (meta as Record<string, unknown>).crisisSafetyAddendum =
-    crisisAssessment.tier === 'none' ? undefined : CRISIS_ADDENDUM[crisisAssessment.tier];
+  // CRISIS-HARM-OTHERS-01: addendumFor() adds harm-to-others guidance when present;
+  // a self-directed-only assessment returns exactly CRISIS_ADDENDUM[tier], as before.
+  (meta as Record<string, unknown>).crisisSafetyAddendum = addendumFor(crisisAssessment);
   if (writerStudio) {
     // The legacy tail reads `meta.sanctuary` directly. Deriving it from the one
     // trusted posture keeps both readings identical; it can only ever make the
