@@ -36,6 +36,8 @@ interface ServiceWithStatus {
   uptime_bar: boolean[];
   uptime_pct_24h: number;
   uptime_pct_7d: number;
+  /** Checks recorded in the last 24h. 0 means uptime_pct_24h is a fallback, not a measurement. */
+  checks_24h: number;
   open_incident: IncidentRow | null;
 }
 
@@ -287,6 +289,7 @@ export async function getServicesWithStatus(hours: number = 24): Promise<Service
       uptime_bar: bar90,
       uptime_pct_24h: uptime24,
       uptime_pct_7d: uptime7d,
+      checks_24h: Number(u24?.total_count ?? 0),
       open_incident: openIncidentRes.rows[0] ?? null,
     });
   }
