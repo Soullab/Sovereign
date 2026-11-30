@@ -14,9 +14,16 @@ jest.mock('@/lib/admin/adminAuth', () => ({
 }));
 
 const mockQuery = jest.fn<(sql: string, params?: unknown[]) => Promise<{ rows: unknown[]; rowCount?: number }>>();
+/** Records which statements ran inside a transaction, and in which transaction. */
+const txLog: Array<{ tx: number; sql: string }> = [];
+let txCounter = 0;
 jest.mock('@/lib/db/postgres', () => ({
   __esModule: true,
   query: (sql: string, params?: unknown[]) => mockQuery(sql, params),
+  transaction: async (cb: (db: { query: (s: string, p?: unknown[]) => unknown }) => Promise<unknown>) => {
+    const tx = ++txCounter;
+    return cb({ query: (sql: string, params?: unknown[]) => { txLog.push({ tx, sql }); return mockQuery(sql, params); } });
+  },
 }));
 
 import { GET, POST } from '../astrology-studio/evidence/route';
@@ -25,13 +32,13 @@ const URL = 'http://localhost/api/admin/astrology-studio/evidence';
 const post = (body: unknown) =>
   POST(new NextRequest(URL, { method: 'POST', body: JSON.stringify(body), headers: { 'content-type': 'application/json' } }));
 
-const RELEASE = { release_key: 'A1', candidate_sha: '478b2aaec1234', status: 'candidate' };
+let RELEASE = { release_key: 'A1', candidate_sha: '478b2aaec1234', status: 'candidate' };
 
 /** Routes SQL to canned rows: a release exists, nothing else has been recorded. */
 function database({ latestGate = null as null | { id: string; status: string } } = {}) {
   mockQuery.mockImplementation(async (sql: string) => {
     if (/FROM astrology_studio_releases WHERE release_key/.test(sql)) return { rows: [RELEASE] };
-    if (/WHERE release_key = \$1 AND gate_id = \$2/.test(sql)) return { rows: latestGate ? [latestGate] : [] };
+    if (/gate_id = \$2\s+ORDER BY recorded_at DESC LIMIT 1/.test(sql)) return { rows: latestGate ? [latestGate] : [] };
     return { rows: [], rowCount: 1 };
   });
 }
@@ -42,6 +49,8 @@ describe('/api/admin/astrology-studio/evidence', () => {
   beforeEach(() => {
     mockCheck.mockReset();
     mockQuery.mockReset();
+    txLog.length = 0;
+    RELEASE = { release_key: 'A1', candidate_sha: '478b2aaec1234', status: 'candidate' };
     delete process.env.GIT_COMMIT;
   });
 
@@ -77,7 +86,7 @@ describe('/api/admin/astrology-studio/evidence', () => {
       database();
     });
 
-    it('refuses birth data hidden in a text field typed as an object (422, nothing stored)', async () => {
+    it('refuses an object where a text field belongs, so content cannot hide in it (400, nothing stored)', async () => {
       const res = await post({
         action: 'create_release', releaseKey: 'A2', title: 't', phase: 'p', candidateSha: '478b2aaec',
         canonicalParentSha: '478b2aaec', rollbackPlan: 'r', fixtureSet: { birthDate: '1985-03-02' },
@@ -88,7 +97,7 @@ describe('/api/admin/astrology-studio/evidence', () => {
     });
 
     it('refuses personal content in free text and in payload keys (422)', async () => {
-      const a = await post({ action: 'record_evidence', releaseKey: 'A1', gateId: 'G1', evidenceType: 'ci', summary: 'tested on a client born 1985' });
+      const a = await post({ action: 'record_evidence', releaseKey: 'A1', gateId: 'G1', evidenceType: 'ci', summary: 'tested on a client born in 1985' });
       expect(a.status).toBe(422);
       const b = await post({ action: 'record_evidence', releaseKey: 'A1', gateId: 'G1', evidenceType: 'ci', summary: 's', payload: { chart_id: 'x' } });
       expect(b.status).toBe(422);
@@ -105,7 +114,7 @@ describe('/api/admin/astrology-studio/evidence', () => {
       process.env.GIT_COMMIT = 'ffffffffffff';
       const res = await post({ action: 'record_evidence', releaseKey: 'A1', gateId: 'G9', evidenceType: 'deploy', summary: 's', status: 'green', evidenceRef: 'deploy-1', payload: { candidateSha: '478b2aaec' } });
       expect(res.status).toBe(409);
-      expect(await res.json()).toEqual({ error: 'g9_green_requires_runtime_match' });
+      expect(await res.json()).toEqual({ error: 'green_requires_runtime_match' });
     });
 
     it('records a bound GREEN gate', async () => {
@@ -129,16 +138,70 @@ describe('/api/admin/astrology-studio/evidence', () => {
 
     it('refuses to mark a release released without a green founder witness (409)', async () => {
       process.env.GIT_COMMIT = '478b2aaec1234';
+      RELEASE = { ...RELEASE, status: 'beta' };
       const res = await post({ action: 'advance_release', releaseKey: 'A1', status: 'released' });
       expect(res.status).toBe(409);
       expect(await res.json()).toEqual({ error: 'founder_witness_not_green' });
       expect(mockQuery.mock.calls.some(([sql]) => /UPDATE astrology_studio_releases/.test(sql))).toBe(false);
     });
 
-    it('records every permitted status change as an event', async () => {
+    it('refuses a transition outside the release graph (409)', async () => {
+      RELEASE = { ...RELEASE, status: 'rolled_back' };
+      const res = await post({ action: 'advance_release', releaseKey: 'A1', status: 'candidate' });
+      expect(res.status).toBe(409);
+      expect(await res.json()).toEqual({ error: 'transition_not_allowed' });
+    });
+
+    it('locks the release and writes the status change and its event in one transaction', async () => {
       const res = await post({ action: 'advance_release', releaseKey: 'A1', status: 'held' });
       expect(res.status).toBe(200);
-      expect(inserts().some(([sql]) => /astrology_studio_release_status_events/.test(sql))).toBe(true);
+      const lock = txLog.find((e) => /FOR UPDATE/.test(e.sql));
+      const update = txLog.find((e) => /UPDATE astrology_studio_releases/.test(e.sql));
+      const event = txLog.find((e) => /INSERT INTO astrology_studio_release_status_events/.test(e.sql));
+      expect(lock && update && event).toBeTruthy();
+      expect(new Set([lock!.tx, update!.tx, event!.tx]).size).toBe(1);
+      expect(txLog.indexOf(lock!)).toBeLessThan(txLog.indexOf(update!));
+    });
+
+    it('refuses to erase a RED gate by recording grey or amber over it (409)', async () => {
+      database({ latestGate: { id: 'red-1', status: 'red' } });
+      for (const status of ['grey', 'amber', 'green']) {
+        const res = await post({
+          action: 'record_evidence', releaseKey: 'A1', gateId: 'G3', evidenceType: 'review', summary: 's',
+          status, evidenceRef: 'run-2', payload: { candidateSha: '478b2aaec' },
+        });
+        expect(res.status).toBe(409);
+        expect(await res.json()).toEqual({ error: 'must_resolve_prior_red' });
+      }
+      expect(inserts()).toHaveLength(0);
+    });
+
+    it('accepts a record that names the RED it resolves', async () => {
+      database({ latestGate: { id: 'red-1', status: 'red' } });
+      const res = await post({
+        action: 'record_evidence', releaseKey: 'A1', gateId: 'G3', evidenceType: 'review', summary: 'consent fix verified',
+        status: 'green', evidenceRef: 'run-3', resolvesEvidenceId: 'red-1', payload: { candidateSha: '478b2aaec' },
+      });
+      expect(res.status).toBe(200);
+      expect(inserts()).toHaveLength(1);
+    });
+
+    it('records the founder witness only on G7 (409 elsewhere)', async () => {
+      process.env.GIT_COMMIT = '478b2aaec1234';
+      const res = await post({
+        action: 'record_evidence', releaseKey: 'A1', gateId: 'G4', evidenceType: 'founder_witness', summary: 'PASS',
+        status: 'green', evidenceRef: 'walk-1', payload: { candidateSha: '478b2aaec' },
+      });
+      expect(res.status).toBe(409);
+      expect(await res.json()).toEqual({ error: 'founder_witness_must_be_recorded_on_G7' });
+    });
+
+    it('never returns recorder identities to readers', async () => {
+      const res = await GET(new NextRequest(URL));
+      expect(res.status).toBe(200);
+      const selects = mockQuery.mock.calls.map(([sql]) => sql).filter((sql) => /^\s*SELECT/.test(sql));
+      expect(selects.length).toBeGreaterThan(0);
+      for (const sql of selects) expect(sql).not.toMatch(/recorded_by|created_by|changed_by|SELECT \*/);
     });
 
     it('does not create a release directly as released', async () => {

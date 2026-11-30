@@ -107,6 +107,53 @@ CREATE TRIGGER astrology_studio_release_status_events_append_only
   BEFORE UPDATE OR DELETE ON astrology_studio_release_status_events
   FOR EACH ROW EXECUTE FUNCTION astrology_studio_refuse_mutation();
 
+-- TRUNCATE skips row triggers, so it is refused at statement level on every stewardship table.
+DROP TRIGGER IF EXISTS astrology_studio_releases_no_truncate ON astrology_studio_releases;
+CREATE TRIGGER astrology_studio_releases_no_truncate
+  BEFORE TRUNCATE ON astrology_studio_releases
+  FOR EACH STATEMENT EXECUTE FUNCTION astrology_studio_refuse_mutation();
+
+DROP TRIGGER IF EXISTS astrology_studio_release_evidence_no_truncate ON astrology_studio_release_evidence;
+CREATE TRIGGER astrology_studio_release_evidence_no_truncate
+  BEFORE TRUNCATE ON astrology_studio_release_evidence
+  FOR EACH STATEMENT EXECUTE FUNCTION astrology_studio_refuse_mutation();
+
+DROP TRIGGER IF EXISTS astrology_studio_metric_snapshots_no_truncate ON astrology_studio_metric_snapshots;
+CREATE TRIGGER astrology_studio_metric_snapshots_no_truncate
+  BEFORE TRUNCATE ON astrology_studio_metric_snapshots
+  FOR EACH STATEMENT EXECUTE FUNCTION astrology_studio_refuse_mutation();
+
+DROP TRIGGER IF EXISTS astrology_studio_release_status_events_no_truncate ON astrology_studio_release_status_events;
+CREATE TRIGGER astrology_studio_release_status_events_no_truncate
+  BEFORE TRUNCATE ON astrology_studio_release_status_events
+  FOR EACH STATEMENT EXECUTE FUNCTION astrology_studio_refuse_mutation();
+
+-- A release's identity is fixed once declared (contract §2: evidence never carries over to a
+-- changed head). Only status and the three declaration notes may change; deletion is refused.
+CREATE OR REPLACE FUNCTION astrology_studio_guard_release_identity() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+  IF TG_OP = 'DELETE' THEN
+    RAISE EXCEPTION 'Astrology Studio releases are not deleted (release %)', OLD.release_key;
+  END IF;
+  IF (NEW.release_key, NEW.title, NEW.phase, NEW.candidate_sha, NEW.canonical_parent_sha,
+      NEW.rollback_plan, NEW.migration_set, NEW.feature_flags, NEW.engine_identity,
+      NEW.fixture_set, NEW.interpretation_identity, NEW.tradition_set, NEW.created_by, NEW.created_at)
+     IS DISTINCT FROM
+     (OLD.release_key, OLD.title, OLD.phase, OLD.candidate_sha, OLD.canonical_parent_sha,
+      OLD.rollback_plan, OLD.migration_set, OLD.feature_flags, OLD.engine_identity,
+      OLD.fixture_set, OLD.interpretation_identity, OLD.tradition_set, OLD.created_by, OLD.created_at) THEN
+    RAISE EXCEPTION 'Astrology Studio release identity is fixed; declare a new release key instead (release %)', OLD.release_key;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS astrology_studio_releases_identity_fixed ON astrology_studio_releases;
+CREATE TRIGGER astrology_studio_releases_identity_fixed
+  BEFORE UPDATE OR DELETE ON astrology_studio_releases
+  FOR EACH ROW EXECUTE FUNCTION astrology_studio_guard_release_identity();
+
 COMMENT ON TABLE astrology_studio_releases IS
   'Release identity and stewardship declarations for Astrology Studio; no member data.';
 COMMENT ON TABLE astrology_studio_release_evidence IS

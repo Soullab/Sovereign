@@ -19,5 +19,6 @@ DROP TABLE IF EXISTS astrology_studio_metric_snapshots;
 DROP TABLE IF EXISTS astrology_studio_release_evidence;
 DROP TABLE IF EXISTS astrology_studio_releases;
 DROP FUNCTION IF EXISTS astrology_studio_refuse_mutation();
+DROP FUNCTION IF EXISTS astrology_studio_guard_release_identity();
 
 COMMIT;

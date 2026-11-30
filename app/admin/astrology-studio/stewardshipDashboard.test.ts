@@ -7,7 +7,8 @@ import {
   deriveOverall,
   enforceMetricStatus,
   findForbiddenContent,
-  greenGateRefusal,
+  gateRecordRefusal,
+  readTimeGateStatus,
   isSnapshotStale,
   normalizeMetricEvidence,
   releaseAdvanceRefusal,
@@ -59,6 +60,10 @@ describe('Astrology Studio stewardship dashboard boundary (ASTRO-PRO-04)', () =>
       expect(migration).toMatch(new RegExp(`BEFORE UPDATE OR DELETE ON ${table}\\s+FOR EACH ROW EXECUTE FUNCTION astrology_studio_refuse_mutation`));
     }
     expect(migration).toMatch(/CHECK \(numerator IS NULL OR denominator IS NULL OR numerator <= denominator\)/);
+    for (const table of ['astrology_studio_releases', 'astrology_studio_release_evidence', 'astrology_studio_metric_snapshots', 'astrology_studio_release_status_events']) {
+      expect(migration).toMatch(new RegExp(`BEFORE TRUNCATE ON ${table}\\s+FOR EACH STATEMENT`));
+    }
+    expect(migration).toMatch(/BEFORE UPDATE OR DELETE ON astrology_studio_releases\s+FOR EACH ROW EXECUTE FUNCTION astrology_studio_guard_release_identity/);
     expect(rollback).toMatch(/RAISE EXCEPTION 'Refusing rollback/);
     expect(rollback).toContain('DROP TABLE IF EXISTS astrology_studio_release_status_events');
   });
@@ -85,13 +90,20 @@ describe('ASTRO-METRICS-PRIVACY-01 content guard', () => {
       'run.chart_id: forbidden key',
     ]);
     expect(findForbiddenContent({ samples: [{ prompt: 'p' }] })).toEqual(['samples[0].prompt: forbidden key']);
-    expect(findForbiddenContent({ memberId: 'm', email: 'e' })).toHaveLength(2);
+    expect(findForbiddenContent({ memberId: "m", email: "e" })).toHaveLength(2);
+    expect(findForbiddenContent({ partnerBirthDate: "x" })).toEqual(["partnerBirthDate: forbidden key"]);
   });
 
   it('refuses personal values even under innocent keys or in free text', () => {
-    expect(findForbiddenContent({ summary: 'client was born 1985-03-02 in Lyon' })).toEqual(['summary: birth reference']);
+    expect(findForbiddenContent({ summary: 'client was born on a Tuesday' })).toEqual(['summary: birth reference']);
+    expect(findForbiddenContent({ summary: 'checked 1985-03-02 14:30 Chicago' })).toEqual(['summary: historic date']);
     expect(findForbiddenContent({ notes: 'contact a@b.example' })).toEqual(['notes: email']);
     expect(findForbiddenContent({ fixtureSet: '40.71280, -74.00600' })).toEqual(['fixtureSet: coordinates']);
+    expect(findForbiddenContent({ summary: 'at 41°52′ N' })).toEqual(['summary: coordinates']);
+    expect(findForbiddenContent({ summary: 'MAIA said Sun 14°22 Leo' })).toEqual(['summary: chart placement']);
+    // Identity keys are refused even with numeric values; content keys refused with string values.
+    expect(findForbiddenContent({ lat: 41.8 })).toEqual(['lat: forbidden key']);
+    expect(findForbiddenContent({ placements: 'Sun Leo' })).toEqual(['placements: forbidden key']);
   });
 
   it('refuses nesting deeper than the scan instead of passing it', () => {
@@ -112,12 +124,24 @@ describe('ASTRO-METRICS-PRIVACY-01 content guard', () => {
       astro_pro_natal_chart_enabled: true,
       reference_positions_passed: 12,
       summary: 'T1 reference suite passed on 2026-11-30 against fixture set f00d',
+      // Keys the re-review found wrongly refused:
+      physicalPhone: true,
+      iphone_witness: 'PASS',
+      conversationRestored: true,
+      fabricatedPlacements: 0,
+      chart_identity_incidents: 0,
+      birthTimeUnknownFixturesPassed: 14,
+      personas_tested: 3,
+      tolerance: '0.0004, 0.0012 deg',
+      note: 'Born-digital fixtures only',
     })).toEqual([]);
+    expect(findForbiddenContent({ evidenceRef: 'git@github.com:Soullab/Sovereign.git#c9ac44b62' })).toEqual([]);
+    expect(findForbiddenContent({ notes: 'git@github.com:x' })).toEqual(['notes: email']);
   });
 });
 
 describe('metric evidence cannot claim more than it shows', () => {
-  const base = { value: null, numerator: null, denominator: null, sampleCount: 10 };
+  const base = { value: null, numerator: null, denominator: null, sampleCount: 10, hasWindow: true };
 
   it('forces RED on any hard-red count above zero, and GREY when the count is missing', () => {
     expect(enforceMetricStatus('consent_incidents', 'green', { ...base, value: 1 })).toBe('red');
@@ -131,8 +155,9 @@ describe('metric evidence cannot claim more than it shows', () => {
     expect(enforceMetricStatus('calculation_integrity', 'green', { ...base, numerator: 100, denominator: 100 })).toBe('green');
   });
 
-  it('never lets GREEN stand without a sample, and unknown metrics stay grey', () => {
+  it('never lets GREEN stand without a sample or a window, and unknown metrics stay grey', () => {
     expect(enforceMetricStatus('source_provenance', 'green', { ...base, sampleCount: 0 })).toBe('grey');
+    expect(enforceMetricStatus('source_provenance', 'green', { ...base, hasWindow: false })).toBe('grey');
     expect(enforceMetricStatus('not_a_metric', 'green', base)).toBe('grey');
   });
 
@@ -141,21 +166,25 @@ describe('metric evidence cannot claim more than it shows', () => {
     expect(validateMetricEvidence('calculation_integrity', { ...base, numerator: 5, denominator: 4 })).toBe('numerator_exceeds_denominator');
     expect(validateMetricEvidence('calculation_integrity', { ...base, numerator: -1, denominator: 4 })).toBe('invalid_numerator_or_denominator');
     expect(validateMetricEvidence('calculation_integrity', { ...base, numerator: 1.5, denominator: 4 })).toBe('invalid_numerator_or_denominator');
+    expect(validateMetricEvidence('calculation_integrity', { ...base, numerator: 1, denominator: 2 ** 60 })).toBe('invalid_numerator_or_denominator');
     expect(validateMetricEvidence('consent_incidents', { ...base, value: -1 })).toBe('count_must_be_non_negative_integer');
     expect(validateMetricEvidence('source_provenance', { ...base, value: 150 })).toBe('percent_must_be_0_to_100');
     expect(normalizeMetricEvidence('calculation_integrity', { ...base, numerator: 19, denominator: 20 }).value).toBe(95);
   });
 
-  it('treats a snapshot older than its own window as stale', () => {
+  it('treats a snapshot older than its own window, or with no window, as stale', () => {
     const now = new Date('2026-12-31T00:00:00Z');
     expect(isSnapshotStale('2026-11-01T00:00:00Z', '2026-11-08T00:00:00Z', now)).toBe(true);
     expect(isSnapshotStale('2026-12-01T00:00:00Z', '2026-12-30T00:00:00Z', now)).toBe(false);
+    expect(isSnapshotStale(null, null, now)).toBe(true);
   });
 });
 
-describe('gate and release status cannot outrun evidence (contract §2, §9)', () => {
-  const gate = {
+describe('gate and release status cannot outrun evidence (contract §2, §8, §9)', () => {
+  const record = {
     gateId: 'G1' as const,
+    requested: 'green' as const,
+    evidenceType: 'ci',
     evidenceRef: 'ci-run-123',
     payloadCandidateSha: '478b2aaec',
     releaseCandidateSha: '478b2aaec1234',
@@ -163,19 +192,36 @@ describe('gate and release status cannot outrun evidence (contract §2, §9)', (
     latest: null,
     resolvesEvidenceId: null,
   };
+  const red = { id: 'red-1', status: 'red' as const };
 
   it('requires an evidence reference and the candidate SHA for GREEN', () => {
-    expect(greenGateRefusal(gate)).toBeNull();
-    expect(greenGateRefusal({ ...gate, evidenceRef: null })).toBe('green_requires_evidence_ref');
-    expect(greenGateRefusal({ ...gate, payloadCandidateSha: 'deadbeef00' })).toBe('green_requires_matching_candidate_sha');
-    expect(greenGateRefusal({ ...gate, payloadCandidateSha: null })).toBe('green_requires_matching_candidate_sha');
+    expect(gateRecordRefusal(record)).toBeNull();
+    expect(gateRecordRefusal({ ...record, evidenceRef: null })).toBe('green_requires_evidence_ref');
+    expect(gateRecordRefusal({ ...record, payloadCandidateSha: 'deadbeef00' })).toBe('green_requires_matching_candidate_sha');
+    expect(gateRecordRefusal({ ...record, payloadCandidateSha: null })).toBe('green_requires_matching_candidate_sha');
   });
 
-  it('requires a runtime match for G9 GREEN and an explicit resolution to clear a RED', () => {
-    expect(greenGateRefusal({ ...gate, gateId: 'G9' })).toBe('g9_green_requires_runtime_match');
-    const red = { id: 'red-1', status: 'red' as const };
-    expect(greenGateRefusal({ ...gate, latest: red })).toBe('green_must_resolve_prior_red');
-    expect(greenGateRefusal({ ...gate, latest: red, resolvesEvidenceId: 'red-1' })).toBeNull();
+  it('never lets grey or amber erase a RED; only a record naming the RED resolves it', () => {
+    expect(gateRecordRefusal({ ...record, latest: red })).toBe('must_resolve_prior_red');
+    expect(gateRecordRefusal({ ...record, latest: red, requested: 'grey' })).toBe('must_resolve_prior_red');
+    expect(gateRecordRefusal({ ...record, latest: red, requested: 'amber' })).toBe('must_resolve_prior_red');
+    expect(gateRecordRefusal({ ...record, latest: red, requested: 'red' })).toBeNull();
+    expect(gateRecordRefusal({ ...record, latest: red, resolvesEvidenceId: 'red-1' })).toBeNull();
+    expect(gateRecordRefusal({ ...record, latest: red, resolvesEvidenceId: 'other-row' })).toBe('must_resolve_prior_red');
+  });
+
+  it('binds G9 and the founder witness to the running artifact, and the witness to G7', () => {
+    expect(gateRecordRefusal({ ...record, gateId: 'G9' })).toBe('green_requires_runtime_match');
+    expect(gateRecordRefusal({ ...record, gateId: 'G7', evidenceType: 'founder_witness' })).toBe('green_requires_runtime_match');
+    expect(gateRecordRefusal({ ...record, gateId: 'G7', evidenceType: 'founder_witness', runtimeMatchesCandidate: true })).toBeNull();
+    expect(gateRecordRefusal({ ...record, gateId: 'G4', evidenceType: 'founder_witness', runtimeMatchesCandidate: true })).toBe('founder_witness_must_be_recorded_on_G7');
+  });
+
+  it('re-checks G9 at read time when production drifts from the candidate', () => {
+    expect(readTimeGateStatus('G9', 'green', false, 'beta')).toBe('red');
+    expect(readTimeGateStatus('G9', 'green', false, 'candidate')).toBe('grey');
+    expect(readTimeGateStatus('G9', 'green', true, 'beta')).toBe('green');
+    expect(readTimeGateStatus('G1', 'green', false, 'beta')).toBe('green');
   });
 
   it('never matches an unknown or short SHA', () => {
@@ -189,19 +235,27 @@ describe('gate and release status cannot outrun evidence (contract §2, §9)', (
     witnessStatus: 'green' as const,
     gateStatuses: Array(11).fill('green'),
     metricStatuses: Array(11).fill('green'),
+    hardRedMetricStatuses: Array(7).fill('green'),
   };
 
-  it('refuses beta or released without runtime match, green witness, and no RED', () => {
-    expect(releaseAdvanceRefusal('released', allGreen)).toBeNull();
-    expect(releaseAdvanceRefusal('released', { ...allGreen, witnessStatus: 'grey' })).toBe('founder_witness_not_green');
-    expect(releaseAdvanceRefusal('beta', { ...allGreen, runtimeMatchesCandidate: false })).toBe('runtime_does_not_match_candidate');
-    expect(releaseAdvanceRefusal('beta', { ...allGreen, metricStatuses: ['red'] })).toBe('red_gate_or_metric');
-    expect(releaseAdvanceRefusal('released', { ...allGreen, gateStatuses: ['green', 'grey'] })).toBe('all_gates_must_be_green');
-    expect(releaseAdvanceRefusal('held', { ...allGreen, witnessStatus: 'red' })).toBeNull();
+  it('allows only defined transitions; rolled_back is terminal', () => {
+    expect(releaseAdvanceRefusal('rolled_back', 'released', allGreen)).toBe('transition_not_allowed');
+    expect(releaseAdvanceRefusal('released', 'draft', allGreen)).toBe('transition_not_allowed');
+    expect(releaseAdvanceRefusal('candidate', 'released', allGreen)).toBe('transition_not_allowed');
+    expect(releaseAdvanceRefusal('candidate', 'held', { ...allGreen, witnessStatus: 'red' })).toBeNull();
+  });
+
+  it('refuses beta or released without runtime match, green witness and no RED', () => {
+    expect(releaseAdvanceRefusal('beta', 'released', allGreen)).toBeNull();
+    expect(releaseAdvanceRefusal('beta', 'released', { ...allGreen, witnessStatus: 'grey' })).toBe('founder_witness_not_green');
+    expect(releaseAdvanceRefusal('founder_witness', 'beta', { ...allGreen, runtimeMatchesCandidate: false })).toBe('runtime_does_not_match_candidate');
+    expect(releaseAdvanceRefusal('founder_witness', 'beta', { ...allGreen, metricStatuses: ['red'] })).toBe('red_gate_or_metric');
+    expect(releaseAdvanceRefusal('beta', 'released', { ...allGreen, gateStatuses: ['green', 'grey'] })).toBe('all_gates_must_be_green');
+    expect(releaseAdvanceRefusal('beta', 'released', { ...allGreen, hardRedMetricStatuses: ['grey'] })).toBe('hard_red_metrics_must_be_green');
   });
 
   it('derives overall GREEN only from complete evidence, and RED from any red metric', () => {
-    const inputs = { ...allGreen, hardRedMetricStatuses: Array(7).fill('green'), releaseStatus: 'candidate' };
+    const inputs = { ...allGreen, releaseStatus: 'candidate' };
     expect(deriveOverall(inputs)).toBe('green');
     expect(deriveOverall({ ...inputs, metricStatuses: ['red'] })).toBe('red');
     expect(deriveOverall({ ...inputs, witnessStatus: 'grey' })).toBe('grey');

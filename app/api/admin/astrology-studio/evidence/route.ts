@@ -1,17 +1,20 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { checkAdminAuth, adminUnauthorized } from '@/lib/admin/adminAuth';
-import { query } from '@/lib/db/postgres';
+import { query, transaction } from '@/lib/db/postgres';
 import {
   ASTROLOGY_STUDIO_RELEASE_GATES,
   ASTROLOGY_STUDIO_METRICS,
   ASTROLOGY_STUDIO_RELEASE_STATUSES,
+  FOUNDER_WITNESS_EVIDENCE_TYPE,
+  FOUNDER_WITNESS_GATE,
   MAX_TEXT_LENGTH,
   deriveOverall,
   enforceMetricStatus,
   findForbiddenContent,
-  greenGateRefusal,
+  gateRecordRefusal,
   isSnapshotStale,
   normalizeMetricEvidence,
+  readTimeGateStatus,
   releaseAdvanceRefusal,
   shaMatches,
   validateMetricEvidence,
@@ -21,9 +24,12 @@ import {
 
 // ASTRO-PRO-04 evidence frame. Contract: docs/programme/ASTROLOGY-STUDIO-RELEASE-EVIDENCE-01.md.
 // GET: founder, cto, operations. POST: founder only. Structural evidence only (ASTRO-METRICS-PRIVACY-01).
+// Recorder identities are stored for attribution but never returned to readers (§6: no member ids).
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
+
+type Db = { query: (sql: string, params?: unknown[]) => Promise<{ rows: any[]; rowCount?: number | null }> };
 
 type ReleaseRow = {
   release_key: string;
@@ -42,7 +48,6 @@ type ReleaseRow = {
   what_changed: string | null;
   remains_uncertain: string | null;
   falsifier: string | null;
-  created_by: string | null;
   created_at: string;
 };
 
@@ -54,7 +59,6 @@ type EvidenceRow = {
   summary: string;
   evidence_ref: string | null;
   payload: unknown;
-  recorded_by: string | null;
   recorded_at: string;
 };
 
@@ -70,6 +74,11 @@ type MetricRow = {
   window_end: string | null;
   calculated_at: string;
 };
+
+const RELEASE_COLUMNS = `release_key, title, phase, candidate_sha, canonical_parent_sha, status,
+  rollback_plan, migration_set, feature_flags, engine_identity, fixture_set,
+  interpretation_identity, tradition_set, what_changed, remains_uncertain, falsifier, created_at`;
+const EVIDENCE_COLUMNS = `id, gate_id, status, evidence_type, summary, evidence_ref, payload, recorded_at`;
 
 class InputError extends Error {
   constructor(public code: string, public status = 400, public fields: string[] = []) {
@@ -110,8 +119,9 @@ function json(body: Record<string, unknown>, key: string, shape: 'object' | 'arr
 
 function count(body: Record<string, unknown>, key: string): number | null {
   const raw = body[key];
-  if (raw === undefined || raw === null || raw === '') return null;
-  const n = typeof raw === 'number' ? raw : typeof raw === 'string' ? Number(raw) : NaN;
+  if (raw === undefined || raw === null) return null;
+  if (typeof raw === 'string' && raw.trim() === '') return null;
+  const n = typeof raw === 'number' ? raw : typeof raw === 'string' ? Number(raw.trim()) : NaN;
   if (!Number.isFinite(n)) throw new InputError(`${key}_must_be_number`);
   return n;
 }
@@ -129,36 +139,34 @@ function refuseContent(values: Record<string, unknown>) {
   if (found.length) throw new InputError('payload_not_structural', 422, found);
 }
 
-async function loadRelease(releaseKey: string): Promise<ReleaseRow> {
-  const result = await query<ReleaseRow>(
-    `SELECT * FROM astrology_studio_releases WHERE release_key = $1`,
+/** Loads a release; with `lock`, holds its row so concurrent writes to it serialize. */
+async function loadRelease(db: Db, releaseKey: string, lock = false): Promise<ReleaseRow> {
+  const result = await db.query(
+    `SELECT ${RELEASE_COLUMNS} FROM astrology_studio_releases WHERE release_key = $1${lock ? ' FOR UPDATE' : ''}`,
     [releaseKey],
   );
-  const release = result.rows[0];
+  const release = result.rows[0] as ReleaseRow | undefined;
   if (!release) throw new InputError('release_not_found', 404);
   return release;
 }
 
-async function loadLatest(releaseKey: string) {
-  const evidence = await query<EvidenceRow>(
-    `SELECT DISTINCT ON (gate_id)
-            id, gate_id, status, evidence_type, summary, evidence_ref, payload,
-            recorded_by, recorded_at
+async function loadLatest(db: Db, releaseKey: string) {
+  const evidence = await db.query(
+    `SELECT DISTINCT ON (gate_id) ${EVIDENCE_COLUMNS}
        FROM astrology_studio_release_evidence
       WHERE release_key = $1
       ORDER BY gate_id, recorded_at DESC`,
     [releaseKey],
   );
-  const witness = await query<EvidenceRow>(
-    `SELECT id, gate_id, status, evidence_type, summary, evidence_ref, payload,
-            recorded_by, recorded_at
+  const witness = await db.query(
+    `SELECT ${EVIDENCE_COLUMNS}
        FROM astrology_studio_release_evidence
-      WHERE release_key = $1 AND evidence_type = 'founder_witness'
+      WHERE release_key = $1 AND gate_id = $2 AND evidence_type = $3
       ORDER BY recorded_at DESC
       LIMIT 1`,
-    [releaseKey],
+    [releaseKey, FOUNDER_WITNESS_GATE, FOUNDER_WITNESS_EVIDENCE_TYPE],
   );
-  const metrics = await query<MetricRow>(
+  const metrics = await db.query(
     `SELECT DISTINCT ON (metric_id)
             metric_id, value, numerator, denominator, sample_count, status, notes,
             window_start, window_end, calculated_at
@@ -167,17 +175,28 @@ async function loadLatest(releaseKey: string) {
       ORDER BY metric_id, calculated_at DESC`,
     [releaseKey],
   );
-  return { evidence: evidence.rows, founderWitness: witness.rows[0] ?? null, metrics: metrics.rows };
+  return {
+    evidence: evidence.rows as EvidenceRow[],
+    founderWitness: (witness.rows[0] as EvidenceRow | undefined) ?? null,
+    metrics: metrics.rows as MetricRow[],
+  };
 }
 
-function assemble(latest: Awaited<ReturnType<typeof loadLatest>> | null, now = new Date()) {
+/** Everything the dashboard and the release rules judge from, computed once on the server. */
+function assess(release: ReleaseRow | null, latest: Awaited<ReturnType<typeof loadLatest>> | null, now = new Date()) {
+  const runtimeMatchesCandidate = release ? shaMatches(runtimeSha(), release.candidate_sha) : false;
+  const releaseStatus = release?.status ?? null;
   const evidenceByGate = new Map((latest?.evidence ?? []).map((item) => [item.gate_id, item]));
   const metricById = new Map((latest?.metrics ?? []).map((item) => [item.metric_id, item]));
-  const gates = ASTROLOGY_STUDIO_RELEASE_GATES.map((gate) => ({
-    ...gate,
-    evidence: evidenceByGate.get(gate.id) ?? null,
-    status: evidenceByGate.get(gate.id)?.status ?? ('grey' as StewardshipStatus),
-  }));
+
+  const gates = ASTROLOGY_STUDIO_RELEASE_GATES.map((gate) => {
+    const evidence = evidenceByGate.get(gate.id) ?? null;
+    return {
+      ...gate,
+      evidence,
+      status: readTimeGateStatus(gate.id, evidence?.status ?? 'grey', runtimeMatchesCandidate, releaseStatus),
+    };
+  });
   const metrics = ASTROLOGY_STUDIO_METRICS.map((definition) => {
     const snapshot = metricById.get(definition.id) ?? null;
     const stale = snapshot ? isSnapshotStale(snapshot.window_start, snapshot.window_end, now) : false;
@@ -186,7 +205,14 @@ function assemble(latest: Awaited<ReturnType<typeof loadLatest>> | null, now = n
     const shown: StewardshipStatus = stale && recorded !== 'red' ? 'grey' : recorded;
     return { ...definition, snapshot, stale, status: shown };
   });
-  return { gates, metrics };
+  const verdict = {
+    runtimeMatchesCandidate,
+    witnessStatus: latest?.founderWitness?.status ?? ('grey' as StewardshipStatus),
+    gateStatuses: gates.map((g) => g.status),
+    metricStatuses: metrics.map((m) => m.status),
+    hardRedMetricStatuses: metrics.filter((m) => m.hardRed).map((m) => m.status),
+  };
+  return { gates, metrics, verdict, overall: deriveOverall({ ...verdict, releaseStatus }) };
 }
 
 export async function GET(req: NextRequest) {
@@ -195,31 +221,22 @@ export async function GET(req: NextRequest) {
   if (!auth.authed) return adminUnauthorized();
 
   try {
-    const sha = runtimeSha();
-    const releases = await query<ReleaseRow>(
-      `SELECT * FROM astrology_studio_releases ORDER BY created_at DESC LIMIT 12`,
+    const db: Db = { query };
+    const releases = await db.query(
+      `SELECT ${RELEASE_COLUMNS} FROM astrology_studio_releases ORDER BY created_at DESC LIMIT 12`,
     );
-    const current = releases.rows[0] ?? null;
-    const latest = current ? await loadLatest(current.release_key) : null;
-    const { gates, metrics } = assemble(latest);
-    const runtimeMatchesCandidate = current ? shaMatches(sha, current.candidate_sha) : false;
-    const witnessStatus = latest?.founderWitness?.status ?? 'grey';
+    const current = (releases.rows[0] as ReleaseRow | undefined) ?? null;
+    const latest = current ? await loadLatest(db, current.release_key) : null;
+    const { gates, metrics, verdict, overall } = assess(current, latest);
 
     return NextResponse.json({
       runtime: {
-        sha,
+        sha: runtimeSha(),
         environment: process.env.NODE_ENV ?? 'unknown',
-        candidateMatch: current ? runtimeMatchesCandidate : null,
+        candidateMatch: current ? verdict.runtimeMatchesCandidate : null,
         observedAt: new Date().toISOString(),
       },
-      overall: deriveOverall({
-        releaseStatus: current?.status ?? null,
-        runtimeMatchesCandidate,
-        witnessStatus,
-        gateStatuses: gates.map((g) => g.status),
-        metricStatuses: metrics.map((m) => m.status),
-        hardRedMetricStatuses: metrics.filter((m) => m.hardRed).map((m) => m.status),
-      }),
+      overall,
       currentRelease: current,
       recentReleases: releases.rows,
       gates,
@@ -264,7 +281,9 @@ export async function POST(req: NextRequest) {
         { status: error.status },
       );
     }
-    console.error('[admin/astrology-studio/evidence] write failed', (error as { code?: string })?.code ?? 'unknown');
+    const code = (error as { code?: string })?.code;
+    if (code === '23505') return NextResponse.json({ error: 'release_key_already_exists' }, { status: 409 });
+    console.error('[admin/astrology-studio/evidence] write failed', code ?? 'unknown');
     return NextResponse.json({ error: 'evidence_write_failed' }, { status: 500 });
   }
 }
@@ -292,8 +311,9 @@ async function createRelease(body: Record<string, unknown>, recorder: string) {
   if (!['draft', 'candidate'].includes(releaseStatus)) throw new InputError('create_status_must_be_draft_or_candidate');
   refuseContent(fields);
 
-  try {
-    await query(
+  // Release row and its first status event commit together, or not at all.
+  await transaction(async (db) => {
+    await db.query(
       `INSERT INTO astrology_studio_releases
         (release_key, title, phase, candidate_sha, canonical_parent_sha, status,
          rollback_plan, migration_set, feature_flags, engine_identity, fixture_set,
@@ -309,17 +329,12 @@ async function createRelease(body: Record<string, unknown>, recorder: string) {
         fields.falsifier, recorder,
       ],
     );
-    await query(
+    await db.query(
       `INSERT INTO astrology_studio_release_status_events (release_key, from_status, to_status, runtime_sha, changed_by)
        VALUES ($1, NULL, $2, $3, $4)`,
       [fields.releaseKey, releaseStatus, runtimeSha(), recorder],
     );
-  } catch (error) {
-    if ((error as { code?: string })?.code === '23505') {
-      throw new InputError('release_key_already_exists', 409);
-    }
-    throw error;
-  }
+  });
   return NextResponse.json({ ok: true, releaseKey: fields.releaseKey });
 }
 
@@ -336,32 +351,27 @@ async function advanceRelease(body: Record<string, unknown>, recorder: string) {
   };
   refuseContent(updates);
 
-  const release = await loadRelease(releaseKey);
-  const latest = await loadLatest(releaseKey);
-  const { gates, metrics } = assemble(latest);
-  const sha = runtimeSha();
-  const refusal = releaseAdvanceRefusal(target, {
-    runtimeMatchesCandidate: shaMatches(sha, release.candidate_sha),
-    witnessStatus: latest.founderWitness?.status ?? 'grey',
-    gateStatuses: gates.map((g) => g.status),
-    metricStatuses: metrics.map((m) => m.status),
-  });
-  if (refusal) throw new InputError(refusal, 409);
+  await transaction(async (db) => {
+    const release = await loadRelease(db, releaseKey, true);
+    const { verdict } = assess(release, await loadLatest(db, releaseKey));
+    const refusal = releaseAdvanceRefusal(release.status, target, verdict);
+    if (refusal) throw new InputError(refusal, 409);
 
-  await query(
-    `UPDATE astrology_studio_releases
-        SET status = $2,
-            what_changed = COALESCE($3, what_changed),
-            remains_uncertain = COALESCE($4, remains_uncertain),
-            falsifier = COALESCE($5, falsifier)
-      WHERE release_key = $1`,
-    [releaseKey, target, updates.whatChanged, updates.remainsUncertain, updates.falsifier],
-  );
-  await query(
-    `INSERT INTO astrology_studio_release_status_events (release_key, from_status, to_status, runtime_sha, changed_by)
-     VALUES ($1, $2, $3, $4, $5)`,
-    [releaseKey, release.status, target, sha, recorder],
-  );
+    await db.query(
+      `UPDATE astrology_studio_releases
+          SET status = $2,
+              what_changed = COALESCE($3, what_changed),
+              remains_uncertain = COALESCE($4, remains_uncertain),
+              falsifier = COALESCE($5, falsifier)
+        WHERE release_key = $1`,
+      [releaseKey, target, updates.whatChanged, updates.remainsUncertain, updates.falsifier],
+    );
+    await db.query(
+      `INSERT INTO astrology_studio_release_status_events (release_key, from_status, to_status, runtime_sha, changed_by)
+       VALUES ($1, $2, $3, $4, $5)`,
+      [releaseKey, release.status, target, runtimeSha(), recorder],
+    );
+  });
   return NextResponse.json({ ok: true, releaseKey, status: target });
 }
 
@@ -370,7 +380,7 @@ async function recordEvidence(body: Record<string, unknown>, recorder: string) {
   const gateId = text(body, 'gateId', true) as AstrologyStudioGateId;
   if (!ASTROLOGY_STUDIO_RELEASE_GATES.some((gate) => gate.id === gateId)) throw new InputError('invalid_gate');
   const fields = {
-    evidenceType: text(body, 'evidenceType', true),
+    evidenceType: text(body, 'evidenceType', true)!,
     summary: text(body, 'summary', true),
     evidenceRef: text(body, 'evidenceRef'),
     resolvesEvidenceId: text(body, 'resolvesEvidenceId'),
@@ -379,36 +389,39 @@ async function recordEvidence(body: Record<string, unknown>, recorder: string) {
   refuseContent(fields);
   const requested = status(body.status);
 
-  const release = await loadRelease(releaseKey);
-  if (requested === 'green') {
-    const latest = await query<{ id: string; status: StewardshipStatus }>(
+  await transaction(async (db) => {
+    // Holding the release row serializes evidence writes, so the prior-RED check cannot race.
+    const release = await loadRelease(db, releaseKey, true);
+    const latest = await db.query(
       `SELECT id, status FROM astrology_studio_release_evidence
         WHERE release_key = $1 AND gate_id = $2
         ORDER BY recorded_at DESC LIMIT 1`,
       [releaseKey, gateId],
     );
     const payloadSha = fields.payload.candidateSha;
-    const refusal = greenGateRefusal({
+    const refusal = gateRecordRefusal({
       gateId,
+      requested,
+      evidenceType: fields.evidenceType,
       evidenceRef: fields.evidenceRef,
       payloadCandidateSha: typeof payloadSha === 'string' ? payloadSha : null,
       releaseCandidateSha: release.candidate_sha,
       runtimeMatchesCandidate: shaMatches(runtimeSha(), release.candidate_sha),
-      latest: latest.rows[0] ?? null,
+      latest: (latest.rows[0] as { id: string; status: StewardshipStatus } | undefined) ?? null,
       resolvesEvidenceId: fields.resolvesEvidenceId,
     });
     if (refusal) throw new InputError(refusal, 409);
-  }
 
-  const payload = fields.resolvesEvidenceId
-    ? { ...fields.payload, resolvesEvidenceId: fields.resolvesEvidenceId }
-    : fields.payload;
-  await query(
-    `INSERT INTO astrology_studio_release_evidence
-      (release_key, gate_id, status, evidence_type, summary, evidence_ref, payload, recorded_by)
-     VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8)`,
-    [releaseKey, gateId, requested, fields.evidenceType, fields.summary, fields.evidenceRef, JSON.stringify(payload), recorder],
-  );
+    const payload = fields.resolvesEvidenceId
+      ? { ...fields.payload, resolvesEvidenceId: fields.resolvesEvidenceId }
+      : fields.payload;
+    await db.query(
+      `INSERT INTO astrology_studio_release_evidence
+        (release_key, gate_id, status, evidence_type, summary, evidence_ref, payload, recorded_by)
+       VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8)`,
+      [releaseKey, gateId, requested, fields.evidenceType, fields.summary, fields.evidenceRef, JSON.stringify(payload), recorder],
+    );
+  });
   return NextResponse.json({ ok: true, status: requested });
 }
 
@@ -427,13 +440,14 @@ async function recordMetric(body: Record<string, unknown>) {
     numerator: count(body, 'numerator'),
     denominator: count(body, 'denominator'),
     sampleCount: count(body, 'sampleCount') ?? 0,
+    hasWindow: Boolean(windowStart && windowEnd),
   };
   const invalid = validateMetricEvidence(metricId, raw);
   if (invalid) throw new InputError(invalid);
   const evidence = normalizeMetricEvidence(metricId, raw);
   const metricStatus = enforceMetricStatus(metricId, status(body.status), evidence);
 
-  await loadRelease(releaseKey);
+  await loadRelease({ query }, releaseKey);
   await query(
     `INSERT INTO astrology_studio_metric_snapshots
       (release_key, metric_id, window_start, window_end, value, numerator,
