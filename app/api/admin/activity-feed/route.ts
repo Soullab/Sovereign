@@ -102,12 +102,14 @@ export async function POST(req: NextRequest) {
       depth.medianTurns = Math.round((tr.median_turns || 0) * 10) / 10;
       depth.p90Turns = Math.round((tr.p90_turns || 0) * 10) / 10;
 
+      // mirror / bridge / next_step are BOOLEAN NOT NULL (migration 020);
+      // Postgres has no avg(boolean), so cast to int to average the share.
       const ainR = await query(`
         SELECT
           COUNT(*)::int as samples,
-          COALESCE(AVG(mirror), 0)::float as avg_mirror,
-          COALESCE(AVG(bridge), 0)::float as avg_bridge,
-          COALESCE(AVG(next_step), 0)::float as avg_next_step,
+          COALESCE(AVG(mirror::int), 0)::float as avg_mirror,
+          COALESCE(AVG(bridge::int), 0)::float as avg_bridge,
+          COALESCE(AVG(next_step::int), 0)::float as avg_next_step,
           CASE WHEN COUNT(*) > 0
             THEN (COUNT(*) FILTER (WHERE pass = true) * 100.0 / COUNT(*))::float
             ELSE 0 END as pass_rate
