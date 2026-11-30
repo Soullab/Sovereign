@@ -19,6 +19,7 @@ import { useRouter } from 'next/navigation';
 import { ArrowLeft, Calculator, ClipboardCopy, Map as MapIcon, Palette, RefreshCw } from 'lucide-react';
 import { adminFetch } from '@/lib/admin/adminFetch';
 import type { PlanningStatus, StrategicRoadmap } from '@/lib/marketing/strategicRoadmap2027';
+import WritersGrowthPanel from '@/components/admin/marketing/WritersGrowthPanel';
 
 type Entry = { version: string; changedAt: string; changedByRole: string | null };
 type TaskEntry = Entry & { done: boolean };
@@ -422,6 +423,14 @@ export default function MarketingRoadmapAdminPage() {
                 </div>
               )}
             </div>
+
+            <Section
+              num="Writer's Studio"
+              title="Growth control"
+              note="Targets and observed counts for the first paid offering, shared and attributed. Planning figures only: costs, pay, debt and cash are not shown here."
+            >
+              <WritersGrowthPanel />
+            </Section>
 
             <Section num="§1" title="The twelve-month roadmap" note="Proposed planning windows. Campaign activation depends on verified product readiness, approved offerings and release authorization.">
               <Table head={['Phase', 'Period', 'Strategic objective']} rows={rm.phases.map((p) => [`${p.id} · ${p.name}`, p.period, p.objective])} />
