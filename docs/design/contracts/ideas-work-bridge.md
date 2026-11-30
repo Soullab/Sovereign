@@ -34,19 +34,21 @@ The relationship is **belonging, not promotion**. An Idea can feed a book, cours
 
 ## Arrival
 
-> **Let this idea feed a Work**
+> **Link this Idea to a Work**
 
 The member is told the consequence before the action:
 
 > The Idea stays here. Nothing is copied into your manuscript.
 
+**Wording amendment, 2026-11-29 (founder ruling, tester feedback in #1800).** The headline was “Let this idea feed a Work” and the gestures were “Bring to a Work” / “no longer feeds this Work.” A tester read “feed” as a promise that MAIA would *use* the Idea when working on the book. By design it does not: declared materials do not cross into the Work conversation (`lib/manuscript/ask/workContext.ts`, “Crossing is the consent event”). Member-facing copy on this card now says **link**, which names only what is recorded. The “belonging, not promotion” relationship above is unchanged. Other Studio surfaces that still say “feeds” (the materials drawer and sources page) are outside this amendment.
+
 ## Gestures
 
 | Gesture | Language used | Why this wording |
 |---|---|---|
-| declare belonging | “Bring to a Work” | The member places the Idea in relationship; the system does not “convert,” “promote,” or “generate” from it |
-| name the relationship | optional member sentence | The member may say why this Idea feeds the Work in their own words |
-| withdraw belonging | “no longer feeds this Work” | Removes only the relationship; the Idea remains |
+| declare belonging | “Link to a Work” | The member places the Idea in relationship; the system does not “convert,” “promote,” “generate” from it, or read it because of it |
+| name the relationship | optional member sentence | The member may say how this Idea relates to the Work in their own words |
+| withdraw belonging | “unlink from this Work” | Removes only the relationship; the Idea remains |
 | return to writing | open the Work from Writer’s Studio | Navigation changes place, not object identity |
 
 ## Forbidden here
