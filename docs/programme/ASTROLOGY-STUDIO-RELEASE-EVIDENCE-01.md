@@ -2,8 +2,8 @@
 
 **Contract:** ASTROLOGY-STUDIO-RELEASE-EVIDENCE-01
 **Programme:** ASTRO-PRO-04 (owner record Soullab/Sovereign#1893)
-**Status:** PROPOSED contract, docs only. It awaits founder rulings (§11). It is not an implementation contract yet.
-**Proposed admin surface:** `/admin/astrology-studio`
+**Status:** Implementation contract, founder-ratified 2026-11-30 (rulings Q1–Q3, §11). It defines what must be built; it does not authorize building it (§0).
+**Admin surface:** `/admin/astrology-studio`
 **Derives from:** `docs/programme/WRITERS-STUDIO-RELEASE-EVIDENCE-01.md`. This contract extends that one; it does not compete with it.
 **Source pin at drafting:** `clean-main-no-secrets` @ `478b2aaec` (2026-11-30)
 
@@ -56,7 +56,7 @@ Astrology adds four identity fields to each release. Evidence about calculation 
 | `interpretation_identity` | Identity of the MAIA astrology prompt and section modules (`lib/astrology/proAskMaia*.ts`), as a source hash |
 | `tradition_set` | The traditions enabled in this release (e.g. Western tropical, Vedic sidereal, Chinese Four Pillars, Traditional Maya, Dreamspell), each with its own provenance note |
 
-Where these records are stored is **open ruling Q1** (§11). The contract is the same either way.
+Storage follows ruling **Q1** (§11): one shared schema keyed by studio is the target, and Astrology uses parallel tables that follow this contract until Writer's Studio moves onto the shared schema under its own owner records.
 
 ## 3. Release gates (G0–G10, adapted)
 
@@ -121,8 +121,8 @@ Evaluation sets for T4, T5, T8 and T10 use **synthetic charts only**. Real third
 
 - **Deduplication:** distinct members are counted server-side from opaque internal identifiers within the counting job. Identifiers are never written to stewardship tables and never shown.
 - **Cohort flag:** every count is split into `founder` / `tester` / `synthetic` / `member`. Synthetic activity is never mixed into member figures.
-- **Small-cohort suppression:** any cell under **k** distinct members shows as "< k" and is left out of derived ratios. The proposed k = 5 is open ruling **Q2**. While the Studio is tester-only, most cells **will** be suppressed. That is intended.
-- **Retention:** raw counter rows are kept for 90 days, then only aggregates (proposed, part of Q2).
+- **Small-cohort suppression:** any cell under **k** distinct members shows as "< k" and is left out of derived ratios. **k = 5** (ruling **Q2**). While the Studio is tester-only, most cells **will** be suppressed. That is intended.
+- **Retention:** raw counter rows are kept for 90 days, then only aggregates (ruling Q2).
 - **Freshness:** a snapshot older than its window turns grey. Stale evidence is never shown as current.
 - **Commercial measures** (free-to-Studio conversion, subscription retention) are shown as **"Not applicable — no billing"** until pricing and entitlement are lifted from their hold. Access by grant is not a subscription.
 
@@ -252,8 +252,12 @@ For orientation only. Each step returns to #1893 for its own authorization.
 5. **JARVIS aggregate read path:** only after code-level exclusion is verified.
 6. **Founder witness script:** synthetic charts only.
 
-## 11. Open founder rulings
+## 11. Founder rulings
 
-- **Q1 — Evidence storage.** *Recommended:* one shared schema keyed by studio. Writer's Studio moves onto it only under its own owner records (#1800 / #1938). Until then, Astrology uses parallel tables that follow this contract.
-- **Q2 — Usage telemetry while access is tester-only.** *Recommended:* yes, counters only, k = 5 suppression, 90-day raw retention then aggregates only, testers flagged.
-- **Q3 — Promote this document** from PROPOSED to implementation contract once Q1 and Q2 are ruled.
+Ruled by the founder in session on 2026-11-30, accepting the recommended rulings as offered: *"yes 1 and 2"*.
+
+- **Q1 — Evidence storage. RULED:** one shared schema keyed by studio is the target. Writer's Studio moves onto it only under its own owner records (#1800 / #1938). Until then, Astrology uses parallel tables that follow this contract.
+- **Q2 — Usage telemetry while access is tester-only. RULED:** yes. Counters only, k = 5 suppression, 90-day raw retention then aggregates only, testers flagged.
+- **Q3 — Contract standing. RULED:** promoted from PROPOSED to implementation contract.
+
+These rulings settle **what** is built and its rules. They do not authorize building it. Each step in §10 still needs its own go-ahead under #1893, and step 3 (usage counters) still needs Class A independent review.
