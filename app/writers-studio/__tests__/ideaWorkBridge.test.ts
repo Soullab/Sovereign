@@ -72,8 +72,13 @@ test('Idea stays an Idea while the member explicitly relates it to a Work', asyn
   expect(container.textContent).toContain('The Idea stays here.');
   expect(container.textContent).toContain('Nothing is copied into your manuscript.');
 
-  act(() => button('Bring to a Work').click());
+  act(() => button('Link to a Work').click());
   act(() => button('Elemental Alchemy').click());
+
+  // Tester feedback 2026-11-29 (#1800): "feed" promised that MAIA would use the Idea, but declared
+  // materials never cross into the Work conversation. The card names a link, never a feeding.
+  expect(container.textContent).not.toMatch(/\bfeeds?\b/i);
+  expect(container.querySelector('textarea')?.getAttribute('placeholder') ?? '').not.toMatch(/\bfeeds?\b/i);
 
   const textarea = container.querySelector('textarea') as HTMLTextAreaElement;
   act(() => {
@@ -82,7 +87,7 @@ test('Idea stays an Idea while the member explicitly relates it to a Work', asyn
     textarea.dispatchEvent(new Event('input', { bubbles: true }));
   });
 
-  await act(async () => button('Bring it to this Work').click());
+  await act(async () => button('Link it to this Work').click());
 
   expect(apiFetch).toHaveBeenCalledWith(
     '/api/sovereign/living-works/work-1/materials',
@@ -119,11 +124,12 @@ test('an existing Idea belonging can be withdrawn without deleting the Idea', as
   });
 
   act(() => root.render(React.createElement(IdeaWorkBridge, { ideaId: 'idea-1' })));
-  expect(container.textContent).toContain('Feeds Elemental Alchemy');
+  expect(container.textContent).toContain('Linked to Elemental Alchemy');
   expect(container.textContent).toContain('the question this book began from');
+  expect(container.textContent).not.toMatch(/\bfeeds?\b/i);
 
   apiFetch.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({}) });
-  await act(async () => button('no longer feeds this Work').click());
+  await act(async () => button('unlink from this Work').click());
 
   expect(apiFetch).toHaveBeenCalledWith(
     '/api/sovereign/living-works/work-1/materials',
