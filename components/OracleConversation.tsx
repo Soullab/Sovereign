@@ -73,6 +73,7 @@ import { ConsciousnessComputingPrompt } from './ConsciousnessComputingPrompt';
 import { QuickSettingsSheet } from './QuickSettingsSheet';
 import { SoulprintMetricsWidget } from './SoulprintMetricsWidget';
 import { ModernTextInput } from './ui/ModernTextInput';
+import AdultConfirmationGate from './safety/AdultConfirmationGate';
 import { MotionState, CoherenceShift } from './motion/MotionOrchestrator';
 import { OracleResponse, ConversationContext as OracleConversationContext } from '@/lib/oracle-response';
 // import { useElementalVoice } from '@/hooks/useElementalVoice'; // DISABLED - was causing OpenAI Realtime browser errors
@@ -8294,6 +8295,9 @@ I'm not sure what I'm feeling yet.`;
       style={isContainedPresentation ? { transform: 'translateZ(0)' } : undefined}
     >
       <div className="bg-soul-background absolute inset-0 pointer-events-none" aria-hidden="true" />
+      {/* 🔞 ADULTS-ONLY-01: one-time 18+ confirmation before the first turn. The
+          server enforces the same check on every MAIA chat route. */}
+      <AdultConfirmationGate />
       {musicCommandFeedback && (
         <div data-listen56-member-feedback="true" role="status" aria-live="polite"
           className="fixed bottom-48 left-1/2 -translate-x-1/2 z-[110] w-[min(92vw,640px)] rounded-xl border border-amber-300/30 bg-[#0b1720]/95 px-5 py-4 text-center text-sm leading-relaxed text-[#f1e3cd] shadow-xl"
