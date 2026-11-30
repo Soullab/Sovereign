@@ -95,7 +95,7 @@ export async function OPTIONS(req: NextRequest) {
   });
 }
 import { getMaiaResponse } from '@/lib/sovereign/maiaService';
-import { assessCrisisWithCheckIn, classifyCheckInAnswer, crisisLogLine, maiaAskedAboutSafety, CRISIS_REFERRAL } from '@/lib/safety/crisisAssessment';
+import { assessCrisisWithCheckIn, classifyCheckInAnswer, crisisLogLine, maiaAskedAboutSafety, referralFor, CRISIS_REFERRAL } from '@/lib/safety/crisisAssessment';
 import { takeSafetyCheckIn, clearSafetyCheckIn, markSafetyCheckIn } from '@/lib/safety/crisisCheckIn';
 import { withoutClientPromptAuthority } from '@/lib/sovereign/clientPromptAuthority';
 import { launchRelationalFieldShadow } from '@/lib/maia/relational-field-shadow/runner';
@@ -500,7 +500,7 @@ export async function POST(req: NextRequest) {
     if (crisisAssessment.tier === 'clear' || classifyCheckInAnswer(message) === 'negative') {
       clearSafetyCheckIn(crisisCheckInKey);
     }
-    if (crisisAssessment.tier === 'clear') safetyReferral = CRISIS_REFERRAL;
+    if (crisisAssessment.tier === 'clear') safetyReferral = referralFor(crisisAssessment);
     if (crisisAssessment.tier !== 'none' && !isSanctuary) {
       console.warn(crisisLogLine(crisisAssessment, '/api/sovereign/app/maia/list'));
     }
