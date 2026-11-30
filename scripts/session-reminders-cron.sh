@@ -20,8 +20,13 @@ PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
 # API endpoint - development uses localhost
 API_URL="http://localhost:3005"
 
-# Cron secret for authentication
-CRON_SECRET="badf9f0555895fec46bbf2e50a5bd9053bdb6bdb4e63faedfdb548a19d7f7800"
+# Cron secret for authentication: read from the environment, never committed.
+# The value formerly hard-coded here was rotated on 2026-11-30 (Soullab/Sovereign#2422).
+# launchd: set CRON_SECRET under EnvironmentVariables in the plist, or export it before a manual run.
+if [ -z "${CRON_SECRET:-}" ]; then
+  echo "[$(date)] Error: CRON_SECRET is not set; refusing to call the cron endpoint." >&2
+  exit 1
+fi
 
 echo "[$(date)] Running session reminders..."
 
