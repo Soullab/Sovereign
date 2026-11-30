@@ -23,7 +23,7 @@ import { isAdminRequest } from '@/lib/admin/requireAdmin';
 export async function GET(request: NextRequest) {
   if (process.env.CAPACITOR_BUILD) return NextResponse.json({ alerts: [] });
 
-  if (!isAdminRequest(request)) {
+  if (!(await isAdminRequest(request))) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
@@ -43,7 +43,7 @@ export async function POST(request: NextRequest) {
 
   // Route-level guard: a valid admin secret OR the internal cron token.
   // (No middleware reliance — /api/admin/* is not matched by the access matrix.)
-  if (!isAdminRequest(request) && !isInternalCron) {
+  if (!(await isAdminRequest(request)) && !isInternalCron) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
