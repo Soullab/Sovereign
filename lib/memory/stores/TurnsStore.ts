@@ -8,6 +8,31 @@
 import { query } from '../../db/postgres';
 import { TurnPosture, contentWritable } from '../../sanctuary/turnPosture';
 import { Provenance } from '../../provenance/provenance';
+import { LimitsEnforcer } from '../../limits/LimitsEnforcer';
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * USAGE COUNT AT SAVE (founder ruling 2026-11-30, follows MKT-D5).
+ *
+ * A member's turn is counted toward `usage_daily.text_turns` at the moment it
+ * becomes durable here, so every surface that saves turns is counted once.
+ * Counted only when a member utterance row was actually inserted: an idempotent
+ * replay (ON CONFLICT DO NOTHING) inserts nothing and is not counted again.
+ * Sanctuary turns are never saved, so they are never counted.
+ * No content is passed; tokens are not tracked per member (cost is measured
+ * from aggregate provider spend). recordUsage swallows its own errors, so a
+ * counting failure never blocks persistence.
+ */
+async function countMemberTurn(userId: string): Promise<void> {
+  const identity = UUID_RE.test(userId)
+    ? { memberId: userId }
+    : userId.startsWith('anon:')
+      ? { anonId: userId }
+      : null;
+  if (!identity) return;
+  await LimitsEnforcer.recordUsage({ ...identity, tier: 'free', resource: 'text' });
+}
 
 /**
  * S5: mint turn provenance server-side, at the store, from the boundary-
@@ -134,7 +159,9 @@ export const TurnsStore = {
         JSON.stringify(provenance.toJson()),
       ]
     );
-    return result.rows[0]?.id ?? null;
+    const id = result.rows[0]?.id ?? null;
+    if (id && turn.role === 'user') await countMemberTurn(turn.userId);
+    return id;
   },
 
   /**
@@ -211,7 +238,7 @@ export const TurnsStore = {
       return false; // mint refused — no durable object without provenance (S5)
     }
     const seq = opts.role === 'user' ? 0 : 1;
-    await query(
+    const inserted = await query(
       `INSERT INTO conversation_turns (user_id, session_id, role, content, exchange_id, seq, created_at, posture_at_creation, provenance)
        VALUES ($1, $2, $3, $4, $5, $6, clock_timestamp(), 'normal', $7::jsonb)
        ON CONFLICT (exchange_id, seq) WHERE exchange_id IS NOT NULL DO NOTHING`,
@@ -225,6 +252,7 @@ export const TurnsStore = {
         JSON.stringify(provenance.toJson()),
       ]
     );
+    if (opts.role === 'user' && inserted.rowCount === 1) await countMemberTurn(opts.userId);
     return true;
   },
 
@@ -270,12 +298,13 @@ export const TurnsStore = {
     }
     // User turn first (seq=0) — use clock_timestamp() so each INSERT gets its
     // own wall-clock value even inside the same transaction.
-    await query(
+    const userInserted = await query(
       `INSERT INTO conversation_turns (user_id, session_id, role, content, exchange_id, seq, created_at, posture_at_creation, provenance)
        VALUES ($1, $2, 'user', $3, $4, 0, clock_timestamp(), 'normal', $5::jsonb)
        ON CONFLICT (exchange_id, seq) WHERE exchange_id IS NOT NULL DO NOTHING`,
       [userId, sessionId ?? null, userMessage, eid, JSON.stringify(userProvenance.toJson())]
     );
+    if (userInserted.rowCount === 1) await countMemberTurn(userId);
     // Assistant turn second (seq=1) — clock_timestamp() will be strictly later
     await query(
       `INSERT INTO conversation_turns (user_id, session_id, role, content, exchange_id, seq, created_at, posture_at_creation, provenance)
