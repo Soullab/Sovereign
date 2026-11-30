@@ -92,3 +92,12 @@ test('fails closed: a check that cannot be made keeps the room closed and offers
   expect(host.textContent).toContain('This couldn’t be checked just now. Nothing was saved.');
   expect(button('Try again')).toBeTruthy();
 });
+
+test('walk 2026-11-30 (G-6b): a room opened by manuscript (?m=) is checked too, and a recorded 13–17 member sees MAIA is off', async () => {
+  apiFetch.mockResolvedValueOnce(json(200, { attested: 'minor', required: true }));
+  act(() => root.render(React.createElement(StudioWorkAgeGate, { workId: null, manuscriptId: 'm1' }, React.createElement('p', { 'data-room': true }, 'the room'))));
+  await act(async () => { await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); });
+  expect(apiFetch.mock.calls[0][0]).toBe('/api/sovereign/writers-studio/age-attestation?manuscript=m1');
+  expect(room()).not.toBeNull();
+  expect(host.querySelector('[data-maia-off]')).not.toBeNull();
+});

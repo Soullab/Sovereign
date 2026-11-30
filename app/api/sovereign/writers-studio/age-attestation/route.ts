@@ -6,6 +6,7 @@ export const dynamic = 'force-dynamic';
  *
  * GET  → { attested: 'adult' | 'minor' | null }   (their own latest standing; never anyone else's)
  * GET ?work=<id> → also { required: boolean }      (whether THEIR Work's recorded program requires it; 2026-11-16 walk)
+ * GET ?manuscript=<id> → the same, for a manuscript declared in their Works (2026-11-30 walk: rooms open by ?m=)
  * POST { band: 'adult' } | { band: 'minor', supervised: true }, path? → 204
  *
  * ⛔ An under-13 answer is never sent here and could not be stored: the door turns them away and keeps nothing.
@@ -16,7 +17,7 @@ import { getMemberIdFromRequest } from '@/lib/auth/getMemberFromRequest';
 import { latestAgeAttestation } from '@/lib/studios/ageAttestationRead';
 import { parseAttestation, recordAgeAttestation } from '@/lib/studios/ageAttestation';
 import { studioPathById } from '@/lib/writersStudio/studioPaths';
-import { workRequiresAgeAttestation } from '@/lib/studios/workAgeGate';
+import { manuscriptRequiresAgeAttestation, workRequiresAgeAttestation } from '@/lib/studios/workAgeGate';
 
 const privateHeaders = { 'Cache-Control': 'private, no-store' };
 
@@ -27,8 +28,11 @@ export async function GET(req: NextRequest) {
   if (a === 'unknown') return NextResponse.json({ error: 'unavailable' }, { status: 503, headers: privateHeaders });
   const attested = a && (a.band === 'adult' || a.supervised) ? a.band : null;
   const work = req.nextUrl.searchParams.get('work');
-  if (work === null) return NextResponse.json({ attested }, { headers: privateHeaders });
-  const required = await workRequiresAgeAttestation(memberId, work);
+  const manuscript = req.nextUrl.searchParams.get('manuscript');
+  if (work === null && manuscript === null) return NextResponse.json({ attested }, { headers: privateHeaders });
+  const required = work !== null
+    ? await workRequiresAgeAttestation(memberId, work)
+    : await manuscriptRequiresAgeAttestation(memberId, manuscript as string);
   if (required === 'unknown') return NextResponse.json({ error: 'unavailable' }, { status: 503, headers: privateHeaders });
   return NextResponse.json({ attested, required }, { headers: privateHeaders });
 }

@@ -18,22 +18,24 @@ import { apiFetch } from '@/lib/http/apiBase';
 
 type AgeState = 'checking' | 'ask' | 'teen' | 'under13' | 'ok' | 'writing_only' | 'error';
 
-export default function StudioWorkAgeGate({ workId, children }: { workId: string | null; children: ReactNode }) {
-  const [age, setAge] = useState<AgeState>(workId ? 'checking' : 'ok');
+export default function StudioWorkAgeGate({ workId, manuscriptId = null, children }: { workId: string | null; manuscriptId?: string | null; children: ReactNode }) {
+  // A room opens by ?work= or by ?m=<manuscript> (walk 2026-11-30, G-6b: the ?m= room skipped this screen). Work wins.
+  const subject = workId ? `work=${encodeURIComponent(workId)}` : manuscriptId ? `manuscript=${encodeURIComponent(manuscriptId)}` : null;
+  const [age, setAge] = useState<AgeState>(subject ? 'checking' : 'ok');
   const [supervised, setSupervised] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const check = useCallback(async (live: () => boolean) => {
-    if (!workId) { setAge('ok'); return; }
+    if (!subject) { setAge('ok'); return; }
     setAge('checking');
     try {
-      const r = await apiFetch(`/api/sovereign/writers-studio/age-attestation?work=${encodeURIComponent(workId)}`, { method: 'GET' });
+      const r = await apiFetch(`/api/sovereign/writers-studio/age-attestation?${subject}`, { method: 'GET' });
       const b = await r.json().catch(() => null) as { attested?: unknown; required?: unknown } | null;
       if (!live()) return;
       if (!r.ok || typeof b?.required !== 'boolean') { setAge('error'); return; }
       setAge(!b.required || b.attested === 'adult' ? 'ok' : b.attested === 'minor' ? 'writing_only' : 'ask');
     } catch { if (live()) setAge('error'); }
-  }, [workId]);
+  }, [subject]);
 
   useEffect(() => {
     let live = true;
@@ -56,7 +58,9 @@ export default function StudioWorkAgeGate({ workId, children }: { workId: string
   if (age === 'writing_only') {
     return (
       <>
-        <p className="wsio-note" role="note" data-maia-off style={{ maxWidth: 720, margin: '12px auto', padding: '0 16px' }}>
+        {/* Its own colours: outside the door's .wsio styles the note inherited dark-on-dark (walk 2026-11-30). */}
+        <p role="note" data-maia-off style={{ maxWidth: 720, margin: '8px auto', padding: '8px 14px', borderRadius: 8,
+          background: '#f3efe6', color: '#2b2620', fontSize: 14, lineHeight: 1.4 }}>
           MAIA is for members 18 and over, so MAIA is off for you here. Your writing is yours to keep, copy or delete.
         </p>
         {children}

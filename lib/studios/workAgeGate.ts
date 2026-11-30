@@ -58,6 +58,14 @@ export async function workRequiresAgeAttestation(memberId: string, workId: strin
   return programs === null ? 'unknown' : programs.some((p) => Boolean(studioPathById(p)?.requiresAgeAttestation));
 }
 
+/** Whether a manuscript of this member's is declared in any Work whose program requires the attestation ('unknown' if
+ *  unreadable). The Studio's rooms open by `?m=<manuscript>` as well as `?work=`; walk 2026-11-30 (G-6b) found the age
+ *  screen skipped on `?m=`. */
+export async function manuscriptRequiresAgeAttestation(memberId: string, manuscriptId: string): Promise<boolean | 'unknown'> {
+  const programs = await programsOf(MANUSCRIPT_PROGRAMS_SQL, manuscriptId, memberId);
+  return programs === null ? 'unknown' : programs.some((p) => Boolean(studioPathById(p)?.requiresAgeAttestation));
+}
+
 /** MAIA is about to read or answer about this Work. */
 export async function ageGateForWork(memberId: string, workId: string): Promise<AgeGate> {
   const programs = await programsOf(WORK_PROGRAM_SQL, workId, memberId);
