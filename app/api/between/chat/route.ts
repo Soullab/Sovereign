@@ -2645,19 +2645,9 @@ This user is in guest mode (no authenticated identity).
       response2.headers.set(key, value);
     });
 
-    // ═══════════════════════════════════════════════════════════════════════
-    // 🚦 LIMITS: Record usage after successful response (non-blocking)
-    // ═══════════════════════════════════════════════════════════════════════
-    LimitsEnforcer.recordUsage({
-      memberId: isAnon ? undefined : authUserId ?? undefined,
-      anonId: stableAnonId,
-      tier: memberTier,
-      resource: 'text',
-      tokensIn: orchestratorResult.metadata?.tokensUsed?.input ?? 0,
-      tokensOut: orchestratorResult.metadata?.tokensUsed?.output ?? 0,
-    }).catch(err => {
-      console.error('[LimitsEnforcer] Failed to record usage:', err);
-    });
+    // 🚦 LIMITS: text turns are counted where the member turn is saved
+    // (TurnsStore → LimitsEnforcer.recordUsage), once, on every surface.
+    // Counting here as well would double-count this path and miss the others.
 
     return withSessionCookie(response2, sessionCookie);
   } catch (err: any) {
