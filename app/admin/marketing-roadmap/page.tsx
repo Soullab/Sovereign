@@ -16,9 +16,10 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, ClipboardCopy, Map as MapIcon, Palette, RefreshCw } from 'lucide-react';
+import { ArrowLeft, Calculator, ClipboardCopy, Map as MapIcon, Palette, RefreshCw } from 'lucide-react';
 import { adminFetch } from '@/lib/admin/adminFetch';
 import type { PlanningStatus, StrategicRoadmap } from '@/lib/marketing/strategicRoadmap2027';
+import WritersGrowthPanel from '@/components/admin/marketing/WritersGrowthPanel';
 
 type Entry = { version: string; changedAt: string; changedByRole: string | null };
 type TaskEntry = Entry & { done: boolean };
@@ -353,6 +354,14 @@ export default function MarketingRoadmapAdminPage() {
           <div className="flex items-center gap-2">
             <button
               type="button"
+              onClick={() => router.push('/admin/income-model')}
+              className="flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-xs text-white/60 transition hover:bg-white/5 hover:text-white"
+            >
+              <Calculator className="h-3.5 w-3.5" />
+              Income Model
+            </button>
+            <button
+              type="button"
               onClick={() => router.push('/admin/creative-field')}
               className="flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-xs text-white/60 transition hover:bg-white/5 hover:text-white"
             >
@@ -414,6 +423,14 @@ export default function MarketingRoadmapAdminPage() {
                 </div>
               )}
             </div>
+
+            <Section
+              num="Writer's Studio"
+              title="Growth control"
+              note="Targets and observed counts for the first paid offering, shared and attributed. Planning figures only: costs, pay, debt and cash are not shown here."
+            >
+              <WritersGrowthPanel />
+            </Section>
 
             <Section num="§1" title="The twelve-month roadmap" note="Proposed planning windows. Campaign activation depends on verified product readiness, approved offerings and release authorization.">
               <Table head={['Phase', 'Period', 'Strategic objective']} rows={rm.phases.map((p) => [`${p.id} · ${p.name}`, p.period, p.objective])} />
