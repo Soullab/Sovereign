@@ -207,9 +207,11 @@ export default function AstrologyStudioStewardshipDashboard() {
             </div>
           </div>
 
-          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-5">
+          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-6">
             <Fact label="Runtime SHA" value={shortSha(payload?.runtime.sha)} />
             <Fact label="Release" value={payload?.currentRelease?.release_key ?? 'No release record'} />
+            {/* Contract §9: the declared release status is always visible, so "deployed" never reads as "released". */}
+            <Fact label="Release status" value={payload?.currentRelease?.status.replace(/_/g, ' ') ?? '—'} />
             <Fact label="Phase" value={payload?.currentRelease?.phase ?? 'Evidence foundation'} />
             <Fact
               label="Provenance"
