@@ -23,13 +23,16 @@ const SacredHouseWheel = dynamic(
 /** The width the wheel with its house card needs to show whole. */
 const WHEEL_DESIGN_WIDTH = 900;
 
-export default function ProHouseWheel({ chart, selectedHouse = null, onSelectHouse }: {
+export default function ProHouseWheel({ chart, selectedHouse = null, onSelectHouse, fixedLayout }: {
+  /** The main wheel's Elemental view: this order is used and the panel's own order buttons are not shown. */
+  fixedLayout?: 'traditional' | 'spiralogic';
   chart: BirthChart;
   /** The house the astrologer has in hand, and the way to select one (talks with MAIA about it). */
   selectedHouse?: number | null;
   onSelectHouse?: (house: number) => void;
 }) {
-  const [layout, setLayout] = usePanelState<'traditional' | 'spiralogic'>('housewheel.layout', 'traditional');
+  const [ownLayout, setLayout] = usePanelState<'traditional' | 'spiralogic'>('housewheel.layout', 'traditional');
+  const layout = fixedLayout ?? ownLayout;
   const planets = useMemo(() => wheelPlanets(chart), [chart]);
   const aspects = useMemo(() => wheelAspects(chart), [chart]);
   // The wheel and its house card were laid out for a full page. In a narrower
@@ -48,11 +51,13 @@ export default function ProHouseWheel({ chart, selectedHouse = null, onSelectHou
 
   return (
     <div className={styles.panel} aria-labelledby="pro-housewheel-title">
-      <div className={styles.controls}>
-        <h3 id="pro-housewheel-title">Spiralogic house wheel</h3>
-        <button aria-pressed={layout === 'traditional'} onClick={() => setLayout('traditional')}>Traditional order</button>
-        <button aria-pressed={layout === 'spiralogic'} onClick={() => setLayout('spiralogic')}>Spiralogic order</button>
-      </div>
+      {fixedLayout ? <h3 id="pro-housewheel-title" hidden>Spiralogic house wheel</h3> : (
+        <div className={styles.controls}>
+          <h3 id="pro-housewheel-title">Spiralogic house wheel</h3>
+          <button aria-pressed={layout === 'traditional'} onClick={() => setLayout('traditional')}>Traditional order</button>
+          <button aria-pressed={layout === 'spiralogic'} onClick={() => setLayout('spiralogic')}>Spiralogic order</button>
+        </div>
+      )}
       <div ref={frame} style={{ width: '100%', overflow: 'hidden' }}>
         <div style={{ width: WHEEL_DESIGN_WIDTH, zoom: scale }}>
           <SacredHouseWheel planets={planets} aspects={aspects} isDayMode={false} layoutMode={layout} showAspects

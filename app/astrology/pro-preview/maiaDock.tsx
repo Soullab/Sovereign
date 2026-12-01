@@ -40,6 +40,10 @@ interface Dock {
   /** The one chart element the astrologer has in hand, so "this" works from any panel. */
   selection: InHand | null;
   setSelection: (item: InHand | null) => void;
+  /** A question another panel has put to the box (Explore): filled, never sent. */
+  suggested: { id: number; text: string } | null;
+  suggestQuestion: (text: string) => void;
+  clearSuggested: () => void;
 }
 
 const MaiaDock = createContext<Dock | null>(null);
@@ -50,6 +54,10 @@ export function MaiaDockProvider({ children, defaultOpen = true }: { children: R
   const [open, setOpen] = useState(defaultOpen);
   const [highlights, setHighlights] = useState<readonly ProShowItem[]>([]);
   const [selection, setSelection] = useState<InHand | null>(null);
+  const [suggested, setSuggested] = useState<{ id: number; text: string } | null>(null);
+  const suggestSerial = useRef(0);
+  const suggestQuestion = useCallback((text: string) => { suggestSerial.current += 1; setSuggested({ id: suggestSerial.current, text }); }, []);
+  const clearSuggested = useCallback(() => setSuggested(null), []);
 
   const offer = useCallback((subject: MaiaSubject) => {
     setSubjects((current) => {
@@ -71,8 +79,8 @@ export function MaiaDockProvider({ children, defaultOpen = true }: { children: R
   }, []);
   const focus = useCallback((key: string | null, andOpen = true) => { setFocusKey(key); if (andOpen) setOpen(true); }, []);
 
-  const value = useMemo(() => ({ subjects, focusKey, open, offer, withdraw, focus, setOpen, highlights, setHighlights, selection, setSelection }),
-    [subjects, focusKey, open, offer, withdraw, focus, highlights, selection]);
+  const value = useMemo(() => ({ subjects, focusKey, open, offer, withdraw, focus, setOpen, highlights, setHighlights, selection, setSelection, suggested, suggestQuestion, clearSuggested }),
+    [subjects, focusKey, open, offer, withdraw, focus, highlights, selection, suggested, suggestQuestion, clearSuggested]);
   return <MaiaDock.Provider value={value}>{children}</MaiaDock.Provider>;
 }
 

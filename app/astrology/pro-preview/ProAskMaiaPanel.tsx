@@ -32,6 +32,7 @@ import { useMaiaDock, useMaiaSubject } from './maiaDock';
 import type { ProAskFocus, ProShowItem } from '@/lib/astrology/proAskFocus';
 import { describeShowItem, inHandStarters, mergeTranscript, parseShowItems, plainForSpeech, type InHand } from './inHand';
 import { ProVoiceBar, useReadAloud } from './ProVoiceControls';
+import { keptNote } from './studioActions';
 import styles from './pro-ask-maia.module.css';
 
 export interface ProAskRequest {
@@ -81,6 +82,8 @@ interface Exchange {
   recalledUsed?: number;
   /** Items of the natal chart MAIA asked to show on the wheel for this answer. */
   show?: ProShowItem[];
+  /** The server's word on whether this exchange was stored (set only when this visit asked it). */
+  kept?: boolean;
 }
 
 export function askKey(request: ProAskRequest): string {
@@ -169,6 +172,15 @@ export function ProAskMaiaConversation({ request, readsWhose, mode = 'ask', stag
   const canCarry = request.subject === 'own' && !twoCharts && keep && !!threadId;
   const [carrying, setCarrying] = useState<number | null>(null);
   const withMe = canBePersonal && personal && !mentor;
+  // A question put to the box from Explore: filled for the astrologer to read and send, never sent.
+  const suggested = dock?.suggested;
+  const clearSuggested = dock?.clearSuggested;
+  useEffect(() => {
+    if (!stage || !natal || !suggested) return;
+    setQuestion(suggested.text);
+    clearSuggested?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [suggested?.id, stage, natal]);
 
   // Resume: when the log is empty, bring back the latest kept conversation for this subject.
   useEffect(() => {
@@ -271,6 +283,7 @@ export function ProAskMaiaConversation({ request, readsWhose, mode = 'ask', stag
         ...(typeof body.turnIndex === 'number' ? { turnIndex: body.turnIndex } : {}),
         ...(typeof body.recalledUsed === 'number' ? { recalledUsed: body.recalledUsed } : {}),
         ...(show.length > 0 ? { show } : {}),
+        ...(typeof body.kept === 'boolean' ? { kept: body.kept } : {}),
       }]);
       if (text === undefined) setQuestion('');
     } catch {
@@ -351,6 +364,9 @@ export function ProAskMaiaConversation({ request, readsWhose, mode = 'ask', stag
               <p className={styles.provenance}>
                 MAIA also read {e.recalledUsed} earlier kept exchange{e.recalledUsed === 1 ? '' : 's'} about this chart.
               </p>
+            )}
+            {!e.safety && keptNote(keep, e.kept) && (
+              <p className={styles.provenance} role="status">{keptNote(keep, e.kept)}</p>
             )}
             {canCarry && !e.safety && typeof e.turnIndex === 'number' && (
               e.carried

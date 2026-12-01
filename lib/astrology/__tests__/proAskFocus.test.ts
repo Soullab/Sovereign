@@ -99,6 +99,19 @@ describe('extractShow', () => {
     expect(show.map((s) => (s.kind === 'body' ? s.name : ''))).toEqual(['Sun', 'Moon', 'Mercury', 'Venus', 'Mars', 'Jupiter']);
   });
 
+  it('removes a marker behind markdown or part way along a line', () => {
+    const a = extractShow('Look at the Moon.\n**SHOW: Moon; house 11**', chart);
+    expect(a.answer).toBe('Look at the Moon.');
+    expect(a.show).toEqual([{ kind: 'body', name: 'Moon' }, { kind: 'house', house: 11 }]);
+    const b = extractShow('That is the thread. SHOW: Moon trine Neptune', chart);
+    expect(b.answer).toBe('That is the thread.');
+    expect(b.show).toEqual([{ kind: 'aspect', a: 'Moon', b: 'Neptune', type: 'trine' }]);
+  });
+
+  it('keeps ordinary prose that happens to say "show:" in lower case mid-line', () => {
+    expect(extractShow('Let me show: the Moon matters.', chart)).toEqual({ answer: 'Let me show: the Moon matters.', show: [] });
+  });
+
   it('leaves an answer without a SHOW line untouched', () => {
     expect(extractShow('Just words.', chart)).toEqual({ answer: 'Just words.', show: [] });
   });

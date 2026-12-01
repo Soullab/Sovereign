@@ -220,7 +220,7 @@ export function ProVoiceBar({ onTranscript, disabled, readAloud, setReadAloud, s
       </div>
       {asking && (
         <div className={styles.voiceNote} role="group" aria-label="Before you speak">
-          <span>Your speech is turned into text by Soullab’s own speech service, and the recording is not kept.</span>
+          <span>Your speech is turned into text by Soullab’s own speech service. Soullab does not keep the recording; only the text you choose to send goes to MAIA.</span>
           <button type="button" onClick={() => { rememberNote(); setAsking(false); void voice.start(); }}>Record</button>
           <button type="button" onClick={() => setAsking(false)}>Not now</button>
         </div>

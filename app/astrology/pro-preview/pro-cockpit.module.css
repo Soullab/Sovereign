@@ -195,3 +195,11 @@
 @media (prefers-reduced-motion: no-preference) {
   .rail button, .tabs button, .iconButton { transition: color .12s, background-color .12s, border-color .12s; }
 }
+
+/* ── Main wheel switch (Traditional | Elemental) ─────────────── */
+.wheelSwitch { display: flex; justify-content: center; padding: 8px 0 2px; }
+.wheelNote { margin: 4px 0 0; font-size: .76rem; color: var(--ink-soft); text-align: center; }
+
+/* ── Wide screens: the open tool stays beside MAIA (set by the page at 1400px and up) ── */
+.work > .deckBeside { flex: 0 1 46%; min-height: 220px; border-bottom: 1px solid var(--line); }
+.work > .deckBeside + .maia { flex: 1 1 54%; }

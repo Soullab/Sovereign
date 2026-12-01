@@ -103,7 +103,9 @@ export const PRO_SHOW_INSTRUCTION =
   '- You can point at the wheel the astrologer is looking at. When it would help them see what you are describing, end your answer with one last line, exactly: "SHOW: " followed by up to six items of this chart separated by semicolons, written as a body ("Moon"), an aspect between two bodies or angles as in the facts ("Moon trine Neptune"), or a house ("house 4"). Name only items that are in the facts. The line is turned into highlights on the wheel and is never shown, so do not mention it or say "SHOW" anywhere else; never say you cannot point at or highlight the chart.';
 
 const SHOW_MAX = 6;
-const SHOW_LINE = /^\s*SHOW:\s*(.*)$/i;
+// A SHOW marker at the start of a line (any case, after markdown emphasis) or,
+// in capitals, part way along one: everything from the marker on is taken out.
+const SHOW_LINE = /^(?:\s*[*_>#-]*\s*)SHOW:\s*(.*)$|^(.*?)[*_]*\bSHOW:\s*(.*)$/i;
 
 /**
  * Take every SHOW line out of an answer and keep only the items that are in
@@ -113,11 +115,16 @@ const SHOW_LINE = /^\s*SHOW:\s*(.*)$/i;
 export function extractShow(text: string, chart: BirthChart): { answer: string; show: ProShowItem[] } {
   const lines = text.split('\n');
   const asked: string[] = [];
-  const kept = lines.filter((line) => {
+  const kept: string[] = [];
+  for (const line of lines) {
     const m = SHOW_LINE.exec(line);
-    if (m) asked.push(...m[1].split(/[;,]/).map((s) => s.trim()).filter(Boolean));
-    return !m;
-  });
+    // Mid-line markers count only in capitals, so ordinary prose ("let me show: …") stays.
+    if (!m || (m[1] === undefined && !/\bSHOW:/.test(line))) { kept.push(line); continue; }
+    const items = m[1] ?? m[3] ?? '';
+    asked.push(...items.replace(/[*_]+/g, '').split(/[;,]/).map((s) => s.trim()).filter(Boolean));
+    const before = (m[2] ?? '').replace(/[*_\s]+$/, '');
+    if (before.trim()) kept.push(before);
+  }
   const answer = kept.join('\n').trim();
   const bodies = new Set<string>(chartBodies(chart).map((b) => b.name));
   const show: ProShowItem[] = [];
