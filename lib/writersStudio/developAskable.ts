@@ -60,6 +60,9 @@ export const DEVELOP_CAPABILITIES: readonly DevelopCapability[] = [
   { key: 'focus', what: 'focus the conversation', controls: ['data-maia-focus-toggle'], reach: { kind: 'offer', action: 'focus' } },
   { key: 'close-conversation', what: 'close the conversation', controls: ['data-close-conversation'], reach: { kind: 'offer', action: 'close-conversation' } },
   /* Classified 2026-12-01 (controls added 2026-11-21 … 11-29 that were never listed here). */
+  /* Browser walk 2026-12-01 (local harness): find-a-beginning, keep-my-words and "Try this on my page" are rendered by the Work conversation only
+     when its host wires them, and today only Write does (P4R1Pc3WriteEditView); they do not appear in Develop. They are listed because the
+     acceptance test scans WorkConversation.tsx, the conversation both rooms share. */
   { key: 'find-a-beginning', what: 'Help me find a beginning: one press sends those words only; the shape of her answer is server-owned', controls: ['data-start-intent-send', 'data-start-intent-dismiss'], reach: { kind: 'conversation' } },
   { key: 'suggested-start', what: 'a suggested start beside the message box: Use this puts it in the box, unsent; Not now removes it', controls: ['data-composer-starter-use', 'data-composer-starter-dismiss'], reach: { kind: 'conversation' } },
   { key: 'examples', what: 'answer an example MAIA gave: Lighter / Deeper (pressed words only), Try this on my page (she proposes it as a passage edit the writer applies), Not this one (sends nothing)',
