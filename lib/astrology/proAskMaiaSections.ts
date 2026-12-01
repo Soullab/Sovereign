@@ -21,7 +21,8 @@ import type { TraditionalMaya } from './proTraditionalMaya';
 import { declinationPairs, type Declination } from './proDeclinations';
 import type { ProOtherSystems } from './proOtherSystems';
 import { proGuideInstruction } from './proGuide';
-import { PRO_ASTROLOGY_KNOWLEDGE_RULE, houseCuspFacts, spiralogicChartFacts, spiralogicReference } from './proAstrologyKnowledge';
+import { PRO_SHOW_INSTRUCTION } from './proAskFocus';
+import { PRO_ASTROLOGY_KNOWLEDGE_RULE, dignityFacts, houseCuspFacts, spiralogicChartFacts, spiralogicReference } from './proAstrologyKnowledge';
 
 export const PRO_ASK_SECTIONS = ['natal', 'transits', 'biwheel', 'composite', 'four-pillars', 'progressed', 'vedic', 'mayan', 'deep'] as const;
 export type ProAskSection = typeof PRO_ASK_SECTIONS[number];
@@ -69,6 +70,8 @@ export function chartFacts(chart: BirthChart, heading: string,
   for (const b of chartBodies(chart)) {
     lines.push(`  ${b.name}: ${b.position.sign} ${deg(b.position.degree)}, house ${b.position.house}${b.position.retrograde ? ', retrograde' : ''}`);
   }
+  const dignity = dignityFacts(chart);
+  if (dignity) lines.push(dignity);
   const cusps = houseCuspFacts(chart, options.houseSystem ?? null);
   if (cusps) lines.push(cusps);
   const aspects = (chart.aspects || [])
@@ -254,6 +257,10 @@ const SPIRALOGIC_SECTIONS = new Set<ProAskSection>(['natal', 'transits', 'progre
 export function proAskSystemPrompt(section: ProAskSection, facts: string,
   where: {
     mode?: ProAskMode; view?: ProAskView; point?: string; depth?: ProAskDepth;
+    /** What the astrologer has selected besides a point, as the server wrote it from the chart. */
+    focus?: string;
+    /** MAIA may end with a SHOW line that becomes highlights on the wheel. */
+    canShow?: boolean;
     /** Earlier turns of this visit are in the conversation. */
     continuing?: boolean;
     /** The astrologer's own chart, read with what they have kept with MAIA (may be empty). */
@@ -270,9 +277,11 @@ export function proAskSystemPrompt(section: ProAskSection, facts: string,
     ? 'Go as deep as the question asks: several full paragraphs (up to about 700 words), moving from the chart\'s structure to what it opens.'
     : 'Keep to a few short paragraphs (under about 250 words).';
   const view = where.view ? PRO_ASK_VIEWS[where.view] : null;
-  const looking = view
-    ? ` Right now they have ${view.phrase} open${where.point ? `, with ${where.point} selected` : ''}.${view.sees ? '' : ' You are not given that view\'s own figures: answer from the facts below and say plainly what you cannot see from here.'}`
-    : where.point ? ` They have ${where.point} selected.` : '';
+  const selected = where.focus ?? where.point;
+  const looking = (view
+    ? ` Right now they have ${view.phrase} open${selected ? `, with ${selected} selected` : ''}.${view.sees ? '' : ' You are not given that view\'s own figures: answer from the facts below and say plainly what you cannot see from here.'}`
+    : selected ? ` They have ${selected} selected.` : '') +
+    (selected ? ` When they say "this", "that" or "here", they mean ${selected} unless they say otherwise.` : '');
   const manner = where.mode === 'mentor'
     ? `- You are here as a mentor in the craft. Teach the technique the astrologer asks about: what it is, how it is calculated, how different schools read it and where they disagree, and what to look at first. Use the chart below only as a worked example, and say that it is an example. Do not give a reading of the person.
 - Speak as one practitioner teaching another. Plain text only — no headings, bullet lists or markdown. ${deep ? length : 'Keep to a few short paragraphs (under about 300 words).'}`
@@ -298,7 +307,7 @@ HOW YOU SPEAK:
 ${manner}
 - The chart is symbolic: patterns to work with, never a fate. Offer possibilities and leave the meaning to them and the person whose chart it is.
 - Address the astrologer directly as "you". Never refer to them as "the astrologer" or in the third person.
-${PRO_ASTROLOGY_KNOWLEDGE_RULE}
+${PRO_ASTROLOGY_KNOWLEDGE_RULE}${where.canShow ? `\n${PRO_SHOW_INSTRUCTION}` : ''}
 - The people are "the first chart" and "the second chart"; you do not know their names, and do not ask for them or for birth details.
 - Do not predict events, deaths, illness, accidents, pregnancies, legal or money outcomes, or their timing. Do not give medical, psychological, legal or financial advice.
 - For the traditional Maya count, give the dates and explain how the count works, but do not assign meanings to its days: those belong to living daykeepers. The Dreamspell is a modern system: you may discuss its signature, tone and three-stage path of life, always naming it as Dreamspell and never as the traditional Maya count. Lead with the traditional day; never present a Dreamspell sign as the person's Mayan or Tzolk’in sign, and never treat the two as translations of one another.

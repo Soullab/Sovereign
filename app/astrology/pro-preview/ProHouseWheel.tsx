@@ -23,7 +23,12 @@ const SacredHouseWheel = dynamic(
 /** The width the wheel with its house card needs to show whole. */
 const WHEEL_DESIGN_WIDTH = 900;
 
-export default function ProHouseWheel({ chart }: { chart: BirthChart }) {
+export default function ProHouseWheel({ chart, selectedHouse = null, onSelectHouse }: {
+  chart: BirthChart;
+  /** The house the astrologer has in hand, and the way to select one (talks with MAIA about it). */
+  selectedHouse?: number | null;
+  onSelectHouse?: (house: number) => void;
+}) {
   const [layout, setLayout] = usePanelState<'traditional' | 'spiralogic'>('housewheel.layout', 'traditional');
   const planets = useMemo(() => wheelPlanets(chart), [chart]);
   const aspects = useMemo(() => wheelAspects(chart), [chart]);
@@ -50,7 +55,8 @@ export default function ProHouseWheel({ chart }: { chart: BirthChart }) {
       </div>
       <div ref={frame} style={{ width: '100%', overflow: 'hidden' }}>
         <div style={{ width: WHEEL_DESIGN_WIDTH, zoom: scale }}>
-          <SacredHouseWheel planets={planets} aspects={aspects} isDayMode={false} layoutMode={layout} showAspects />
+          <SacredHouseWheel planets={planets} aspects={aspects} isDayMode={false} layoutMode={layout} showAspects
+            onHouseSelect={onSelectHouse} selectedHouse={selectedHouse} />
         </div>
       </div>
       <p className={styles.note}>

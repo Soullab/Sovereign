@@ -19,3 +19,11 @@
 .oob { color: #f4c59a; font-size: .78rem; border: 1px solid #b88a5a; border-radius: 999px; padding: 1px 8px; }
 .panel h4 { margin: 16px 0 6px; font-size: .95rem; color: #d8cbb3; font-weight: 600; }
 .pairs { list-style: none; padding: 0; margin: 0; display: grid; gap: 4px; font-size: .88rem; }
+
+/* An aspect cell or parallel row the astrologer can select and take to MAIA. */
+.grid td .cell { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; width: 100%; min-height: 32px; padding: 0; line-height: 1; font: inherit; background: transparent; border: 0; border-radius: 4px; cursor: pointer; }
+.grid td .cell small { font-size: .6rem; color: #9fb2b9; margin-top: 2px; }
+.grid td .cell:hover { background: rgba(224, 196, 149, .16); }
+.grid td .cell:focus-visible, .pairButton:focus-visible { outline: 2px solid #e0c495; outline-offset: 1px; }
+.pairButton { font: inherit; color: inherit; text-align: left; background: transparent; border: 1px solid transparent; border-radius: 6px; padding: 2px 6px; cursor: pointer; }
+.pairButton:hover { background: rgba(224, 196, 149, .12); border-color: rgba(224, 196, 149, .35); }

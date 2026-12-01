@@ -5,7 +5,7 @@
  */
 import type { BirthChart, PlanetPosition } from '../proEphemerisCalculator';
 import {
-  PRO_ASTROLOGY_KNOWLEDGE_RULE, houseCuspFacts, houseSystemLabel, spiralogicChartFacts, spiralogicReference,
+  PRO_ASTROLOGY_KNOWLEDGE_RULE, dignityFacts, houseCuspFacts, houseSystemLabel, spiralogicChartFacts, spiralogicReference,
 } from '../proAstrologyKnowledge';
 import { PRO_ASK_VIEWS, chartFacts, proAskSystemPrompt, proDeepSystemPrompt } from '../proAskMaiaSections';
 
@@ -71,6 +71,27 @@ describe('house cusps and rulers', () => {
   });
 });
 
+describe('essential dignity', () => {
+  it('names each classical planet\'s dignity by sign', () => {
+    const text = dignityFacts(fixture());
+    expect(text).toContain('Sun in Leo, domicile');
+    expect(text).toContain('Saturn in Leo, detriment');
+    expect(text).toContain('Moon in Leo, peregrine');
+  });
+
+  it('gets the cases MAIA once got wrong from memory right: Moon in Scorpio is fall, not detriment', () => {
+    const c = fixture();
+    c.moon = { sign: 'Scorpio', degree: 23, house: 1, retrograde: false };
+    c.mercury = { sign: 'Virgo', degree: 5, house: 12, retrograde: false };
+    c.venus = { sign: 'Virgo', degree: 9, house: 12, retrograde: false };
+    const text = dignityFacts(c);
+    expect(text).toContain('Moon in Scorpio, fall');
+    expect(text).toContain('Mercury in Virgo, domicile and exaltation');
+    expect(text).toContain('Venus in Virgo, fall');
+    expect(text).not.toContain('Moon in Scorpio, detriment');
+  });
+});
+
 describe('the Spiralogic view of a chart', () => {
   const text = spiralogicChartFacts(fixture());
 
@@ -80,9 +101,9 @@ describe('the Spiralogic view of a chart', () => {
   });
 
   it('places bodies on the house wheel, each element vector → circle → spiral', () => {
-    expect(text).toContain('Water: house 4 vector South Node → house 8 circle Jupiter, Chiron → house 12 spiral Mars');
-    expect(text).toContain('Air: house 7 vector empty → house 11 circle Sun, Moon, Mercury, Venus, Saturn → house 3 spiral Neptune');
-    expect(text).toContain('Fire: house 1 vector Pluto → house 5 circle empty → house 9 spiral empty');
+    expect(text).toContain('Water: house 4 vector (initiating: Heart) South Node → house 8 circle (immersion: Healing) Jupiter, Chiron → house 12 spiral (integrative: Holy) Mars');
+    expect(text).toContain('Air: house 7 vector (initiating: Connection) empty → house 11 circle (immersion: Community) Sun, Moon, Mercury, Venus, Saturn → house 3 spiral (integrative: Consciousness) Neptune');
+    expect(text).toContain('Fire: house 1 vector (initiating: Purpose) Pluto → house 5 circle (immersion: Play) empty → house 9 spiral (integrative: Practice) empty');
   });
 });
 
@@ -100,7 +121,7 @@ describe('the Spiralogic reference', () => {
 
   it('teaches the house wheel as Kelly\'s application, distinct from the book', () => {
     expect(ref).toContain('the book itself does not assign houses');
-    expect(ref).toContain('house 4 vector (Intelligence): Emotional Intelligence');
+    expect(ref).toContain('house 4 vector (Intelligence; the book\'s initiating: Heart): Emotional Intelligence');
     expect(ref).toContain('Do not add stages, correspondences or labels to the method that are not here');
   });
 });

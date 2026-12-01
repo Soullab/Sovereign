@@ -33,6 +33,30 @@ export const TRADITIONAL_RULER: Record<string, string> = {
 /** Modern rulers, where they differ from the traditional ones. */
 export const MODERN_RULER: Record<string, string> = { Scorpio: 'Pluto', Aquarius: 'Uranus', Pisces: 'Neptune' };
 
+/** Traditional essential dignity of the seven classical planets by sign. */
+const DOMICILE: Record<string, string[]> = {
+  Sun: ['Leo'], Moon: ['Cancer'], Mercury: ['Gemini', 'Virgo'], Venus: ['Taurus', 'Libra'],
+  Mars: ['Aries', 'Scorpio'], Jupiter: ['Sagittarius', 'Pisces'], Saturn: ['Capricorn', 'Aquarius'],
+};
+const EXALTATION: Record<string, string> = {
+  Sun: 'Aries', Moon: 'Taurus', Mercury: 'Virgo', Venus: 'Pisces', Mars: 'Capricorn', Jupiter: 'Cancer', Saturn: 'Libra',
+};
+const opposite = (sign: string) => SIGNS[(SIGNS.indexOf(sign as typeof SIGNS[number]) + 6) % 12];
+
+/** The classical planets' essential dignity in this chart; peregrine planets are listed as such. */
+export function dignityFacts(chart: BirthChart): string {
+  const parts = chartBodies(chart).filter((b) => DOMICILE[b.name]).map((b) => {
+    const sign = b.position.sign;
+    const states: string[] = [];
+    if (DOMICILE[b.name].includes(sign)) states.push('domicile');
+    if (EXALTATION[b.name] === sign) states.push('exaltation');
+    if (DOMICILE[b.name].some((s) => opposite(s) === sign)) states.push('detriment');
+    if (opposite(EXALTATION[b.name]) === sign) states.push('fall');
+    return `${b.name} in ${sign}, ${states.length ? states.join(' and ') : 'peregrine (no essential dignity by sign)'}`;
+  });
+  return parts.length ? `  Essential dignity (traditional, by sign): ${parts.join('; ')}` : '';
+}
+
 const HOUSE_SYSTEM_LABEL: Record<HouseSystem, string> = {
   'whole-sign': 'Whole Sign', equal: 'Equal', porphyry: 'Porphyry', placidus: 'Placidus', koch: 'Koch',
 };
@@ -103,6 +127,18 @@ export function houseCuspFacts(chart: BirthChart, systemLabel: string | null): s
 const ELEMENT_WORD: Record<Element, string> = { fire: 'Fire', water: 'Water', earth: 'Earth', air: 'Air' };
 
 /**
+ * The book's phase names (Elemental Alchemy, chapters 5–8), keyed by the house
+ * wheel's vector / circle / spiral, which the book equates with the initiating,
+ * immersion and integrative phases.
+ */
+const BOOK_PHASE: Record<Element, Record<'vector' | 'circle' | 'spiral', string>> = {
+  fire: { vector: 'initiating: Purpose', circle: 'immersion: Play', spiral: 'integrative: Practice' },
+  water: { vector: 'initiating: Heart', circle: 'immersion: Healing', spiral: 'integrative: Holy' },
+  earth: { vector: 'initiating: Mission', circle: 'immersion: Method', spiral: 'integrative: Medicine' },
+  air: { vector: 'initiating: Connection', circle: 'immersion: Community', spiral: 'integrative: Consciousness' },
+};
+
+/**
  * Where one chart sits in the Spiralogic view: element and modality counts by
  * sign, and the bodies in each house of the Spiralogic house wheel. Counts and
  * placements only.
@@ -118,7 +154,7 @@ export function spiralogicChartFacts(chart: BirthChart): string {
   ];
   for (const e of ELEMENT_ORDER) {
     const stations = o.pathways[e].map((s) =>
-      `house ${s.house} ${s.phase} ${s.bodies.length ? s.bodies.map((b) => b.name).join(', ') : 'empty'}`);
+      `house ${s.house} ${s.phase} (${BOOK_PHASE[e][s.phase]}) ${s.bodies.length ? s.bodies.map((b) => b.name).join(', ') : 'empty'}`);
     lines.push(`      ${ELEMENT_WORD[e]}: ${stations.join(' → ')}`);
   }
   return lines.join('\n');
@@ -130,7 +166,7 @@ function houseWheelLines(): string {
     const stations = Object.entries(SPIRALOGIC_HOUSE_MAPPING)
       .filter(([, d]) => d.element === e)
       .sort(([, a], [, b]) => ['vector', 'circle', 'spiral'].indexOf(a.phase) - ['vector', 'circle', 'spiral'].indexOf(b.phase))
-      .map(([h, d]) => `house ${h} ${d.phase} (${d.phaseLabel}): ${d.facet}, ${d.lesson.replace(/\.$/, '')}`);
+      .map(([h, d]) => `house ${h} ${d.phase} (${d.phaseLabel}; the book's ${BOOK_PHASE[e][d.phase]}): ${d.facet}, ${d.lesson.replace(/\.$/, '')}`);
     return `- ${ELEMENT_WORD[e]}: ${stations.join('; ')}.`;
   }).join('\n');
 }

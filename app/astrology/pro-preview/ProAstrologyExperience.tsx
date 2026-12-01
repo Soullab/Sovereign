@@ -43,6 +43,7 @@ import type { ProAskSection, ProAskView } from '@/lib/astrology/proAskMaiaSectio
 import ProDeepReadingPanel from './ProDeepReadingPanel';
 import ProChartViews from './ProChartViews';
 import ProHouseWheel from './ProHouseWheel';
+import { describeInHand, requestFieldsFor } from './inHand';
 import ProEphemerisPanel from './ProEphemerisPanel';
 import ProAstroMapPanel from './ProAstroMapPanel';
 import ProTraditionReport from './ProTraditionReport';
@@ -511,8 +512,18 @@ function Cockpit({ verifiedSessionMemberId, helpEnabled }: { verifiedSessionMemb
     [sky],
   );
 
+  /** Select an aspect or declination pair and take it to MAIA on the natal subject. */
+  function selectPair(kind: 'aspect' | 'parallel', a: string, b: string, type: string) {
+    dock?.setSelection({ kind, a, b, type });
+    dock?.focus(askKey({ section: 'natal', subject: subjectId }));
+  }
+  function selectHouse(house: number) {
+    dock?.setSelection({ kind: 'house', house });
+  }
+
   function selectBody(name: string) {
     pendingShareEpoch.current += 1;
+    dock?.setSelection({ kind: 'body', name });
     setFocusedBody(name);
     setMode('facts');
     // Selecting a point brings its figures up beside the wheel.
@@ -633,11 +644,14 @@ function Cockpit({ verifiedSessionMemberId, helpEnabled }: { verifiedSessionMemb
     { id: 'chart', label: 'Chart', icon: CircleDot, tabs: [
       { id: 'point', label: selected ? selected.name : 'Point', view: 'point', render: pointPanel },
       { id: 'aspects', label: 'Aspects', view: 'aspects',
-        render: () => privateChart && <ProAspectGrid chart={orbChart ?? privateChart} declinations={declinations} onSelectBody={selectBody} /> },
+        render: () => privateChart && <ProAspectGrid chart={orbChart ?? privateChart} declinations={declinations} onSelectBody={selectBody}
+          onSelectAspect={(a, b, type) => selectPair('aspect', a, b, type)}
+          onSelectParallel={(a, b, type) => selectPair('parallel', a, b, type)} /> },
       { id: 'views', label: 'Views', view: 'chart-views',
         render: () => privateChart && <ProChartViews chart={privateChart} points={chartPoints} /> },
       { id: 'houses', label: 'Houses', view: 'house-wheel',
-        render: () => privateChart && <ProHouseWheel chart={orbChart ?? privateChart} /> },
+        render: () => privateChart && <ProHouseWheel chart={orbChart ?? privateChart} onSelectHouse={selectHouse}
+          selectedHouse={dock?.selection?.kind === 'house' ? dock.selection.house : null} /> },
     ] },
     { id: 'timing', label: 'Timing', icon: Clock, tabs: [
       { id: 'transits', label: 'Transits', prefer: ['transits'],
@@ -706,12 +720,21 @@ function Cockpit({ verifiedSessionMemberId, helpEnabled }: { verifiedSessionMemb
   const natalRequest = {
     section: 'natal' as const, subject: subjectId, houseSystem,
     ...(leadView ? { view: leadView } : {}),
-    ...(selected && (leadView === 'wheel' || leadView === 'point') ? { point: selected.name } : {}),
+    // Whatever is in hand goes with the question, from any panel, so "this" works everywhere.
+    ...requestFieldsFor(dock?.selection ?? null),
   };
   useMaiaSubject(privateChart ? {
     key: askKey(natalRequest), request: natalRequest, readsWhose,
     subjectLabel: savedSubject ? `${savedSubject.label}’s natal chart` : 'your natal chart',
   } : null);
+
+  // What is in hand and what MAIA pointed at belong to the open chart: they end when it changes.
+  const setDockSelection = dock?.setSelection;
+  const setDockHighlights = dock?.setHighlights;
+  useEffect(() => {
+    setDockSelection?.(null);
+    setDockHighlights?.([]);
+  }, [subjectId, sourceRevision, setDockSelection, setDockHighlights]);
 
   // Mark a tab as shown once it is first on screen, so it mounts then and stays.
   const onScreen = openTools.filter((id) => !folded[id])
@@ -879,6 +902,7 @@ function Cockpit({ verifiedSessionMemberId, helpEnabled }: { verifiedSessionMemb
                 <ProOrbSettings settings={orbSettings} onChange={setOrbSettings} />
               </div>
               <CelestialChartWheel chart={orbChart ?? privateChart} focusedBody={focusedBody} onFocusBody={selectBody}
+                selection={dock?.selection ?? null} highlights={dock?.highlights}
                 centreLabel={savedSubject ? savedSubject.label : 'Your chart'}
                 showAspects={showAspects} showHouseLines={showHouseLines}
                 maxAspectOrb={maxAspectOrb} outerBodies={rings[0]?.bodies} outerLabel={rings[0]?.label}
@@ -1001,7 +1025,7 @@ function Cockpit({ verifiedSessionMemberId, helpEnabled }: { verifiedSessionMemb
             <Sparkles size={17} aria-hidden="true" />
             <span>
               {privateChart
-                ? <>Talk with MAIA about <b>{inHand?.subjectLabel ?? 'this chart'}</b></>
+                ? <>Talk with MAIA about <b>{inHand?.subjectLabel ?? 'this chart'}</b>{dock?.selection ? <> · {describeInHand(dock.selection)} selected</> : null}</>
                 : 'Ask MAIA how the workstation works'}
             </span>
             <small>{privateChart ? (helpEnabled ? 'Ask · Mentor · How do I…?' : 'Ask · Mentor · in depth') : (helpEnabled ? 'How do I…? · no chart is read' : 'Open a chart first')}</small>

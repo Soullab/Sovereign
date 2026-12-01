@@ -90,6 +90,9 @@ interface SacredHouseWheelProps {
   // CURRENT TRANSITS - Live planetary positions
   transits?: Transit[];
   transitAspects?: TransitAspect[];
+  // Optional: select a house (Pro's conversation with MAIA). Absent elsewhere, so other pages are unchanged.
+  onHouseSelect?: (house: number) => void;
+  selectedHouse?: number | null;
 }
 
 // Spiralogic Spiral Order - House 1 at 12 o'clock (top of wheel)
@@ -299,6 +302,8 @@ export function SacredHouseWheel({
   },
   transits = [],
   transitAspects = [],
+  onHouseSelect,
+  selectedHouse = null,
 }: SacredHouseWheelProps) {
   // Select house order based on layout mode
   const houseOrder = layoutMode === 'traditional' ? traditionalOrder : spiralogicOrder;
@@ -1424,9 +1429,9 @@ export function SacredHouseWheel({
                 <path
                   d={pathData}
                   fill={color}
-                  fillOpacity={hoveredHouse === house ? 0.6 : 0.35}
-                  stroke={color}
-                  strokeWidth="2"
+                  fillOpacity={hoveredHouse === house || selectedHouse === house ? 0.6 : 0.35}
+                  stroke={selectedHouse === house ? '#f6e3b5' : color}
+                  strokeWidth={selectedHouse === house ? 3.5 : 2}
                   strokeOpacity={hoveredHouse === house ? 0.9 : 0.5}
                   className="pointer-events-none transition-all duration-500"
                   style={{
@@ -1442,8 +1447,23 @@ export function SacredHouseWheel({
                   fill="transparent"
                   onMouseEnter={() => setHoveredHouse(house)}
                   onMouseLeave={() => setHoveredHouse(null)}
-                  onClick={() => setClickedHouse(clickedHouse === house ? null : house)}
+                  onClick={() => { setClickedHouse(clickedHouse === house ? null : house); onHouseSelect?.(house); }}
                   className="cursor-pointer"
+                  {...(onHouseSelect ? {
+                    role: 'button',
+                    tabIndex: 0,
+                    'aria-label': `Select house ${house}`,
+                    'aria-pressed': selectedHouse === house,
+                    onFocus: () => setHoveredHouse(house),
+                    onBlur: () => setHoveredHouse(null),
+                    onKeyDown: (event: { key: string; preventDefault: () => void }) => {
+                      if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault();
+                        setClickedHouse(clickedHouse === house ? null : house);
+                        onHouseSelect(house);
+                      }
+                    },
+                  } : {})}
                 />
 
                 {/* Alchemical elemental symbol at inner radius */}
