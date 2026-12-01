@@ -513,6 +513,7 @@ async function postHandler(request: NextRequest) {
       || turn.reason === 'sequence_discussion_first'
       || turn.reason === 'proposal_policy_reply_only'
       || turn.reason === 'noop_editorial_adjustment'
+      || turn.reason === 'unchanged_editorial_proposal'
       || turn.reason === 'relationship_scope_unmeasured'
       || turn.reason === 'relationship_refused';;
     /* ⭐ A DISCLOSURE REFUSAL IS ALSO NOT A SERVER FAULT — and not a scope

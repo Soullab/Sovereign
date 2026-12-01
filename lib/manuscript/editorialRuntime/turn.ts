@@ -95,6 +95,7 @@ import { workPausesRevisions, workQuestionsOnlyInstruction, workStudioProgram, w
 import { studioPathById } from '@/lib/writersStudio/studioPaths';
 import { persistMaiaEditorialOutcome, type MaiaOutcomeRefusal, type MaiaOutcomeResult } from './maiaOutcome';
 import { detectNoopAdjustment, type NoopAdjustmentReason } from './noopProposal';
+import { evaluateUnchangedProposal, type UnchangedProposalReason } from './unchangedProposal';
 
 /** ⭐ The capability owns its model pin. ⛔ Never chosen by HTTP. */
 export const EDITORIAL_MODEL = process.env.MAIA_EDITORIAL_MODEL || 'claude-opus-5';
@@ -228,6 +229,11 @@ export type EditorialTurnRefusal =
    * AGAINST (EA-NOOP-ADJUSTMENT-01). ⛔ Nothing was written.
    */
   | NoopAdjustmentReason
+  /**
+   * ⭐⭐ THE PROPOSAL IS THE WRITER'S OWN PASSAGE, BYTE-IDENTICAL: it changes
+   * nothing (founder ruling 2026-12-01, `unchangedProposal.ts`). ⛔ Nothing was written.
+   */
+  | UnchangedProposalReason
   /**
    * ⭐ MAIA's reply put a long span in quotation marks that is not in the text she was given for this turn
    * (WS-WORK-CONTINUITY A2). ⛔ Nothing was written; the whole turn is refused, never repaired.
@@ -640,6 +646,18 @@ export async function runEditorialTurn(
   } | null = null;
 
   if (admission.outcome.kind === 'reply_with_proposal') {
+    /* 6a1 ⭐⭐ THE UNCHANGED-PROPOSAL LAW (founder ruling 2026-12-01).
+     *
+     * A candidate byte-identical to the writer's own passage at this locus is not an
+     * edit. ⛔ Measured against `invocation.locusText`, so it holds for a FIRST proposal,
+     * where the no-op law below has no predecessor and stays silent. ⛔⛔ REFUSES THE
+     * WHOLE TURN; nothing is persisted, so no "No change to your words" card can stand
+     * under a reply that describes a change. Pure: no read, no model.
+     */
+    const unchanged = evaluateUnchangedProposal(
+      invocation.locusText, admission.outcome.proposal.replacementText);
+    if (unchanged.isUnchanged) return { ok: false, reason: unchanged.reason, detail: unchanged.detail };
+
     /* 6a2 ⭐⭐ THE NO-OP LAW — EA-NOOP-ADJUSTMENT-01.
      *
      * ⛔ Measured against the EXACT frozen predecessor this turn was invoked
