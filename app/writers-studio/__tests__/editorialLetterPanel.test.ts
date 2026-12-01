@@ -78,8 +78,17 @@ describe('she reads by herself only with whole-Work permission', () => {
   it('⭐ no standing permission: she waits, and says why', async () => {
     await mount();
     expect(runPass).not.toHaveBeenCalled();
-    expect(q('[data-editorial-letter="none"]')?.textContent).toContain('I haven’t read this Work yet');
+    /* She says what this panel knows (no letter yet), never that she has not read the Work: she may have read it in
+       conversation, which this panel cannot see (re-walk 2026-12-01, F3). */
+    const none = q('[data-editorial-letter="none"]')?.textContent ?? '';
+    expect(none).toContain('I don’t have a letter for this Work yet');
+    expect(none).not.toMatch(/haven’t read/);
     expect(q('[data-letter-read]')).not.toBeNull();
+  });
+  it('no state of the letter panel claims the Work is unread', () => {
+    const src = require('node:fs').readFileSync(require('node:path').join(process.cwd(), 'app/dev/writers-studio-pc3-live/EditorialLetterPanel.tsx'), 'utf8') as string;
+    const code = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+    expect(code).not.toMatch(/haven[’']t read/);
   });
   it('⭐ whole-Work permission, not in Sanctuary, no letter yet: she reads once', async () => {
     scope.mockResolvedValue({ level: 'work' });

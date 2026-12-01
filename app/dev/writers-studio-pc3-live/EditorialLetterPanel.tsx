@@ -321,12 +321,15 @@ export function EditorialLetterPanel(props: {
   if (!pass) {
     return (
       <section data-editorial-letter="none" className="fr-say">
+        {/* This panel knows one thing: whether a LETTER exists, and how far a letter reading got. It does not know what MAIA has
+            read elsewhere (in the Work conversation, in a chapter reading), so it never says she has not read the Work. It said
+            exactly that to a writer after she had read and discussed all three chapters (re-walk 2026-12-01, F3). */}
         <p style={{ margin: 0 }}>
           {draftRevision === null
-            ? 'I can’t establish your current draft safely just now, so I haven’t read it.'
+            ? 'I can’t establish your current draft safely just now, so I haven’t started a letter for it.'
             : run && run.done >= run.total
               ? 'I’ve read your Work. My letter isn’t ready yet.'
-              : 'I haven’t read this Work yet. When I have, I’ll bring you a short letter and we can go through it together, one place at a time.'}
+              : 'I don’t have a letter for this Work yet. Ask me to read it for one, and I’ll bring you a short letter we can go through together, one place at a time.'}
         </p>
         {error ? <p role="alert" style={{ margin: '6px 0 0', fontSize: 12 }}><ProMention message={error} /></p> : null}
         {runEnded}
