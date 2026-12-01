@@ -20,15 +20,19 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 export const ABORT_PROPAGATION_ENABLED = () => process.env.MAIA_ABORT_PROPAGATION === 'true';
 export const FALLBACK_ADMISSION_ENABLED = () => process.env.MAIA_FALLBACK_ADMISSION === 'true';
 
-/** Per-request Claude timeout when D1 is on: below the route's 25 s budget. */
+const envInt = (name: string, fallback: number): number => {
+  const n = Number(process.env[name]);
+  return Number.isFinite(n) ? Math.floor(n) : fallback;
+};
+
+/** Per-request Claude timeout when D1 is on: kept below the route's 25 s budget. */
 export const claudeTurnTimeoutMs = () =>
-  Math.max(1000, Number(process.env.MAIA_CLAUDE_TURN_TIMEOUT_MS || '20000'));
-/** Claude retries inside a turn when D1 is on (SDK default is 2). */
+  Math.min(24000, Math.max(1000, envInt('MAIA_CLAUDE_TURN_TIMEOUT_MS', 20000)));
+/** Claude retries inside a turn when D1 is on (SDK default is 2; LC-5 allows 0 or 1). */
 export const claudeTurnMaxRetries = () =>
-  Math.min(2, Math.max(0, Number(process.env.MAIA_CLAUDE_TURN_MAX_RETRIES || '1')));
+  Math.min(1, Math.max(0, envInt('MAIA_CLAUDE_TURN_MAX_RETRIES', 1)));
 /** Local in-flight ceiling for D3 (LC-3a measured ceiling: 4). */
-export const localMaxInFlight = () =>
-  Math.max(1, Number(process.env.MAIA_LOCAL_MAX_INFLIGHT || '4'));
+export const localMaxInFlight = () => Math.max(1, envInt('MAIA_LOCAL_MAX_INFLIGHT', 4));
 
 interface TurnContext {
   signal: AbortSignal;
@@ -73,7 +77,7 @@ export class CapacityBusyError extends Error {
 export function throwIfTurnAborted(): void {
   const s = turnSignal();
   if (s?.aborted) {
-    counters.aborted += 1;
+    // Not counted here: one abort can pass several checks. Counted once in modelService.
     throw new TurnAbortedError();
   }
 }

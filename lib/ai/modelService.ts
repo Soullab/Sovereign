@@ -112,7 +112,12 @@ export async function generateText(req: TextRequest): Promise<TextResult> {
   const t0 = Date.now();
 
   // LC-5 D1: no new provider work for a turn that has already been released.
-  throwIfTurnAborted();
+  try {
+    throwIfTurnAborted();
+  } catch (e) {
+    turnCounters.aborted += 1;
+    throw e;
+  }
 
   // R2 serving truth observes the routing contract; it does not alter routing.
   const moonshotRequested =

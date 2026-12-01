@@ -141,3 +141,17 @@ describe('D3: MAIA_FALLBACK_ADMISSION=true', () => {
     expect(r.text).toBe('local reply');
   });
 });
+
+describe('settings are bounded', () => {
+  it('malformed or out-of-range values fall back to safe bounds', () => {
+    const tc = jest.requireActual('../turnContext');
+    process.env.MAIA_LOCAL_MAX_INFLIGHT = 'abc';
+    process.env.MAIA_CLAUDE_TURN_TIMEOUT_MS = '90000';
+    process.env.MAIA_CLAUDE_TURN_MAX_RETRIES = '5';
+    expect(tc.localMaxInFlight()).toBe(4);
+    expect(tc.claudeTurnTimeoutMs()).toBe(24000);
+    expect(tc.claudeTurnMaxRetries()).toBe(1);
+    delete process.env.MAIA_CLAUDE_TURN_TIMEOUT_MS;
+    delete process.env.MAIA_CLAUDE_TURN_MAX_RETRIES;
+  });
+});

@@ -5,6 +5,7 @@
 
 import type { TextRequest } from './modelService';
 import type { TextResult } from './types';
+import { throwIfTurnAborted } from './turnContext';
 
 // ── Env config (read once at module load — all reads, no side effects) ────────
 const LOCAL_BASE_URL = process.env.LOCAL_INFERENCE_BASE_URL ?? 'http://maia-local-inference:8080';
@@ -49,6 +50,9 @@ export async function isLocalHealthy(): Promise<boolean> {
 
 // ── Generate call ─────────────────────────────────────────────────────────────
 export async function callLocalInference(req: TextRequest): Promise<TextResult> {
+  // LC-5 D1: sovereignRouter (pinned) may fall back here after a cancelled Claude
+  // call; refuse new local work for a turn that has already been released.
+  throwIfTurnAborted();
   const controller = new AbortController();
   const tid = setTimeout(() => controller.abort(), LOCAL_TIMEOUT_MS);
 
