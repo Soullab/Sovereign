@@ -1,5 +1,7 @@
 # AIN-CABIN-MEMORY-01 — Falsifier Contract
 
+**Supersedes:** `AIN-CABIN-MEMORY-01_CENSUS_2026-09-30.md` — same-day succession for programme-state ordering (R-S1), founder-approved 2026-12-01. Status succession only: earlier records stay preserved and their content is not withdrawn.
+
 **Status:** implementation target
 **Base:** 439d9bd1c
 

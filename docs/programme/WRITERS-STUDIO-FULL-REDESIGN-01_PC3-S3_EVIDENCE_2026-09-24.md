@@ -1,4 +1,6 @@
 # JARVIS-WRITERS-STUDIO-FULL-REDESIGN-01 · PC3-S3 — Evidence Record
+
+**Supersedes:** `WRITERS-STUDIO-FULL-REDESIGN-01_PC3-S1_EVIDENCE_2026-09-24.md`, `WRITERS-STUDIO-FULL-REDESIGN-01_PC3-S2_EVIDENCE_2026-09-24.md` — same-day succession for programme-state ordering (R-S1), founder-approved 2026-12-01. Status succession only: earlier records stay preserved and their content is not withdrawn.
 ## Write Resting + Full Canvas
 
 **Standing:** CANDIDATE · STOP BEFORE MERGE / DEPLOY · FOUNDER ADJUDICATION — PC3-S3 CANDIDATE ONLY

@@ -1,5 +1,7 @@
 # SOULLAB-LIVING-ARCHIVE-01 · LA2 / Dark Field Prebuild Closure
 
+**Supersedes:** `SOULLAB-LIVING-ARCHIVE-01_DARK_FIELD_AND_CHOICE_CANDIDATE_2026-10-01.md` — same-day succession for programme-state ordering (R-S1), founder-approved 2026-12-01. Status succession only: earlier records stay preserved and their content is not withdrawn.
+
 **Status:** CANDIDATE · evidence-backed prebuild closure · 2026-10-01. No runtime implementation. No Source Vault schema. No production change.
 
 This record continues §30a–36 after the Dark Field candidate and closes the work that can be closed without founder ratification of the remaining entry policy.

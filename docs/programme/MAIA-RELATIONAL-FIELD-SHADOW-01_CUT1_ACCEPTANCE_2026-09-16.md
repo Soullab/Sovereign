@@ -1,5 +1,7 @@
 # MAIA-RELATIONAL-FIELD-SHADOW-01 — Cut 1 acceptance
 
+**Supersedes:** `MAIA-RELATIONAL-FIELD-SHADOW-01_ACT1_SEAM-CENSUS_2026-09-16.md` — same-day succession for programme-state ordering (R-S1), founder-approved 2026-12-01. Status succession only: earlier records stay preserved and their content is not withdrawn.
+
 **Status:** CUT 1 IMPLEMENTED · OFFLINE / NOT DEPLOYED
 **Implementation base:** `fb391f20f`
 **Frozen architecture:** `d899b3df6`
