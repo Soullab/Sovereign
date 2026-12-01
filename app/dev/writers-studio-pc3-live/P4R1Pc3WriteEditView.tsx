@@ -916,16 +916,16 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
   // One path for every MAIA-backed passage act. If a gate (privacy posture, MAIA
   // relationship) is still open the act is HELD and continues once the writer has
   // answered it, never sent early and never dropped. Under Sanctuary it never runs.
+  // MAIA mid-reply (`busy`) is one more thing to wait for. The controller refuses a send while
+  // it is busy and says nothing (it returns false), so sending then dropped the writer's request
+  // in silence: the passage desk opened and only MAIA's opening arrived (re-walk 2026-12-01,
+  // "Show me an edit" answered by a greeting). Held, the act continues when she is free.
   const runPassageAct = (requested: PassageAct, isolate = false) => {
     // While the Work is "MAIA asks, never rewrites", every passage act, sent now or held
     // behind a gate, asks for a reply only (the server enforces this regardless).
     const act: PassageAct = { ...requested, options: pausedSendOptions(requested.options, workRevisionsPaused) };
     if (!requireWork()) return;
     setSelectionMenuOpen(false);
-    // MAIA mid-reply is one more thing to wait for. The controller refuses a send while it is
-    // busy and says nothing (it returns false), so sending now would drop the writer's request
-    // in silence: the passage desk opens and only MAIA's opening arrives (re-walk 2026-12-01,
-    // "Show me an edit" answered by a greeting). Held, it continues when she is free.
     if (passageGatesOpen() && !busy) {
       if (act.depth) props.onDepth(act.depth);
       props.onOpenWorkspace();
