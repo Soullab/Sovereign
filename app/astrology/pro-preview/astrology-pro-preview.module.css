@@ -382,3 +382,6 @@
 .orbSettingsPanel button{margin-top:12px;font:inherit;padding:7px 12px;border:1px solid rgba(211,177,119,.45);border-radius:5px;color:#f3e8d5;background:transparent;cursor:pointer}
 @media(max-width:700px){.orbSettings{width:100%}.orbSettingsPanel{position:static;width:100%;margin-top:6px}.orbSettingsGrid{grid-template-columns:1fr}}
 @media(max-width:700px){.orbFilterControl{width:100%;justify-content:space-between}.orbFilterControl select{min-width:0;max-width:65%;width:56%}}
+
+/* What MAIA has pointed at on the wheel, said in words as well as colour. */
+.wheelShowing { margin: 6px auto 0; max-width: 520px; text-align: center; color: #7fe3d2; font-size: .82rem; }

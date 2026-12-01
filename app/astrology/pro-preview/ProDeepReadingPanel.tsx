@@ -8,10 +8,11 @@
  * life as optional context. The life context is sent only with this reading
  * and never stored; MAIA never treats the chart as cause or prediction of it.
  */
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { apiFetch } from '@/lib/http/apiBase';
 import { LIFE_CONTEXT_MAX } from '@/lib/astrology/proAskMaiaSections';
 import { usePanelState } from './panelMemory';
+import { deepSubjectKey, latestKeptReading } from './studioActions';
 import styles from './pro-ask-maia.module.css';
 
 export default function ProDeepReadingPanel({ subject, houseSystem, readsWhose }: {
@@ -33,9 +34,58 @@ export default function ProDeepReadingPanel({ subject, houseSystem, readsWhose }
   const [status, setStatus] = useState<'idle' | 'writing'>('idle');
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  // The kept reading: stored with this chart by the server (a thread under the deep subject key).
+  const subjectKey = deepSubjectKey(subject);
+  const [threadId, setThreadId] = usePanelState<string | null>(`${key}.threadId`, null);
+  // When this visit wrote the reading. A reading brought back from storage carries no date: the store does not return one.
+  const [writtenAt, setWrittenAt] = usePanelState<string | null>(`${key}.writtenAt`, null);
+  const [kept, setKept] = usePanelState<boolean | null>(`${key}.kept`, null);
+  const [deleting, setDeleting] = useState(false);
+  const [keep, setKeep] = usePanelState(`${key}.keep`, true);
+  // Set once a write has begun: a slower resume result must not overwrite it.
+  const writeStarted = useRef(false);
+
+  // On return, bring back the latest kept deep reading for this chart.
+  useEffect(() => {
+    if (reading) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await apiFetch(`/api/astrology/pro/conversation?subjectKey=${encodeURIComponent(subjectKey)}`, { cache: 'no-store' });
+        if (!res.ok) return;
+        const found = latestKeptReading(await res.json().catch(() => null));
+        if (cancelled || !found || writeStarted.current) return;
+        setReading((current) => current ?? found.text);
+        setThreadId(found.threadId);
+        setKept(true);
+      } catch { /* bringing it back is best effort */ }
+    })();
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [subjectKey]);
+
+  async function deleteKept() {
+    if (!threadId || deleting) return;
+    if (typeof window !== 'undefined' && !window.confirm('Delete the reading kept with this chart? This cannot be undone.')) return;
+    setDeleting(true);
+    setError(null);
+    try {
+      const res = await apiFetch('/api/astrology/pro/conversation', {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' }, cache: 'no-store',
+        body: JSON.stringify({ threadId, keep: false }),
+      });
+      if (!res.ok && res.status !== 404) { setError('Could not delete the kept reading just now. Please try again.'); return; }
+      setThreadId(null); setKept(null); setWrittenAt(null); setReading(null);
+    } catch {
+      setError('Could not delete the kept reading just now. Please try again.');
+    } finally {
+      setDeleting(false);
+    }
+  }
 
   async function write() {
     if (status === 'writing' || !focus.trim()) return;
+    writeStarted.current = true;
     setStatus('writing');
     setError(null);
     try {
@@ -44,6 +94,8 @@ export default function ProDeepReadingPanel({ subject, houseSystem, readsWhose }
         method: 'POST', headers: { 'Content-Type': 'application/json' }, cache: 'no-store',
         body: JSON.stringify({
           section: 'deep', subject, houseSystem, include, question: focus.trim(),
+          keep,
+          ...(keep ? { subjectKey, ...(threadId ? { threadId } : {}) } : {}),
           ...(onDate ? { at: `${onDate}T12:00:00` } : {}),
           ...(progressions && since ? { from: `${since}T12:00:00` } : {}),
           ...(pillars && direction ? { direction } : {}),
@@ -56,6 +108,10 @@ export default function ProDeepReadingPanel({ subject, houseSystem, readsWhose }
         return;
       }
       setReading(body.answer);
+      setWrittenAt(new Date().toISOString());
+      setCopied(false);
+      if (body.kept === true && typeof body.threadId === 'string') { setThreadId(body.threadId); setKept(true); }
+      else { setKept(false); setThreadId(null); }
     } catch {
       setError('MAIA could not write the reading just now. Please try again.');
     } finally {
@@ -84,8 +140,9 @@ export default function ProDeepReadingPanel({ subject, houseSystem, readsWhose }
       </div>
       <p className={styles.note}>
         MAIA will read {readsWhose}: its positions, aspects and patterns, and what you include below. Only calculated facts
-        are sent, not names or birth details, unless you write them in the life notes. Nothing is kept. MAIA is an AI, not
-        the astrologer, and treats the chart as symbolic language, never as cause or prediction.
+        are sent, not names or birth details, unless you write them in the life notes. The reading is kept with this chart so you can
+        come back to it; you can delete it here at any time. Your life notes are not stored, though the reading may refer to them.
+        MAIA is an AI, not the astrologer, and treats the chart as symbolic language, never as cause or prediction.
       </p>
       <div className={styles.deepOptions}>
         <label className={styles.dateField}>Transits on (optional)
@@ -114,6 +171,10 @@ export default function ProDeepReadingPanel({ subject, houseSystem, readsWhose }
           placeholder="e.g. their work and interests, the people close to them, major events you know of" />
         <small className={styles.note}>Sent only with this reading and never stored. Please avoid full names. MAIA will not link it causally to the chart or diagnose.</small>
       </label>
+      <label className={styles.check}>
+        <input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} disabled={writing} />
+        Keep this reading with the chart
+      </label>
       <label className={styles.block}>Focus
         <input value={focus} onChange={(e) => setFocus(e.target.value)} maxLength={600} disabled={writing} />
       </label>
@@ -123,8 +184,20 @@ export default function ProDeepReadingPanel({ subject, houseSystem, readsWhose }
           {writing ? 'MAIA is writing… about a minute' : reading ? 'Write it again' : 'Write the reading'}
         </button>
         {reading && <button type="button" onClick={() => void copy()}>{copied ? 'Copied' : 'Copy'}</button>}
-        {reading && <button type="button" onClick={() => setReading(null)}>Clear</button>}
+        {reading && !threadId && <button type="button" onClick={() => { setReading(null); setWrittenAt(null); setKept(null); }}>Clear</button>}
+        {threadId && <button type="button" onClick={() => void deleteKept()} disabled={deleting || writing}>{deleting ? 'Deleting…' : 'Delete kept reading'}</button>}
       </div>
+      {reading && (
+        <p className={styles.provenance} role="status">
+          {kept === false
+            ? (keep
+              ? 'Not kept — this reading could not be saved just now. Copy it if you want to keep it.'
+              : 'Not kept — this reading ends when you leave. Copy it if you want to keep it.')
+            : kept
+              ? `Kept with this chart${writtenAt ? `, written ${new Date(writtenAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}` : ''}. Delete it any time with “Delete kept reading”.`
+              : null}
+        </p>
+      )}
       {reading && <div className={styles.reading}>{reading}</div>}
     </div>
   );

@@ -29,6 +29,10 @@ import { apiFetch } from '@/lib/http/apiBase';
 import type { ProAskDepth, ProAskMode, ProAskSection, ProAskView } from '@/lib/astrology/proAskMaiaSections';
 import { usePanelState } from './panelMemory';
 import { useMaiaDock, useMaiaSubject } from './maiaDock';
+import type { ProAskFocus, ProShowItem } from '@/lib/astrology/proAskFocus';
+import { describeShowItem, inHandStarters, mergeSuggestion, mergeTranscript, parseShowItems, plainForSpeech, type InHand } from './inHand';
+import { ProVoiceBar, useReadAloud } from './ProVoiceControls';
+import { keptNote } from './studioActions';
 import styles from './pro-ask-maia.module.css';
 
 export interface ProAskRequest {
@@ -44,6 +48,8 @@ export interface ProAskRequest {
   view?: ProAskView;
   /** A body of this chart the astrologer has selected. */
   point?: string;
+  /** An aspect, declination pair or house of this chart the astrologer has selected. Does not change the conversation key. */
+  focus?: ProAskFocus;
 }
 
 const ERRORS: Record<string, string> = {
@@ -52,6 +58,7 @@ const ERRORS: Record<string, string> = {
   saved_chart_not_found: 'That saved chart is no longer here.',
   complete_birth_details_required: 'This chart needs a complete birth date, time and place.',
   session_required: 'Please sign in again.',
+  focus_unsupported: 'MAIA cannot find that in the chart as calculated. Clear what is selected and try again.',
   personal_own_chart_only: 'MAIA can bring what she knows of you only to your own chart.',
 };
 
@@ -73,6 +80,10 @@ interface Exchange {
   carried?: boolean;
   /** Earlier kept conversations about this chart that MAIA read for this answer. */
   recalledUsed?: number;
+  /** Items of the natal chart MAIA asked to show on the wheel for this answer. */
+  show?: ProShowItem[];
+  /** The server's word on whether this exchange was stored (set only when this visit asked it). */
+  kept?: boolean;
 }
 
 export function askKey(request: ProAskRequest): string {
@@ -80,7 +91,21 @@ export function askKey(request: ProAskRequest): string {
 }
 
 /** Ways in, for an empty conversation. They fill the box; the astrologer sends. */
+function requestInHand(request: ProAskRequest): InHand | null {
+  if (request.section !== 'natal') return null;
+  if (request.focus) {
+    return request.focus.kind === 'house' ? { kind: 'house', house: request.focus.house }
+      : { kind: request.focus.kind, a: request.focus.a, b: request.focus.b };
+  }
+  return request.point ? { kind: 'body', name: request.point } : null;
+}
+
 function starters(request: ProAskRequest, mode: ProAskMode, personal: boolean): string[] {
+  const inHand = inHandStarters(requestInHand(request), mode === 'mentor');
+  return [...inHand, ...baseStarters(request, mode, personal)].slice(0, inHand.length ? 5 : 6);
+}
+
+function baseStarters(request: ProAskRequest, mode: ProAskMode, personal: boolean): string[] {
   if (mode === 'mentor') {
     const byS: Partial<Record<ProAskSection, string[]>> = {
       transits: ['How do I weigh which transits matter?', 'What do applying and separating change in a reading?'],
@@ -105,7 +130,6 @@ function starters(request: ProAskRequest, mode: ProAskMode, personal: boolean): 
   };
   return byS[request.section] ?? [
     'What is the central structure of this chart?',
-    ...(request.point ? [`What stands out about ${request.point} here?`] : []),
     'Where is the tension, and where is the ease?',
   ];
 }
@@ -136,6 +160,15 @@ export function ProAskMaiaConversation({ request, readsWhose, mode = 'ask', stag
   const [status, setStatus] = useState<'idle' | 'asking'>('idle');
   const [error, setError] = useState<string | null>(null);
   const end = useRef<HTMLDivElement>(null);
+  const dock = useMaiaDock();
+  const setHighlights = dock?.setHighlights;
+  const [readAloud, setReadAloud] = usePanelState('dock.readAloud', false);
+  const speech = useReadAloud();
+  // A late reply must not speak or highlight after unmount or after the chart changed.
+  const mountedRef = useRef(true);
+  const keyRef = useRef(key);
+  keyRef.current = key;
+  useEffect(() => { mountedRef.current = true; return () => { mountedRef.current = false; }; }, []);
   const mentor = mode === 'mentor';
   const natal = request.section === 'natal';
   const twoCharts = request.other !== undefined;
@@ -144,6 +177,16 @@ export function ProAskMaiaConversation({ request, readsWhose, mode = 'ask', stag
   const canCarry = request.subject === 'own' && !twoCharts && keep && !!threadId;
   const [carrying, setCarrying] = useState<number | null>(null);
   const withMe = canBePersonal && personal && !mentor;
+  // A question put to the box from Explore: filled for the astrologer to read and send, never sent.
+  const suggested = dock?.suggested;
+  const clearSuggested = dock?.clearSuggested;
+  useEffect(() => {
+    if (!stage || !natal || !suggested) return;
+    // Merge, never overwrite what the member has typed.
+    setQuestion((current) => mergeSuggestion(current, suggested.text));
+    clearSuggested?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [suggested?.id, stage, natal]);
 
   // Resume: when the log is empty, bring back the latest kept conversation for this subject.
   useEffect(() => {
@@ -208,6 +251,7 @@ export function ProAskMaiaConversation({ request, readsWhose, mode = 'ask', stag
     const q = (text ?? question).trim();
     if (status === 'asking') return;
     if (!q) { setError('Enter a question first.'); return; }
+    const askedKey = key;
     setStatus('asking');
     setError(null);
     try {
@@ -236,11 +280,18 @@ export function ProAskMaiaConversation({ request, readsWhose, mode = 'ask', stag
         return;
       }
       if (keep && typeof body.threadId === 'string') setThreadId(body.threadId);
+      // MAIA may point at the natal wheel; only natal answers carry items of that wheel.
+      const show = natal && stage ? parseShowItems(body.show) : [];
+      const current = mountedRef.current && keyRef.current === askedKey;
+      if (current && show.length > 0) setHighlights?.(show);
+      if (current && readAloud) speech.speak(plainForSpeech(body.answer));
       setExchanges((list) => [...list, {
         q, a: body.answer, safety: body.safety === true, mentor,
         ...(typeof body.keptUsed === 'number' ? { keptUsed: body.keptUsed } : {}),
         ...(typeof body.turnIndex === 'number' ? { turnIndex: body.turnIndex } : {}),
         ...(typeof body.recalledUsed === 'number' ? { recalledUsed: body.recalledUsed } : {}),
+        ...(show.length > 0 ? { show } : {}),
+        ...(typeof body.kept === 'boolean' ? { kept: body.kept } : {}),
       }]);
       if (text === undefined) setQuestion('');
     } catch {
@@ -322,6 +373,9 @@ export function ProAskMaiaConversation({ request, readsWhose, mode = 'ask', stag
                 MAIA also read {e.recalledUsed} earlier kept exchange{e.recalledUsed === 1 ? '' : 's'} about this chart.
               </p>
             )}
+            {!e.safety && keptNote(keep, e.kept) && (
+              <p className={styles.provenance} role="status">{keptNote(keep, e.kept)}</p>
+            )}
             {canCarry && !e.safety && typeof e.turnIndex === 'number' && (
               e.carried
                 ? <p className={styles.provenance}>Kept with MAIA. You can see, seal or archive it in <a href={KEPT_PLACES.keep.href}>{KEPT_PLACES.keep.label}</a>.</p>
@@ -331,6 +385,13 @@ export function ProAskMaiaConversation({ request, readsWhose, mode = 'ask', stag
                     {carrying === i ? 'Keeping…' : 'Keep with MAIA'}
                   </button>
                 )
+            )}
+            {stage && e.show && e.show.length > 0 && setHighlights && (
+              <button type="button" className={styles.carry}
+                aria-label={`Show on the wheel: ${e.show.map(describeShowItem).join(', ')}`}
+                onClick={() => setHighlights(e.show!)}>
+                Show on the wheel
+              </button>
             )}
             {typeof e.keptUsed === 'number' && (
               <p className={styles.provenance}>
@@ -397,6 +458,9 @@ export function ProAskMaiaConversation({ request, readsWhose, mode = 'ask', stag
         placeholder={mentor ? 'Which technique would you like to go deeper into?' : 'What would you like MAIA’s view on?'}
         disabled={status === 'asking'}
         onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey || (stage && !e.shiftKey))) { e.preventDefault(); void ask(); } }} />
+      <ProVoiceBar disabled={status === 'asking'}
+        onTranscript={(text) => { setQuestion((current) => mergeTranscript(current, text)); if (error) setError(null); }}
+        readAloud={readAloud} setReadAloud={setReadAloud} speech={speech} />
       {error && <p role="alert" className={styles.alert}>{error}</p>}
       <div className={styles.actions}>
         <button type="button" onClick={() => void ask()} disabled={status === 'asking'}>

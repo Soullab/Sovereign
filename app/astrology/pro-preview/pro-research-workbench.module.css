@@ -44,3 +44,6 @@
   .table { font-size: 0.78rem; }
   .table th, .table td { padding: 9px 10px; }
 }
+
+.ask { font: inherit; font-size: .74rem; margin: 0 4px 2px 0; padding: 2px 8px; border-radius: 999px; border: 1px solid rgba(226, 196, 143, .5); background: transparent; color: #e2c48f; cursor: pointer; white-space: nowrap; }
+.ask:hover { background: rgba(226, 196, 143, .12); }
