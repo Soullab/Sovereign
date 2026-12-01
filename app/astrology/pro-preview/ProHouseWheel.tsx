@@ -62,7 +62,7 @@ export default function ProHouseWheel({ chart, selectedHouse = null, onSelectHou
       <div ref={frame} style={{ width: '100%', overflow: 'hidden' }}>
         <div style={{ width: WHEEL_DESIGN_WIDTH, zoom: scale }}>
           <SacredHouseWheel planets={planets} aspects={aspects} isDayMode={false} layoutMode={layout} showAspects
-            onHouseSelect={onSelectHouse} selectedHouse={selectedHouse} />
+            onHouseSelect={onSelectHouse} selectedHouse={selectedHouse} fitToWidth />
         </div>
       </div>
       <p className={styles.note}>

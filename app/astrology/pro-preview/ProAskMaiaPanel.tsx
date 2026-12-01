@@ -201,7 +201,8 @@ export function ProAskMaiaConversation({ request, readsWhose, mode = 'ask', stag
         const turns = (body.turns as Array<{ q?: unknown; a?: unknown; turnIndex?: unknown; carried?: unknown }>)
           .filter((t) => typeof t.q === 'string' && typeof t.a === 'string')
           .map((t) => ({
-            q: t.q as string, a: t.a as string,
+            // A resumed turn came back from the kept thread, so it is kept by definition.
+            q: t.q as string, a: t.a as string, kept: true,
             ...(typeof t.turnIndex === 'number' ? { turnIndex: t.turnIndex } : {}),
             ...(t.carried === true ? { carried: true } : {}),
           }));
