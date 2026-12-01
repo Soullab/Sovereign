@@ -173,21 +173,24 @@ describe('member-facing Studio wording says Work, not book, and never promises e
     'app/dev/writers-studio-pc3-live/EditorialLetterPanel.tsx',
     'app/dev/writers-studio-pc3-live/EditorialDancePanel.tsx',
   ];
+  const ORDER_STATE_CODE = /<'book' \| 'scale'>\('book'\)|===\s*'book'|\?\s*'scale'\s*:\s*'book'/g;
   const stripComments = (src: string) => src
     .replace(/\/\*[\s\S]*?\*\//g, '')
     .replace(/(^|[^:'"`])\/\/.*$/gm, '$1')
     .replace(/\{\/\*[\s\S]*?\*\/\}/g, '');
   it.each(FILES)('%s has no member-facing "book"', (file) => {
     const code = stripComments(read(file));
-    // `'book'` as a quoted code value (the letter's order state, 'book' | 'scale', 2026-11-17) is never shown: the button reads
-    // "Back to the order of my Work". Only that exact quoted token is set aside; any other "book" on the line still counts.
-    const shownWording = (l: string) => l.replace(/'book'/g, '');
+    // The letter's order state ('book' | 'scale', 2026-11-17) is code, never shown: the button reads "Back to the order of my Work".
+    // Only its three code shapes are set aside (the union type, a comparison, a ternary branch). A rendered {'book'} still counts.
+    const shownWording = (l: string) => l.replace(ORDER_STATE_CODE, '');
     const hits = code.split('\n').filter((l) => /\bbook\b/i.test(shownWording(l)) && !/data-write-talk-book|data-[a-z-]*book/i.test(l));
     expect(hits).toEqual([]);
   });
   it('the check can still fail: member-facing "book" on a line is caught even beside the quoted order value', () => {
-    const shownWording = (l: string) => l.replace(/'book'/g, '');
+    const shownWording = (l: string) => l.replace(ORDER_STATE_CODE, '');
     expect(/\bbook\b/i.test(shownWording("{order === 'book' ? 'Back to the order of my book' : 'x'}"))).toBe(true);
+    expect(/\bbook\b/i.test(shownWording("<span>{'book'}</span>"))).toBe(true); // a bare literal rendered to the writer is caught
+    expect(/\bbook\b/i.test(shownWording("const [order, setOrder] = useState<'book' | 'scale'>('book');"))).toBe(false);
     expect(/\bbook\b/i.test(shownWording("setOrder((o) => (o === 'book' ? 'scale' : 'book'))"))).toBe(false);
   });
   it('the Craft view renders the shared not-yet line with the Work\'s pause state', () => {
