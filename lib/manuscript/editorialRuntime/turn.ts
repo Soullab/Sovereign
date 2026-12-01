@@ -648,14 +648,23 @@ export async function runEditorialTurn(
   if (admission.outcome.kind === 'reply_with_proposal') {
     /* 6a1 ⭐⭐ THE UNCHANGED-PROPOSAL LAW (founder ruling 2026-12-01).
      *
-     * A candidate byte-identical to the writer's own passage at this locus is not an
+     * A candidate byte-identical to the passage this conversation is about is not an
      * edit. ⛔ Measured against `invocation.locusText`, so it holds for a FIRST proposal,
      * where the no-op law below has no predecessor and stays silent. ⛔⛔ REFUSES THE
-     * WHOLE TURN; nothing is persisted, so no "No change to your words" card can stand
-     * under a reply that describes a change. Pure: no read, no model.
+     * WHOLE TURN: MAIA's reply and proposal are NOT persisted, so no "No change to your
+     * words" card can stand under a reply that describes a change. (The writer's own turn
+     * was saved before cognition and the model call has already happened and been metered;
+     * this law changes neither.) Pure: no read, no model.
+     *
+     * ⛔ NOT when the page is known to have moved on (`locusPresentNow === false`): wording
+     * equal to the original is then a RESTORATION, a real change to what the page reads,
+     * and refusing it would close the writer's way back. Unknown (`undefined`) is not
+     * "moved on"; the law still applies.
      */
-    const unchanged = evaluateUnchangedProposal(
-      invocation.locusText, admission.outcome.proposal.replacementText);
+    const unchanged = assembly.locusPresentNow === false
+      ? { isUnchanged: false as const }
+      : evaluateUnchangedProposal(
+        invocation.locusText, admission.outcome.proposal.replacementText);
     if (unchanged.isUnchanged) return { ok: false, reason: unchanged.reason, detail: unchanged.detail };
 
     /* 6a2 ⭐⭐ THE NO-OP LAW — EA-NOOP-ADJUSTMENT-01.

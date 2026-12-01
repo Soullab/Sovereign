@@ -30,8 +30,10 @@ describe('unchanged-proposal law · evaluateUnchangedProposal', () => {
 
   it('the refusal says nothing was changed and does not disclose the wording', () => {
     const refused = evaluateUnchangedProposal(PASSAGE, PASSAGE) as Extract<UnchangedProposalVerdict, { isUnchanged: true }>;
-    expect(refused.detail).toContain('Nothing was changed');
+    expect(refused.detail).toContain('Nothing in your writing was changed');
     expect(refused.detail).not.toContain('harbour');
+    /* It may say only what the law knows. It cannot see the page, so it must not claim the page reads this. */
+    expect(refused.detail).not.toMatch(/as it (already )?stands|on your page/);
   });
 
   it('does not refuse a reorder of the same words (a real edit)', () => {
@@ -64,7 +66,7 @@ describe('unchanged-proposal law · the runtime seam', () => {
 
   it('is measured against the frozen locus, inside the proposal branch, before the no-op law and before persistence', () => {
     const proposalGate = turn.indexOf("if (admission.outcome.kind === 'reply_with_proposal')");
-    const unchangedGate = turn.indexOf('const unchanged = evaluateUnchangedProposal(');
+    const unchangedGate = turn.indexOf('const unchanged = assembly.locusPresentNow === false');
     const noopGate = turn.indexOf('const noop = await detectNoopAdjustment({');
     const persistence = turn.indexOf('const persisted = await persistMaiaEditorialOutcome({');
     expect(proposalGate).toBeGreaterThan(-1);
@@ -72,6 +74,7 @@ describe('unchanged-proposal law · the runtime seam', () => {
     expect(noopGate).toBeGreaterThan(unchangedGate);
     expect(persistence).toBeGreaterThan(noopGate);
     expect(turn).toMatch(/evaluateUnchangedProposal\(\s*invocation\.locusText, admission\.outcome\.proposal\.replacementText\)/);
+    /* Behaviour, including the restoration exception, is proved on the real function in unchangedProposalRuntime.test.ts. */
   });
 
   it('refuses the whole turn: the refusal is returned, never downgraded to a reply', () => {
