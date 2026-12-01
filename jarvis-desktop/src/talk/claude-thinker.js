@@ -1,0 +1,106 @@
+'use strict';
+// JARVIS thinks with Claude (Anthropic API), MAIA's primary AI.
+//
+// Key custody: the API key is read from the macOS Keychain (service
+// "soullab.anthropic.api", account = this macOS user), the same Keychain-backed
+// pattern Desktop already uses for provider credentials, or from
+// ANTHROPIC_API_KEY when Desktop is started from a shell that has it. The value
+// is held only for the call. It is never logged, returned, shown or written.
+//
+// What crosses to Anthropic: the founder's words in this conversation, a bounded
+// summary of project standing (programme names, work-unit states, open asks,
+// the top of the priority thread log). No member data, no files, no tools.
+
+const os = require('node:os');
+const { execFileSync } = require('node:child_process');
+const SHAPE = require('./reply-shape.js');
+
+const KEYCHAIN_SERVICE = 'soullab.anthropic.api';
+const MODEL = 'claude-opus-5-5';
+const MAX_HISTORY_TURNS = 12;
+
+function readKeychain(service, account) {
+  if (process.platform !== 'darwin') return null;
+  try {
+    const out = execFileSync('/usr/bin/security', ['find-generic-password', '-a', account, '-s', service, '-w'], {
+      encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 5000,
+    });
+    const v = out.trim();
+    return v || null;
+  } catch { return null; }
+}
+
+// Returns { key, source } or { key:null, source:null }. Never logs the value.
+function resolveKey(opts = {}) {
+  const env = opts.env || process.env;
+  if (env.ANTHROPIC_API_KEY) return { key: env.ANTHROPIC_API_KEY, source: 'environment' };
+  const account = env.USER || os.userInfo().username;
+  const key = (opts.readKeychain || readKeychain)(KEYCHAIN_SERVICE, account);
+  return key ? { key, source: 'keychain' } : { key: null, source: null };
+}
+
+function keyAvailability(opts = {}) {
+  const { source } = resolveKey(opts);
+  return source
+    ? { ready: true, source }
+    : { ready: false, reason: 'JARVIS cannot reach Claude yet: the Anthropic key is not in this Mac\'s Keychain (item "soullab.anthropic.api").' };
+}
+
+function loadSdk() {
+  // Loaded lazily so the rest of Desktop runs even if the dependency is absent.
+  const mod = require('@anthropic-ai/sdk');
+  return mod.default || mod.Anthropic || mod;
+}
+
+function extractJson(message) {
+  const text = (message?.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('');
+  if (!text.trim()) throw new Error('Claude returned no text.');
+  return JSON.parse(text);
+}
+
+// history: [{ role: 'user'|'assistant', content: string }] — this window's
+// conversation only, held in memory, never written to disk.
+async function think({ text, history = [], standing = '' }, opts = {}) {
+  const { key } = resolveKey(opts);
+  if (!key) return { ok: false, code: 'NO_KEY', reason: keyAvailability(opts).reason };
+  const Anthropic = opts.Anthropic || loadSdk();
+  const client = new Anthropic({ apiKey: key, maxRetries: 2, timeout: 120000 });
+
+  const messages = [
+    ...history.slice(-MAX_HISTORY_TURNS * 2),
+    {
+      role: 'user',
+      content: `<project_standing>\n${standing || 'No project standing could be read right now.'}\n</project_standing>\n\nKelly says: ${text}`,
+    },
+  ];
+
+  try {
+    const response = await client.beta.messages.create({
+      model: MODEL,
+      max_tokens: 16000,
+      betas: ['server-side-fallback-2026-07-01'],
+      fallbacks: 'default',
+      system: SHAPE.systemPrompt(),
+      output_config: { effort: 'medium', format: { type: 'json_schema', schema: SHAPE.REPLY_SCHEMA } },
+      messages,
+    });
+    if (response.stop_reason === 'refusal') {
+      return { ok: false, code: 'REFUSAL', reason: 'Claude declined to answer that one. Try putting it another way.' };
+    }
+    if (response.stop_reason === 'max_tokens') {
+      return { ok: false, code: 'TRUNCATED', reason: 'The answer ran too long and was cut off. Try a narrower question.' };
+    }
+    const reply = SHAPE.validateReply(extractJson(response));
+    return { ok: true, reply, model: response.model };
+  } catch (e) {
+    const status = e?.status;
+    const reason = status === 401 ? 'The Anthropic key in the Keychain was refused.'
+      : status === 429 ? 'Claude is busy right now (rate limit). Try again in a minute.'
+      : status >= 500 ? 'Claude is having trouble right now. Try again shortly.'
+      : e?.name === 'SyntaxError' ? 'Claude\'s answer came back in the wrong shape.'
+      : 'JARVIS could not reach Claude. Check the internet connection.';
+    return { ok: false, code: 'API_ERROR', reason };
+  }
+}
+
+module.exports = { think, resolveKey, keyAvailability, KEYCHAIN_SERVICE, MODEL };

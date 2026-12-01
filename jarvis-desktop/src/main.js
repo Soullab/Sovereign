@@ -3,7 +3,7 @@
 // read or invoked via the same code paths terminal execution uses. No
 // business logic is duplicated here, and no arbitrary shell execution is
 // exposed to the renderer.
-const { app, BrowserWindow, ipcMain, dialog, Menu, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, Menu, shell, session, systemPreferences } = require('electron');
 const { execFileSync } = require('node:child_process');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
@@ -29,6 +29,8 @@ const { decideCorrectness } = require('./correctness');
 const PRECISION_CONTEXT = require('./founder-precision-context.js');
 const PARTNER_CONTEXT = require('./partner-context.js');
 const GROUNDED_RESPONSE = require('./grounded-response.js');
+const TALK = require('./talk/talk-ipc.js');
+const STANDING = require('./talk/project-standing.js');
 
 // SOULLAB-DESKTOP-UNIFICATION-01. Standalone JARVIS owns application lifecycle;
 // when composed by the Soullab host it contributes its governed realm and IPC
@@ -241,6 +243,8 @@ function createWindow() {
     },
   });
   mainWindow.loadFile(path.join(__dirname, 'founder-workspace.html'));
+  // Closing the window ends any speech or listening; nothing listens in the background.
+  mainWindow.on('closed', () => { try { talk.shutdown(); } catch { /* best effort */ } });
   // Re-assert after load: a page-supplied document.title would otherwise
   // replace the artifact identity, which is the one thing this title is for.
   mainWindow.webContents.on('did-finish-load', () => {
@@ -461,6 +465,7 @@ ipcMain.handle('jarvis:clear-repo', async () => {
 if (STANDALONE) {
   app.whenReady().then(async () => {
     writeRuntimeBinding('startup');
+    TALK.installMicrophonePermission(session.defaultSession, () => mainWindow);
     buildMenu();
     createWindow();
     await ensureBindingOnFirstRun();
@@ -502,6 +507,7 @@ if (STANDALONE) {
   // O5-R3: release the grant writer lease, if this process ever became the writer.
   // A crash that skips this leaves the lease to proof-based takeover on next launch.
   app.on('will-quit', () => {
+    try { talk.shutdown(); } catch { /* best effort */ }
     try { RB.markTerminated(app.getPath('appData')); } catch (error) { console.error('[jarvis] O5-R3 runtime binding terminate failed', error); }
     const release = globalThis[Symbol.for('jarvis.o5r3.releaseAllGrantWriterLeases')];
     if (typeof release === 'function') {
@@ -708,7 +714,29 @@ ipcMain.handle('jarvis:status', readStatus);
 // source never becomes an accidental workstation census.
 // ---------------------------------------------------------------------------
 let founderWorkspaceCache = { root: null, observed_against: null, at: 0, vm: null };
-ipcMain.handle('jarvis:workspace-viewmodel', async (_evt, req) => {
+ipcMain.handle('jarvis:workspace-viewmodel', async (_evt, req) => composeWorkspaceViewModel(req));
+
+// ---------------------------------------------------------------------------
+// JARVIS talk — first talking version (founder ruling 2026-12-01, #1913).
+// Hold to talk (on-device whisper) → Claude thinks → George speaks (local
+// Kokoro). One invoke channel, one push channel; see src/talk/talk-ipc.js.
+// Desktop gains no power to execute, launch workers or change code (V-1).
+// ---------------------------------------------------------------------------
+const talk = TALK.registerTalk({
+  ipcMain,
+  shell,
+  systemPreferences,
+  getWindow: () => mainWindow,
+  getStanding: async () => {
+    const root = currentRoot();
+    const vm = founderWorkspaceCache.vm && founderWorkspaceCache.root === root
+      ? founderWorkspaceCache.vm
+      : await composeWorkspaceViewModel({});
+    return STANDING.composeStanding({ vm, root });
+  },
+});
+
+async function composeWorkspaceViewModel(req) {
   const root = currentRoot();
   if (!root) {
     return {
@@ -757,7 +785,7 @@ ipcMain.handle('jarvis:workspace-viewmodel', async (_evt, req) => {
   } catch (e) {
     return { ok: false, status: 'WORKSPACE_VIEWMODEL_REFUSED', reason: String(e?.message || e).slice(0, 1200) };
   }
-});
+}
 
 // ---------------------------------------------------------------------------
 // jarvis:continuity-search — read-only search of the local JARVIS continuity

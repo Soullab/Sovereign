@@ -1,0 +1,88 @@
+'use strict';
+// MAIN-side wiring for JARVIS talk: ONE invoke channel ('jarvis:talk') with a
+// fixed verb set, ONE push channel ('jarvis:talk-state'), and the microphone
+// permission for the founder window only.
+//
+// Founder ruling 2026-12-01, #1913 ("Yes, start the build"). Not opened here:
+// hands-free listening or barge-in, Desktop executing or launching workers,
+// member data, production deploy, notarized release.
+
+const { createTalkController } = require('./talk-controller.js');
+const STT = require('./whisper-stt.js');
+const THINK = require('./claude-thinker.js');
+const VOICE = require('./kokoro-speaker.js');
+
+const VERBS = Object.freeze(['state', 'availability', 'listen-begin', 'listen-end', 'listen-cancel', 'ask', 'stop', 'open-brief', 'forget']);
+const MAX_WAV_BYTES = 44 + STT.MAX_SECONDS * STT.SAMPLE_RATE * 2;
+
+function registerTalk({ ipcMain, shell, systemPreferences, getWindow, getStanding }) {
+  const talk = createTalkController({
+    stt: STT,
+    thinker: THINK,
+    speaker: VOICE,
+    getStanding,
+    // The single outward act. talk-controller only ever passes a
+    // claude://code/new?q=<main-composed brief> URL; checked again here.
+    openExternal: async (url) => {
+      if (typeof url !== 'string' || !url.startsWith('claude://code/new?q=')) throw new Error('refused');
+      await shell.openExternal(url);
+    },
+    emit: (s) => {
+      const w = getWindow();
+      if (w && !w.isDestroyed()) w.webContents.send('jarvis:talk-state', s);
+    },
+  });
+
+  async function microphoneAllowed() {
+    if (process.platform !== 'darwin' || !systemPreferences?.getMediaAccessStatus) return true;
+    const status = systemPreferences.getMediaAccessStatus('microphone');
+    if (status === 'granted') return true;
+    if (status === 'denied' || status === 'restricted') return false;
+    try { return await systemPreferences.askForMediaAccess('microphone'); } catch { return false; }
+  }
+
+  ipcMain.handle('jarvis:talk', async (evt, req) => {
+    const w = getWindow();
+    if (!w || evt.sender !== w.webContents) return { ok: false, reason: 'Talk is only available in the JARVIS window.' };
+    const r = req && typeof req === 'object' ? req : {};
+    if (!VERBS.includes(r.verb)) return { ok: false, reason: 'Unknown talk request.' };
+    switch (r.verb) {
+      case 'state': return talk.state();
+      case 'availability': return talk.availability();
+      case 'listen-begin': {
+        if (!talk.gate.canListen()) return talk.listenBegin(); // refused with the gate's plain reason
+        if (!(await microphoneAllowed())) {
+          return { granted: false, reason: 'JARVIS is not allowed to use the microphone. Turn it on in System Settings → Privacy & Security → Microphone.' };
+        }
+        return talk.listenBegin();
+      }
+      case 'listen-end': {
+        const wav = r.wav instanceof Uint8Array ? r.wav : null;
+        if (!wav || wav.byteLength > MAX_WAV_BYTES) { talk.listenCancel(); return { ok: false, reason: 'That recording could not be used.' }; }
+        return talk.listenEnd({ listen_id: typeof r.listen_id === 'string' ? r.listen_id : null, wav: Buffer.from(wav) });
+      }
+      case 'listen-cancel': return talk.listenCancel();
+      case 'ask': return talk.ask({ text: typeof r.text === 'string' ? r.text : '' });
+      case 'stop': return talk.stop();
+      case 'open-brief': return talk.openBrief({ brief_id: typeof r.brief_id === 'string' ? r.brief_id : null });
+      case 'forget': return talk.forget();
+      default: return { ok: false, reason: 'Unknown talk request.' };
+    }
+  });
+
+  return talk;
+}
+
+// The microphone may be granted to the founder window's own page, audio only.
+// Every other permission keeps Electron's existing behaviour, unchanged here.
+function installMicrophonePermission(session, getWindow) {
+  session.setPermissionRequestHandler((wc, permission, callback, details) => {
+    if (permission !== 'media') return callback(true);
+    const w = getWindow();
+    const audioOnly = Array.isArray(details?.mediaTypes) && details.mediaTypes.length > 0 && details.mediaTypes.every((t) => t === 'audio');
+    const ownPage = typeof details?.requestingUrl === 'string' && details.requestingUrl.startsWith('file://') && details.requestingUrl.endsWith('/founder-workspace.html');
+    callback(Boolean(w && wc === w.webContents && audioOnly && ownPage));
+  });
+}
+
+module.exports = { registerTalk, installMicrophonePermission, VERBS };
