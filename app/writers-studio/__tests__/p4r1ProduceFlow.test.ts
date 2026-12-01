@@ -381,6 +381,8 @@ test('Publish is one room in the top navigation; the Home publishing panel stays
   expect(home).toContain('Publish');
   expect(home).toContain('<P4R1ProducePanel');
   expect(home).toContain('produceInitially={props.publishRequested}');
+  expect(home).toContain('setProducing(produceInitially)');
+  expect(home).not.toContain('if (produceInitially) setProducing(true)');
   expect(controller).toContain("const publishRequested = params?.get('publish') === '1'");
   expect(home).not.toContain("onMode('produce')");
 });

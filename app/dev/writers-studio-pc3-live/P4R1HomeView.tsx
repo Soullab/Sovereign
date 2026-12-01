@@ -107,7 +107,10 @@ function WorkAnchor({ work, allWorks, manuscripts, activity, onOpen, onStartWrit
   const greeting = returnGreeting({ title: work.title?.trim() || 'Untitled Work', hasWriting, distinctPlace: activity?.kind === 'distinct' });
 
   useEffect(() => {
-    if (produceInitially) setProducing(true);
+    // The URL owns whether Publish is the active top-level place. Keep the
+    // existing contextual button free to open/close locally, but when the
+    // route moves into or out of ?publish=1 the panel must follow both ways.
+    setProducing(produceInitially);
   }, [produceInitially]);
   const facts = workFacts(work, manuscripts);
   const title = work.title?.trim() || 'Untitled Work';
