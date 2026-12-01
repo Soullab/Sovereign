@@ -342,3 +342,18 @@ test('project standing leaves out finished work', () => {
   assert.match(s, /Open thing/);
   assert.equal(s.includes('Old thing'), false);
 });
+
+test('mic capture uses an AudioWorklet, never the APIs that crashed the window', () => {
+  // Founder witness 2026-12-01: holding Talk turned the whole window black.
+  // Reproduced in isolation: ScriptProcessorNode and decodeAudioData segfault the
+  // renderer on Electron 28 / macOS; AudioWorklet captures cleanly.
+  const src = path.join(here, '..', 'src');
+  const renderer = fs.readFileSync(path.join(src, 'talk-renderer.js'), 'utf8');
+  assert.equal(/createScriptProcessor\s*\(/.test(renderer), false);
+  assert.equal(/decodeAudioData\s*\(/.test(renderer), false);
+  assert.match(renderer, /audioWorklet\.addModule\('talk-capture-worklet\.js'\)/);
+  assert.equal(/proc\.connect\(\s*ctx\.destination/.test(renderer), false, 'the mic must never be played back');
+  const worklet = fs.readFileSync(path.join(src, 'talk-capture-worklet.js'), 'utf8');
+  assert.match(worklet, /registerProcessor\('jarvis-talk-capture'/);
+  assert.equal(/fetch|XMLHttpRequest|WebSocket|importScripts/.test(worklet), false);
+});
