@@ -1942,6 +1942,20 @@ export default function FlagshipWriteEditController() {
         setEditorialFailure('The active Work or revision changed before Apply. Nothing was submitted for Apply.');
         return;
       }
+      // Apply changes the Work underneath the mounted Write session. Observe its
+      // clean section now so the session can adopt the applied revision afterwards,
+      // exactly as Undo does. Without this the session keeps the pre-Apply base,
+      // its next save is refused as stale, and the section latches "Needs
+      // attention" with the pre-Apply text shown as the writer's own (#1800,
+      // production re-walk 2026-12-01).
+      const writingAtGesture = writingRef.current;
+      const observation = writingAtGesture?.observeCleanSection?.(focusId) ?? null;
+      if (writingAtGesture && (!observation
+        || typeof writingAtGesture.reconcileCleanSection !== 'function')) {
+        setEditorialFailure('Finish or reconcile your current writing before Apply. Nothing was submitted for Apply.');
+        return;
+      }
+      const revisionReader = writingAtGesture?.currentRevisionId;
       const result = await adoptBoundEditorialVersion(
         scopedEditorialThread.threadId,
         focusId,
@@ -1962,11 +1976,31 @@ export default function FlagshipWriteEditController() {
       setAdoptionOutcome(result.outcome);
       if (result.outcome.kind === 'applied') {
         setAppliedVersionId(versionId);
-        const fresh = await refreshContext();
-        if (fresh) {
-          const section = fresh.sections.find((candidate) => candidate.draftSectionId === focusId);
-          if (section) {
-            setSelectedPassage(null);
+        const fresh = await refreshContext(false).catch(() => null);
+        // Same mounted queue (or still none): a session that appeared or was
+        // replaced during the awaits must not receive an unreconciled publish.
+        const sameRequest = writingRef.current?.currentRevisionId === revisionReader
+          && memberSaveScopeRef.current === scopeAtGesture
+          && !workReentryRequired.current && currentWorkGesture();
+        if (!fresh && sameRequest) {
+          setEditorialFailure('Your revision was applied, but the current text could not be read just now. Your local writing has been preserved; review it before continuing.');
+        } else if (fresh && sameRequest) {
+          const reconciled = !writingAtGesture || !observation
+            || writingRef.current?.reconcileCleanSection?.({
+              observation,
+              authoritativeRevision: fresh.version,
+              authoritativeSections: fresh.sections.map((section) => ({
+                id: section.draftSectionId, body: section.body, editable: section.editable,
+              })),
+            });
+          if (reconciled) {
+            setContext(fresh);
+            const section = fresh.sections.find((candidate) => candidate.draftSectionId === focusId);
+            if (section) {
+              setSelectedPassage(null);
+            }
+          } else {
+            setEditorialFailure('Your revision was applied, but the current writing could not be safely refreshed. Your local writing has been preserved; review it before continuing.');
           }
         }
       }
