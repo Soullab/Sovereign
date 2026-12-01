@@ -34,6 +34,8 @@ const extFor = (mime: string) => (mime.includes('mp4') ? 'm4a' : mime.includes('
 export function useVoiceInput(onTranscript: (text: string) => void) {
   const [supported, setSupported] = useState(false);
   const [phase, setPhase] = useState<Phase>('idle');
+  const [starting, setStarting] = useState(false);
+  const startingRef = useRef(false);
   const [seconds, setSeconds] = useState(0);
   const [message, setMessage] = useState<string | null>(null);
   const recorder = useRef<MediaRecorder | null>(null);
@@ -87,15 +89,23 @@ export function useVoiceInput(onTranscript: (text: string) => void) {
   }, []);
 
   const start = useCallback(async () => {
-    if (phase === 'listening' || phase === 'transcribing') return;
+    // A second press during the permission prompt must not open a second stream.
+    if (startingRef.current || phase === 'listening' || phase === 'transcribing') return;
+    startingRef.current = true;
+    setStarting(true);
     setMessage(null);
     let media: MediaStream;
     try {
       media = await navigator.mediaDevices.getUserMedia({ audio: true });
     } catch (e) {
-      setPhase('error'); setMessage(micErrorMessage((e as { name?: string })?.name)); return;
+      startingRef.current = false;
+      if (mounted.current) { setStarting(false); setPhase('error'); setMessage(micErrorMessage((e as { name?: string })?.name)); }
+      return;
     }
+    startingRef.current = false;
+    // Unmounted (cancelled) while the prompt was open: never keep the stream.
     if (!mounted.current) { media.getTracks().forEach((t) => t.stop()); return; }
+    setStarting(false);
     stream.current = media;
     const mime = pickMime();
     let rec: MediaRecorder;
@@ -115,13 +125,13 @@ export function useVoiceInput(onTranscript: (text: string) => void) {
     };
     recorder.current = rec;
     rec.start();
+    let elapsed = 0;
     setSeconds(0);
     setPhase('listening');
     timer.current = setInterval(() => {
-      setSeconds((n) => {
-        if (n + 1 >= MAX_SECONDS && rec.state !== 'inactive') rec.stop();
-        return n + 1;
-      });
+      elapsed += 1;
+      setSeconds(elapsed);
+      if (elapsed >= MAX_SECONDS && rec.state !== 'inactive') rec.stop();
     }, 1000);
   }, [phase, release, transcribe]);
 
@@ -138,7 +148,7 @@ export function useVoiceInput(onTranscript: (text: string) => void) {
     return () => window.removeEventListener('keydown', onKey);
   }, [phase, stop]);
 
-  return { supported, phase, seconds, message, start, stop };
+  return { supported, phase, starting, seconds, message, start, stop };
 }
 
 /** The browser's own speech synthesis. Nothing leaves the device. */
@@ -187,7 +197,8 @@ export function ProVoiceBar({ onTranscript, disabled, readAloud, setReadAloud, s
 
   const listening = voice.phase === 'listening';
   const busy = voice.phase === 'transcribing';
-  const status = listening ? `Listening… ${voice.seconds}s. Press Stop or Escape when you have finished.`
+  // The live region announces state changes only; the running seconds stay outside it.
+  const status = listening ? 'Listening. Press Stop or Escape when you have finished.'
     : busy ? 'Turning your words into text…'
     : voice.message ?? '';
 
@@ -199,9 +210,9 @@ export function ProVoiceBar({ onTranscript, disabled, readAloud, setReadAloud, s
             <Square size={14} aria-hidden="true" /> Stop ({voice.seconds}s)
           </button>
         ) : (
-          <button type="button" className={styles.mic} aria-pressed="false" disabled={disabled || busy}
+          <button type="button" className={styles.mic} aria-pressed="false" disabled={disabled || busy || voice.starting}
             onClick={() => { if (noteSeen()) void voice.start(); else setAsking(true); }}>
-            <Mic size={14} aria-hidden="true" /> {busy ? 'Transcribing…' : 'Speak your question'}
+            <Mic size={14} aria-hidden="true" /> {busy ? 'Transcribing…' : voice.starting ? 'Waiting for the microphone…' : 'Speak your question'}
           </button>
         ))}
         {speech.supported && (
@@ -226,6 +237,7 @@ export function ProVoiceBar({ onTranscript, disabled, readAloud, setReadAloud, s
         </div>
       )}
       <p role="status" aria-live="polite" className={voice.phase === 'error' ? styles.alert : styles.voiceStatus}>{status}</p>
+      {listening && <p className={styles.voiceStatus} aria-hidden="true">{voice.seconds}s</p>}
     </div>
   );
 }

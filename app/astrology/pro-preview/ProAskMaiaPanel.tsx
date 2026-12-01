@@ -30,7 +30,7 @@ import type { ProAskDepth, ProAskMode, ProAskSection, ProAskView } from '@/lib/a
 import { usePanelState } from './panelMemory';
 import { useMaiaDock, useMaiaSubject } from './maiaDock';
 import type { ProAskFocus, ProShowItem } from '@/lib/astrology/proAskFocus';
-import { describeShowItem, inHandStarters, mergeTranscript, parseShowItems, plainForSpeech, type InHand } from './inHand';
+import { describeShowItem, inHandStarters, mergeSuggestion, mergeTranscript, parseShowItems, plainForSpeech, type InHand } from './inHand';
 import { ProVoiceBar, useReadAloud } from './ProVoiceControls';
 import { keptNote } from './studioActions';
 import styles from './pro-ask-maia.module.css';
@@ -164,6 +164,11 @@ export function ProAskMaiaConversation({ request, readsWhose, mode = 'ask', stag
   const setHighlights = dock?.setHighlights;
   const [readAloud, setReadAloud] = usePanelState('dock.readAloud', false);
   const speech = useReadAloud();
+  // A late reply must not speak or highlight after unmount or after the chart changed.
+  const mountedRef = useRef(true);
+  const keyRef = useRef(key);
+  keyRef.current = key;
+  useEffect(() => { mountedRef.current = true; return () => { mountedRef.current = false; }; }, []);
   const mentor = mode === 'mentor';
   const natal = request.section === 'natal';
   const twoCharts = request.other !== undefined;
@@ -177,7 +182,8 @@ export function ProAskMaiaConversation({ request, readsWhose, mode = 'ask', stag
   const clearSuggested = dock?.clearSuggested;
   useEffect(() => {
     if (!stage || !natal || !suggested) return;
-    setQuestion(suggested.text);
+    // Merge, never overwrite what the member has typed.
+    setQuestion((current) => mergeSuggestion(current, suggested.text));
     clearSuggested?.();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [suggested?.id, stage, natal]);
@@ -245,6 +251,7 @@ export function ProAskMaiaConversation({ request, readsWhose, mode = 'ask', stag
     const q = (text ?? question).trim();
     if (status === 'asking') return;
     if (!q) { setError('Enter a question first.'); return; }
+    const askedKey = key;
     setStatus('asking');
     setError(null);
     try {
@@ -275,8 +282,9 @@ export function ProAskMaiaConversation({ request, readsWhose, mode = 'ask', stag
       if (keep && typeof body.threadId === 'string') setThreadId(body.threadId);
       // MAIA may point at the natal wheel; only natal answers carry items of that wheel.
       const show = natal && stage ? parseShowItems(body.show) : [];
-      if (show.length > 0) setHighlights?.(show);
-      if (readAloud) speech.speak(plainForSpeech(body.answer));
+      const current = mountedRef.current && keyRef.current === askedKey;
+      if (current && show.length > 0) setHighlights?.(show);
+      if (current && readAloud) speech.speak(plainForSpeech(body.answer));
       setExchanges((list) => [...list, {
         q, a: body.answer, safety: body.safety === true, mentor,
         ...(typeof body.keptUsed === 'number' ? { keptUsed: body.keptUsed } : {}),

@@ -155,3 +155,12 @@ export function mergeTranscript(existing: string, transcript: string, max = 600)
   const base = existing.trim();
   return (base ? `${base} ${transcript.trim()}` : transcript.trim()).slice(0, max);
 }
+
+/** An Explore suggestion fills an empty box, or goes on a new line under the member's own draft. */
+export function mergeSuggestion(existing: string, suggestion: string, max = 600): string {
+  const base = existing.trim();
+  const add = suggestion.trim();
+  if (!base) return add.slice(0, max);
+  if (base.includes(add)) return existing;
+  return `${base}\n${add}`.slice(0, max);
+}

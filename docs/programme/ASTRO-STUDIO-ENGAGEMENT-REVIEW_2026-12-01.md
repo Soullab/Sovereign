@@ -187,3 +187,35 @@ Routed elsewhere: F13 (moments/bookmark) to the shared MAIA owner (owner to be n
 ## 8. Mapping
 
 All of the above sits under ASTRO-PRO-04 (#1893) as a new step "Studio engagement"; no new repository, chart engine, memory architecture or release train. AST ids are working labels, not issues.
+
+---
+
+## 9. Rulings and Stage 1 results (2026-12-01, later)
+
+**Founder ruling, in session:** "Approve as recommended" — D1–D8 as recommended in §7.
+
+**Built and committed on `feature/astro-studio-maia-knowledge`:** `1cdefffe3` knowledge · `bfa123686` focus, highlights, voice, dignity, this review · `4f7f8715e` D4 epistemic law · `9c6f042e9` Stage 1 UI (wide layout, Elemental switch, Ask from Explore/Research, deep-reading keep, visible keeping) and two security-review fixes. Not merged, not deployed.
+
+**Browser walk (D6)** — throwaway pgvector PG16 on 127.0.0.1:55432 (dev schema only, no rows, plus the eight Studio migrations); local test member; fictional chart "Fiction A"; throwaway local Whisper; the live model.
+
+| Acceptance test | Result |
+|---|---|
+| Select an aspect in the grid → MAIA knows "this" | ✅ "the Sun square Pluto selected, so you can say 'this'" |
+| MAIA shows verified items on the wheel | ✅ Sun, Pluto, Venus, houses 9 and 12 highlighted; caption names them |
+| Panel stays visible beside MAIA at 1600px | ✅ (stacked; panel area is tight — needs your eye) |
+| Corrigibility | ✅ "What you're living is the authority here, not the textbook…" — no defence, no "wounded" |
+| "I'm overwhelmed" | ✅ plain big picture, one place to begin, remembered the earlier correction |
+| Elemental switch keeps the conversation | ✅ |
+| Resume after reload | ✅ both earlier exchanges returned |
+| SHOW marker never stored | ✅ 3 kept MAIA turns, 0 markers |
+| Answer says it was kept | ✅ live; ✗ not shown on resumed turns |
+| Voice | Consent note ✅ · local Whisper transcribed a spoken test sentence exactly in 1.6 s ✅ · microphone capture in a browser **not tested** (needs a person and their microphone) |
+| Explore / Research "Ask MAIA", deep-reading keep, phone layout, account isolation | not walked |
+
+**New findings from the walk**
+- **W1 — canon conflict (ruling needed):** the Elemental wheel (`SacredHouseWheel`) labels Fire *Experience · Expression · Expansion*, Earth's middle *Means*, Water's third *Holiness*; *Elemental Alchemy* says Fire *Purpose · Play · Practice*, Earth *Method*, Water *Holy*. MAIA now teaches the book; the wheel shows the other names.
+- **W2 —** MAIA swapped the Sun into a T-square that the facts name as Jupiter–Pluto–Venus. Interpretation slip; facts were correct.
+- **W3 —** resumed turns lose their highlights and "Kept" line (highlights are not stored).
+- **W4 —** the Elemental wheel renders small inside a large frame.
+- **W5 —** the full migration chain does not apply to an empty database (stops at `20251231_memory_architecture_enhancements.sql`: `developmental_memories` missing). Pre-existing; affects any fresh environment.
+- **Shared transcription route (not changed here):** returns Whisper error text to the client, logs client file names, has no Pro/origin gate or per-member rate limit. Route to its owner.

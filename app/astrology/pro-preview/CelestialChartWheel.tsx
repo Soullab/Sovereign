@@ -120,9 +120,10 @@ export function CelestialChartWheel({
     (selection?.kind === 'aspect' && pairMatches(selection.a, selection.b, x.planet1, x.planet2) ? 2 : 0);
   const aspects = useMemo(
     () => (chart.aspects || []).filter(
-      (aspect) => Number.isFinite(aspect.orb) && aspect.orb >= 0 &&
-        (maxAspectOrb === null || aspect.orb <= maxAspectOrb) &&
-        endpoints.has(aspect.planet1) && endpoints.has(aspect.planet2),
+      (aspect) => endpoints.has(aspect.planet1) && endpoints.has(aspect.planet2) &&
+        // MAIA's highlighted aspects are drawn whatever the orb settings: the server validated them against the chart.
+        (aspectHighlighted(model, aspect.planet1, aspect.planet2, aspect.type) ||
+          (Number.isFinite(aspect.orb) && aspect.orb >= 0 && (maxAspectOrb === null || aspect.orb <= maxAspectOrb))),
     ).sort((x, y) => rank(x) - rank(y)),
     [chart, focusedBody, endpoints, maxAspectOrb, model, selection],
   );
@@ -215,7 +216,7 @@ export function CelestialChartWheel({
           );
         })}
 
-        {showAspects && aspects.map((aspect, index) => {
+        {aspects.map((aspect, index) => {
           const a = endpoints.get(aspect.planet1);
           const b = endpoints.get(aspect.planet2);
           if (a === undefined || b === undefined) return null;
@@ -224,6 +225,8 @@ export function CelestialChartWheel({
           const focused = isFocused(aspect, focusedBody);
           const minor = !MAJOR_ASPECTS.has(aspect.type);
           const byMaia = aspectHighlighted(model, aspect.planet1, aspect.planet2, aspect.type);
+          // With the Aspects toggle off, only MAIA's highlighted aspects are drawn.
+          if (!showAspects && !byMaia) return null;
           const byMember = selection?.kind === 'aspect' && pairMatches(selection.a, selection.b, aspect.planet1, aspect.planet2);
           const dimmed = model.active && !byMaia && !byMember;
           return (
