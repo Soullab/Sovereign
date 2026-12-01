@@ -168,6 +168,25 @@ test('#2402 review Low 2: "Try this on my page" is offered only for a reply the 
   expect(host.querySelector('[data-example-try-on-page]')).not.toBeNull();
 });
 
+/* WS re-walk 2026-12-01 (#1800, comment 7321903496): the writer asked a follow-up and the example's controls vanished, so
+   "go back to your suggestion" could not be honoured. The founder directive of 2026-12-01 (recorded on #1800, comment
+   7326127161): editorial proposals remain available across later turns. The server already resolves any MAIA turn of the
+   writer's own Work conversation (exampleOriginServer.ts), so the controls stay under every example, each naming its own turn. */
+test('an example keeps its choices after the writer asks a follow-up, and "Try this on my page" names that earlier reply', async () => {
+  const onTry = jest.fn();
+  mockAsk.mockResolvedValue({ ...thread(WITH_EXAMPLE), thread: { ...thread(WITH_EXAMPLE).thread, turns: [
+    { index: 0, speaker: 'author', body: 'Can you make this sound more like a book?', staleness: 'current' },
+    { index: 1, speaker: 'maia', body: WITH_EXAMPLE, staleness: 'current' },
+    { index: 2, speaker: 'author', body: 'Why the cold?', staleness: 'current' },
+    { index: 3, speaker: 'maia', body: 'Because the creek is the first thing she feels.', staleness: 'current' },
+  ] } });
+  await mount({ onTryExampleOnPage: onTry });
+  await say('Why the cold?');
+  expect(host.querySelectorAll('[data-example-level]')).toHaveLength(1);
+  await act(async () => { host.querySelector<HTMLButtonElement>('[data-example-try-on-page]')!.click(); });
+  expect(onTry).toHaveBeenCalledWith({ askThreadId: 'thread-a', turnIndex: 1 });
+});
+
 test('the example is found only by its own line, and levels never step past either end', () => {
   expect(containsExample(WITH_EXAMPLE)).toBe(true);
   expect(containsExample(`She wrote "${WORK_EXAMPLE_LINE}" once.`)).toBe(false);

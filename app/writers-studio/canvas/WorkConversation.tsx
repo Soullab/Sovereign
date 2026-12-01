@@ -921,12 +921,14 @@ function ScopedWorkConversation({
                 {answerReadSentence(answerRead.read)}
               </StudioText>
             ) : null}
-            {t.speaker === 'maia' && t.index === latestMaiaIndex && containsExample(t.body) && setAsideExamples.has(t.index) ? (
+            {/* Every example keeps its choices, not only the latest reply's: editorial proposals remain available across later
+                turns (founder directive 2026-12-01, #1800 comment 7326127161). Each names its own turn to the server. */}
+            {t.speaker === 'maia' && containsExample(t.body) && setAsideExamples.has(t.index) ? (
               <StudioText role="metadata" tone="quiet" as="p" data-example-set-aside={t.index}>
                 Set aside. Nothing was changed, and nothing was sent to MAIA.
               </StudioText>
             ) : null}
-            {t.speaker === 'maia' && t.index === latestMaiaIndex && containsExample(t.body) && !setAsideExamples.has(t.index) ? (() => {
+            {t.speaker === 'maia' && containsExample(t.body) && !setAsideExamples.has(t.index) ? (() => {
               /* Founder 2026-11-24: under an example, the writer sees how much it may change their words and chooses lighter or
                  deeper. Pressing one changes their Revision latitude (the same setting as Passage Focus) and asks for a new example. */
               const band = LATITUDE_BANDS[exampleLatitude];
