@@ -290,7 +290,14 @@ export default function AdminPage() {
 
         {/* Add User Button */}
         <div className="mb-6 flex justify-between items-center">
-          <h2 className="text-xl font-cinzel text-white">User Management</h2>
+          <div>
+            <h2 className="text-xl font-cinzel text-white">User Management (this browser only)</h2>
+            {/* Truth label (2026-11-30): this panel reads and writes localStorage['beta_users'] in
+                this browser. It is NOT the member registry, so its count is not the member count. */}
+            <p className="text-xs text-white/50 mt-1">
+              Legacy browser-local list. Not the member registry: for members see Beta Testers or Platform Pulse.
+            </p>
+          </div>
           <button
             onClick={() => setShowAddForm(true)}
             className="bg-teal-600 hover:bg-teal-700 text-white px-4 py-2 rounded-lg flex items-center space-x-2 transition-colors"
@@ -536,7 +543,7 @@ export default function AdminPage() {
 
             <div className="bg-teal-600/20 border border-teal-500/30 text-teal-200 px-4 py-3 rounded-lg flex items-center space-x-2">
               <Users className="w-4 h-4" />
-              <span>Total Users: {users.length}</span>
+              <span>Browser-local entries: {users.length}</span>
             </div>
           </div>
         </div>
