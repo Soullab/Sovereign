@@ -70,6 +70,12 @@ function humanWorkSubject(u) {
   return 'JARVIS governed work';
 }
 
+// Every lifecycle state in which a Work Unit is finished and no longer moving.
+// CLOSED/STOPPED/RETURNED/SUPERSEDED are the lifecycle-v2 terminal states;
+// ADJUDICATED is shown as finished because the founder has already ruled on it.
+const FINISHED_WORK_STATES=['CLOSED','ADJUDICATED','STOPPED','RETURNED','SUPERSEDED'];
+function isFinishedWork(u) { return FINISHED_WORK_STATES.includes(String(u?.state||'').toUpperCase()); }
+
 function humanWorkStatus(u) {
   const state=String(u?.state||'').toUpperCase();
   if (state==='EVIDENCE_READY') return 'A completed JARVIS check is ready for your review.';
@@ -79,6 +85,9 @@ function humanWorkStatus(u) {
   if (state==='BOUNDED') return 'The scope is fixed. Execution is not yet authorized.';
   if (state==='DRAFT') return 'This work has been captured but not started.';
   if (state==='CLOSED' || state==='ADJUDICATED') return 'This work is closed.';
+  if (state==='SUPERSEDED') return 'This work was finished elsewhere and is retired here.';
+  if (state==='STOPPED') return 'This work was stopped and retired. Nothing more will run.';
+  if (state==='RETURNED') return 'This work was returned without running.';
   return u?.state_plain || u?.plain || 'JARVIS has recorded this work.';
 }
 
@@ -261,7 +270,7 @@ function render() {
 function renderRail() {
   if (!state.vm) return;
   const needs = arr(state.vm.work?.units).filter(u => arr(u.needs_founder).length).length;
-  const active = arr(state.vm.work?.units).filter(u => !['CLOSED','ADJUDICATED'].includes(u.state)).length;
+  const active = arr(state.vm.work?.units).filter(u => !isFinishedWork(u)).length;
   const attention = arr(state.vm.monitor).filter(m => ['warn','failed'].includes(m.level)).length;
   setBadge('today', needs || ''); setBadge('work', active || ''); setBadge('monitor', attention || '');
   const w = state.vm.meta?.workspace || {};
@@ -285,7 +294,7 @@ function deriveActiveFields() {
   const vm=state.vm;
   const fields=[];
   for (const u of arr(vm.work?.units)) {
-    if (['CLOSED','ADJUDICATED'].includes(u.state)) continue;
+    if (isFinishedWork(u)) continue;
     const ask=humanFounderAsk(u);
     fields.push({
       bucket: ask?'needs':'motion', kind:'work', id:u.id, label:humanWorkSubject(u), source:u.file,
@@ -453,7 +462,7 @@ function workConversation(ctx) {
 }
 
 function workUnitRow(u) {
-  const ask=humanFounderAsk(u), level=ask?'warn':u.state==='CLOSED'?'good':'neutral';
+  const ask=humanFounderAsk(u), level=ask?'warn':isFinishedWork(u)?'good':'neutral';
   const label=humanWorkSubject(u);
   return `<div class="row"><div class="rowTop"><div class="rowBody"><div class="rowTitle">${esc(label)}</div><div class="rowPlain">${esc(humanWorkStatus(u))}</div>${ask?`<div class="rowPlain"><b>Needs Kelly:</b> ${esc(ask)}</div>`:''}${technicalDetails([`Work Unit: ${u.title}`,`State: ${u.state}`,u.route?`Route: ${u.route}`:null,`Evidence: ${u.evidence_state}`,u.file?`Source: ${u.file}`:null])}<div class="actions">${contextButton('work',u.id,label,'Work',u.file)}${evidenceButton(u.file)}</div></div>${pill(ask?'Needs Kelly':u.state_plain||u.state,level)}</div></div>`;
 }
