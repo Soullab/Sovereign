@@ -2,6 +2,7 @@
 // backend: lib/ai/localModelClient.ts
 import { AIN_INTEGRATIVE_ALCHEMY_SENTINEL } from './prompts/ainIntegrativeAlchemy';
 import type { TextResult, ProviderMeta } from './types';
+import { turnSignal, throwIfTurnAborted, enterLocal } from './turnContext';
 
 type LocalProvider = 'ollama' | 'consciousness_engine';
 
@@ -46,8 +47,17 @@ export async function generateWithLocalModel(
   const t0 = Date.now();
 
   switch (LOCAL_PROVIDER) {
-    case 'ollama':
-      return generateWithOllamaTracked(params, t0);
+    case 'ollama': {
+      // LC-5: count local generations in flight (read by D3), and with D1 on
+      // refuse to start new work for a turn that has already been released.
+      throwIfTurnAborted();
+      const leave = enterLocal();
+      try {
+        return await generateWithOllamaTracked(params, t0);
+      } finally {
+        leave();
+      }
+    }
     case 'consciousness_engine':
       return {
         text: await generateWithConsciousnessEngine(params),
@@ -91,6 +101,8 @@ async function generateWithOllamaTracked(
 
     const response = await fetch(`${OLLAMA_BASE_URL}/api/chat`, {
       method: 'POST',
+      // LC-5 D1: undefined unless MAIA_ABORT_PROPAGATION is on inside a MAIA turn.
+      signal: turnSignal(),
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         model: OLLAMA_MODEL,

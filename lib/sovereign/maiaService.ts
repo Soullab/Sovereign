@@ -4572,6 +4572,23 @@ export async function getMaiaResponse(req: MaiaRequest): Promise<MaiaResponse> {
     };
 
   } catch (error) {
+    // LC-5 D3: capacity refusal (flag MAIA_FALLBACK_ADMISSION, off by default).
+    // Answer quickly and calmly instead of queueing behind a surge.
+    // Copy is a draft pending founder/canon approval (LC-5 design §5).
+    if ((error as { code?: string } | null)?.code === 'MAIA_CAPACITY_BUSY') {
+      return {
+        text: "I'm with a lot of people at this moment and want to give you my full attention. Could you try again in a minute?",
+        processingProfile: 'FAST',
+        processingTimeMs: Date.now() - startTime,
+        provider: undefined,
+        servingTruth: degradedNonModelTruth({
+          routingContract: 'unknown',
+          intended: unresolvedIntent('capacity_busy'),
+          reason: 'maia_capacity_busy',
+        }),
+      };
+    }
+
     console.error('❌ MAIA processing failed:', error);
     const processingTimeMs = Date.now() - startTime;
 

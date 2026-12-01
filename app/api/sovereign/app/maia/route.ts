@@ -20,6 +20,7 @@
 // ═════════════════════════════════════════════════════════════════════════════
 import { NextRequest, NextResponse } from 'next/server';
 import { getMaiaResponse } from '@/lib/sovereign/maiaService';
+import { runInTurnContext } from '@/lib/ai/turnContext';
 import { withoutClientPromptAuthority } from '@/lib/sovereign/clientPromptAuthority';
 import { ensureSession, initializeSessionTable } from '@/lib/sovereign/sessionManager';
 import { getCognitiveProfile } from '@/lib/consciousness/cognitiveProfileService';
@@ -58,9 +59,11 @@ const SAFE_MODE = process.env.MAIA_SAFE_MODE === 'true';
 //  🔒 Soft timeout for sovereign processing (increased for DEEP path with Opus consultation)
 const SOVEREIGN_TIMEOUT_MS = 25000; // FAST: ~2s, CORE: ~4s, DEEP: ~15-20s (full consciousness + Opus)
 
-function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+function withTimeout<T>(promise: Promise<T>, ms: number, onTimeout?: () => void): Promise<T> {
   return new Promise((resolve, reject) => {
     const timeoutId = setTimeout(() => {
+      // LC-5 D1: release the work behind the member's reply, not only the reply.
+      onTimeout?.();
       const err = new Error('SOVEREIGN_TIMEOUT');
       // @ts-expect-error - attach custom code for logging
       (err as any).code = 'SOVEREIGN_TIMEOUT';
@@ -362,8 +365,14 @@ export async function POST(req: NextRequest) {
     let orchestratorResult;
 
     // 🎯 Use new three-tier processing system with voice integration
+    // LC-5 D1 (#1913): one AbortSignal per turn, aborted on timeout or client
+    // disconnect. Provider clients act on it only with MAIA_ABORT_PROPAGATION=true.
+    const turnAbort = new AbortController();
+    const onClientGone = () => turnAbort.abort();
+    req.signal?.addEventListener?.('abort', onClientGone, { once: true });
+
     orchestratorResult = await withTimeout(
-      getMaiaResponse({
+      runInTurnContext(turnAbort.signal, () => getMaiaResponse({
         sessionId: session.id,
         input: message,
         includeAudio: includeAudio || false,
@@ -389,9 +398,10 @@ export async function POST(req: NextRequest) {
           memoryInfluenceAddendum,
           forwardReadinessAddendum,
         },
-      }),
+      })),
       SOVEREIGN_TIMEOUT_MS,
-    );
+      () => turnAbort.abort(),
+    ).finally(() => req.signal?.removeEventListener?.('abort', onClientGone));
 
     const duration = Date.now() - start;
     if (duration > 500) {

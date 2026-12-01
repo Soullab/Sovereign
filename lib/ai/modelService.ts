@@ -12,6 +12,16 @@ import {
   type LiveIntendedTarget,
   type LiveRoutingContract,
 } from './liveServingTruth';
+import {
+  throwIfTurnAborted,
+  isTurnAbort,
+  inTurnContext,
+  localSlotFree,
+  counters as turnCounters,
+  TurnAbortedError,
+  CapacityBusyError,
+  FALLBACK_ADMISSION_ENABLED,
+} from './turnContext';
 
 // Phase 1: Sovereign inference mode — unset/empty = zero behavior change
 const MAIA_INFERENCE_MODE = (process.env.MAIA_INFERENCE_MODE || '') as InferenceMode | '';
@@ -100,6 +110,9 @@ function stampServingTruth(
  */
 export async function generateText(req: TextRequest): Promise<TextResult> {
   const t0 = Date.now();
+
+  // LC-5 D1: no new provider work for a turn that has already been released.
+  throwIfTurnAborted();
 
   // R2 serving truth observes the routing contract; it does not alter routing.
   const moonshotRequested =
@@ -220,6 +233,12 @@ export async function generateText(req: TextRequest): Promise<TextResult> {
         downstreamReason
       );
     } catch (error: any) {
+      // LC-5 D1: a call cancelled because the turn was released never falls back.
+      if (isTurnAbort(error)) {
+        turnCounters.aborted += 1;
+        throw new TurnAbortedError();
+      }
+
       // 🚨 BILLING/AUTH ERRORS: Do NOT fallback - fail fast with clear error
       if (error?.noFallback || error?.code === 'ANTHROPIC_BILLING_ERROR') {
         console.error('🚨 Anthropic billing/auth error - NOT falling back to local');
@@ -232,6 +251,14 @@ export async function generateText(req: TextRequest): Promise<TextResult> {
         const smokeError = new Error(`SMOKE_NO_FALLBACK: Claude unavailable - ${msg}`);
         (smokeError as any).code = 'SMOKE_NO_FALLBACK';
         throw smokeError;
+      }
+
+      // LC-5 D3: inside a MAIA turn, fall back only if a local slot is free now.
+      // Otherwise say "busy" rather than queue behind a surge.
+      if (FALLBACK_ADMISSION_ENABLED() && inTurnContext() && !localSlotFree()) {
+        turnCounters.fallbackRefusedBusy += 1;
+        console.warn(JSON.stringify({ kind: 'maia_capacity', event: 'fallback_refused_busy' }));
+        throw new CapacityBusyError();
       }
 
       console.warn('Claude unavailable, falling back to local:', error);
