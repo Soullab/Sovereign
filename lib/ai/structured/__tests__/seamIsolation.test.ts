@@ -22,8 +22,15 @@ const src = (p: string) => strip(readFileSync(join(ROOT, p), 'utf8'));
  * identical. The completed R2 head was later canonicalized and R2P1 closed
  * after real cloud/local/fallback witnessing. This pin moves to that governed
  * R2 state, not to an arbitrary later canonical tip.
+ *
+ * Moved again on the founder ruling of 2026-12-01 (#1913, LC-5): the LC-5 D1+D3
+ * overload-protection amendment deliberately changes modelService.ts and
+ * claudeClient.ts (turn cancellation; fallback only with a free local slot),
+ * each behind its own flag, off by default. sovereignRouter.ts and types.ts are
+ * unchanged. The pin moves to that LC-5 head, not to an arbitrary later tip.
+ * The LC-5 PR must be merged with a merge commit so this SHA stays reachable.
  */
-const CANONICAL = '0ecff4ebacca0d6dd727ddbfe7000e5dbed37f48';
+const CANONICAL = '1e3200cf7a5e8ca57fac3b2894edcd9b5577748c';
 
 describe('only the adapter may name the vendor', () => {
   it('the neutral types import no SDK', () => {
