@@ -260,7 +260,8 @@ function render() {
   renderContextBar();
   renderRail();
   if (state.loading && !state.vm) { $main.innerHTML = '<div class="loading">Reading live governed state…</div>'; renderEvidence(); return; }
-  if (state.error) { $main.innerHTML = `<div class="errorBox"><b>Founder Workspace unavailable</b><p>${esc(state.error)}</p><div class="actions"><button class="btn" data-action="refresh">Try again</button></div></div>`; renderEvidence(); return; }
+  // Talking with JARVIS does not depend on the workspace read model, so the Talk panel stays available here.
+  if (state.error) { $main.innerHTML = `<div class="errorBox"><b>Founder Workspace unavailable</b><p>${esc(state.error)}</p><div class="actions"><button class="btn" data-action="refresh">Try again</button></div></div><div class="wrap"><div id="talkPanel"></div></div>`; if (window.JarvisTalk) window.JarvisTalk.mount(); renderEvidence(); return; }
   if (!state.vm) { $main.innerHTML = '<div class="loading">Reading live governed state…</div>'; renderEvidence(); return; }
   const views = { today: renderToday, work: renderWork, graph: renderGraph, monitor: renderMonitor, system: renderSystem };
   $main.innerHTML = `<div class="wrap">${views[state.view]()}</div>`;
