@@ -20,6 +20,12 @@ const NOT_CONTROLS = new Set([
   'data-develop-place', 'data-develop-panel-open',
   /* EA walk 2026-11-11: each section of the whole chapter, on the stage and in the lens pane (read-only display) */
   'data-develop-section', 'data-lens-section',
+  /* Classified 2026-12-01. Groups that only hold the controls listed in developAskable.ts: */
+  'data-start-intent', 'data-composer-starter', 'data-example-level', 'data-keep-words', 'data-correction-offer',
+  'data-develop-pass-confirm', 'data-develop-maia-reading-invitation',
+  /* Read-only lines and labels (what she read for an answer, a delivery note, a kept or set-aside notice, a conversation's title): */
+  'data-answer-read', 'data-answer-receipt', 'data-maia-delivery-note', 'data-keep-words-done', 'data-keep-words-note',
+  'data-example-set-aside', 'data-resume-title', 'data-resume-context', 'data-situated-label',
 ]);
 
 it('every control on the Develop stage and in its conversation is classified against the rule', () => {
