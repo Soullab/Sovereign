@@ -194,3 +194,33 @@ test('Keep mine is not offered once the writer has used the option (Undo takes i
   const keep = q('[data-stage-keep]');
   expect(keep === null || keep.closest('.ws-stage-option-actions') === null).toBe(true);
 });
+
+/* WS re-walk 2026-12-01 (#1800): the writer wrote their own version, saved it and
+   pressed Apply my version. No MAIA option carries that wording, so no Undo was
+   anywhere on the stage. An undoable application must always offer Undo. */
+const ownVersion = { id: 'm1', author: 'member' as const, wording: 'My own quieter ending.', supersedes: null, rationale: null };
+const ownApplied = { ...thread, versions: [option, ownVersion], headVersionId: 'm1',
+  application: { authorizationId: 'a', versionId: 'm1', resultingVersion: 2, undone: false, canUndo: true } };
+
+test('after the writer applies their own version, Undo is on the stage', () => {
+  const p = render({ thread: ownApplied, appliedVersionId: 'm1' });
+  const undo = q('[data-stage-applied-undo] button');
+  expect(undo).not.toBeNull();
+  expect(undo!.textContent).toBe('Undo');
+  act(() => undo!.click());
+  expect(p.onUndo).toHaveBeenCalledTimes(1);
+});
+
+test('the stage offers one Undo, not two, when the applied wording is MAIA’s option', () => {
+  render({ thread: { ...thread, application: { authorizationId: 'a', versionId: 'v1', resultingVersion: 2, undone: false, canUndo: true } }, appliedVersionId: 'v1' });
+  expect(q('[data-stage-applied-undo]')).toBeNull();
+  expect(Array.from(host.querySelectorAll('button')).filter((b) => b.textContent === 'Undo')).toHaveLength(1);
+});
+
+test('no Undo is offered once the application is undone or cannot be undone', () => {
+  render({ thread: { ...ownApplied, application: { ...ownApplied.application, undone: true } } });
+  expect(q('[data-stage-applied-undo]')).toBeNull();
+  act(() => root.render(React.createElement('div')));
+  render({ thread: { ...ownApplied, application: { ...ownApplied.application, canUndo: false } } });
+  expect(q('[data-stage-applied-undo]')).toBeNull();
+});

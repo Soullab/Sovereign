@@ -840,6 +840,14 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
     const earlier = props.earlierThread ?? null;
     const earlierApp = earlier?.application;
     const earlierUndoable = Boolean(earlierApp && !earlierApp.undone && earlierApp.canUndo && props.onUndo);
+    // An option row offers Undo only when its wording is the applied wording.
+    const appliedShownOnOption = appliedWording !== null && turns.some((t) => {
+      const adj = (t as { adjunct?: { kind: string; id: string } | null }).adjunct;
+      return t.speaker === 'maia' && adj?.kind === 'version'
+        && versionById.get(adj.id)?.wording === appliedWording;
+    });
+    const appliedUndoUnshown = Boolean(application && !application.undone && application.canUndo
+      && props.onUndo && !appliedShownOnOption);
     const lastAuthor = [...turns].reverse().find((t) => t.speaker === 'author')?.body ?? null;
     const pending = props.pendingQuestion && props.pendingQuestion !== lastAuthor ? props.pendingQuestion : null;
     const gatesOpen = Boolean(postureGate || relationshipGate || conversationGate);
@@ -1101,6 +1109,13 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
             <li className="ws-stage-turn is-writer is-pending" data-turn-speaker="author" data-pending-turn><p>{pending}</p></li>
           ) : null}
           {props.busy && !choiceBlocks ? <li className="ws-stage-turn is-maia is-thinking" aria-live="polite">MAIA is reading…</li> : null}
+          {appliedUndoUnshown ? (
+            // The writer's own applied wording appears on no MAIA option, so no
+            // option row can carry its Undo (#1800, production re-walk 2026-12-01).
+            <li className="ws-stage-turn is-maia is-status" data-stage-applied-undo>
+              <p>Your version is on the page. <button type="button" disabled={props.busy} onClick={props.onUndo}>Undo</button></p>
+            </li>
+          ) : null}
           {(localMessage || props.message || props.undoMessage) ? (
             <li className="ws-stage-turn is-maia is-status" role="status">
               <p>{localMessage ?? props.message}{props.undoMessage ? ' ' + props.undoMessage : ''}</p>
