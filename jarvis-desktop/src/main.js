@@ -727,12 +727,12 @@ const talk = TALK.registerTalk({
   shell,
   systemPreferences,
   getWindow: () => mainWindow,
-  getStanding: async () => {
+  getStanding: async (question) => {
     const root = currentRoot();
     const vm = founderWorkspaceCache.vm && founderWorkspaceCache.root === root
       ? founderWorkspaceCache.vm
       : await composeWorkspaceViewModel({});
-    return STANDING.composeStanding({ vm, root });
+    return STANDING.composeStanding({ vm, root, question });
   },
 });
 

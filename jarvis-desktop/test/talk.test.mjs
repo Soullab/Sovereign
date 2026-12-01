@@ -6,6 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
 import { EventEmitter } from 'node:events';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -156,7 +157,7 @@ function harness(over = {}) {
         return child;
       },
     },
-    getStanding: async () => 'standing',
+    getStanding: over.getStanding || (async () => 'standing'),
     openExternal: async (url) => { calls.open.push(url); },
     setTimeout: (fn, ms) => { calls.timers.push(fn); return 0; },
   };
@@ -356,4 +357,36 @@ test('mic capture uses an AudioWorklet, never the APIs that crashed the window',
   const worklet = fs.readFileSync(path.join(src, 'talk-capture-worklet.js'), 'utf8');
   assert.match(worklet, /registerProcessor\('jarvis-talk-capture'/);
   assert.equal(/fetch|XMLHttpRequest|WebSocket|importScripts/.test(worklet), false);
+});
+
+test('project standing names every lane and pulls in entries the question is about', () => {
+  // Founder witness 2026-12-01: asked about Writer's Studio, JARVIS said its notes did
+  // not mention it, because only the first 9000 characters of the log were sent.
+  const fake = fs.mkdtempSync(path.join(os.tmpdir(), 'standing-'));
+  fs.mkdirSync(path.join(fake, 'docs'));
+  const filler = 'x'.repeat(12000);
+  const log = [
+    '# Priority thread log', '',
+    `- **2026-11-30 — Practitioner Wisdom Field · ruling taken.** ${filler}`,
+    `- **2026-11-29 — Journal Day / Dream choice · merged.** ${filler}`,
+    '- **2026-11-17 — Writer’s Studio relational architecture steps 4–5 · built dark.** WS-DETAIL-MARKER',
+    '- **2026-11-13 — Divination Studio: Ask MAIA · ruling taken.** DIV-DETAIL-MARKER',
+  ].join('\n');
+  fs.writeFileSync(path.join(fake, 'docs', 'PRIORITY_THREAD_LOG.md'), log);
+  const s = STANDING.composeStanding({ vm: { work: { units: [] } }, root: fake, question: "I'd like to check on the writer's studio" });
+  assert.match(s, /- 2026-11-17 — Writer’s Studio relational architecture/, 'lane index lists an old lane');
+  assert.match(s, /- 2026-11-13 — Divination Studio/);
+  assert.match(s, /WS-DETAIL-MARKER/, 'the matching entry is sent in full');
+  assert.equal(s.includes('DIV-DETAIL-MARKER'), false, 'a weaker match is not sent in full');
+  const none = STANDING.composeStanding({ vm: {}, root: fake, question: 'hello there' });
+  assert.equal(none.includes('Full log entries that match'), false);
+  assert.match(none, /Writer’s Studio/, 'the index is always present');
+  fs.rmSync(fake, { recursive: true, force: true });
+});
+
+test('the question reaches the standing builder', async () => {
+  let asked;
+  const { c } = harness({ getStanding: async (q) => { asked = q; return ''; } });
+  await c.ask({ text: 'Where is Writers Studio?' });
+  assert.equal(asked, 'Where is Writers Studio?');
 });
