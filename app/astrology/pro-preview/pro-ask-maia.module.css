@@ -44,3 +44,14 @@
 /* ASTRO-PRO-KEEP Phase 2: the member's own "Keep with MAIA" press on one answer. */
 .carry { align-self: flex-start; margin: 2px 0 0 14px; padding: 3px 10px; font-size: .76rem; border-radius: 999px; border: 1px solid #5d6f78; background: transparent; color: #e2c48f; cursor: pointer; }
 .carry:disabled { opacity: .55; cursor: default; }
+
+/* Voice: speak a question, read answers aloud. */
+.voice { display: flex; flex-direction: column; gap: 6px; }
+.voiceRow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; font-size: .82rem; color: #d8cbb3; }
+.mic, .micOn { display: inline-flex; align-items: center; gap: 6px; font: inherit; font-size: .82rem; padding: 5px 12px; border-radius: 50px; border: 1px solid rgba(223, 189, 132, .45); background: transparent; color: #e9dfcc; cursor: pointer; }
+.mic:hover { background: rgba(223, 189, 132, .1); }
+.mic:disabled { opacity: .55; cursor: default; }
+.micOn { background: rgba(226, 120, 100, .18); border-color: #e28c7a; }
+.voiceStatus { margin: 0; min-height: 1.1em; font-size: .78rem; color: #b9b0a0; }
+.voiceNote { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font-size: .8rem; color: #d8cbb3; border: 1px solid rgba(223, 189, 132, .3); border-radius: 8px; padding: 7px 10px; }
+.voiceNote button { font: inherit; font-size: .8rem; padding: 3px 10px; border-radius: 50px; border: 1px solid rgba(223, 189, 132, .45); background: transparent; color: #e9dfcc; cursor: pointer; }

@@ -54,7 +54,7 @@ import { analyzeSafetyCues } from '@/lib/comms/SafetyService';
 import { admitProCalculation } from '@/lib/astrology/proCalculationPolicy';
 import { calculateBirthChart, calculateTransits } from '@/lib/astrology/proEphemerisCalculator';
 import { chartBodies } from '@/lib/astrology/proChartGeometry';
-import { calculateDeclinations } from '@/lib/astrology/proDeclinations';
+import { calculateDeclinations, declinationPairs } from '@/lib/astrology/proDeclinations';
 import { transitBodies, transitToNatalAspects } from '@/lib/astrology/proTransits';
 import { chartAsOuterRing, compositeChart, crossAspects } from '@/lib/astrology/proComparison';
 import { calculateFourPillars } from '@/lib/astrology/proFourPillars';
@@ -73,6 +73,8 @@ import { PRO_RESPONSE_HEADERS, proError, proOwnerStillCurrent, resolveProOwner }
 import type { SavedChartBirth } from '@/lib/astrology/proSavedCharts';
 import { PRO_SUBJECT_KEY_MAX, appendExchange, isThreadId, openThread, ownsKeptThread, recallSubjectExchanges, type RecalledExchange } from '@/lib/astrology/proConversationStore';
 import { formatAtomsForPrompt, loadMemberMemoryAtomsForPrompt } from '@/lib/maia/memoryAtomsLoader';
+import { houseSystemLabel } from '@/lib/astrology/proAstrologyKnowledge';
+import { extractShow, parseFocus, resolveFocus } from '@/lib/astrology/proAskFocus';
 import { loadSpiralState } from '@/lib/consciousness/spiralStatePersistence';
 import { spiralFieldLine } from '@/lib/astrology/proAskMaiaSections';
 
@@ -90,7 +92,7 @@ function allowed(memberId: string): boolean {
   return true;
 }
 
-const KEYS = ['section', 'subject', 'other', 'houseSystem', 'at', 'from', 'dayStart', 'direction', 'question', 'include', 'lifeContext', 'mode', 'view', 'point', 'personal', 'history', 'depth', 'ayanamsa', 'subjectKey', 'threadId', 'keep'];
+const KEYS = ['section', 'subject', 'other', 'houseSystem', 'at', 'from', 'dayStart', 'direction', 'question', 'include', 'lifeContext', 'mode', 'view', 'point', 'personal', 'history', 'depth', 'ayanamsa', 'subjectKey', 'threadId', 'keep', 'focus'];
 const DEEP_PARTS = ['four-pillars', 'maya', 'progressions'];
 
 export async function POST(request: NextRequest) {
@@ -134,6 +136,12 @@ export async function POST(request: NextRequest) {
   const view = isProAskView(input.view) ? input.view : undefined;
   if (input.point !== undefined && typeof input.point !== 'string') return proError(400, 'point_unsupported');
   if ((mode === 'mentor' || view || input.point !== undefined) && section === 'deep') return proError(400, 'unexpected_field');
+  // An aspect, declination pair or house in hand: shape here, found in the chart below.
+  const focusIn = parseFocus(input.focus);
+  if (focusIn === 'invalid') return proError(400, 'focus_unsupported');
+  if (focusIn && (section === 'deep' || section === 'biwheel' || section === 'composite' || section === 'vedic' || section === 'mayan' || section === 'four-pillars')) {
+    return proError(400, 'unexpected_field');
+  }
   if (input.ayanamsa !== undefined && !PRO_SYSTEMS_AYANAMSAS.includes(input.ayanamsa as AyanamsaType)) return proError(400, 'ayanamsa_unsupported');
   const ayanamsa = (input.ayanamsa ?? 'lahiri') as AyanamsaType;
   if (input.depth !== undefined && input.depth !== 'brief' && input.depth !== 'deep') return proError(400, 'depth_unsupported');
@@ -204,6 +212,12 @@ export async function POST(request: NextRequest) {
     const point = typeof input.point === 'string'
       ? chartBodies(first.chart).find((b) => b.name === input.point)?.name : undefined;
     if (input.point !== undefined && !point) return proError(400, 'point_unsupported');
+    // Only an item found in this chart may be named to MAIA as what is selected.
+    const parallels = focusIn?.kind === 'parallel' ? declinationPairs(calculateDeclinations(first.utc)) : [];
+    const focus = focusIn ? resolveFocus(focusIn, first.chart, parallels) ?? undefined : undefined;
+    if (focusIn && !focus) return proError(400, 'focus_unsupported');
+    // MAIA can point at the natal wheel when the answer is about the natal chart.
+    const canShow = section === 'natal' || section === 'transits' || section === 'progressed';
 
     const place = { lat: first.birth.location.lat, lng: first.birth.location.lng };
     const birthUtc = new Date(first.utc);
@@ -218,11 +232,17 @@ export async function POST(request: NextRequest) {
       return lines.join('\n');
     };
 
+    // One chart's facts: its cusps are named by the system they were cast in, and a
+    // question (not the deep reading) also carries the chart's Spiralogic view.
+    const houseLabel = houseSystemLabel(houseSystem);
+    const factsOf = (chart: typeof first.chart, heading: string) =>
+      chartFacts(chart, heading, { houseSystem: houseLabel, spiralogic: section !== 'deep' });
+
     let facts: string;
     if (section === 'progressed') {
-      facts = `${chartFacts(first.chart, 'Natal chart')}\n${await progressionPart()}`;
+      facts = `${factsOf(first.chart, 'Natal chart')}\n${await progressionPart()}`;
     } else if (section === 'deep') {
-      const parts = [chartFacts(first.chart, 'Natal chart')];
+      const parts = [factsOf(first.chart, 'Natal chart')];
       if (input.at !== undefined) {
         const sky = transitBodies(await calculateTransits(at));
         parts.push(transitFacts(transitToNatalAspects(sky, chartBodies(first.chart), 2), at.toISOString().slice(0, 10)));
@@ -242,8 +262,8 @@ export async function POST(request: NextRequest) {
       const transits = transitToNatalAspects(sky, chartBodies(first.chart), 2);
       // Natal includes transits only when the astrologer chose a date; Transits always does.
       facts = section === 'natal' && input.at === undefined
-        ? chartFacts(first.chart, 'Natal chart')
-        : `${chartFacts(first.chart, 'Natal chart')}\n${transitFacts(transits, at.toISOString().slice(0, 10))}`;
+        ? factsOf(first.chart, 'Natal chart')
+        : `${factsOf(first.chart, 'Natal chart')}\n${transitFacts(transits, at.toISOString().slice(0, 10))}`;
       // A broad question may draw the other systems in, as the deep reading does.
       if (include.includes('four-pillars')) {
         const fp = calculateFourPillars(new Date(first.utc), first.birth.date, first.birth.time.slice(0, 5), dayStart);
@@ -256,18 +276,19 @@ export async function POST(request: NextRequest) {
       facts = section === 'vedic' ? vedicFacts(systems.vedic) : mayanFacts(systems.mayan);
     } else if (section === 'biwheel' && second?.ok) {
       const contacts = crossAspects(chartBodies(first.chart), chartAsOuterRing(second.chart), 3);
-      facts = `${chartFacts(first.chart, 'First chart')}\n${chartFacts(second.chart, 'Second chart')}\n${contactFacts(contacts)}`;
+      facts = `${factsOf(first.chart, 'First chart')}\n${factsOf(second.chart, 'Second chart')}\n${contactFacts(contacts)}`;
     } else if (section === 'composite' && second?.ok) {
       const composite = compositeChart(first.chart, second.chart);
       if (!composite) return proError(422, 'composite_unavailable');
-      facts = chartFacts(composite, 'Composite chart (midpoints, equal houses from the composite Ascendant)');
+      facts = chartFacts(composite, 'Composite chart (midpoints, equal houses from the composite Ascendant)',
+        { houseSystem: houseSystemLabel('equal'), spiralogic: true });
     } else {
       const fp = calculateFourPillars(new Date(first.utc), first.birth.date, first.birth.time.slice(0, 5), dayStart);
       facts = fourPillarsFacts(fp, direction);
     }
 
     // What the open view adds to the facts, where MAIA can be given it.
-    if (view === 'aspects') facts += `\n${declinationFacts(calculateDeclinations(first.utc))}`;
+    if (view === 'aspects' || focusIn?.kind === 'parallel') facts += `\n${declinationFacts(calculateDeclinations(first.utc))}`;
     if (view === 'mayan') facts += `\n${mayaFacts(traditionalMaya(first.birth.date), 'Birth')}`;
 
     // What the astrologer has kept with MAIA, under each atom's own return consent.
@@ -310,7 +331,7 @@ export async function POST(request: NextRequest) {
     const deep = section === 'deep';
     const llm = await getLLMProvider().generateSimple({
       tier: deep ? 'deep' : 'core',
-      systemPrompt: deep ? proDeepSystemPrompt(facts, lifeContext || null) : proAskSystemPrompt(section, facts, { mode, view, point, depth, continuing: history.length > 0, personal: personal ? { field, kept } : undefined, ownChart: input.subject === 'own', keeping: Boolean(keep && subjectKey), recalled }),
+      systemPrompt: deep ? proDeepSystemPrompt(facts, lifeContext || null) : proAskSystemPrompt(section, facts, { mode, view, point, focus, canShow, depth, continuing: history.length > 0, personal: personal ? { field, kept } : undefined, ownChart: input.subject === 'own', keeping: Boolean(keep && subjectKey), recalled }),
       messages: [
         ...history.flatMap((turn) => [{ role: 'user' as const, content: turn.q }, { role: 'assistant' as const, content: turn.a }]),
         { role: 'user', content: question },
@@ -325,7 +346,11 @@ export async function POST(request: NextRequest) {
     if (!(await proOwnerStillCurrent(request, owner.memberId))) return proError(401, 'session_changed');
     // Privacy: record only that a question was answered, never its content.
     console.log('[astrology/pro/ask] answered');
-    const answer = plainAnswer(llm.text || '');
+    // The SHOW line becomes checked highlights and leaves the answer before it is
+    // shown, kept or carried; it is removed even where highlights are not offered.
+    const shown = extractShow(llm.text || '', first.chart);
+    const show = canShow && !deep ? shown.show : [];
+    const answer = plainAnswer(shown.answer);
     if (!answer) return proError(503, 'no_answer');
     // A life story that mentions risk does not stop the reading; it opens with where to turn.
     const contextConcern = deep && lifeContext && (thirdPersonConcern(lifeContext) ||
@@ -347,7 +372,7 @@ export async function POST(request: NextRequest) {
         keptFields = { kept: false };
       }
     }
-    return NextResponse.json({ answer: finalAnswer, ...keptFields, ...(personal ? { keptUsed: keptCount } : {}), ...(recalled.length ? { recalledUsed: recalled.length } : {}) },
+    return NextResponse.json({ answer: finalAnswer, ...(show.length ? { show } : {}), ...keptFields, ...(personal ? { keptUsed: keptCount } : {}), ...(recalled.length ? { recalledUsed: recalled.length } : {}) },
       { headers: PRO_RESPONSE_HEADERS });
   } catch {
     // Exception text may contain birth inputs; never log or return it.

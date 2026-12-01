@@ -25,13 +25,16 @@ function formatDeclination(value: number): string {
 }
 
 export default function ProAspectGrid({
-  chart, declinations, onSelectBody, showDeclinations = true,
+  chart, declinations, onSelectBody, onSelectAspect, onSelectParallel, showDeclinations = true,
 }: {
   chart: BirthChart;
   /** False where declinations are never available, such as a shared client chart. */
   showDeclinations?: boolean;
   declinations: readonly Declination[] | null;
   onSelectBody: (name: string) => void;
+  /** Select an aspect (and take it to MAIA). Absent where there is no conversation, such as a shared chart. */
+  onSelectAspect?: (a: string, b: string, type: string) => void;
+  onSelectParallel?: (a: string, b: string, type: string) => void;
 }) {
   const [tab, setTab] = usePanelState<'grid' | 'declinations'>('aspectgrid.tab', 'grid');
   // Bodies, then the Ascendant and Midheaven as the last two rows.
@@ -70,15 +73,24 @@ export default function ProAspectGrid({
                 <tr key={row.name}>
                   {bodies.slice(0, r).map((col) => {
                     const aspect = byPair.get(`${row.name}|${col.name}`);
+                    const title = aspect ? `${row.name} ${aspect.type} ${col.name} · orb ${aspect.orb.toFixed(2)}°` : `${row.name} – ${col.name}: no reported aspect`;
+                    const glyph = aspect && (
+                      <>
+                        {ASPECT_GLYPH[aspect.type] || '•'}
+                        <small>{aspect.orb.toFixed(0)}°</small>
+                      </>
+                    );
                     return (
-                      <td key={col.name}
-                        title={aspect ? `${row.name} ${aspect.type} ${col.name} · orb ${aspect.orb.toFixed(2)}°` : `${row.name} – ${col.name}: no reported aspect`}>
-                        {aspect && (
-                          <span style={{ color: ASPECT_COLOR[aspect.type] || '#cfd8db' }}>
-                            {ASPECT_GLYPH[aspect.type] || '•'}
-                            <small>{aspect.orb.toFixed(0)}°</small>
-                          </span>
-                        )}
+                      <td key={col.name} title={title}>
+                        {aspect && (onSelectAspect ? (
+                          <button type="button" className={styles.cell} style={{ color: ASPECT_COLOR[aspect.type] || '#cfd8db' }}
+                            aria-label={`${title}. Select and talk with MAIA about it`}
+                            onClick={() => onSelectAspect(aspect.planet1, aspect.planet2, aspect.type)}>
+                            {glyph}
+                          </button>
+                        ) : (
+                          <span style={{ color: ASPECT_COLOR[aspect.type] || '#cfd8db' }}>{glyph}</span>
+                        ))}
                       </td>
                     );
                   })}
@@ -91,7 +103,7 @@ export default function ProAspectGrid({
               ))}
             </tbody>
           </table>
-          <p className={styles.note}>Hover a cell for the exact orb. Click a glyph to focus that body on the wheel.</p>
+          <p className={styles.note}>Hover a cell for the exact orb. Click a glyph to focus that body on the wheel{onSelectAspect ? ', or an aspect to talk with MAIA about it' : ''}.</p>
         </div>
       )}
 
@@ -116,7 +128,15 @@ export default function ProAspectGrid({
             {pairs.length === 0 ? <p className={styles.note}>None.</p> : (
               <ul className={styles.pairs}>
                 {pairs.map((p) => (
-                  <li key={`${p.a}-${p.b}`}>{p.a} {p.type} {p.b} <span className={styles.num}>{p.orb.toFixed(2)}°</span></li>
+                  <li key={`${p.a}-${p.b}`}>
+                    {onSelectParallel ? (
+                      <button type="button" className={styles.pairButton}
+                        aria-label={`${p.a} ${p.type} ${p.b}, orb ${p.orb.toFixed(2)}°. Select and talk with MAIA about it`}
+                        onClick={() => onSelectParallel(p.a, p.b, p.type)}>
+                        {p.a} {p.type} {p.b} <span className={styles.num}>{p.orb.toFixed(2)}°</span>
+                      </button>
+                    ) : <>{p.a} {p.type} {p.b} <span className={styles.num}>{p.orb.toFixed(2)}°</span></>}
+                  </li>
                 ))}
               </ul>
             )}
