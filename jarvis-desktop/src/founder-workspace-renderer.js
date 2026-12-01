@@ -264,6 +264,7 @@ function render() {
   if (!state.vm) { $main.innerHTML = '<div class="loading">Reading live governed state…</div>'; renderEvidence(); return; }
   const views = { today: renderToday, work: renderWork, graph: renderGraph, monitor: renderMonitor, system: renderSystem };
   $main.innerHTML = `<div class="wrap">${views[state.view]()}</div>`;
+  if (window.JarvisTalk) window.JarvisTalk.mount();
   renderEvidence();
 }
 
@@ -439,6 +440,7 @@ function renderWork() {
     conversation=workConversation(ctx);
   }
   return `<div class="eyebrow">Work · Kelly + partners</div><h1>This is where we work.</h1><p class="lede">Tell JARVIS what you want to investigate, prepare, change, or prepare for release. Your words become governed intent and a bounded plan before anything runs. Local reasoning requires a separate explicit gesture.</p>
+    <div id="talkPanel"></div>
     ${renderB6Room()}
     <section class="section"><h2>Current field context</h2>${conversation}</section>
     <section class="section"><h2>Your AI partners</h2><div class="grid2"><div class="card"><h3>JARVIS · local</h3><p>Live here now: governed intent, bounded planning, local reasoning, evidence and programme context.</p></div><div class="card"><h3>MAIA · ChatGPT · Claude Code</h3><p>B6R1 can now accept bounded local handoff receipts from these partners when one exists for the current field. A handoff is orientation only: it does not become repository evidence and grants no authority.</p></div></div></section>

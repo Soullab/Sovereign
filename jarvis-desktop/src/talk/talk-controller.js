@@ -1,0 +1,188 @@
+'use strict';
+// JARVIS talk controller — the only place that joins ears, mind, voice and the
+// brief hand-off. Everything privileged happens here in MAIN; the renderer sends
+// words, audio bytes, a listen id, or a brief id, and nothing else.
+//
+// Rules held here:
+//   V-2  Spoken and typed words enter through ONE door: ask({ text }). Listening
+//        only turns audio into text and hands it back to be shown; the renderer
+//        then asks with that text exactly as if it had been typed. ask() has no
+//        notion of where the words came from.
+//   V-2  "Stop" (spoken or typed) and the Stop button always stop.
+//   V-1  The only outward act is opening a main-composed brief in Claude Code's
+//        new-session box, by brief id, after a click. Nothing is sent, executed,
+//        or launched; Kelly presses Send in Claude Code himself.
+//   #1974 gate 3  The microphone opens only when the talk gate says no speech
+//        process is alive. A stop whose exit is not observed in time leaves
+//        listening refused (fail closed).
+
+const { createTalkGate } = require('./talk-gate.js');
+const SHAPE = require('./reply-shape.js');
+
+const MAX_TEXT = 2000;
+const MAX_BRIEFS = 20;
+const CLAUDE_CODE_NEW = 'claude://code/new';
+
+function createTalkController(deps) {
+  const gate = deps.gate || createTalkGate();
+  const { stt, thinker, speaker } = deps;
+  const getStanding = deps.getStanding || (async () => '');
+  const openExternal = deps.openExternal;
+  const emit = deps.emit || (() => {});
+  const stopTimeoutMs = deps.stopTimeoutMs ?? 1500;
+  const setTimer = deps.setTimeout || setTimeout;
+
+  let child = null;            // the live playback process, if any
+  let history = [];            // this window's conversation, in memory only
+  let note = null;             // a plain-language note about the last voice attempt
+  const briefs = new Map();    // brief_id -> brief (main-composed)
+  let briefSeq = 0;
+
+  const publish = () => {
+    const s = { ...gate.snapshot(), note };
+    emit(s);
+    return s;
+  };
+
+  function state() { return { ...gate.snapshot(), note }; }
+
+  async function availability() {
+    const [voice] = await Promise.all([speaker.availability()]);
+    return {
+      ears: stt.availability(),
+      mind: thinker.keyAvailability(),
+      voice,
+    };
+  }
+
+  function listenBegin() {
+    const r = gate.beginListen();
+    publish();
+    return r;
+  }
+
+  function listenCancel() {
+    gate.cancelListen();
+    return publish();
+  }
+
+  // Audio → text only. Returns the transcript to be shown; it does NOT think.
+  async function listenEnd(req) {
+    const id = req && typeof req === 'object' ? req.listen_id : null;
+    const ended = gate.endListen(id);
+    if (!ended.ok) { publish(); return { ok: false, reason: ended.reason }; }
+    publish();
+    const wav = req.wav;
+    const buf = Buffer.isBuffer(wav) ? wav : (wav instanceof Uint8Array ? Buffer.from(wav) : null);
+    const result = await stt.transcribe(buf);
+    gate.transcribed();
+    publish();
+    return result.ok ? { ok: true, text: result.text } : { ok: false, reason: result.reason };
+  }
+
+  function stop() {
+    const r = gate.requestStop();
+    if (r.kill && child) {
+      const c = child;
+      try { c.kill('SIGKILL'); } catch { /* exit or the timeout below decides */ }
+      setTimer(() => {
+        if (child === c) { gate.stopTimedOut(); note = 'Speech stop could not be confirmed, so listening stays off. Close and reopen JARVIS if this persists.'; publish(); }
+      }, stopTimeoutMs);
+    }
+    note = null;
+    return publish();
+  }
+
+  function rememberBrief(brief) {
+    if (!brief) return null;
+    const id = `b${++briefSeq}-${Date.now().toString(36)}`;
+    briefs.set(id, brief);
+    while (briefs.size > MAX_BRIEFS) briefs.delete(briefs.keys().next().value);
+    return id;
+  }
+
+  async function speak(reply, generation) {
+    const synth = await speaker.synthesize(SHAPE.speechText(reply));
+    if (!synth.ok) { note = synth.reason; publish(); return; }
+    const began = gate.beginSpeaking(generation);
+    if (!began.ok) { publish(); return; }
+    let c;
+    try {
+      c = speaker.play(synth.audio);
+    } catch {
+      gate.speechExited();
+      note = 'George\'s voice could not play on this Mac.';
+      publish();
+      return;
+    }
+    child = c;
+    const exited = () => {
+      if (child === c) child = null;
+      gate.speechExited();
+      publish();
+    };
+    c.once('exit', exited);
+    c.once('error', exited);
+    publish();
+  }
+
+  // THE one door for words, whether Kelly spoke or typed them (V-2).
+  async function ask(req) {
+    const text = String(req && typeof req === 'object' ? req.text || '' : '').trim().slice(0, MAX_TEXT);
+    if (!text) return { ok: false, reason: 'Say or type something first.' };
+    if (SHAPE.isStopUtterance(text)) { stop(); return { ok: true, stopped: true }; }
+
+    const began = gate.beginThinking();
+    if (!began.ok) return { ok: false, reason: began.reason };
+    note = null;
+    publish();
+    let result;
+    try {
+      const standing = await getStanding();
+      result = await thinker.think({ text, history, standing });
+    } finally {
+      gate.endThinking();
+      publish();
+    }
+    if (!result.ok) return { ok: false, reason: result.reason, code: result.code };
+
+    const reply = result.reply;
+    history = [...history, { role: 'user', content: `Kelly says: ${text}` }, { role: 'assistant', content: JSON.stringify(reply) }].slice(-24);
+    const briefId = rememberBrief(reply.brief);
+    const willSpeak = began.generation === gate.generation;
+    if (willSpeak) speak(reply, began.generation).catch(() => { note = 'George\'s voice failed for this reply.'; publish(); });
+    return { ok: true, reply, brief_id: briefId, spoken: willSpeak ? 'starting' : 'stopped' };
+  }
+
+  function briefUrl(brief) {
+    return `${CLAUDE_CODE_NEW}?q=${encodeURIComponent(SHAPE.briefMarkdown(brief))}`;
+  }
+
+  // V-1: open the main-composed brief in a new Claude Code session box. The
+  // renderer names a brief id only; it cannot supply text or a URL.
+  async function openBrief(req) {
+    const id = req && typeof req === 'object' ? req.brief_id : null;
+    const brief = typeof id === 'string' ? briefs.get(id) : null;
+    if (!brief) return { ok: false, reason: 'That brief is no longer available. Ask JARVIS again.' };
+    const url = briefUrl(brief);
+    if (!url.startsWith(`${CLAUDE_CODE_NEW}?q=`)) return { ok: false, reason: 'Refused.' };
+    await openExternal(url);
+    return { ok: true, markdown: SHAPE.briefMarkdown(brief) };
+  }
+
+  function forget() {
+    history = [];
+    briefs.clear();
+    return publish();
+  }
+
+  // Window closing / app quitting: nothing keeps speaking or listening.
+  function shutdown() {
+    gate.requestStop();
+    if (child) { try { child.kill('SIGKILL'); } catch { /* ignore */ } }
+  }
+
+  return { state, availability, listenBegin, listenEnd, listenCancel, ask, stop, openBrief, forget, shutdown, briefUrl, gate };
+}
+
+module.exports = { createTalkController, CLAUDE_CODE_NEW };

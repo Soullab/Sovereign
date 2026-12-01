@@ -158,6 +158,24 @@ export const RATIFIED_INVOKE_CHANNELS = [
       'Submit ONE bounded task shape, validated by capability-form. C3 remains ' +
       'routed_not_executed — Desktop does not invoke Claude.',
   },
+  {
+    channel: 'jarvis:talk',
+    ratified_in: 'Founder ruling "Yes, start the build" 2026-12-01, #1913 (issuecomment-7313576285); rules V-1/V-2; #1974 gate 3',
+    purpose:
+      'First talking version of JARVIS. (1) Required: the founder witnessed that Desktop was never usable ' +
+      'for a non-programmer and asked to talk with JARVIS out loud. (2) Authorized: the ruling opens hold-to-talk ' +
+      'with on-device speech-to-text, Claude thinking, local Kokoro bm_george speech, and a brief opened in ' +
+      'Claude Code where the founder presses Send. (3) Minimal: ONE channel with a fixed verb set (state, ' +
+      'availability, listen-begin, listen-end, listen-cancel, ask, stop, open-brief, forget); the preload ' +
+      'forwards only words, WAV bytes with the listen id MAIN issued, or a brief id MAIN issued. (4) Validated: ' +
+      'MAIN owns the talk gate (no microphone while a speech process is alive; a stop whose exit is not observed ' +
+      'leaves listening refused), the fixed local whisper-cli and model paths, the loopback-only Kokoro URL, the ' +
+      'Keychain-held Anthropic key (never crossing IPC), and the only outward act: shell.openExternal of a ' +
+      'claude://code/new?q=<MAIN-composed brief> URL, from src/talk/talk-ipc.js, never from main.js. ' +
+      '(5) Compatible: spoken and typed words enter the same ask() door (V-2); no reply field can approve, execute, ' +
+      'launch a worker, or name a path; a spoken yes approves nothing. Not opened: hands-free listening, barge-in, ' +
+      'Desktop execution or worker launch, member data, deploy, notarized release.',
+  },
 ];
 
 /** Channels MAIN may push to the renderer. */
@@ -168,6 +186,13 @@ export const RATIFIED_PUSH_CHANNELS = [
     purpose:
       'Broadcast a rebind so every window redraws from the new resolution rather than from anything ' +
       'it remembered. Carries state outward only; nothing crosses inward.',
+  },
+  {
+    channel: 'jarvis:talk-state',
+    ratified_in: 'Founder ruling 2026-12-01, #1913 (with jarvis:talk)',
+    purpose:
+      'Tell the founder window when speech ends or a stop is confirmed or unconfirmed, so the Talk button ' +
+      'shows truthfully whether listening is allowed. Carries the talk gate snapshot outward only.',
   },
 ];
 

@@ -5,10 +5,12 @@
     "description": "Canonical provider-adapter layer. The ONLY files that should newly import @anthropic-ai/sdk are SovereignRouter-backed adapters. New additions here are load-bearing architectural decisions and require explicit PR review.",
     "files": [
       "lib/ai/claudeClient.ts",
-      "lib/ai/structured/anthropicStructuredAdapter.ts"
+      "lib/ai/structured/anthropicStructuredAdapter.ts",
+      "jarvis-desktop/src/talk/claude-thinker.js"
     ],
     "notes": {
-      "lib/ai/structured/anthropicStructuredAdapter.ts": "AIN-STRUCTURED-INFERENCE-SEAM-01. The structured-inference counterpart to claudeClient: the only vendor-facing file in lib/ai/structured. It translates a provider-neutral StructuredRequest into Anthropic wire params and decides nothing \u2014 no model policy, no retry, no fallback. Routing and the non-fallbackable ruling live in lib/ai/structured/router.ts. Added so cognitive surfaces needing tool contracts stop importing the SDK one at a time."
+      "lib/ai/structured/anthropicStructuredAdapter.ts": "AIN-STRUCTURED-INFERENCE-SEAM-01. The structured-inference counterpart to claudeClient: the only vendor-facing file in lib/ai/structured. It translates a provider-neutral StructuredRequest into Anthropic wire params and decides nothing \u2014 no model policy, no retry, no fallback. Routing and the non-fallbackable ruling live in lib/ai/structured/router.ts. Added so cognitive surfaces needing tool contracts stop importing the SDK one at a time.",
+      "jarvis-desktop/src/talk/claude-thinker.js": "JARVIS-DESKTOP-TALK-01, founder ruling 'Yes, start the build' 2026-12-01 (#1913 issuecomment-7313576285). JARVIS Desktop is a separate Electron app (not MAIA's runtime) and cannot import lib/ai/sovereignRouter. This is its ONLY vendor-facing file: one structured Messages call (claude-opus-5-5, fixed reply schema, no tools) for the founder's development conversation. No member data, no MAIA cognition. Key from Keychain item soullab.anthropic.api; never logged or crossing IPC. Flagged for explicit PR review."
     }
   },
   "operational": {
