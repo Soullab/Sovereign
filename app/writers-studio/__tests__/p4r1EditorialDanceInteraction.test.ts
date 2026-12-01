@@ -565,6 +565,52 @@ describe('an act chosen at a gate continues once the writer has answered (founde
     expect(props.onSend).toHaveBeenCalledTimes(1);
   });
 
+  /* Re-walk 2026-12-01 + independent review: a request made while MAIA is mid-reply is held by the Write view. Here, on the
+     REAL panel: it is not sent while she is busy, the writer is told and can call it back, and it goes exactly once after. */
+  const heldBusy = () => container.querySelector('[data-held-while-busy]');
+  const busyRequest = (key: number) => base({
+    sessionPosture: { resolved: true, sanctuary: false },
+    maiaRelationship: undefined,
+    busy: true,
+    requestedAct: { key, label: 'Show me an edit', prompt: 'Suggest an edit for this exact passage.', options: { proposalPolicy: 'allow', proposalRequested: true } },
+    onRequestedActTaken: jest.fn(),
+  });
+
+  it('a request that arrives while MAIA is busy is not sent, says it will continue, and goes exactly once when she is free', () => {
+    let props = busyRequest(21);
+    const draw = () => act(() => root.render(React.createElement(EditorialDancePanel, props)));
+    draw();
+    expect(props.onSend).not.toHaveBeenCalled();
+    expect(heldBusy()?.textContent).toContain('When I’ve finished, I’ll continue with “Show me an edit”.');
+    props = { ...props, requestedAct: null, busy: false };
+    draw();
+    expect(props.onSend).toHaveBeenCalledTimes(1);
+    expect(heldBusy()).toBeNull();
+    draw();
+    expect(props.onSend).toHaveBeenCalledTimes(1);
+  });
+
+  it('“Don’t continue” on a request held while MAIA is busy cancels it: nothing is sent when she is free', () => {
+    let props = busyRequest(22);
+    const draw = () => act(() => root.render(React.createElement(EditorialDancePanel, props)));
+    draw();
+    act(() => (container.querySelector('[data-held-while-busy-cancel]') as HTMLButtonElement).click());
+    expect(heldBusy()).toBeNull();
+    props = { ...props, requestedAct: null, busy: false };
+    draw();
+    expect(props.onSend).not.toHaveBeenCalled();
+  });
+
+  it('a request held while busy never goes under Sanctuary, and the busy notice gives way to the gate', () => {
+    let props = busyRequest(23);
+    const draw = () => act(() => root.render(React.createElement(EditorialDancePanel, props)));
+    draw();
+    props = { ...props, requestedAct: null, busy: false, sessionPosture: { resolved: true, sanctuary: true } };
+    draw();
+    expect(props.onSend).not.toHaveBeenCalled();
+    expect(heldBusy()).toBeNull();
+  });
+
   it('runs a request from the Write menu at once when the gates are already answered, and only once', () => {
     const onRequestedActTaken = jest.fn();
     let props = base({

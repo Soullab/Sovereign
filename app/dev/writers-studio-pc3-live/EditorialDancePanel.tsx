@@ -631,12 +631,22 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
     void Promise.resolve(props.onOpenWithMaia?.()).then((sent) => { if (sent === false) setOpeningDeclined(true); });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [conversationKey, openingWanted, postureBlocksEditorial, relationshipBlocks, choiceBlocks, props.busy, threadIsEmpty, props.openingFailure, heldAct, props.requestedAct, props.pendingQuestion]);
-  const heldNotice = heldAct ? (
+  /* A request held only because MAIA is mid-reply (every gate already answered). The gate notice below is not shown on most of
+     this path and its words ("When you've answered…") would be wrong for it, so without this the writer saw only "MAIA is
+     reading…" and then their request went by itself, with no way to call it back (independent review 2026-12-01). Each layout
+     shows exactly one of the two notices. */
+  const heldWhileBusy = heldAct && props.busy && !postureBlocksEditorial && !relationshipBlocks && !choiceBlocks ? (
+    <p className="p4r1-dance-held" role="status" data-held-while-busy>
+      When I’ve finished, I’ll continue with “{heldAct.label}”.{' '}
+      <button type="button" data-held-while-busy-cancel onClick={() => setHeldAct(null)}>Don’t continue</button>
+    </p>
+  ) : null;
+  const heldNotice = heldWhileBusy ?? (heldAct ? (
     <p className="p4r1-dance-held" role="status" data-held-act>
       When you’ve answered, I’ll continue with “{heldAct.label}”.{' '}
       <button type="button" onClick={() => setHeldAct(null)}>Don’t continue</button>
     </p>
-  ) : null;
+  ) : null);
   const keepWriting = props.onBackToPage ? (
     <button type="button" data-gate-keep-writing onClick={() => { setHeldAct(null); props.onBackToPage?.(); }}>Just keep writing</button>
   ) : null;
@@ -1109,6 +1119,7 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
             <li className="ws-stage-turn is-writer is-pending" data-turn-speaker="author" data-pending-turn><p>{pending}</p></li>
           ) : null}
           {props.busy && !choiceBlocks ? <li className="ws-stage-turn is-maia is-thinking" aria-live="polite">MAIA is reading…</li> : null}
+          {heldWhileBusy ? <li className="ws-stage-turn is-maia">{heldWhileBusy}</li> : null}
           {appliedUndoUnshown ? (
             // The writer's own applied wording appears on no MAIA option, so no
             // option row can carry its Undo (#1800, production re-walk 2026-12-01).
@@ -1172,6 +1183,7 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
               <span className="p4r1-eyebrow">Your conversation</span>
               <FocusConversation turns={conversation} pending={props.pendingQuestion} latestAction={props.busy || props.message ? null : replyAction} />
               {props.busy ? <p className="p4r1-dance-status" role="status">MAIA is with the passage…</p> : null}
+              {heldWhileBusy}
               {props.message ? <p className="p4r1-dance-status" role="status">{props.message}</p> : null}
             </>
           ) : (
@@ -1216,6 +1228,7 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
   return (
     <section className="p4r1-dance" data-editorial-dance>
       {noticeLine}
+      {heldWhileBusy}
       {props.showOriginal !== false ? (
         <div className="p4r1-dance-original">
           <div>
