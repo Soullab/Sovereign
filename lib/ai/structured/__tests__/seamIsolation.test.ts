@@ -27,10 +27,10 @@ const src = (p: string) => strip(readFileSync(join(ROOT, p), 'utf8'));
  * overload-protection amendment deliberately changes modelService.ts and
  * claudeClient.ts (turn cancellation; fallback only with a free local slot),
  * each behind its own flag, off by default. sovereignRouter.ts and types.ts are
- * unchanged. The pin moves to that LC-5 head, not to an arbitrary later tip.
+ * unchanged. The pin moves to the LC-5 head after review fixes, not to an arbitrary later tip.
  * The LC-5 PR must be merged with a merge commit so this SHA stays reachable.
  */
-const CANONICAL = '1e3200cf7a5e8ca57fac3b2894edcd9b5577748c';
+const CANONICAL = 'b8e73cee701dd6373ce442c2aeeae42d9904ef5a';
 
 describe('only the adapter may name the vendor', () => {
   it('the neutral types import no SDK', () => {
