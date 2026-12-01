@@ -13,6 +13,7 @@ export type Reach =
   | { kind: 'offer'; action: StudioActionId }          // MAIA may offer it; the writer's click performs it
   | { kind: 'conversation' }                           // the control is itself a way of asking her
   | { kind: 'doorway' }                                // a control that only reveals others; lawful only while every capability behind it is reachable
+  | { kind: 'authorship'; ruling: string }             // the writer's own act of authorship, exempt from the rule by a recorded founder ruling; MAIA never performs or offers it
   | { kind: 'defect'; note: string };                  // not reachable through her yet: a defect against the rule
 
 export type DevelopCapability = {
@@ -64,7 +65,7 @@ export const DEVELOP_CAPABILITIES: readonly DevelopCapability[] = [
   { key: 'examples', what: 'answer an example MAIA gave: Lighter / Deeper (pressed words only), Try this on my page (she proposes it as a passage edit the writer applies), Not this one (sends nothing)',
     controls: ['data-example-lighter', 'data-example-deeper', 'data-example-try-on-page', 'data-example-set-aside-button'], reach: { kind: 'conversation' } },
   { key: 'keep-my-words', what: 'Keep my words: the writer’s own message goes onto their page, exactly as written', controls: ['data-keep-words-button'],
-    reach: { kind: 'defect', note: 'Neither an offer MAIA makes nor a way of asking her: by the 2026-11-23 design it is the writer’s own act, with no MAIA authorship. Listed openly; whether the rule exempts it is the founder’s ruling (recorded 2026-12-01).' } },
+    reach: { kind: 'authorship', ruling: 'Founder ruling 2026-12-01 (Kelly, in session: "Yes, exempt"): Keep my words is the writer’s own act of authorship and is exempt from the ask-MAIA rule. MAIA neither offers nor performs it.' } },
   { key: 'more', what: 'the one quiet More on the stage and in the conversation', controls: ['data-develop-more', 'data-conversation-more'], reach: { kind: 'doorway' } },
   { key: 'tools-size', what: 'resize or fold the All-tools panel under the chapter (layout only; reveals nothing new)', controls: ['data-develop-tools-splitter', 'data-develop-tools-fold'], reach: { kind: 'doorway' } },
 ];

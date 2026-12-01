@@ -48,6 +48,12 @@ it('no open defects: every capability is reachable by asking MAIA (14 recorded 2
   expect(DEVELOP_ASKABLE_DEFECTS.map((d) => d.key)).toEqual([]);
 });
 
+it('an exemption is a named founder ruling, never a convenience: exactly the acts of authorship ruled exempt', () => {
+  const exempt = DEVELOP_CAPABILITIES.filter((c) => c.reach.kind === 'authorship');
+  expect(exempt.map((c) => c.key)).toEqual(['keep-my-words']); // adding one here without a ruling fails this line
+  for (const c of exempt) expect((c.reach as { ruling: string }).ruling).toMatch(/Founder ruling \d{4}-\d{2}-\d{2}/);
+});
+
 it('a doorway (More) is lawful only while nothing behind it is a defect', () => {
   const doors = DEVELOP_CAPABILITIES.filter((c) => c.reach.kind === 'doorway');
   expect(doors.length === 0 || DEVELOP_ASKABLE_DEFECTS.length === 0).toBe(true);
