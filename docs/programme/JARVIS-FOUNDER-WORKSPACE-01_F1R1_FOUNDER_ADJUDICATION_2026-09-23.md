@@ -1,5 +1,7 @@
 # JARVIS-FOUNDER-WORKSPACE-01 / F1R1 — Founder Adjudication (2026-09-23)
 
+**Supersedes:** `JARVIS-FOUNDER-WORKSPACE-01_F0_FOUNDER_ADJUDICATION_2026-09-23.md`, `JARVIS-FOUNDER-WORKSPACE-01_F1_FOUNDER_ADJUDICATION_2026-09-23.md` — same-day succession for programme-state ordering (R-S1), founder-approved 2026-12-01. Status succession only: earlier records stay preserved and their content is not withdrawn.
+
 **Disposition:** exact repaired lineage `8349aa5d8c29b5862dd0861cfc7cb9c51cb9bd2d` → `0858331d63cfb85146e7e72dcd5a6b4a25d75b12` → `7a730f16cb85d98a7b6c042b232b499606e8b03d` accepted as **F1R1 MECHANICAL PASS · ALL AUTHORIZED TRUTHFULNESS REPAIRS PRESENT · CONTAINMENT PRESERVED · EXPERIENTIAL FOUNDER WALK NOT YET SPENT · F1 NOT CLOSED · F2 NOT OPEN.**
 Current canonical independently observed by the founder: `840194ba859bd5a497fc939c94329ee972ca3f80`. The canonical advance after the F1 census is recorded rather than silently rebound into the fixture.
 
