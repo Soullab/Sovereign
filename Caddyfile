@@ -41,6 +41,12 @@
     @r7017_outside_admin {
         path /api/admin /api/admin/* /admin /admin/* /labtools/admin /labtools/admin/* /labtools/gifts /labtools/gifts/* /api/labtools/gifts /api/labtools/gifts/* /api/content/pipeline /api/content/pipeline/* /api/content/distribution /api/content/distribution/*
         not remote_ip 100.64.0.0/10 192.168.4.0/24 127.0.0.1/32 ::1/128
+        # MKT-CC-02 (founder ruling 2026-11-30): the marketing roadmap, exactly these two
+        # paths, is reachable from outside so the operations role can use it without
+        # Tailscale. The application accepts personal founder/cto/operations member
+        # sessions only there and refuses the shared admin password. Every other admin
+        # path stays LAN/Tailscale-only.
+        not path /admin/marketing-roadmap /api/admin/marketing-roadmap
     }
     handle @r7017_outside_admin {
         respond "Forbidden" 403 {

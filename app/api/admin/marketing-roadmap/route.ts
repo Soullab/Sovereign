@@ -27,9 +27,23 @@ const MARKETING_ROADMAP_ROLES: AdminRole[] = ['founder', 'cto', 'operations'];
 
 const NO_STORE = { 'Cache-Control': 'no-store' };
 
+/**
+ * MKT-CC-02: this route is reachable from the public internet (Caddy exempts exactly
+ * /admin/marketing-roadmap and /api/admin/marketing-roadmap from the LAN/Tailscale-only
+ * admin rule). So it accepts personal member sessions only: the shared admin password
+ * identifies no one and must not be guessable from outside, for reading or writing.
+ */
+function sharedPasswordRefused() {
+  return NextResponse.json(
+    { error: 'Sign in with your own founder, CTO or operations account. The shared admin password is not accepted here.' },
+    { status: 403, headers: { 'Cache-Control': 'no-store' } },
+  );
+}
+
 export async function GET(req: NextRequest) {
   const auth = await checkAdminAuth(req, MARKETING_ROADMAP_ROLES);
   if (!auth.authed) return adminUnauthorized();
+  if (auth.via !== 'member' || !auth.memberId) return sharedPasswordRefused();
 
   // Shared progress fails loudly: the page says it's unavailable rather than showing
   // an empty board that looks like "nothing done".
@@ -63,9 +77,7 @@ function bad(message: string, status = 400) {
 export async function PATCH(req: NextRequest) {
   const auth = await checkAdminAuth(req, MARKETING_ROADMAP_ROLES);
   if (!auth.authed) return adminUnauthorized();
-  if (auth.via !== 'member' || !auth.memberId) {
-    return bad('Sign in with your own admin account to change shared progress. The shared password cannot.', 403);
-  }
+  if (auth.via !== 'member' || !auth.memberId) return sharedPasswordRefused();
 
   let body: Record<string, unknown>;
   try {

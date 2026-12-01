@@ -35,7 +35,7 @@ type LabProvider = 'openai' | 'kokoro' | 'sesame' | 'pplex';
 const LAB_PROVIDERS: LabProvider[] = ['openai', 'kokoro', 'sesame', 'pplex'];
 
 export async function POST(req: NextRequest) {
-  if (!isAdminRequest(req)) {
+  if (!(await isAdminRequest(req))) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
