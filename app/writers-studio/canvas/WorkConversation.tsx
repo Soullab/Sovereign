@@ -921,8 +921,10 @@ function ScopedWorkConversation({
                 {answerReadSentence(answerRead.read)}
               </StudioText>
             ) : null}
-            {/* Every example keeps its choices, not only the latest reply's: editorial proposals remain available across later
-                turns (founder directive 2026-12-01, #1800 comment 7326127161). Each names its own turn to the server. */}
+            {/* An example stays reachable after later turns (founder directive 2026-12-01, #1800 comment 7326127161): under an
+                older reply the writer keeps the two choices that name THAT reply, "Try this on my page" and "Not this one".
+                Lighter and Deeper, and the level line, stay under the latest reply only: they ask for a NEW example in the
+                current conversation and carry no turn, so under an older example they would act on something else and relabel it. */}
             {t.speaker === 'maia' && containsExample(t.body) && setAsideExamples.has(t.index) ? (
               <StudioText role="metadata" tone="quiet" as="p" data-example-set-aside={t.index}>
                 Set aside. Nothing was changed, and nothing was sent to MAIA.
@@ -942,24 +944,34 @@ function ScopedWorkConversation({
               const busy = pending !== null || mode.kind === 'blocked';
               const buttonStyle = { background: 'transparent', border: `1px solid ${RULE.soft}`, borderRadius: RADIUS.sm,
                 padding: `${SPACE.hairline}px ${SPACE.tight}px`, cursor: 'pointer', color: INK.secondary } as const;
+              const isLatestReply = t.index === latestMaiaIndex;
               return (
-                <div data-example-level={exampleLatitude} role="group" aria-label="How much an example may change your words"
+                <div {...(isLatestReply ? { 'data-example-level': exampleLatitude } : { 'data-example-earlier': t.index })} role="group"
+                  aria-label={isLatestReply ? 'How much an example may change your words' : 'This earlier example'}
                   style={{ marginTop: SPACE.snug, border: `1px solid ${RULE.soft}`, borderRadius: RADIUS.sm, padding: SPACE.snug, maxWidth: '64ch' }}>
-                  <StudioText role="panelLabel" as="p" style={{ margin: 0 }}>
-                    How much this example may change your words: <strong>{band.label}</strong>
-                  </StudioText>
-                  <StudioText role="metadata" tone="secondary" as="p" style={{ margin: `${SPACE.hairline}px 0 0` }}>
-                    {band.description}
-                  </StudioText>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: SPACE.tight, marginTop: SPACE.hairline }}>
-                    <button type="button" data-example-lighter="true" disabled={busy || lighter === exampleLatitude}
-                      onClick={() => press(LIGHTER_EXAMPLE_WORDS, lighter)} style={buttonStyle}>
-                      <StudioText role="metadata" as="span">Lighter{lighter !== exampleLatitude ? ` (${LATITUDE_BANDS[lighter].label})` : ''}</StudioText>
-                    </button>
-                    <button type="button" data-example-deeper="true" disabled={busy || deeper === exampleLatitude}
-                      onClick={() => press(DEEPER_EXAMPLE_WORDS, deeper)} style={buttonStyle}>
-                      <StudioText role="metadata" as="span">Deeper{deeper !== exampleLatitude ? ` (${LATITUDE_BANDS[deeper].label})` : ''}</StudioText>
-                    </button>
+                  {isLatestReply ? (
+                    <>
+                      <StudioText role="panelLabel" as="p" style={{ margin: 0 }}>
+                        How much this example may change your words: <strong>{band.label}</strong>
+                      </StudioText>
+                      <StudioText role="metadata" tone="secondary" as="p" style={{ margin: `${SPACE.hairline}px 0 0` }}>
+                        {band.description}
+                      </StudioText>
+                    </>
+                  ) : null}
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: SPACE.tight, marginTop: isLatestReply ? SPACE.hairline : 0 }}>
+                    {isLatestReply ? (
+                      <>
+                        <button type="button" data-example-lighter="true" disabled={busy || lighter === exampleLatitude}
+                          onClick={() => press(LIGHTER_EXAMPLE_WORDS, lighter)} style={buttonStyle}>
+                          <StudioText role="metadata" as="span">Lighter{lighter !== exampleLatitude ? ` (${LATITUDE_BANDS[lighter].label})` : ''}</StudioText>
+                        </button>
+                        <button type="button" data-example-deeper="true" disabled={busy || deeper === exampleLatitude}
+                          onClick={() => press(DEEPER_EXAMPLE_WORDS, deeper)} style={buttonStyle}>
+                          <StudioText role="metadata" as="span">Deeper{deeper !== exampleLatitude ? ` (${LATITUDE_BANDS[deeper].label})` : ''}</StudioText>
+                        </button>
+                      </>
+                    ) : null}
                     {onTryExampleOnPage && manuscriptId && thread?.id && t.body.length <= EXAMPLE_REPLY_MAX ? (
                       <button type="button" data-example-try-on-page="true" disabled={busy}
                         onClick={() => onTryExampleOnPage({ askThreadId: thread.id, turnIndex: t.index })} style={buttonStyle}>
@@ -1295,10 +1307,12 @@ function ScopedWorkConversation({
               </button>
             ))}
             {carryScope === 'whole_book' ? (
-              /* The chip names the SUBJECT of the question; it grants no reading (workReadScope: wording never selects text). The line
-                 it replaces said every question "is about" the whole book, which read as what MAIA had been given (re-walk 2026-12-01, F1). */
+              /* The chip grants no reading, but it is not inert: under a work-level grant it widens what MAIA is given from the
+                 passage in view to the saved sections (selectSections), and with no such grant she is still given only the passage.
+                 The line it replaces said every question "is about" the whole book, which read as what she had been given either way
+                 (re-walk 2026-12-01, F1). This one states the condition, true with the grant on or off. */
               <StudioText role="metadata" tone="quiet" as="span" data-whole-book-on="true">
-                Your questions here are about {wholeScope} until you choose “where I am”. This sets the subject. It does not change what MAIA may read.
+                Your questions here are about {wholeScope} until you choose “where I am”. MAIA reads your other saved pages for them only if you have allowed saved Work reading.
               </StudioText>
             ) : null}
             {offerWholeBook ? (

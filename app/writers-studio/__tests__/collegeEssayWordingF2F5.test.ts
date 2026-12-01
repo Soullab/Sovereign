@@ -31,9 +31,16 @@ describe('F2 · the conversation names the whole Work in the program’s words',
     expect(src).toContain("studioPathById(work.studioPath ?? null)?.studioCopy.wholeScope ?? 'the whole book'");
     expect(src).toContain("{s === 'here' ? 'where I am' : wholeScope}");
     expect(src).toContain('Your questions here are about {wholeScope} until you choose “where I am”.');
-    /* The on-notice names a subject and says so; it must never again read as a claim about what MAIA was given (F1, 2026-12-01). */
-    expect(src).toContain('This sets the subject. It does not change what MAIA may read.');
+    /* The on-notice must be true whether saved Work reading is on or off (F1, 2026-12-01). It may not read as a claim that MAIA
+       was given the whole Work, and it may not say the chip changes nothing: under a work-level grant the chip does widen what
+       she is given (selectSections). The first rewording made that second, false claim; the independent review caught it. */
+    expect(src).toContain('MAIA reads your other saved pages for them only if you have allowed saved Work reading.');
     expect(src).not.toContain('Every question here is about');
+    expect(src).not.toContain('It does not change what MAIA may read');
+  });
+  test('the notice’s condition is the code’s: the chip widens what is supplied only under a work-level grant', () => {
+    const scope = read('lib/manuscript/ask/workReadScope.ts');
+    expect(scope).toContain("if (level === 'work' && scope === 'whole_book') {");
     expect(src).toContain('Ask about {wholeScope}?');
     expect(src).not.toMatch(/>\s*Ask about the whole book\?|: 'the whole book'\}/);
   });

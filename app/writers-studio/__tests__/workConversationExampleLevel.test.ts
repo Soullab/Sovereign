@@ -171,8 +171,10 @@ test('#2402 review Low 2: "Try this on my page" is offered only for a reply the 
 /* WS re-walk 2026-12-01 (#1800, comment 7321903496): the writer asked a follow-up and the example's controls vanished, so
    "go back to your suggestion" could not be honoured. The founder directive of 2026-12-01 (recorded on #1800, comment
    7326127161): editorial proposals remain available across later turns. The server already resolves any MAIA turn of the
-   writer's own Work conversation (exampleOriginServer.ts), so the controls stay under every example, each naming its own turn. */
-test('an example keeps its choices after the writer asks a follow-up, and "Try this on my page" names that earlier reply', async () => {
+   writer's own Work conversation (exampleOriginServer.ts). Under an OLDER reply the example keeps only the two choices that name
+   that reply. Lighter and Deeper ask for a new example in the current conversation and carry no turn, so they and the level
+   line stay under the latest reply only (independent review 2026-12-01: under an older example they acted on something else). */
+test('an earlier example keeps "Try this on my page" and "Not this one", naming that reply; Lighter, Deeper and the level line do not follow it', async () => {
   const onTry = jest.fn();
   mockAsk.mockResolvedValue({ ...thread(WITH_EXAMPLE), thread: { ...thread(WITH_EXAMPLE).thread, turns: [
     { index: 0, speaker: 'author', body: 'Can you make this sound more like a book?', staleness: 'current' },
@@ -182,9 +184,21 @@ test('an example keeps its choices after the writer asks a follow-up, and "Try t
   ] } });
   await mount({ onTryExampleOnPage: onTry });
   await say('Why the cold?');
-  expect(host.querySelectorAll('[data-example-level]')).toHaveLength(1);
-  await act(async () => { host.querySelector<HTMLButtonElement>('[data-example-try-on-page]')!.click(); });
+  const earlier = host.querySelector('[data-example-earlier="1"]')!;
+  expect(earlier).not.toBeNull();
+  expect(earlier.querySelector('[data-example-set-aside-button]')).not.toBeNull();
+  /* Nothing here may pretend to act on the old example while acting on the latest context. */
+  expect(host.querySelector('[data-example-level]')).toBeNull();
+  expect(host.querySelector('[data-example-lighter]')).toBeNull();
+  expect(host.querySelector('[data-example-deeper]')).toBeNull();
+  expect(earlier.textContent).not.toContain('How much this example may change your words');
+  await act(async () => { earlier.querySelector<HTMLButtonElement>('[data-example-try-on-page]')!.click(); });
   expect(onTry).toHaveBeenCalledWith({ askThreadId: 'thread-a', turnIndex: 1 });
+  mockAsk.mockClear();
+  await act(async () => { earlier.querySelector<HTMLButtonElement>('[data-example-set-aside-button]')!.click(); });
+  expect(host.querySelector('[data-example-earlier="1"]')).toBeNull();
+  expect(host.querySelector('[data-example-set-aside="1"]')).not.toBeNull();
+  expect(mockAsk).not.toHaveBeenCalled();
 });
 
 test('the example is found only by its own line, and levels never step past either end', () => {
