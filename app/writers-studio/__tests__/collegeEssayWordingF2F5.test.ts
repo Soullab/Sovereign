@@ -30,7 +30,10 @@ describe('F2 · the conversation names the whole Work in the program’s words',
   test('the chip, the on-notice and the offer all use the same program-aware phrase; an ordinary Work keeps "the whole book"', () => {
     expect(src).toContain("studioPathById(work.studioPath ?? null)?.studioCopy.wholeScope ?? 'the whole book'");
     expect(src).toContain("{s === 'here' ? 'where I am' : wholeScope}");
-    expect(src).toContain('Every question here is about {wholeScope} until you choose “where I am”.');
+    expect(src).toContain('Your questions here are about {wholeScope} until you choose “where I am”.');
+    /* The on-notice names a subject and says so; it must never again read as a claim about what MAIA was given (F1, 2026-12-01). */
+    expect(src).toContain('This sets the subject. It does not change what MAIA may read.');
+    expect(src).not.toContain('Every question here is about');
     expect(src).toContain('Ask about {wholeScope}?');
     expect(src).not.toMatch(/>\s*Ask about the whole book\?|: 'the whole book'\}/);
   });

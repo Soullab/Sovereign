@@ -1295,8 +1295,10 @@ function ScopedWorkConversation({
               </button>
             ))}
             {carryScope === 'whole_book' ? (
+              /* The chip names the SUBJECT of the question; it grants no reading (workReadScope: wording never selects text). The line
+                 it replaces said every question "is about" the whole book, which read as what MAIA had been given (re-walk 2026-12-01, F1). */
               <StudioText role="metadata" tone="quiet" as="span" data-whole-book-on="true">
-                Every question here is about {wholeScope} until you choose “where I am”.
+                Your questions here are about {wholeScope} until you choose “where I am”. This sets the subject. It does not change what MAIA may read.
               </StudioText>
             ) : null}
             {offerWholeBook ? (
