@@ -73,6 +73,7 @@ import { PRO_RESPONSE_HEADERS, proError, proOwnerStillCurrent, resolveProOwner }
 import type { SavedChartBirth } from '@/lib/astrology/proSavedCharts';
 import { PRO_SUBJECT_KEY_MAX, appendExchange, isThreadId, openThread, ownsKeptThread, recallSubjectExchanges, type RecalledExchange } from '@/lib/astrology/proConversationStore';
 import { formatAtomsForPrompt, loadMemberMemoryAtomsForPrompt } from '@/lib/maia/memoryAtomsLoader';
+import { houseSystemLabel } from '@/lib/astrology/proAstrologyKnowledge';
 import { loadSpiralState } from '@/lib/consciousness/spiralStatePersistence';
 import { spiralFieldLine } from '@/lib/astrology/proAskMaiaSections';
 
@@ -218,11 +219,17 @@ export async function POST(request: NextRequest) {
       return lines.join('\n');
     };
 
+    // One chart's facts: its cusps are named by the system they were cast in, and a
+    // question (not the deep reading) also carries the chart's Spiralogic view.
+    const houseLabel = houseSystemLabel(houseSystem);
+    const factsOf = (chart: typeof first.chart, heading: string) =>
+      chartFacts(chart, heading, { houseSystem: houseLabel, spiralogic: section !== 'deep' });
+
     let facts: string;
     if (section === 'progressed') {
-      facts = `${chartFacts(first.chart, 'Natal chart')}\n${await progressionPart()}`;
+      facts = `${factsOf(first.chart, 'Natal chart')}\n${await progressionPart()}`;
     } else if (section === 'deep') {
-      const parts = [chartFacts(first.chart, 'Natal chart')];
+      const parts = [factsOf(first.chart, 'Natal chart')];
       if (input.at !== undefined) {
         const sky = transitBodies(await calculateTransits(at));
         parts.push(transitFacts(transitToNatalAspects(sky, chartBodies(first.chart), 2), at.toISOString().slice(0, 10)));
@@ -242,8 +249,8 @@ export async function POST(request: NextRequest) {
       const transits = transitToNatalAspects(sky, chartBodies(first.chart), 2);
       // Natal includes transits only when the astrologer chose a date; Transits always does.
       facts = section === 'natal' && input.at === undefined
-        ? chartFacts(first.chart, 'Natal chart')
-        : `${chartFacts(first.chart, 'Natal chart')}\n${transitFacts(transits, at.toISOString().slice(0, 10))}`;
+        ? factsOf(first.chart, 'Natal chart')
+        : `${factsOf(first.chart, 'Natal chart')}\n${transitFacts(transits, at.toISOString().slice(0, 10))}`;
       // A broad question may draw the other systems in, as the deep reading does.
       if (include.includes('four-pillars')) {
         const fp = calculateFourPillars(new Date(first.utc), first.birth.date, first.birth.time.slice(0, 5), dayStart);
@@ -256,11 +263,12 @@ export async function POST(request: NextRequest) {
       facts = section === 'vedic' ? vedicFacts(systems.vedic) : mayanFacts(systems.mayan);
     } else if (section === 'biwheel' && second?.ok) {
       const contacts = crossAspects(chartBodies(first.chart), chartAsOuterRing(second.chart), 3);
-      facts = `${chartFacts(first.chart, 'First chart')}\n${chartFacts(second.chart, 'Second chart')}\n${contactFacts(contacts)}`;
+      facts = `${factsOf(first.chart, 'First chart')}\n${factsOf(second.chart, 'Second chart')}\n${contactFacts(contacts)}`;
     } else if (section === 'composite' && second?.ok) {
       const composite = compositeChart(first.chart, second.chart);
       if (!composite) return proError(422, 'composite_unavailable');
-      facts = chartFacts(composite, 'Composite chart (midpoints, equal houses from the composite Ascendant)');
+      facts = chartFacts(composite, 'Composite chart (midpoints, equal houses from the composite Ascendant)',
+        { houseSystem: houseSystemLabel('equal'), spiralogic: true });
     } else {
       const fp = calculateFourPillars(new Date(first.utc), first.birth.date, first.birth.time.slice(0, 5), dayStart);
       facts = fourPillarsFacts(fp, direction);

@@ -21,6 +21,7 @@ import type { TraditionalMaya } from './proTraditionalMaya';
 import { declinationPairs, type Declination } from './proDeclinations';
 import type { ProOtherSystems } from './proOtherSystems';
 import { proGuideInstruction } from './proGuide';
+import { PRO_ASTROLOGY_KNOWLEDGE_RULE, houseCuspFacts, spiralogicChartFacts, spiralogicReference } from './proAstrologyKnowledge';
 
 export const PRO_ASK_SECTIONS = ['natal', 'transits', 'biwheel', 'composite', 'four-pillars', 'progressed', 'vedic', 'mayan', 'deep'] as const;
 export type ProAskSection = typeof PRO_ASK_SECTIONS[number];
@@ -57,12 +58,19 @@ export function chartPatterns(chart: BirthChart): string[] {
   });
 }
 
-/** Positions, angles, close major aspects and named patterns of one chart — data, not a reading. */
-export function chartFacts(chart: BirthChart, heading: string): string {
+/**
+ * Positions, angles, house cusps with their rulers, close major aspects and
+ * named patterns of one chart, and on request its Spiralogic view — data, not
+ * a reading. `houseSystem` is the label of the system the cusps were cast in.
+ */
+export function chartFacts(chart: BirthChart, heading: string,
+  options: { houseSystem?: string | null; spiralogic?: boolean } = {}): string {
   const lines = [`${heading}: Ascendant ${chart.ascendant.sign} ${deg(chart.ascendant.degree)} · Midheaven ${chart.midheaven.sign} ${deg(chart.midheaven.degree)}`];
   for (const b of chartBodies(chart)) {
     lines.push(`  ${b.name}: ${b.position.sign} ${deg(b.position.degree)}, house ${b.position.house}${b.position.retrograde ? ', retrograde' : ''}`);
   }
+  const cusps = houseCuspFacts(chart, options.houseSystem ?? null);
+  if (cusps) lines.push(cusps);
   const aspects = (chart.aspects || [])
     .filter((a) => MAJOR_ASPECTS.has(a.type) && a.orb <= 5)
     .sort((a, b) => a.orb - b.orb)
@@ -71,6 +79,7 @@ export function chartFacts(chart: BirthChart, heading: string): string {
   if (aspects.length) lines.push(`  Aspects: ${aspects.join('; ')}`);
   const patterns = chartPatterns(chart);
   if (patterns.length) lines.push(`  Patterns: ${patterns.join('; ')}`);
+  if (options.spiralogic) lines.push(spiralogicChartFacts(chart));
   return lines.join('\n');
 }
 
@@ -175,7 +184,7 @@ export function proDeepSystemPrompt(facts: string, lifeContext: string | null): 
 HOW YOU WRITE:
 - Organise the reading with short section titles, each on its own line, then plain paragraphs. No markdown symbols, no bullet lists. About 800 to 1,200 words.
 - Begin with the chart's central structure (its named patterns and tightest aspects), then the life themes it offers language for, then any dated transits, progressions and solar arcs (over a period if given), then the other systems given, then an integrated view.
-- The chart is symbolic: it offers language for patterns and tensions, never causes, diagnoses or fates. Use only the facts below; if something is not there, say so.
+- The chart is symbolic: it offers language for patterns and tensions, never causes, diagnoses or fates. Draw on your full knowledge of astrology to interpret, but about this chart use only the facts below: never invent a placement, degree, cusp, orb or aspect, and if something is not there, say so.
 - Do not predict events, deaths, illness, accidents, pregnancies, legal or money outcomes, or their timing, and do not read past events as having been foretold. Do not give medical, psychological, legal or financial advice.
 - For the traditional Maya count, give the dates but do not assign traditional meanings: those belong to living daykeepers. Do not use the Dreamspell system.
 - Where it would help the astrologer, name what would deepen the work (for example progressions over a period, or consulting a living daykeeper).${lifeContext ? `
@@ -204,7 +213,8 @@ export const PRO_ASK_VIEWS = {
   point: { phrase: 'one selected point of the chart', sees: true },
   aspects: { phrase: 'the aspect grid and declinations', sees: true },
   'chart-views': { phrase: 'alternative views of the chart (sidereal, harmonic, chart points)', sees: false },
-  'house-wheel': { phrase: 'the Spiralogic house wheel', sees: false },
+  // Seen since 2026-12-01: the facts carry the chart's Spiralogic view.
+  'house-wheel': { phrase: 'the Spiralogic house wheel', sees: true },
   ephemeris: { phrase: 'the graphical ephemeris', sees: false },
   // The astro map, not "and relocated chart": the page does not say whether a
   // place was chosen, so MAIA must not assume a relocation happened.
@@ -236,6 +246,9 @@ export function declinationFacts(declinations: readonly Declination[]): string {
   const pairs = declinationPairs(declinations).map((p) => `${p.a} ${p.type} ${p.b} (orb ${p.orb.toFixed(2)}°)`);
   return `Declinations: ${each.join('; ')}\nParallels within 1°: ${pairs.length ? pairs.join('; ') : 'none'}`;
 }
+
+/** Sections whose facts carry a Western chart, and so its Spiralogic view. */
+const SPIRALOGIC_SECTIONS = new Set<ProAskSection>(['natal', 'transits', 'progressed', 'biwheel', 'composite']);
 
 /** The system prompt for MAIA speaking with the astrologer about one section. */
 export function proAskSystemPrompt(section: ProAskSection, facts: string,
@@ -285,14 +298,17 @@ HOW YOU SPEAK:
 ${manner}
 - The chart is symbolic: patterns to work with, never a fate. Offer possibilities and leave the meaning to them and the person whose chart it is.
 - Address the astrologer directly as "you". Never refer to them as "the astrologer" or in the third person.
-- Use only the facts below. If something is not there, say you can't see it. The people are "the first chart" and "the second chart"; you do not know their names, and do not ask for them or for birth details.
+${PRO_ASTROLOGY_KNOWLEDGE_RULE}
+- The people are "the first chart" and "the second chart"; you do not know their names, and do not ask for them or for birth details.
 - Do not predict events, deaths, illness, accidents, pregnancies, legal or money outcomes, or their timing. Do not give medical, psychological, legal or financial advice.
 - For the traditional Maya count, give the dates and explain how the count works, but do not assign meanings to its days: those belong to living daykeepers. The Dreamspell is a modern system: you may discuss its signature, tone and three-stage path of life, always naming it as Dreamspell and never as the traditional Maya count. Lead with the traditional day; never present a Dreamspell sign as the person's Mayan or Tzolk’in sign, and never treat the two as translations of one another.
 - If the question shows distress about a real person's safety, say you are not a crisis service and encourage reaching a person who can help.
 ${memory}${own}
 
 ${proGuideInstruction()}
-
+${SPIRALOGIC_SECTIONS.has(section) ? `
+${spiralogicReference()}
+` : ''}
 ──────── THE FACTS ────────
 ${facts}${where.personal?.kept ? `
 
