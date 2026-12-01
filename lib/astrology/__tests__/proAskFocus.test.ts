@@ -111,6 +111,13 @@ describe('what MAIA is told about focus and pointing', () => {
     expect(p).toContain('When they say "this", "that" or "here", they mean the Sun conjunction Moon (orb 6.8°)');
   });
 
+  it('carries the ratified epistemic law (D4)', () => {
+    const p = proAskSystemPrompt('natal', 'x', {});
+    expect(p).toContain('say "I don\'t know"');
+    expect(p).toContain('do not conclude that the archetype is wounded, repressed or unconscious');
+    expect(p).toContain('If they say they feel overwhelmed');
+  });
+
   it('offers pointing only when asked to', () => {
     expect(proAskSystemPrompt('natal', 'x', { canShow: true })).toContain(PRO_SHOW_INSTRUCTION);
     expect(proAskSystemPrompt('natal', 'x', {})).not.toContain('SHOW: ');

@@ -22,7 +22,7 @@ import { declinationPairs, type Declination } from './proDeclinations';
 import type { ProOtherSystems } from './proOtherSystems';
 import { proGuideInstruction } from './proGuide';
 import { PRO_SHOW_INSTRUCTION } from './proAskFocus';
-import { PRO_ASTROLOGY_KNOWLEDGE_RULE, dignityFacts, houseCuspFacts, spiralogicChartFacts, spiralogicReference } from './proAstrologyKnowledge';
+import { PRO_ASTROLOGY_KNOWLEDGE_RULE, PRO_EPISTEMIC_LAW, dignityFacts, houseCuspFacts, spiralogicChartFacts, spiralogicReference } from './proAstrologyKnowledge';
 
 export const PRO_ASK_SECTIONS = ['natal', 'transits', 'biwheel', 'composite', 'four-pillars', 'progressed', 'vedic', 'mayan', 'deep'] as const;
 export type ProAskSection = typeof PRO_ASK_SECTIONS[number];
@@ -307,7 +307,8 @@ HOW YOU SPEAK:
 ${manner}
 - The chart is symbolic: patterns to work with, never a fate. Offer possibilities and leave the meaning to them and the person whose chart it is.
 - Address the astrologer directly as "you". Never refer to them as "the astrologer" or in the third person.
-${PRO_ASTROLOGY_KNOWLEDGE_RULE}${where.canShow ? `\n${PRO_SHOW_INSTRUCTION}` : ''}
+${PRO_ASTROLOGY_KNOWLEDGE_RULE}
+${PRO_EPISTEMIC_LAW}${where.canShow ? `\n${PRO_SHOW_INSTRUCTION}` : ''}
 - The people are "the first chart" and "the second chart"; you do not know their names, and do not ask for them or for birth details.
 - Do not predict events, deaths, illness, accidents, pregnancies, legal or money outcomes, or their timing. Do not give medical, psychological, legal or financial advice.
 - For the traditional Maya count, give the dates and explain how the count works, but do not assign meanings to its days: those belong to living daykeepers. The Dreamspell is a modern system: you may discuss its signature, tone and three-stage path of life, always naming it as Dreamspell and never as the traditional Maya count. Lead with the traditional day; never present a Dreamspell sign as the person's Mayan or Tzolk’in sign, and never treat the two as translations of one another.
