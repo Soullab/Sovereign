@@ -807,4 +807,86 @@ it('U07 a history read failure after reconciliation does not misreport the alrea
   expect(mockViewProps.adoptionBusy).toBe(false);
 });
 
+// WS re-walk 2026-12-01 (#1800): an Apply made from the passage room left the
+// Write session on the pre-Apply revision, so its next save was refused as
+// stale and the section latched "Needs attention" with the pre-Apply text shown
+// as the writer's own unsaved writing. Apply must reconcile the same clean
+// writing session Undo reconciles, before it publishes the applied context.
+async function mountOpenThread() {
+  await mountB();
+  mockSendBound.mockResolvedValue({ok:true,thread:mockThread,producedVersionId:null,voice:null});
+  await React.act(async()=>{
+    mockViewProps.onSendEditorial('Fictional opening request');await settle(100);
+  });
+  expect(mockViewProps.editorialThread?.threadId).toBe('fiction-thread');
+}
+function admitApplyReadback() {
+  mockContextRead=async()=>({status:200,ok:true,json:async()=>({...mockContext,version:2,
+    sections:[{...section,body:appliedWords}]})});
+}
+
+it('A01 Apply reconciles the clean writing session to the applied revision before publishing it',async()=>{
+  await mountOpenThread();admitApplyReadback();
+  await React.act(async()=>{mockViewProps.onApply();await settle(100)});
+  expect(mockAdopt).toHaveBeenCalledTimes(1);
+  expect(mockReconcile).toHaveBeenCalledTimes(1);
+  expect(mockReconcile).toHaveBeenCalledWith({observation:{sectionId:'section-a',body:original,revision:1,changeToken:mockChangeToken},
+    authoritativeRevision:2,
+    authoritativeSections:[{id:'section-a',body:appliedWords,editable:true}]});
+  expect(mockWritingBody).toBe(appliedWords);
+  expect(mockWritingRevision).toBe(2);
+  expect(mockViewProps.context.version).toBe(2);
+  expect(mockViewProps.editorialFailure).toBeNull();
+});
+
+it('A02 a refused local reconciliation after Apply keeps the writing and says so, without publishing the new revision',async()=>{
+  await mountOpenThread();admitApplyReadback();
+  mockReconcileResult=false;
+  await React.act(async()=>{mockViewProps.onApply();await settle(100)});
+  expect(mockAdopt).toHaveBeenCalledTimes(1);
+  expect(mockReconcile).toHaveBeenCalledTimes(1);
+  expect(mockWritingBody).toBe(original);
+  expect(mockViewProps.context.version).toBe(1);
+  expect(mockViewProps.editorialFailure).toContain('applied');
+  expect(mockViewProps.editorialFailure).toContain('local writing has been preserved');
+});
+
+it('A03 a section the writing session cannot observe as clean blocks Apply before an HTTP mutation is sent',async()=>{
+  await mountOpenThread();admitApplyReadback();
+  // Not conflict/error (settleWriting would stop earlier) and nothing unsaved:
+  // only the clean-section observation can refuse this Apply.
+  mockWritingStatus='dirty';mockWritingUnsaved=false;
+  await React.act(async()=>{mockViewProps.onApply();await settle(60)});
+  expect(mockAdopt).not.toHaveBeenCalled();
+  expect(mockReconcile).not.toHaveBeenCalled();
+  expect(mockViewProps.editorialFailure).toContain('Nothing was submitted for Apply');
+});
+
+it('A04 an unreadable post-Apply context keeps the writing, publishes nothing, and says the revision was applied',async()=>{
+  await mountOpenThread();
+  mockContextRead=async()=>({status:500,ok:false,json:async()=>({})});
+  await React.act(async()=>{mockViewProps.onApply();await settle(100)});
+  expect(mockAdopt).toHaveBeenCalledTimes(1);
+  expect(mockReconcile).not.toHaveBeenCalled();
+  expect(mockWritingBody).toBe(original);
+  expect(mockViewProps.context.version).toBe(1);
+  expect(mockViewProps.editorialFailure).toContain('applied');
+  expect(mockViewProps.editorialFailure).toContain('could not be read');
+});
+
+it('A05 a writing session replaced during Apply receives no reconcile and no publish',async()=>{
+  await mountOpenThread();
+  let resolveContext;
+  mockContextRead=()=>new Promise(resolve=>{resolveContext=resolve});
+  await React.act(async()=>{mockViewProps.onApply();await settle(35)});
+  expect(typeof resolveContext).toBe('function');
+  mockWriting.currentRevisionId=()=>1; // a different mounted queue, same numeric revision
+  await React.act(async()=>{
+    resolveContext({status:200,ok:true,json:async()=>({...mockContext,version:2,sections:[{...section,body:appliedWords}]})});
+    await settle(80);
+  });
+  expect(mockReconcile).not.toHaveBeenCalled();
+  expect(mockViewProps.context.version).toBe(1);
+});
+
 });
