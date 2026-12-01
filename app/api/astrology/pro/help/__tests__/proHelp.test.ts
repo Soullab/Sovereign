@@ -9,6 +9,7 @@ import { NextRequest } from 'next/server';
 import { getLLMProvider } from '@/lib/consciousness/LLMProvider';
 import { resolveProOwner } from '@/lib/astrology/proRouteAccess';
 import { PRO_ASK_SAFETY_REPLY } from '@/lib/astrology/proAskMaiaSections';
+import { CRISIS_ADDENDUM } from '@/lib/safety/crisisAssessment';
 import { proGuideInstruction } from '@/lib/astrology/proGuide';
 import { proHelpSystemPrompt, helpConversationScope, HelpRequestGate, PRO_HELP_PRIVACY_NOTICE, proHelpEnabled } from '@/lib/astrology/proHelp';
 import { loadSubjectBirth } from '@/lib/astrology/proSubjectBirth';
@@ -137,6 +138,21 @@ describe('How do I…? carries nothing but the question', () => {
     expect(generateSimple).not.toHaveBeenCalled();
     expect(log.mock.calls.flat().join(' ')).not.toMatch(/die|life/);
     log.mockRestore();
+  });
+
+  it('PA26-15 G-7: diverts what SAFETY-CRISIS-01 rates CLEAR and logs no text', async () => {
+    const log = jest.spyOn(console, 'log').mockImplementation(() => {});
+    const body = await (await help({ question: 'I took too many pills tonight' })).json();
+    expect(body).toEqual({ answer: PRO_ASK_SAFETY_REPLY, safety: true });
+    expect(generateSimple).not.toHaveBeenCalled();
+    expect(log.mock.calls.flat().join(' ')).not.toMatch(/pills/);
+    log.mockRestore();
+  });
+
+  it('PA26-15 G-7: an AMBIGUOUS question reaches MAIA with the check-in context', async () => {
+    generateSimple.mockResolvedValueOnce({ text: 'I hear you.' });
+    await help({ question: "I've been cutting myself again" });
+    expect(generateSimple.mock.calls[0][0].systemPrompt).toBe(`${proHelpSystemPrompt({ continuing: false })}\n\n${CRISIS_ADDENDUM.ambiguous}`);
   });
 
   it('never returns or logs an exception', async () => {

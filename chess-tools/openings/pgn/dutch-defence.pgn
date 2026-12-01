@@ -1,0 +1,44 @@
+[Event "Dutch Defence"]
+[Site "Club Openings Database (to ~1500)"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Leningrad Variation"]
+[Black "Dutch Defence"]
+[Result "*"]
+[ECO "A80-A99"]
+[Opening "Dutch Defence"]
+[Variation "Leningrad Variation"]
+[Annotator "Level 1500 | for black"]
+
+1. d4 f5 2. g3 Nf6 3. Bg2 g6 4. Nf3 Bg7 5. O-O O-O 6. c4 d6 7. Nc3 Qe8 8. d5
+Na6 { Black prepares ...e5 or ...c6 and ...Nc7. } *
+
+[Event "Dutch Defence"]
+[Site "Club Openings Database (to ~1500)"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Classical (Ilyin-Zhenevsky)"]
+[Black "Dutch Defence"]
+[Result "*"]
+[ECO "A80-A99"]
+[Opening "Dutch Defence"]
+[Variation "Classical (Ilyin-Zhenevsky)"]
+[Annotator "Level 1500 | for black"]
+
+1. d4 f5 2. g3 Nf6 3. Bg2 e6 4. Nf3 Be7 5. O-O O-O 6. c4 d6 7. Nc3 Qe8
+{ The queen heads to h5 or g6. } *
+
+[Event "Dutch Defence"]
+[Site "Club Openings Database (to ~1500)"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Staunton Gambit (know it as Black)"]
+[Black "Dutch Defence"]
+[Result "*"]
+[ECO "A80-A99"]
+[Opening "Dutch Defence"]
+[Variation "Staunton Gambit (know it as Black)"]
+[Annotator "Level 1500 | for black"]
+
+1. d4 f5 2. e4 fxe4 3. Nc3 Nf6 4. Bg5 Nc6 5. d5 Ne5 6. Qd4 Nf7 7. Bxf6 exf6 8.
+Nxe4 { White regains the pawn with a lead in development. } *

@@ -1,0 +1,31 @@
+[Event "Philidor Defence"]
+[Site "Club Openings Database (to ~1500)"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Hanham set-up"]
+[Black "Philidor Defence"]
+[Result "*"]
+[ECO "C41"]
+[Opening "Philidor Defence"]
+[Variation "Hanham set-up"]
+[Annotator "Level 1200 | for black"]
+
+1. e4 e5 2. Nf3 d6 3. d4 Nf6 4. Nc3 Nbd7 5. Bc4 Be7 6. O-O O-O 7. Re1 c6 8. a4
+{ White has more space; Black is solid and waits for ...exd4 or ...b5. } *
+
+[Event "Philidor Defence"]
+[Site "Club Openings Database (to ~1500)"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Trap: Légal's Mate"]
+[Black "Philidor Defence"]
+[Result "*"]
+[ECO "C41"]
+[Opening "Philidor Defence"]
+[Variation "Trap: Légal's Mate"]
+[Annotator "Level 1200 | for black"]
+
+1. e4 e5 2. Nf3 d6 3. Bc4 Bg4 4. Nc3 g6 $2 5. Nxe5 $1 { The pin is not real. }
+5... Bxd1 $4 6. Bxf7+ Ke7 7. Nd5#
+{ Three minor pieces mate the king. Lesson: a pinned piece can still move if the result is better than the queen. }
+*

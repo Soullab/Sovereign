@@ -1,0 +1,125 @@
+[Event "French Defence"]
+[Site "Club Openings Database (to ~1500)"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Advance Variation"]
+[Black "French Defence"]
+[Result "*"]
+[ECO "C00-C19"]
+[Opening "French Defence"]
+[Variation "Advance Variation"]
+[Annotator "Level 1200 | for black"]
+
+1. e4 e6 2. d4 d5 3. e5 c5 4. c3 Nc6 5. Nf3 Qb6 { Maximum pressure on d4. } 6.
+a3 c4 { Gains queenside space; ...Na5-b3 is the idea. } 7. Nbd2 Na5 8. Be2 Bd7
+9. O-O Ne7 *
+
+[Event "French Defence"]
+[Site "Club Openings Database (to ~1500)"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Exchange Variation"]
+[Black "French Defence"]
+[Result "*"]
+[ECO "C00-C19"]
+[Opening "French Defence"]
+[Variation "Exchange Variation"]
+[Annotator "Level 1200 | for black"]
+
+1. e4 e6 2. d4 d5 3. exd5 exd5 { Symmetrical; Black's c8-bishop is freed. } 4.
+Nf3 Nf6 5. Bd3 Bd6 6. O-O O-O 7. Bg5 Bg4 8. Nbd2 Nbd7 9. c3 c6
+{ Equal. Play for the open e-file. } *
+
+[Event "French Defence"]
+[Site "Club Openings Database (to ~1500)"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Winawer 3...Bb4"]
+[Black "French Defence"]
+[Result "*"]
+[ECO "C00-C19"]
+[Opening "French Defence"]
+[Variation "Winawer 3...Bb4"]
+[Annotator "Level 1200 | for black"]
+
+1. e4 e6 2. d4 d5 3. Nc3 Bb4 4. e5 c5 5. a3 Bxc3+ 6. bxc3 Ne7 7. Qg4 O-O 8. Bd3
+Nbc6
+{ Black accepts kingside pressure for a strong queenside: ...Qa5, ...c4, ...f5. }
+*
+
+[Event "French Defence"]
+[Site "Club Openings Database (to ~1500)"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Classical 3...Nf6 4.Bg5"]
+[Black "French Defence"]
+[Result "*"]
+[ECO "C00-C19"]
+[Opening "French Defence"]
+[Variation "Classical 3...Nf6 4.Bg5"]
+[Annotator "Level 1200 | for black"]
+
+1. e4 e6 2. d4 d5 3. Nc3 Nf6 4. Bg5 Be7 5. e5 Nfd7 6. Bxe7 Qxe7 7. f4 O-O 8.
+Nf3 c5 9. Qd2 Nc6 10. dxc5
+{ Black recaptures with ...Nxc5 or ...Qxc5 and plays ...f6. } *
+
+[Event "French Defence"]
+[Site "Club Openings Database (to ~1500)"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Steinitz 4.e5"]
+[Black "French Defence"]
+[Result "*"]
+[ECO "C00-C19"]
+[Opening "French Defence"]
+[Variation "Steinitz 4.e5"]
+[Annotator "Level 1200 | for black"]
+
+1. e4 e6 2. d4 d5 3. Nc3 Nf6 4. e5 Nfd7 5. f4 c5 6. Nf3 Nc6 7. Be3 cxd4 8. Nxd4
+Bc5 9. Qd2 O-O 10. O-O-O a6
+{ Opposite castling: Black's ...b5-b4 vs White's kingside storm. } *
+
+[Event "French Defence"]
+[Site "Club Openings Database (to ~1500)"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Tarrasch 3.Nd2 c5"]
+[Black "French Defence"]
+[Result "*"]
+[ECO "C00-C19"]
+[Opening "French Defence"]
+[Variation "Tarrasch 3.Nd2 c5"]
+[Annotator "Level 1200 | for black"]
+
+1. e4 e6 2. d4 d5 3. Nd2 c5 4. exd5 Qxd5 5. Ngf3 cxd4 6. Bc4 Qd6 7. O-O Nf6 8.
+Nb3 Nc6 9. Nbxd4 a6 { Black has a healthy position with easy development. } *
+
+[Event "French Defence"]
+[Site "Club Openings Database (to ~1500)"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Tarrasch 3...Nf6"]
+[Black "French Defence"]
+[Result "*"]
+[ECO "C00-C19"]
+[Opening "French Defence"]
+[Variation "Tarrasch 3...Nf6"]
+[Annotator "Level 1200 | for black"]
+
+1. e4 e6 2. d4 d5 3. Nd2 Nf6 4. e5 Nfd7 5. Bd3 c5 6. c3 Nc6 7. Ne2 cxd4 8. cxd4
+f6 { The standard break against the e5 point. } *
+
+[Event "French Defence"]
+[Site "Club Openings Database (to ~1500)"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Rubinstein 3...dxe4"]
+[Black "French Defence"]
+[Result "*"]
+[ECO "C00-C19"]
+[Opening "French Defence"]
+[Variation "Rubinstein 3...dxe4"]
+[Annotator "Level 1200 | for black"]
+
+1. e4 e6 2. d4 d5 3. Nc3 dxe4 4. Nxe4 Nd7 5. Nf3 Ngf6 6. Nxf6+ Nxf6 7. Bd3 c5
+{ Low-risk: Black gives up the centre for quick, solid development. } *

@@ -1,0 +1,45 @@
+[Event "Scandinavian Defence"]
+[Site "Club Openings Database (to ~1500)"]
+[Date "????.??.??"]
+[Round "-"]
+[White "3...Qa5 main line"]
+[Black "Scandinavian Defence"]
+[Result "*"]
+[ECO "B01"]
+[Opening "Scandinavian Defence"]
+[Variation "3...Qa5 main line"]
+[Annotator "Level 1000 | for black"]
+
+1. e4 d5 2. exd5 Qxd5 3. Nc3 Qa5 4. d4 Nf6 5. Nf3 c6 6. Bc4 Bf5 7. Bd2 e6 8.
+Nd5 { A trick to know. } 8... Qd8 9. Nxf6+ Qxf6
+{ Black is solid: ...Nd7, ...Bd6, ...O-O. } *
+
+[Event "Scandinavian Defence"]
+[Site "Club Openings Database (to ~1500)"]
+[Date "????.??.??"]
+[Round "-"]
+[White "3...Qd6 Modern line"]
+[Black "Scandinavian Defence"]
+[Result "*"]
+[ECO "B01"]
+[Opening "Scandinavian Defence"]
+[Variation "3...Qd6 Modern line"]
+[Annotator "Level 1000 | for black"]
+
+1. e4 d5 2. exd5 Qxd5 3. Nc3 Qd6 4. d4 Nf6 5. Nf3 a6
+{ Prevents Nb5 hitting the queen. } 6. Be2 Bf5 7. O-O e6 *
+
+[Event "Scandinavian Defence"]
+[Site "Club Openings Database (to ~1500)"]
+[Date "????.??.??"]
+[Round "-"]
+[White "2...Nf6"]
+[Black "Scandinavian Defence"]
+[Result "*"]
+[ECO "B01"]
+[Opening "Scandinavian Defence"]
+[Variation "2...Nf6"]
+[Annotator "Level 1000 | for black"]
+
+1. e4 d5 2. exd5 Nf6 3. d4 Nxd5 4. Nf3 g6 5. c4 Nb6 6. Nc3 Bg7
+{ Black pressures d4 with ...O-O, ...Nc6 and ...Bg4. } *

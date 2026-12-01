@@ -1,0 +1,30 @@
+[Event "Nimzo-Indian Defence"]
+[Site "Club Openings Database (to ~1500)"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Rubinstein 4.e3"]
+[Black "Nimzo-Indian Defence"]
+[Result "*"]
+[ECO "E20-E59"]
+[Opening "Nimzo-Indian Defence"]
+[Variation "Rubinstein 4.e3"]
+[Annotator "Level 1500 | for black"]
+
+1. d4 Nf6 2. c4 e6 3. Nc3 Bb4 4. e3 O-O 5. Bd3 d5 6. Nf3 c5 7. O-O Nc6 8. a3
+Bxc3 9. bxc3 dxc4 10. Bxc4 Qc7 { Black plays ...e5 to fight White's centre. } *
+
+[Event "Nimzo-Indian Defence"]
+[Site "Club Openings Database (to ~1500)"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Classical 4.Qc2"]
+[Black "Nimzo-Indian Defence"]
+[Result "*"]
+[ECO "E20-E59"]
+[Opening "Nimzo-Indian Defence"]
+[Variation "Classical 4.Qc2"]
+[Annotator "Level 1500 | for black"]
+
+1. d4 Nf6 2. c4 e6 3. Nc3 Bb4 4. Qc2
+{ Recaptures on c3 with the queen, no doubled pawns. } 4... O-O 5. a3 Bxc3+ 6.
+Qxc3 b6 7. Bg5 Bb7 8. f3 h6 9. Bh4 d5 10. e3 Nbd7 *

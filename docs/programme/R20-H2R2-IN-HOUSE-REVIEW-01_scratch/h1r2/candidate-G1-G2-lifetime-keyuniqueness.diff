@@ -1,0 +1,20 @@
+--- cand/lib/cabin/r20HybridRelease.ts	2026-10-26 20:45:37
++++ tight/lib/cabin/r20HybridRelease.ts	2026-10-26 20:49:14
+@@ -440,7 +440,17 @@
+     record.completionDomains.length === 0
+   ) fail(CABIN_R20_TRUST_CONFIGURATION_INVALID);
+ 
++  if (Date.parse(record.expiresAt) - Date.parse(record.issuedAt) > 400 * 86_400_000) {
++    fail(CABIN_R20_TRUST_CONFIGURATION_INVALID);
++  }
+   assertLocalTrust(record.local);
++  const seenKeys = new Set<string>([expectedInstallationRootSha256]);
++  for (const d of record.domains) {
++    for (const k of [d.headPublicKeySha256, d.pinPublicKeySha256]) {
++      if (seenKeys.has(k)) fail(CABIN_R20_TRUST_KEY_COLLISION);
++      seenKeys.add(k);
++    }
++  }
+   const names = new Set<string>();
+   for (const domain of record.domains) {
+     assertDomainTrust(domain);

@@ -1,0 +1,15 @@
+--- cand/lib/cabin/r20HybridRelease.ts	2026-10-26 20:45:37
++++ tight2/lib/cabin/r20HybridRelease.ts	2026-10-26 20:49:27
+@@ -603,10 +603,8 @@
+     admission.memberEpoch !== expected.memberEpoch ||
+     admission.headDigest !== expected.headDigest ||
+     admission.challengeNonce !== expected.challengeNonce ||
+-    (expected.releaseDigest !== undefined &&
+-      admission.releaseDigest !== expected.releaseDigest) ||
+-    (expected.trustConfigurationDigest !== undefined &&
+-      admission.trustConfigurationDigest !== expected.trustConfigurationDigest)
++    expected.trustConfigurationDigest === undefined ||
++    admission.trustConfigurationDigest !== expected.trustConfigurationDigest
+   ) fail(CABIN_R20_LOCAL_RECALL_SCOPE_MISMATCH);
+ }
+ 

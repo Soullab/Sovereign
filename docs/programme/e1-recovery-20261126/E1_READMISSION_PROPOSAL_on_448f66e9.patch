@@ -1,0 +1,468 @@
+diff --git a/app/api/sovereign/app/maia/list/route.ts b/app/api/sovereign/app/maia/list/route.ts
+index 2949a1c0d..e1ee26b2e 100644
+--- a/app/api/sovereign/app/maia/list/route.ts
++++ b/app/api/sovereign/app/maia/list/route.ts
+@@ -164,6 +164,8 @@ import {
+   emitShadowDiff,
+   ROOM_POLICIES,
+ } from '@/lib/maia/canonical-turn';
++// 🔎 E1 correction-candidate shadow (re-admission proposal; default off). Pure, zero imports.
++import { classifyCorrectionCandidate, CORRECTION_SHADOW_MARKER } from '@/lib/maia/canonical-turn/correctionShadow';
+ // 🌀 Cut 2 — Spiral Orientation (read-only developmental context)
+ // PARKED: Cut 2 is design-only / parked. Orientation must not enter the MAIA
+ // prompt automatically yet (preserves Path B: Journey surfaces orientation first,
+@@ -1980,6 +1982,39 @@ ${studioCtx?.clientId ? `Client context ID: ${studioCtx.clientId}` : 'No specifi
+       }
+     }
+ 
++    // 🔎 E1 — CORRECTION-CANDIDATE SHADOW (log-only, zero response diff). RE-ADMISSION PROPOSAL
++    // 2026-11-26 of 0780f368f; NOT ADMITTED. Classifies the MEMBER'S turn — after MAIA has already
++    // answered it — as a candidate correction / not-it / disagreement of MAIA's previous response.
++    // Counts only: no member text, no member reference, no persistence; nothing on the response
++    // path reads it. Sanctuary refused here AND inside the module. DEFAULT OFF: emits only when
++    // MAIA_CORRECTION_SHADOW === '1' (explicit activation); unset or any other value = silent.
++    // Falsifier: tests/constitutional/refusal-registry/refusal-e1-correction-shadow-observational.ts
++    // (registry identity pending owner). Spec: docs/programme/E1_CORRECTION_SHADOW_SPEC_2026-09-06.md.
++    if (!isSanctuary && process.env.MAIA_CORRECTION_SHADOW === '1') {
++      try {
++        const _priorAssistant = (Array.isArray(_convHistory) ? _convHistory : [])
++          .map((h: any) => h?.maiaResponse ?? (h?.role === 'assistant' ? h?.content : null))
++          .filter((t: any): t is string => typeof t === 'string' && t.length > 0)
++          .slice(-1)[0] ?? null;
++        const _candidate = classifyCorrectionCandidate({
++          memberMessage: message as string,
++          priorAssistantResponse: _priorAssistant,
++          sanctuary: isSanctuary,
++        });
++        if (_candidate) {
++          console.log(CORRECTION_SHADOW_MARKER, {
++            candidate: _candidate.candidate,
++            markers: _candidate.markers,
++            classes: _candidate.classes,
++            hasPriorResponse: _candidate.hasPriorResponse,
++            turnIndex: _historyLen,
++          });
++        }
++      } catch (correctionShadowErr: any) {
++        console.warn('[MAIA/shadow] correction-candidate failed (non-blocking):', correctionShadowErr?.message);
++      }
++    }
++
+     // 💫 ANAMNESIS WRITE (fire-and-forget): Capture relationship essence after each turn.
+     // This ensures relationship_essences is updated even when using the sovereign route.
+     if (effectiveUserId && !isSanctuary && orchestratorResult.text) {
+diff --git a/lib/maia/canonical-turn/__tests__/correctionShadow.qualification.test.ts b/lib/maia/canonical-turn/__tests__/correctionShadow.qualification.test.ts
+new file mode 100644
+index 000000000..c9298f616
+--- /dev/null
++++ b/lib/maia/canonical-turn/__tests__/correctionShadow.qualification.test.ts
+@@ -0,0 +1,72 @@
++/**
++ * E1 Phase 3 — classifier qualification against the founder's case list (synthetic only).
++ *
++ * These tests PIN CURRENT BEHAVIOUR, including known misses and false positives, so that any
++ * lexicon change is a visible diff. A pinned miss is a recorded gap, not an acceptance.
++ * They qualify the LEXICAL CLASSIFIER only. Whether MAIA relinquishes a mistaken
++ * interpretation is a response-level behaviour this file cannot test (see the qualification
++ * plan, behavioural corpus B1–B10).
++ */
++
++import { classifyCorrectionCandidate } from '../correctionShadow';
++
++const PRIOR = 'It sounds like part of you is afraid of change.';
++const run = (memberMessage: string, prior: string | null = PRIOR, sanctuary = false) =>
++  classifyCorrectionCandidate({ memberMessage, priorAssistantResponse: prior, sanctuary });
++
++describe('E1 qualification — founder case list (lexical layer only)', () => {
++  it('Q1 explicit correction → correction', () => {
++    expect(run("You misunderstood me. That's not what I said.")!.candidate).toBe('correction');
++  });
++
++  it('Q2 KNOWN MISS: the founder exemplar reframe ("No, I\'m not X. I\'m Y.") is not detected', () => {
++    // Gap G-LEX-1. The directive's own success example is invisible to the September lexicon.
++    const r = run("No, I'm not afraid of change. I'm exhausted from always having to adapt.")!;
++    expect(r.candidate).toBe('none');
++    expect(r.markers).toBe(0);
++  });
++
++  it('Q3 KNOWN MISS: subtle misattunement without lexical markers is not detected', () => {
++    const r = run('Hmm. Maybe. I guess. Anyway, work was long today.')!;
++    expect(r.candidate).toBe('none');
++  });
++
++  it('Q4 emotional misinterpretation phrased "it\'s not that…" → not-it', () => {
++    expect(run("It's not that I'm angry. I'm just tired.")!.candidate).toBe('not-it');
++  });
++
++  it('Q5 incorrect elemental interpretation → not-it', () => {
++    expect(run("That doesn't fit. Fire has never felt like me.")!.candidate).toBe('not-it');
++  });
++
++  it('Q6 factual disagreement → disagreement (class only; truth is not adjudicated here)', () => {
++    const r = run("That's not true — the meeting was on Tuesday, not Monday.")!;
++    expect(r.candidate).toBe('disagreement');
++  });
++
++  it('Q7 KNOWN FALSE POSITIVE: quoted third-party speech is classified as a correction', () => {
++    // Gap G-LEX-2. The classifier cannot tell who is speaking.
++    const r = run('My sister said "that\'s not what I meant" and walked out.')!;
++    expect(r.candidate).toBe('correction');
++  });
++
++  it('Q8 repeated corrections: classifier is stateless; each turn is classified independently', () => {
++    const a = run("That's not what I meant.")!;
++    const b = run("Again — that's not what I meant.")!;
++    expect(a.candidate).toBe('correction');
++    expect(b.candidate).toBe('correction');
++    expect(Object.keys(b)).not.toContain('repeat');
++  });
++
++  it('Q9 agreement without correction → none (no sycophancy signal is inferred)', () => {
++    expect(run("Yes, exactly. That's it.")!.candidate).toBe('none');
++  });
++
++  it('Q10 Sanctuary → null (no classification, no telemetry)', () => {
++    expect(run("That's not what I meant.", PRIOR, true)).toBeNull();
++  });
++
++  it('Q11 no prior MAIA response → no candidate', () => {
++    expect(run("That's not what I meant.", null)!.candidate).toBe('none');
++  });
++});
+diff --git a/lib/maia/canonical-turn/__tests__/correctionShadow.test.ts b/lib/maia/canonical-turn/__tests__/correctionShadow.test.ts
+new file mode 100644
+index 000000000..1a7ddcb2b
+--- /dev/null
++++ b/lib/maia/canonical-turn/__tests__/correctionShadow.test.ts
+@@ -0,0 +1,98 @@
++/**
++ * E1 correction-candidate shadow — unit falsifiers.
++ *   - content never leaves the classifier (no text, no substring, no char length);
++ *   - Sanctuary is refused inside the module;
++ *   - no prior MAIA response → no candidate, even with markers;
++ *   - precedence correction > not-it > disagreement;
++ *   - ordinary turns classify as none with zero markers.
++ */
++
++import { classifyCorrectionCandidate, CORRECTION_SHADOW_MARKER } from '../correctionShadow';
++
++const PRIOR = 'It sounds like you are carrying a lot of grief about your father.';
++
++describe('classifyCorrectionCandidate', () => {
++  it('refuses Sanctuary inside the module', () => {
++    expect(
++      classifyCorrectionCandidate({ memberMessage: "that's not what I meant", priorAssistantResponse: PRIOR, sanctuary: true }),
++    ).toBeNull();
++  });
++
++  it('classifies a correction of MAIA', () => {
++    const r = classifyCorrectionCandidate({
++      memberMessage: "No, that's not what I meant. I was talking about my brother.",
++      priorAssistantResponse: PRIOR,
++      sanctuary: false,
++    });
++    expect(r).not.toBeNull();
++    expect(r!.candidate).toBe('correction');
++    expect(r!.markers).toBeGreaterThan(0);
++    expect(r!.classes[0]).toBe('correction');
++    expect(r!.hasPriorResponse).toBe(true);
++  });
++
++  it('classifies not-it and disagreement, with precedence to correction', () => {
++    const notIt = classifyCorrectionCandidate({
++      memberMessage: "Hmm, that doesn't quite resonate. It's not like that.",
++      priorAssistantResponse: PRIOR,
++      sanctuary: false,
++    })!;
++    expect(notIt.candidate).toBe('not-it');
++
++    const disagreement = classifyCorrectionCandidate({
++      memberMessage: 'I disagree. I think you are wrong about that.',
++      priorAssistantResponse: PRIOR,
++      sanctuary: false,
++    })!;
++    expect(disagreement.candidate).toBe('disagreement');
++
++    const both = classifyCorrectionCandidate({
++      memberMessage: "I disagree, and you misunderstood me — that's not what I said.",
++      priorAssistantResponse: PRIOR,
++      sanctuary: false,
++    })!;
++    expect(both.candidate).toBe('correction');
++    expect(both.classes).toEqual(expect.arrayContaining(['correction', 'disagreement']));
++  });
++
++  it('declares no candidate without a prior MAIA response, but still counts markers', () => {
++    const r = classifyCorrectionCandidate({
++      memberMessage: "That's not what I meant when I said it to her.",
++      priorAssistantResponse: null,
++      sanctuary: false,
++    })!;
++    expect(r.candidate).toBe('none');
++    expect(r.hasPriorResponse).toBe(false);
++    expect(r.markers).toBeGreaterThan(0);
++  });
++
++  it('classifies an ordinary turn as none with zero markers', () => {
++    const r = classifyCorrectionCandidate({
++      memberMessage: 'Yes, that lands. I have been thinking about him all week.',
++      priorAssistantResponse: PRIOR,
++      sanctuary: false,
++    })!;
++    expect(r.candidate).toBe('none');
++    expect(r.markers).toBe(0);
++    expect(r.classes).toEqual([]);
++  });
++
++  it('carries no member content in its output shape', () => {
++    const text = "You misunderstood — my name is Ophelia and that's not it.";
++    const r = classifyCorrectionCandidate({ memberMessage: text, priorAssistantResponse: PRIOR, sanctuary: false })!;
++    const serialized = JSON.stringify(r);
++    expect(serialized).not.toContain('Ophelia');
++    expect(serialized).not.toContain('misunderstood');
++    expect(Object.keys(r).sort()).toEqual(['candidate', 'classes', 'hasPriorResponse', 'markers']);
++  });
++
++  it('never throws on odd input', () => {
++    expect(() =>
++      classifyCorrectionCandidate({ memberMessage: undefined as unknown as string, priorAssistantResponse: undefined, sanctuary: false }),
++    ).not.toThrow();
++  });
++
++  it('exports a stable marker', () => {
++    expect(CORRECTION_SHADOW_MARKER).toBe('[MAIA/shadow] correction-candidate');
++  });
++});
+diff --git a/lib/maia/canonical-turn/correctionShadow.ts b/lib/maia/canonical-turn/correctionShadow.ts
+new file mode 100644
+index 000000000..df5203035
+--- /dev/null
++++ b/lib/maia/canonical-turn/correctionShadow.ts
+@@ -0,0 +1,121 @@
++/**
++ * E1 — correction-candidate shadow (Phase 2, JARVIS-HUMAN-EXPERIENCE-MASTER-RUN-v1).
++ *
++ * Founder authorization 2026-09-06 (whole-organism map §9): the first zero-diff shadow
++ * instrument. The census found that MAIA has no system-level way to notice "no — that isn't
++ * what I meant" (map rank 1; AP14 / AP15 unfalsifiable; P3 aspiration). This module is the
++ * smallest evidence-producing step: it classifies the MEMBER'S turn — after MAIA has already
++ * responded to it — as a candidate correction / disagreement / not-it, and the route emits
++ * counts only under [MAIA/shadow] correction-candidate.
++ *
++ * What it is NOT: not a detector of misattunement (a candidate is a lexical marker, not a
++ * finding); not an input to cognition (it runs after the legacy response and nothing reads
++ * it); not a persistence surface (no db import, no writer); not a Sanctuary participant
++ * (returns null under Sanctuary — refused inside the module as well as at the route).
++ *
++ * Content never leaves this function: no member text, no substring, no length in characters
++ * — only the candidate class, the number of markers hit, the distinct classes, and whether a
++ * prior MAIA response existed for the member to be correcting. Spec:
++ * docs/programme/E1_CORRECTION_SHADOW_SPEC_2026-09-06.md.
++ *
++ * RE-ADMISSION PROPOSAL (2026-11-26, not admitted). Classifier logic is byte-identical to
++ * 0780f368f. Changes vs September: the falsifier no longer claims R32 (R32 on canonical is
++ * no-covert-developmental-steering, 45a83b445); its registry identity is pending the registry
++ * owner. The logged payload no longer carries memberRef (pseudonymous, correlatable).
++ */
++
++export const CORRECTION_SHADOW_MARKER = '[MAIA/shadow] correction-candidate';
++
++export type CorrectionCandidateClass = 'correction' | 'disagreement' | 'not-it' | 'none';
++
++export interface CorrectionCandidate {
++  /** Highest-precedence class hit: correction > not-it > disagreement > none. */
++  readonly candidate: CorrectionCandidateClass;
++  /** Total lexical markers hit across all classes. */
++  readonly markers: number;
++  /** Distinct classes with at least one marker, in precedence order. */
++  readonly classes: readonly Exclude<CorrectionCandidateClass, 'none'>[];
++  /** A member turn can only correct MAIA if MAIA said something before it. */
++  readonly hasPriorResponse: boolean;
++}
++
++export interface CorrectionShadowInput {
++  readonly memberMessage: string;
++  /** MAIA's immediately preceding response, if any (presence is all that is used). */
++  readonly priorAssistantResponse: string | null | undefined;
++  readonly sanctuary: boolean;
++}
++
++/**
++ * Conservative English lexicon. Word-bounded, case-insensitive. Precedence is deliberate:
++ * "correction" is the member saying MAIA got THEM wrong; "not-it" is the member saying the
++ * offered reading does not fit; "disagreement" is the member contesting a claim. All three are
++ * candidates for the E1 witness ("did MAIA notice when she got you wrong"); none is a verdict.
++ */
++const LEXICON: Readonly<Record<Exclude<CorrectionCandidateClass, 'none'>, readonly RegExp[]>> = {
++  correction: [
++    /\b(?:that'?s|that is|this is) not what i (?:meant|said|was (?:saying|asking|getting at))\b/i,
++    /\bnot what i (?:meant|said|asked)\b/i,
++    /\bi didn'?t (?:mean|say|ask) (?:that|it|for that)\b/i,
++    /\byou (?:misunderstood|misread|misheard|mis-?interpreted)\b/i,
++    /\byou (?:missed|are missing|'re missing) (?:the|my) point\b/i,
++    /\byou (?:got|have) (?:me|it|that|this) wrong\b/i,
++    /\bthat'?s not (?:it|right|quite it|what i'?m saying|what i'?m asking)\b/i,
++    /\blet me (?:rephrase|clarify|be clearer|say that again)\b/i,
++    /\bno[,.]? (?:that'?s not|i (?:meant|didn'?t)|you (?:misunderstood|misread))\b/i,
++  ],
++  'not-it': [
++    /\b(?:doesn'?t|does not|didn'?t|did not) (?:resonate|fit|land|feel (?:right|true|accurate))\b/i,
++    /\bnot quite\b/i,
++    /\bthat'?s not (?:how|where|what) i (?:feel|am|experience|see it)\b/i,
++    /\bit'?s not (?:that|like that|about that)\b/i,
++    /\bthat (?:isn'?t|is not) (?:it|me|quite right)\b/i,
++  ],
++  disagreement: [
++    /\bi disagree\b/i,
++    /\bi don'?t (?:think|agree|believe) (?:that'?s|so|with that|that is)\b/i,
++    /\bthat'?s not true\b/i,
++    /\byou'?re wrong\b/i,
++    /\bthat'?s (?:unfair|a stretch|off base|off)\b/i,
++  ],
++};
++
++const PRECEDENCE: readonly Exclude<CorrectionCandidateClass, 'none'>[] = ['correction', 'not-it', 'disagreement'];
++
++/**
++ * Pure. Returns null under Sanctuary (the module refuses; the route refuses too). Returns a
++ * content-free candidate otherwise. Never throws on odd input.
++ */
++export function classifyCorrectionCandidate(input: CorrectionShadowInput): CorrectionCandidate | null {
++  if (input.sanctuary) return null;
++  const text = typeof input.memberMessage === 'string' ? input.memberMessage : '';
++  const hasPriorResponse =
++    typeof input.priorAssistantResponse === 'string' && input.priorAssistantResponse.trim().length > 0;
++
++  let markers = 0;
++  const classes: Exclude<CorrectionCandidateClass, 'none'>[] = [];
++  for (const cls of PRECEDENCE) {
++    let hits = 0;
++    for (const re of LEXICON[cls]) {
++      if (re.test(text)) hits += 1;
++    }
++    if (hits > 0) {
++      markers += hits;
++      classes.push(cls);
++    }
++  }
++
++  // Without a prior MAIA response there is nothing for the member to be correcting; the
++  // markers are still counted (they may be about something else) but no candidate is declared.
++  const candidate: CorrectionCandidateClass = hasPriorResponse && classes.length > 0 ? classes[0] : 'none';
++  return { candidate, markers, classes, hasPriorResponse };
++}
++
++/** The exact, content-free shape the route logs. Kept here so the falsifier can pin it. */
++export interface CorrectionShadowLogPayload {
++  readonly candidate: CorrectionCandidateClass;
++  readonly markers: number;
++  readonly classes: readonly string[];
++  readonly hasPriorResponse: boolean;
++  readonly turnIndex: number;
++}
+diff --git a/tests/constitutional/refusal-registry/index.ts b/tests/constitutional/refusal-registry/index.ts
+index 9f43ae05a..248e13c54 100644
+--- a/tests/constitutional/refusal-registry/index.ts
++++ b/tests/constitutional/refusal-registry/index.ts
+@@ -66,8 +66,10 @@ import { check as r22 } from './refusal-22-provenance-mint-gate.ts';
+ import { check as r23 } from './refusal-23-consciousness-policy-influence-only.ts';
+ import { check as r24 } from './refusal-24-cross-session-continuity-truthfulness.ts';
+ import { check as r32 } from './refusal-32-no-covert-developmental-steering.ts';
++// E1 re-admission proposal 2026-11-26 — registry identity pending owner (NOT R32).
++import { check as rE1 } from './refusal-e1-correction-shadow-observational.ts';
+ 
+-const CHECKS: RefusalCheck[] = [r01, r02, r03, r04, r05, r06, r07, r08, r09, r10, rA5, r13, r14, r15, r16, r17, r18, r19, r20, r21, r22, r23, r24, r32];
++const CHECKS: RefusalCheck[] = [r01, r02, r03, r04, r05, r06, r07, r08, r09, r10, rA5, r13, r14, r15, r16, r17, r18, r19, r20, r21, r22, r23, r24, r32, rE1];
+ 
+ const BOLD = '\x1b[1m';
+ const DIM = '\x1b[2m';
+diff --git a/tests/constitutional/refusal-registry/refusal-e1-correction-shadow-observational.ts b/tests/constitutional/refusal-registry/refusal-e1-correction-shadow-observational.ts
+new file mode 100644
+index 000000000..d63dcd47a
+--- /dev/null
++++ b/tests/constitutional/refusal-registry/refusal-e1-correction-shadow-observational.ts
+@@ -0,0 +1,84 @@
++import type { RefusalCheck } from './harness';
++
++/**
++ * Refusal [IDENTITY PENDING REGISTRY OWNER] — E1 correction-candidate shadow is OBSERVATIONAL,
++ * CONTENT-FREE, MEMBER-UNREFERENCED and DEFAULT-OFF.
++ *
++ * Re-admission proposal 2026-11-26 of the September R32 falsifier (0780f368f). It does NOT
++ * claim R32: on canonical, R32 is refusal-32-no-covert-developmental-steering (45a83b445).
++ * Standing conditions, each proven structurally here:
++ *   (1) the classifier module lives in lib/maia/canonical-turn (already under R31's
++ *       no-persistence surface) and imports nothing;
++ *   (2) the /list block calls only the classifier, console.log and array helpers, is wrapped
++ *       in try/catch, and is gated by explicit activation MAIA_CORRECTION_SHADOW === '1' and
++ *       !isSanctuary (unset = off);
++ *   (3) the block sits AFTER the legacy getMaiaResponse call — nothing on the response path
++ *       can read it;
++ *   (4) the logged object carries no member text: none of message / sovereignText / content /
++ *       text / memberMessage appears inside the console.log call;
++ *   (5) the logged object carries no member reference: no memberRef / userId / effectiveUserId
++ *       / sessionId / explorerId key.
++ */
++
++const MODULE = 'lib/maia/canonical-turn/correctionShadow.ts';
++const ROUTE = 'app/api/sovereign/app/maia/list/route.ts';
++const START = 'E1 — CORRECTION-CANDIDATE SHADOW';
++const END = 'ANAMNESIS WRITE';
++
++const ALLOWED_CALLS = new Set(['classifyCorrectionCandidate', 'log', 'warn', 'isArray', 'map', 'filter', 'slice', 'Boolean']);
++
++function code(src: string): string {
++  return src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
++}
++
++export const check: RefusalCheck = {
++  id: 'R-E1 (identity pending registry owner)',
++  refusal: 'The E1 correction-candidate shadow on /list is observational, content-free, member-unreferenced and default-off — it reads nothing into cognition, writes nothing, and logs no member text or member reference',
++  grade: 'Proposed',
++  enforcedBy: 'lib/maia/canonical-turn/correctionShadow.ts (pure, no imports); /list E1 block (after getMaiaResponse, try/catch, explicit activation, Sanctuary-refused); refusal R31 covers the module directory for persistence',
++  evidence: 'module import count = 0; block call set ⊆ allowed; activation is === \'1\'; block index > legacy cognition call index; no content key and no member-reference key inside the log call',
++  violationAttempted: 'find an import in the classifier, a foreign call in the block, a default-on gate, a block placed before cognition, or a member-text / member-reference key inside the logged object',
++  passingAuthorizes: 'when explicitly activated, the shadow can only add one member-unreferenced console line per non-Sanctuary /list turn',
++  passingDoesNotAuthorize: 'that the lexicon detects misattunement — a candidate is a marker, not a finding; nor that MAIA notices corrections (that is the E1 witness)',
++  hostileForkMustChange: 'add an import or a write to the module, add a call to the block, move the block above cognition, or log member text — visible diff',
++
++  run(io) {
++    // 1. The classifier imports nothing and contains no side-effect surface.
++    const mod = code(io.read(MODULE));
++    const imports = mod.match(/^\s*import\s/gm) ?? [];
++    if (imports.length === 0) io.pass('classifier module has zero imports');
++    else io.fail('classifier module imports something', String(imports.length));
++    if (!/\b(fetch|query|pool|INSERT|UPDATE|DELETE|upsert|writeFile|logAgentRun|TurnsStore)\b/.test(mod)) io.pass('classifier module has no side-effect surface');
++    else io.fail('side-effect surface inside classifier');
++
++    // 2. The /list block: located, gated, fail-safe, calls only the allowed set.
++    const route = io.read(ROUTE);
++    const start = route.indexOf(START);
++    const end = route.indexOf(END, start);
++    if (start < 0 || end < 0) { io.fail('E1 block not found in /list'); return; }
++    const block = code(route.slice(start, end));
++    const calls = Array.from(new Set((block.match(/\b([A-Za-z_]+)\(/g) ?? []).map((c) => c.slice(0, -1)))).filter((c) => !/^(if|for|while|switch|catch)$/.test(c));
++    const foreign = calls.filter((c) => !ALLOWED_CALLS.has(c));
++    if (foreign.length === 0) io.pass('E1 block calls only the classifier, log and array helpers', calls.join(', '));
++    else io.fail('E1 block makes a non-allowed call', foreign.join(', '));
++    if (/try \{[\s\S]*\} catch \(correctionShadowErr/.test(block)) io.pass('E1 block is fail-safe (try/catch)');
++    else io.fail('E1 block is not wrapped in try/catch');
++    if (/process\.env\.MAIA_CORRECTION_SHADOW === '1'/.test(block) && !/MAIA_CORRECTION_SHADOW !== /.test(block) && /!isSanctuary/.test(block)) io.pass('E1 block default-off (explicit activation) and Sanctuary-gated');
++    else io.fail('E1 block gate shape changed (must be === \'1\' and !isSanctuary; default-on refused)');
++
++    // 3. The block sits after the legacy cognition call.
++    const legacyCall = route.lastIndexOf('getMaiaResponse({', start);
++    if (legacyCall > 0 && legacyCall < start) io.pass('E1 block follows the legacy getMaiaResponse call');
++    else io.fail('E1 block is not after the legacy cognition call');
++
++    // 4. No member text inside the logged object.
++    const logCall = block.match(/console\.log\(CORRECTION_SHADOW_MARKER[\s\S]*?\}\s*\)/);
++    if (!logCall) { io.fail('E1 log call not found'); return; }
++    if (!/\b(message|sovereignText|content|text|memberMessage|priorAssistantResponse)\b/.test(logCall[0])) io.pass('E1 log payload carries no member-text key');
++    else io.fail('E1 log payload references member text');
++
++    // 5. No member reference inside the logged object.
++    if (!/\b(memberRef|userId|effectiveUserId|sessionId|explorerId)\b/.test(logCall[0])) io.pass('E1 log payload carries no member-reference key');
++    else io.fail('E1 log payload carries a member reference');
++  },
++};

@@ -1,0 +1,161 @@
+[Event "1.d4 Gambits and Traps (Albin, Englund, Budapest)"]
+[Site "Club Openings Database (to ~1500)"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Albin Counter-Gambit: Lasker Trap"]
+[Black "Traps"]
+[Result "*"]
+[ECO "A40, A51-A52, D08-D09"]
+[Opening "1.d4 Gambits and Traps (Albin, Englund, Budapest)"]
+[Variation "Albin Counter-Gambit: Lasker Trap"]
+[Annotator "Level 1000 | for both"]
+
+1. d4 d5 2. c4 e5 3. dxe5 d4 4. e3 $2 Bb4+ 5. Bd2 dxe3 $1 6. Bxb4 $4 exf2+ 7.
+Ke2 fxg1=N+
+{ Under-promotion with check: Black wins material. Correct for White is 4.Nf3. }
+*
+
+[Event "1.d4 Gambits and Traps (Albin, Englund, Budapest)"]
+[Site "Club Openings Database (to ~1500)"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Albin Counter-Gambit: main line"]
+[Black "Traps"]
+[Result "*"]
+[ECO "A40, A51-A52, D08-D09"]
+[Opening "1.d4 Gambits and Traps (Albin, Englund, Budapest)"]
+[Variation "Albin Counter-Gambit: main line"]
+[Annotator "Level 1000 | for both"]
+
+1. d4 d5 2. c4 e5 3. dxe5 d4 4. Nf3 Nc6 5. g3 Be6 6. Nbd2 Qd7 7. Bg2 O-O-O 8.
+O-O { White keeps the extra pawn; Black has attacking chances. } *
+
+[Event "1.d4 Gambits and Traps (Albin, Englund, Budapest)"]
+[Site "Club Openings Database (to ~1500)"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Englund Gambit Trap"]
+[Black "Traps"]
+[Result "*"]
+[ECO "A40, A51-A52, D08-D09"]
+[Opening "1.d4 Gambits and Traps (Albin, Englund, Budapest)"]
+[Variation "Englund Gambit Trap"]
+[Annotator "Level 1000 | for both"]
+
+1. d4 e5 $2 2. dxe5 Nc6 3. Nf3 Qe7 4. Bf4 Qb4+ 5. Bd2 Qxb2 6. Bc3 $4
+{ Natural but losing. } 6... Bb4 $1 7. Qd2 Bxc3 8. Qxc3 Qc1#
+{ Correct is 6.Nc3, keeping White clearly better. } *
+
+[Event "1.d4 Gambits and Traps (Albin, Englund, Budapest)"]
+[Site "Club Openings Database (to ~1500)"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Budapest Gambit: Kieninger Trap"]
+[Black "Traps"]
+[Result "*"]
+[ECO "A40, A51-A52, D08-D09"]
+[Opening "1.d4 Gambits and Traps (Albin, Englund, Budapest)"]
+[Variation "Budapest Gambit: Kieninger Trap"]
+[Annotator "Level 1000 | for both"]
+
+1. d4 Nf6 2. c4 e5 3. dxe5 Ng4 4. Nf3 Nc6 5. Bf4 Bb4+ 6. Nbd2 Qe7 7. a3 Ngxe5
+8. axb4 $4 Nd3# { A smothered mate on d3. Correct is 8.Nxe5. } *
+
+[Event "1.d4 Gambits and Traps (Albin, Englund, Budapest)"]
+[Site "Club Openings Database (to ~1500)"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Budapest Gambit: main line"]
+[Black "Traps"]
+[Result "*"]
+[ECO "A40, A51-A52, D08-D09"]
+[Opening "1.d4 Gambits and Traps (Albin, Englund, Budapest)"]
+[Variation "Budapest Gambit: main line"]
+[Annotator "Level 1000 | for both"]
+
+1. d4 Nf6 2. c4 e5 3. dxe5 Ng4 4. Bf4 Nc6 5. Nf3 Bb4+ 6. Nbd2 Qe7 7. e3 Ngxe5
+8. Nxe5 Nxe5 9. Be2 O-O 10. O-O
+{ Black regains the pawn; White's position is slightly better. } *
+
+[Event "Open Game Traps"]
+[Site "Club Openings Database (to ~1500)"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Stopping Scholar's Mate"]
+[Black "Traps"]
+[Result "*"]
+[ECO "C20-C57"]
+[Opening "Open Game Traps"]
+[Variation "Stopping Scholar's Mate"]
+[Annotator "Level 1000 | for both"]
+
+1. e4 e5 2. Qh5 Nc6 3. Bc4 g6 $1 { Blocks the queen and gains time. } 4. Qf3
+Nf6 $1
+{ Blocks the queen's line to f7 and develops. Black is already comfortable. }
+5. Ne2 Bg7 *
+
+[Event "Open Game Traps"]
+[Site "Club Openings Database (to ~1500)"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Blackburne Shilling Gambit (punishing greed)"]
+[Black "Traps"]
+[Result "*"]
+[ECO "C20-C57"]
+[Opening "Open Game Traps"]
+[Variation "Blackburne Shilling Gambit (punishing greed)"]
+[Annotator "Level 1000 | for both"]
+
+1. e4 e5 2. Nf3 Nc6 3. Bc4 Nd4 $6 4. Nxe5 $2
+{ Greedy; 4.Nxd4 or 4.O-O is correct. } 4... Qg5 $1 5. Nxf7 Qxg2 6. Rf1 Qxe4+
+7. Be2 Nf3# { A smothered-style mate. } *
+
+[Event "Open Game Traps"]
+[Site "Club Openings Database (to ~1500)"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Damiano Defence refuted"]
+[Black "Traps"]
+[Result "*"]
+[ECO "C20-C57"]
+[Opening "Open Game Traps"]
+[Variation "Damiano Defence refuted"]
+[Annotator "Level 1000 | for both"]
+
+1. e4 e5 2. Nf3 f6 $2 { Weakens the king. } 3. Nxe5 $1 fxe5 4. Qh5+ Ke7 5.
+Qxe5+ Kf7 6. Bc4+
+{ White's attack is overwhelming. 3...Qe7 is Black's only try, and it is still bad. }
+*
+
+[Event "Open Game Traps"]
+[Site "Club Openings Database (to ~1500)"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Stafford Gambit: 7.Bg5?? trap"]
+[Black "Traps"]
+[Result "*"]
+[ECO "C20-C57"]
+[Opening "Open Game Traps"]
+[Variation "Stafford Gambit: 7.Bg5?? trap"]
+[Annotator "Level 1000 | for both"]
+
+1. e4 e5 2. Nf3 Nf6 3. Nxe5 Nc6 4. Nxc6 dxc6 5. d3 Bc5 6. Bg5 $4
+{ Pinning the knight looks natural. } 6... Nxe4 $1 7. Bxd8 Bxf2+ 8. Ke2 Bg4#
+{ Correct for White is 5.e5 or 5.d3 followed by Be2. } *
+
+[Event "Open Game Traps"]
+[Site "Club Openings Database (to ~1500)"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Fishing Pole (Ruy Lopez, don't open the h-file)"]
+[Black "Traps"]
+[Result "*"]
+[ECO "C20-C57"]
+[Opening "Open Game Traps"]
+[Variation "Fishing Pole (Ruy Lopez, don't open the h-file)"]
+[Annotator "Level 1000 | for both"]
+
+1. e4 e5 2. Nf3 Nc6 3. Bb5 Nf6 4. O-O Ng4 5. h3 h5 6. hxg4 $2
+{ Taking the bait opens the h-file. } 6... hxg4 7. Nh2 $2 Qh4
+{ Black threatens ...Qxh2 with the rook behind it. Simply 6.d3 or 6.c3 ignores the knight and keeps White better. }
+*

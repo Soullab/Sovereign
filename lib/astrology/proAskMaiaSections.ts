@@ -316,7 +316,7 @@ export function formatRecalledExchanges(recalled: Array<{ section: string; q: st
 /** The fixed reply when a question shows crisis or serious distress. MAIA is not asked. */
 export const PRO_ASK_SAFETY_REPLY =
   'This sounds like it may be about someone\'s safety, and that deserves a real person rather than a chart reading. I\'m an AI and not a crisis service. ' +
-  'If someone is in immediate danger, call your local emergency number. In the US you can call or text 988 (Suicide & Crisis Lifeline); elsewhere, findahelpline.com lists free, confidential lines.';
+  'If someone is in immediate danger, call your local emergency number. In the US you can call or text 988 (Suicide & Crisis Lifeline) or text HOME to 741741 (Crisis Text Line); elsewhere, findahelpline.com lists free, confidential lines.';
 
 /**
  * An astrologer asks about a client, so concern arrives in the third person

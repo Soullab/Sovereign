@@ -50,7 +50,8 @@ const PERSONAL_ATOM_LIMIT = 8;
 
 import { NextRequest, NextResponse } from 'next/server';
 import { getLLMProvider } from '@/lib/consciousness/LLMProvider';
-import { analyzeSafetyCues } from '@/lib/comms/SafetyService';
+import { askSafetyGate, withSafetyAddendum } from '@/lib/astrology/askSafetyGate';
+import { crisisLogLine } from '@/lib/safety/crisisAssessment';
 import { admitProCalculation } from '@/lib/astrology/proCalculationPolicy';
 import { calculateBirthChart, calculateTransits } from '@/lib/astrology/proEphemerisCalculator';
 import { chartBodies } from '@/lib/astrology/proChartGeometry';
@@ -66,7 +67,7 @@ import type { HouseSystem } from '@/lib/astrology/proEphemerisCalculator';
 import { loadSubjectBirth } from '@/lib/astrology/proSubjectBirth';
 import { ASK_MAIA_MAX_QUESTION, plainAnswer } from '@/lib/astrology/proAskMaia';
 import {
-  LIFE_CONTEXT_MAX, PRO_ASK_SAFETY_REPLY, PRO_DEEP_CONTEXT_NOTE, chartFacts, declinationFacts, isProAskView, mayaFacts, proDeepSystemPrompt, contactFacts, fourPillarsFacts, isProAskSection, mayanFacts, proAskSystemPrompt, vedicFacts, PRO_ASK_HISTORY_MAX, PRO_ASK_HISTORY_TURN_MAX, thirdPersonConcern,
+  LIFE_CONTEXT_MAX, PRO_ASK_SAFETY_REPLY, PRO_DEEP_CONTEXT_NOTE, chartFacts, declinationFacts, isProAskView, mayaFacts, proDeepSystemPrompt, contactFacts, fourPillarsFacts, isProAskSection, mayanFacts, proAskSystemPrompt, vedicFacts, PRO_ASK_HISTORY_MAX, PRO_ASK_HISTORY_TURN_MAX,
   transitFacts,
 } from '@/lib/astrology/proAskMaiaSections';
 import { PRO_RESPONSE_HEADERS, proError, proOwnerStillCurrent, resolveProOwner } from '@/lib/astrology/proRouteAccess';
@@ -178,8 +179,10 @@ export async function POST(request: NextRequest) {
   if (!allowed(owner.memberId)) return proError(429, 'slow_down');
 
   // Safety first: MAIA is not asked when a question shows crisis or serious distress.
-  const safety = analyzeSafetyCues(question);
-  if (safety.severity === 'crisis' || safety.severity === 'red' || thirdPersonConcern(question)) {
+  // PA26-15 G-7: the canonical SAFETY-CRISIS-01 detector plus the earlier checks.
+  const safety = askSafetyGate(question);
+  if (safety.assessment.tier !== 'none') console.log(crisisLogLine(safety.assessment, 'astrology/pro/ask'));
+  if (safety.divert) {
     console.log('[astrology/pro/ask] safety reply given');
     return NextResponse.json({ answer: PRO_ASK_SAFETY_REPLY, safety: true }, { headers: PRO_RESPONSE_HEADERS });
   }
@@ -310,7 +313,7 @@ export async function POST(request: NextRequest) {
     const deep = section === 'deep';
     const llm = await getLLMProvider().generateSimple({
       tier: deep ? 'deep' : 'core',
-      systemPrompt: deep ? proDeepSystemPrompt(facts, lifeContext || null) : proAskSystemPrompt(section, facts, { mode, view, point, depth, continuing: history.length > 0, personal: personal ? { field, kept } : undefined, ownChart: input.subject === 'own', keeping: Boolean(keep && subjectKey), recalled }),
+      systemPrompt: withSafetyAddendum(deep ? proDeepSystemPrompt(facts, lifeContext || null) : proAskSystemPrompt(section, facts, { mode, view, point, depth, continuing: history.length > 0, personal: personal ? { field, kept } : undefined, ownChart: input.subject === 'own', keeping: Boolean(keep && subjectKey), recalled }), safety),
       messages: [
         ...history.flatMap((turn) => [{ role: 'user' as const, content: turn.q }, { role: 'assistant' as const, content: turn.a }]),
         { role: 'user', content: question },
@@ -328,8 +331,7 @@ export async function POST(request: NextRequest) {
     const answer = plainAnswer(llm.text || '');
     if (!answer) return proError(503, 'no_answer');
     // A life story that mentions risk does not stop the reading; it opens with where to turn.
-    const contextConcern = deep && lifeContext && (thirdPersonConcern(lifeContext) ||
-      ['crisis', 'red'].includes(String(analyzeSafetyCues(lifeContext).severity)));
+    const contextConcern = deep && lifeContext && askSafetyGate(lifeContext).divert;
     const finalAnswer = contextConcern ? `${PRO_DEEP_CONTEXT_NOTE}\n\n${answer}` : answer;
     // Keep: store the exchange in the member's own thread. Never fails the answer.
     let keptFields: { threadId?: string; kept?: boolean; turnIndex?: number } = {};

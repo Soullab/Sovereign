@@ -1,0 +1,45 @@
+[Event "Pirc Defence"]
+[Site "Club Openings Database (to ~1500)"]
+[Date "????.??.??"]
+[Round "-"]
+[White "150 Attack (Be3, Qd2)"]
+[Black "Pirc Defence"]
+[Result "*"]
+[ECO "B07-B09"]
+[Opening "Pirc Defence"]
+[Variation "150 Attack (Be3, Qd2)"]
+[Annotator "Level 1500 | for black"]
+
+1. e4 d6 2. d4 Nf6 3. Nc3 g6 4. Be3 c6 { Prepares queenside expansion. } 5. Qd2
+b5 6. f3 Nbd7
+{ Black plays ...Bb7 and ...a6 or ...e5 depending on White's set-up. } *
+
+[Event "Pirc Defence"]
+[Site "Club Openings Database (to ~1500)"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Classical 4.Nf3"]
+[Black "Pirc Defence"]
+[Result "*"]
+[ECO "B07-B09"]
+[Opening "Pirc Defence"]
+[Variation "Classical 4.Nf3"]
+[Annotator "Level 1500 | for black"]
+
+1. e4 d6 2. d4 Nf6 3. Nc3 g6 4. Nf3 Bg7 5. Be2 O-O 6. O-O c6 7. a4 Nbd7
+{ Black plays ...e5 next. } *
+
+[Event "Pirc Defence"]
+[Site "Club Openings Database (to ~1500)"]
+[Date "????.??.??"]
+[Round "-"]
+[White "Austrian Attack"]
+[Black "Pirc Defence"]
+[Result "*"]
+[ECO "B07-B09"]
+[Opening "Pirc Defence"]
+[Variation "Austrian Attack"]
+[Annotator "Level 1500 | for black"]
+
+1. e4 d6 2. d4 Nf6 3. Nc3 g6 4. f4 Bg7 5. Nf3 O-O 6. Bd3 Na6 7. O-O c5 8. d5
+Rb8 { Black plays on the queenside with ...b5 before White's centre rolls. } *

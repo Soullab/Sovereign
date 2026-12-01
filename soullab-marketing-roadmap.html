@@ -1,0 +1,536 @@
+<title>Soullab Marketing Roadmap</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Marcellus&family=Figtree:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one centered reading column; each section is a "room" off a single hallway, Studios drawn as arched doorways. */
+:root{
+  --bg:#f3f2f6; --surface:#ffffff; --sunk:#e8e6ee; --line:#d6d3df;
+  --fg:#1f1d2b; --muted:#5d5a6e; --accent:#1f6b6a; --accent-soft:#d5ebe8;
+  --brass:#9a6a1c; --brass-soft:#f3e6cc;
+  --ok:#2f7a3f; --ok-soft:#dcefdf; --warn:#9a5b00; --warn-soft:#f8e7c8; --hold:#8a2f3a; --hold-soft:#f5dadd;
+  --display:"Marcellus","Cormorant Garamond",Georgia,serif;
+  --body:"Figtree",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#15141c; --surface:#1e1d28; --sunk:#262533; --line:#363447;
+  --fg:#ecebf3; --muted:#a6a3b8; --accent:#6cc3bd; --accent-soft:#1f3a3a;
+  --brass:#d9a95a; --brass-soft:#3a2f1c;
+  --ok:#7fcf8d; --ok-soft:#1f3524; --warn:#e8b35a; --warn-soft:#3b2e17; --hold:#ec8f9b; --hold-soft:#3d2228; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#15141c; --surface:#1e1d28; --sunk:#262533; --line:#363447;
+  --fg:#ecebf3; --muted:#a6a3b8; --accent:#6cc3bd; --accent-soft:#1f3a3a;
+  --brass:#d9a95a; --brass-soft:#3a2f1c;
+  --ok:#7fcf8d; --ok-soft:#1f3524; --warn:#e8b35a; --warn-soft:#3b2e17; --hold:#ec8f9b; --hold-soft:#3d2228; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font:16px/1.6 var(--body);padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:960px;margin:0 auto;padding-block:40px 80px;display:flex;flex-direction:column;gap:64px}
+h1,h2,h3{font-family:var(--display);font-weight:400;text-wrap:balance;margin:0;line-height:1.2}
+h1{font-size:clamp(2.2rem,6vw,3.4rem)}
+h2{font-size:clamp(1.6rem,3.6vw,2.1rem)}
+h3{font-size:1.25rem}
+p{margin:0;max-width:65ch}
+.eyebrow{font:500 .75rem/1 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.lede{font-size:1.15rem;color:var(--muted)}
+section{display:flex;flex-direction:column;gap:20px;min-width:0}
+.sec-head{display:flex;flex-direction:column;gap:8px}
+.sec-head .num{font:500 .8rem var(--mono);color:var(--accent)}
+.phase-band{border-top:1px solid var(--line);padding-top:28px;display:flex;flex-direction:column;gap:6px}
+.phase-band .eyebrow{color:var(--brass)}
+.muted{color:var(--muted)}
+.small{font-size:.9rem}
+
+/* header */
+header.top{display:flex;flex-direction:column;gap:18px}
+.wordmark{font-family:var(--display);letter-spacing:.5em;font-size:.95rem;color:var(--accent)}
+.meta{display:flex;flex-wrap:wrap;gap:8px 20px;font-size:.92rem;color:var(--muted)}
+.meta b{color:var(--fg);font-weight:600}
+.notice{background:var(--brass-soft);border:1px solid color-mix(in srgb,var(--brass) 35%,transparent);border-radius:10px;padding:14px 16px;display:flex;flex-direction:column;gap:6px;font-size:.93rem}
+.notice strong{color:var(--brass)}
+
+/* tables */
+.tbl{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+table{width:100%;border-collapse:collapse;font-size:.94rem}
+th,td{text-align:left;padding:11px 14px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font:500 .72rem var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);background:var(--sunk)}
+tr:last-child td{border-bottom:0}
+td:first-child{font-weight:600}
+
+/* year timeline */
+.year{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+.year-grid{min-width:680px;display:grid;grid-template-columns:150px repeat(12,1fr);font-size:.82rem}
+.year-grid > div{padding:8px 6px;border-bottom:1px solid var(--line)}
+.ym{font:500 .7rem var(--mono);color:var(--muted);text-align:center;background:var(--sunk)}
+.yl{font-weight:600;color:var(--muted);font-size:.8rem}
+.ph{padding:10px!important;font-weight:600;border-right:2px solid var(--bg)}
+.ph span{display:block;font-weight:400;color:var(--muted);font-size:.78rem}
+.ph1{background:var(--accent-soft)}.ph2{background:color-mix(in srgb,var(--accent-soft) 70%,var(--surface))}
+.ph3{background:var(--brass-soft)}.ph4{background:color-mix(in srgb,var(--brass-soft) 60%,var(--surface))}
+.wave{border-radius:6px;background:var(--accent);color:var(--surface);font-weight:600;padding:6px 8px!important;margin:6px 2px;border-bottom:0!important;font-size:.76rem;line-height:1.3}
+.wave.w2{background:color-mix(in srgb,var(--accent) 75%,var(--brass))}
+.wave.w3{background:color-mix(in srgb,var(--accent) 45%,var(--brass))}
+.wave.w4{background:var(--brass)}
+.foot-note{font-size:.85rem;color:var(--muted)}
+
+/* workstreams */
+.grid3{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px}
+.ws{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:8px}
+.ws .n{font:500 .78rem var(--mono);color:var(--accent)}
+.ws .who{margin-top:auto;font:500 .78rem var(--mono);color:var(--brass)}
+
+/* 90-day plan */
+.plan{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:18px;display:flex;flex-direction:column;gap:16px}
+.plan-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}
+.tabs{display:flex;gap:4px;background:var(--sunk);padding:4px;border-radius:9px}
+.tabs button{border:0;background:transparent;color:var(--muted);font:600 .9rem var(--body);padding:7px 14px;border-radius:6px;cursor:pointer}
+.tabs button[aria-selected="true"]{background:var(--surface);color:var(--fg);box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.progress{display:flex;align-items:center;gap:10px;font:500 .85rem var(--mono);color:var(--muted);font-variant-numeric:tabular-nums}
+.bar{width:140px;height:6px;border-radius:3px;background:var(--sunk);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--accent);width:0;transition:width .25s}
+.month-title{display:flex;flex-direction:column;gap:4px}
+.provenance{font-size:.85rem;color:var(--brass)}
+.weeks{display:grid;grid-template-columns:repeat(auto-fill,minmax(205px,1fr));gap:12px}
+.week{border:1px solid var(--line);border-radius:9px;padding:12px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.week .wk{font:500 .72rem var(--mono);color:var(--muted);letter-spacing:.06em;text-transform:uppercase}
+.week h4{margin:0;font-size:.98rem}
+.task{display:flex;gap:9px;align-items:flex-start;font-size:.9rem;line-height:1.4;cursor:pointer}
+.task input{margin-top:3px;accent-color:var(--accent);flex:none}
+.task input:checked + span{color:var(--muted);text-decoration:line-through}
+.btn{border:1px solid var(--line);background:var(--surface);color:var(--fg);font:600 .88rem var(--body);padding:8px 14px;border-radius:8px;cursor:pointer}
+.btn:hover{border-color:var(--accent);color:var(--accent)}
+.btn-row{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.toast{font-size:.85rem;color:var(--ok)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+/* waves */
+.waves{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:14px}
+.wv{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:8px}
+.wv .when{font:500 .75rem var(--mono);color:var(--brass)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{font-size:.8rem;font-weight:600;padding:3px 10px;border-radius:999px;background:var(--accent-soft);color:var(--accent)}
+
+/* launch cycle */
+.cycle{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:0;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--surface)}
+.step{padding:14px 12px;border-right:1px solid var(--line);display:flex;flex-direction:column;gap:6px;min-width:0}
+.step:last-child{border-right:0}
+.step .t{font:500 .78rem var(--mono);color:var(--muted)}
+.step b{font-size:.95rem}
+.step p{font-size:.82rem;color:var(--muted);line-height:1.45}
+.step.launch{background:var(--accent-soft)}
+.step.launch .t{color:var(--accent)}
+@media (max-width:760px){.cycle{grid-template-columns:1fr}.step{border-right:0;border-bottom:1px solid var(--line)}.step:last-child{border-bottom:0}}
+.gate{border-left:3px solid var(--accent);padding:4px 0 4px 14px;font-size:.95rem}
+
+/* requirements list */
+.reqs{display:flex;flex-wrap:wrap;gap:8px;list-style:none;padding:0;margin:0}
+.reqs li{border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:8px 12px;font-size:.92rem}
+
+/* bundles */
+.bundles{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:14px}
+.bd{border:1px dashed var(--line);border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:6px;background:var(--surface)}
+.bd .tag{font:500 .7rem var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--brass)}
+
+/* alignment flow */
+.flow{display:flex;flex-direction:column;align-items:center;gap:10px}
+.flow-pair{display:grid;grid-template-columns:1fr 1fr;gap:14px;width:100%}
+@media (max-width:560px){.flow-pair{grid-template-columns:1fr}}
+.node{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px 16px;display:flex;flex-direction:column;gap:4px;width:100%}
+.node .eyebrow{color:var(--accent)}
+.node.council{border-color:var(--accent);background:var(--accent-soft)}
+.node.one{border-color:var(--brass);background:var(--brass-soft)}
+.arrow{font:500 1rem var(--mono);color:var(--muted)}
+
+/* priority pills */
+.pill{display:inline-block;font:600 .74rem var(--mono);padding:2px 8px;border-radius:999px}
+.p0{background:var(--hold-soft);color:var(--hold)}.p1{background:var(--warn-soft);color:var(--warn)}.p2{background:var(--sunk);color:var(--muted)}
+
+/* command center */
+.cc{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:18px;display:flex;flex-direction:column;gap:18px}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+@media (max-width:560px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.stat{background:var(--sunk);border-radius:9px;padding:12px;display:flex;flex-direction:column;gap:2px}
+.stat .v{font:400 1.9rem/1 var(--display);font-variant-numeric:tabular-nums}
+.stat .k{font-size:.8rem;color:var(--muted)}
+.doors{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px}
+.door{display:flex;flex-direction:column;align-items:stretch;gap:8px}
+.arch{height:96px;border:1.5px solid var(--line);border-bottom:0;border-radius:70px 70px 0 0;display:flex;align-items:flex-end;justify-content:center;padding-bottom:12px;background:var(--sunk);transition:background .2s,border-color .2s}
+.arch span{font-family:var(--display);font-size:1rem;text-align:center;padding:0 8px;line-height:1.2}
+.door[data-s="preparing"] .arch{background:var(--warn-soft);border-color:var(--warn)}
+.door[data-s="ready"] .arch{background:var(--accent-soft);border-color:var(--accent)}
+.door[data-s="active"] .arch{background:var(--ok-soft);border-color:var(--ok)}
+.door[data-s="held"] .arch{background:var(--hold-soft);border-color:var(--hold)}
+.door select{font:500 .85rem var(--body);padding:6px 8px;border-radius:7px;border:1px solid var(--line);background:var(--surface);color:var(--fg);width:100%}
+
+/* north star */
+.north{text-align:center;align-items:center;padding:48px 20px;border-radius:16px;background:var(--surface);border:1px solid var(--line);gap:18px}
+.north h2{font-size:clamp(2rem,5vw,2.8rem)}
+.north p{margin:0 auto}
+.north .lines{display:flex;flex-direction:column;gap:8px;max-width:60ch}
+.north .bridge{font-weight:600;color:var(--accent)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+
+<div class="wrap">
+
+<header class="top">
+  <div class="wordmark">S O U L L A B</div>
+  <h1>Strategic Marketing Roadmap</h1>
+  <p class="lede">Doorway-led growth. Each Studio becomes an independently marketable offering, and every Studio contributes to the larger Soullab brand and environment.</p>
+  <div class="meta"><span><b>Heather Hampton</b> · Marketing Director</span><span><b>December 2026 – November 2027</b></span><span><i>For the life you live. For the world we make.</i></span></div>
+  <div class="notice">
+    <strong>Proposal for review, not ratified</strong>
+    <span>Launch order, dates, bundles and ownership assignments are recommendations. Release holds, permissions and product readiness have not been verified against the continuity record. No campaigns, development work or deployments have been initiated. Checkboxes and statuses on this page are saved only in your own browser as planning notes; they do not authorize or activate anything.</span>
+  </div>
+</header>
+
+<section>
+  <p>We do not need to launch everything at once. We need a repeatable process through which each Studio can enter the marketplace when it is ready. This roadmap covers twelve months, with a detailed first 90 days that bring marketing, product development, creative production and commercial growth into alignment.</p>
+</section>
+
+<section>
+  <div class="sec-head"><span class="num">§1</span><h2>The twelve-month roadmap</h2></div>
+  <div class="year" role="region" aria-label="Twelve-month timeline" tabindex="0">
+    <div class="year-grid">
+      <div class="ym"></div>
+      <div class="ym">Dec</div><div class="ym">Jan</div><div class="ym">Feb</div><div class="ym">Mar</div><div class="ym">Apr</div><div class="ym">May</div><div class="ym">Jun</div><div class="ym">Jul</div><div class="ym">Aug</div><div class="ym">Sep</div><div class="ym">Oct</div><div class="ym">Nov</div>
+      <div class="yl">Phase</div>
+      <div class="ph ph1" style="grid-column:span 3">I · Foundation<span>Brand, Doorways, operations</span></div>
+      <div class="ph ph2" style="grid-column:span 3">II · Activation<span>Launch Studios, acquisition</span></div>
+      <div class="ph ph3" style="grid-column:span 3">III · Expansion<span>Participation, partners, revenue</span></div>
+      <div class="ph ph4" style="grid-column:span 3">IV · Ecosystem<span>Connected commercial environment</span></div>
+      <div class="yl" style="grid-column:1;grid-row:3 / span 4;align-self:center;border-bottom:0">Studio campaign waves</div>
+      <div class="wave" style="grid-row:3;grid-column:3 / span 2">Wave 1 · Writer's Studio, MAIA</div>
+      <div class="wave w2" style="grid-row:4;grid-column:5 / span 2">Wave 2 · Astrology, Divination</div>
+      <div class="wave w3" style="grid-row:5;grid-column:6 / span 2">Wave 3 · Sound, Practices</div>
+      <div class="wave w4" style="grid-row:6;grid-column:8 / span 3">Wave 4 · Relationship, Community, Academies</div>
+    </div>
+  </div>
+  <p class="foot-note">Workstream lanes: Brand · Intelligence &amp; content · Studio campaigns · Commerce &amp; community · Advertising. Proposed planning windows only. Campaign activation depends on verified product readiness, approved offerings and release authorization.</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Phase</th><th>Period</th><th>Strategic objective</th></tr></thead>
+    <tbody>
+      <tr><td>I · Foundation</td><td>Dec–Feb</td><td>Establish brand, Doorways and marketing operations</td></tr>
+      <tr><td>II · Activation</td><td>Mar–May</td><td>Launch selected Studios and establish acquisition</td></tr>
+      <tr><td>III · Expansion</td><td>Jun–Aug</td><td>Grow participation, partnerships and revenue</td></tr>
+      <tr><td>IV · Ecosystem</td><td>Sep–Nov</td><td>Connect the offerings into a mature commercial environment</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section>
+  <div class="sec-head"><span class="num">§2</span><h2>Six parallel workstreams</h2><p class="muted">Heather manages six interconnected workstreams rather than a series of isolated campaigns.</p></div>
+  <div class="grid3">
+    <div class="ws"><span class="n">01</span><h3>Brand &amp; Culture</h3><p class="small muted">Master identity, positioning, visual language and public presence.</p><span class="who">Heather + Founder</span></div>
+    <div class="ws"><span class="n">02</span><h3>Studio Doorways</h3><p class="small muted">Audience strategies, landing experiences and à la carte offerings for each Studio.</p><span class="who">Heather + Product</span></div>
+    <div class="ws"><span class="n">03</span><h3>Content &amp; Creative</h3><p class="small muted">Original teachings, storytelling, films, newsletters and campaigns.</p><span class="who">Heather + Creative + MAIA</span></div>
+    <div class="ws"><span class="n">04</span><h3>Commercial Development</h3><p class="small muted">Pricing, membership, bundles, partnerships and revenue.</p><span class="who">Heather + Founder</span></div>
+    <div class="ws"><span class="n">05</span><h3>Marketing Intelligence</h3><p class="small muted">AI discoverability, analytics, audience understanding and campaign tools.</p><span class="who">Heather + JARVIS + Engineering</span></div>
+    <div class="ws"><span class="n">06</span><h3>Community &amp; Relationships</h3><p class="small muted">Practitioners, ambassadors, events, academies and member participation.</p><span class="who">Heather + Community Leads</span></div>
+  </div>
+</section>
+
+<div class="phase-band"><span class="eyebrow">Phase I · December 2026 – February 2027</span><h2>Establish the foundation</h2><p class="muted">Give Heather everything needed to run a coherent marketing department while individual Studios continue their development.</p></div>
+
+<section>
+  <div class="sec-head"><span class="num">§3</span><h2>Heather's 90-day working plan</h2></div>
+  <div class="plan">
+    <div class="plan-top">
+      <div class="tabs" role="tablist" aria-label="Month">
+        <button role="tab" id="tab-dec" aria-selected="true" data-m="dec">December</button>
+        <button role="tab" id="tab-jan" aria-selected="false" data-m="jan">January</button>
+        <button role="tab" id="tab-feb" aria-selected="false" data-m="feb">February</button>
+      </div>
+      <div class="progress"><span id="prog-txt">0 / 48 tasks</span><div class="bar"><i id="prog-bar"></i></div></div>
+    </div>
+    <div class="month-title"><h3 id="month-h">Establish the foundation</h3><span class="provenance" id="month-prov" hidden></span></div>
+    <div class="weeks" id="weeks"></div>
+    <div class="btn-row"><button class="btn" id="copy-plan">Copy complete 90-day plan</button><button class="btn" id="reset-plan">Clear my checkmarks</button><span class="toast" id="plan-toast" aria-live="polite"></span></div>
+  </div>
+</section>
+
+<section>
+  <div class="sec-head"><span class="num">§4</span><h2>December's essential deliverables</h2><p class="muted">By the end of the first month, Heather has a defined marketing operating foundation.</p></div>
+  <div class="tbl"><table>
+    <thead><tr><th>Deliverable</th><th>Purpose</th><th>Proposed owner</th></tr></thead>
+    <tbody>
+      <tr><td>Soullab Brand Guide</td><td>Consistency across all communications</td><td>Heather</td></tr>
+      <tr><td>Studio Portfolio</td><td>Inventory of all marketable offerings</td><td>Heather + Product</td></tr>
+      <tr><td>Doorway Blueprint</td><td>Repeatable public landing experience</td><td>Heather + Design</td></tr>
+      <tr><td>Commercial Matrix</td><td>À la carte, membership and Pro options</td><td>Founder + Heather</td></tr>
+      <tr><td>Content Library</td><td>Approved knowledge and creative assets</td><td>Heather + Founder</td></tr>
+      <tr><td>Audience Profiles</td><td>Clear initial communities</td><td>Heather</td></tr>
+      <tr><td>Readiness Register</td><td>Prevent premature campaigns</td><td>Product + Engineering</td></tr>
+      <tr><td>Marketing Calendar</td><td>Coordinate publishing and launches</td><td>Heather</td></tr>
+      <tr><td>Measurement Framework</td><td>Establish evidence-based growth</td><td>Heather + Engineering</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<div class="phase-band"><span class="eyebrow">Phase II · March – May 2027</span><h2>Activate the Doorways</h2></div>
+
+<section>
+  <div class="sec-head"><span class="num">§5</span><h2>Studio launch waves</h2><p class="muted">A series of coordinated Studio campaigns rather than one enormous launch. Proposed waves, subject to readiness.</p></div>
+  <div class="waves">
+    <div class="wv"><span class="when">Wave 1 · Jan – Feb</span><div class="chips"><span class="chip">Writer's Studio</span><span class="chip">MAIA</span></div><p class="small muted">Establish the creative and relational proposition.</p></div>
+    <div class="wv"><span class="when">Wave 2 · Mar – Apr</span><div class="chips"><span class="chip">Astrology Studio</span><span class="chip">Divination Studio</span></div><p class="small muted">Reach established communities of symbolic and developmental exploration.</p></div>
+    <div class="wv"><span class="when">Wave 3 · Apr – May</span><div class="chips"><span class="chip">Sound Studio</span><span class="chip">Practices</span></div><p class="small muted">Introduce experiential, embodied and creative offerings.</p></div>
+    <div class="wv"><span class="when">Wave 4 · Jun – Aug</span><div class="chips"><span class="chip">Relationship Studio</span><span class="chip">Community</span><span class="chip">Academies</span></div><p class="small muted">Expand into relational, educational and collective participation.</p></div>
+  </div>
+  <p class="foot-note">An initial sequencing recommendation based on work already undertaken. It must be adjusted to actual product maturity and Heather's audience research.</p>
+</section>
+
+<section>
+  <div class="sec-head"><span class="num">§6</span><h2>The repeatable Studio launch cycle</h2><p class="muted">Every Studio moves through the same process. Heather builds the framework once and adapts it to each offering.</p></div>
+  <div class="cycle">
+    <div class="step"><span class="t">T−4 wk</span><b>Prepare</b><p>Positioning, audiences, commercial offering and readiness</p></div>
+    <div class="step"><span class="t">T−3 wk</span><b>Build</b><p>Doorway, demonstrations, content and campaign assets</p></div>
+    <div class="step"><span class="t">T−2 wk</span><b>Introduce</b><p>Educational content, previews and partner introductions</p></div>
+    <div class="step"><span class="t">T−1 wk</span><b>Invite</b><p>Approved early access, newsletter and launch communication</p></div>
+    <div class="step launch"><span class="t">Launch</span><b>Open the Doorway</b><p>Organic campaigns, introductory experience and purchase</p></div>
+    <div class="step"><span class="t">T+2 wk</span><b>Understand</b><p>Activation, feedback, support and conversion review</p></div>
+    <div class="step"><span class="t">T+4 wk</span><b>Develop</b><p>Refine campaign, establish retention, evaluate paid growth</p></div>
+  </div>
+  <p class="gate">The launch clock only proceeds when the relevant readiness gate is satisfied. Marketing preparation can happen earlier, but public promotion of unavailable functionality cannot.</p>
+</section>
+
+<section>
+  <div class="sec-head"><span class="num">§7</span><h2>À la carte commerce and membership pathways</h2><p class="muted">This is where the Doorways become the commercial architecture. People should be able to move between offerings without creating new accounts or abandoning the relationships and work they have established.</p></div>
+  <ul class="reqs">
+    <li>Shared identity</li><li>Consistent commerce</li><li>Studio-specific entitlements</li><li>Transparent pricing</li><li>Preserved member work</li><li>Permission-controlled continuity</li>
+  </ul>
+</section>
+
+<div class="phase-band"><span class="eyebrow">Phase III · June – August 2027</span><h2>Expand participation</h2></div>
+
+<section>
+  <div class="sec-head"><span class="num">§8</span><h2>From individual offerings to interconnected experiences</h2><p class="muted">Conceptual packages to explore, not decisions to implement new entitlements. Heather can test whether people value these combinations before engineering builds more commercial functionality.</p></div>
+  <div class="bundles">
+    <div class="bd"><span class="tag">Proposed bundle</span><h3>The Creative Life</h3><p class="small muted">Writing + Sound + MAIA</p></div>
+    <div class="bd"><span class="tag">Proposed bundle</span><h3>The Symbolic Life</h3><p class="small muted">Astrology + Divination + MAIA</p></div>
+    <div class="bd"><span class="tag">Proposed bundle</span><h3>The Relational Life</h3><p class="small muted">Relationships + Practices + MAIA</p></div>
+    <div class="bd"><span class="tag">Proposed membership</span><h3>The Soullab Life</h3><p class="small muted">Multiple Studios + Community</p></div>
+  </div>
+</section>
+
+<section>
+  <div class="sec-head"><span class="num">§9</span><h2>Partnership development</h2><p class="muted">A community of contributors whose work has a natural place within Soullab, rather than an affiliate network.</p></div>
+  <div class="tbl"><table>
+    <thead><tr><th>Community</th><th>Potential opportunity</th></tr></thead>
+    <tbody>
+      <tr><td>Authors and writing teachers</td><td>Workshops, creative salons and Writer's Academy</td></tr>
+      <tr><td>Astrologers</td><td>Professional demonstrations and education</td></tr>
+      <tr><td>Therapists and coaches</td><td>Reflective and professional tools within appropriate boundaries</td></tr>
+      <tr><td>Musicians and sound artists</td><td>Sound experiences and creative collaborations</td></tr>
+      <tr><td>Embodiment practitioners</td><td>Elemental practices and educational events</td></tr>
+      <tr><td>Retreat centers</td><td>Hybrid physical and digital experiences</td></tr>
+      <tr><td>Researchers</td><td>Papers, case studies and public conversations</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<div class="phase-band"><span class="eyebrow">Phase IV · September – November 2027</span><h2>Mature the ecosystem</h2><p class="muted">A recognizable master brand, several independently sustainable offerings and a repeatable launch process. Heather's role expands from launching products to cultivating the whole ecosystem.</p></div>
+
+<section>
+  <div class="tbl"><table>
+    <thead><tr><th>Strategic initiative</th><th>Intended result</th></tr></thead>
+    <tbody>
+      <tr><td>Broader Soullab membership</td><td>Participation across multiple Studios</td></tr>
+      <tr><td>Academies</td><td>Education and deeper engagement</td></tr>
+      <tr><td>Practitioner network</td><td>Distributed expertise and community growth</td></tr>
+      <tr><td>Marketing intelligence</td><td>Increasingly integrated creative and analytical capabilities</td></tr>
+      <tr><td>Public knowledge catalog</td><td>Accurate discovery through external AI agents</td></tr>
+      <tr><td>Soullab cultural programming</td><td>Salons, interviews, publications and experiences</td></tr>
+      <tr><td>AIN OS positioning</td><td>A coordinated but distinct professional and developer narrative</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section>
+  <div class="sec-head"><span class="num">§10</span><h2>Development and marketing alignment</h2><p class="muted">Marketing should neither wait on engineering nor promise capabilities that do not exist.</p></div>
+  <div class="flow">
+    <div class="flow-pair">
+      <div class="node"><span class="eyebrow">Heather</span><b>Market intelligence</b><span class="small muted">Audience needs, demand, messaging, campaign results and member feedback.</span></div>
+      <div class="node"><span class="eyebrow">JARVIS &amp; Engineering</span><b>Product intelligence</b><span class="small muted">Existing capabilities, technical readiness, limitations and implementation.</span></div>
+    </div>
+    <span class="arrow" aria-hidden="true">↓</span>
+    <div class="node council"><span class="eyebrow">Shared Product &amp; Marketing Council</span><b>Founder · Heather · Product · Engineering</b><span class="small muted">Weekly 30-minute alignment meeting, plus a monthly strategy review.</span></div>
+    <span class="arrow" aria-hidden="true">↓</span>
+    <div class="node one"><span class="eyebrow" style="color:var(--brass)">One coordinated Soullab roadmap</span><b>Approved priorities · Ownership · Evidence · Launch decisions</b></div>
+  </div>
+  <p>Heather brings market evidence into product development. Engineering brings verified product capabilities into marketing. The founder holds the larger vision and commercial direction.</p>
+</section>
+
+<section>
+  <div class="sec-head"><span class="num">§11</span><h2>Technical development dependencies</h2><p class="muted">Requirements to evaluate against the existing architecture first, not instructions to build another application.</p></div>
+  <div class="tbl"><table>
+    <thead><tr><th>Capability</th><th>Priority</th><th>Marketing benefit</th></tr></thead>
+    <tbody>
+      <tr><td>Canonical Studio inventory</td><td><span class="pill p0">P0</span></td><td>Accurate marketing portfolio</td></tr>
+      <tr><td>Individual public Doorways</td><td><span class="pill p0">P0</span></td><td>Independent acquisition</td></tr>
+      <tr><td>Shared identity and onboarding</td><td><span class="pill p0">P0</span></td><td>Frictionless entry</td></tr>
+      <tr><td>Studio-specific entitlements</td><td><span class="pill p0">P0</span></td><td>À la carte commerce</td></tr>
+      <tr><td>Approved pricing and billing</td><td><span class="pill p0">P0</span></td><td>Sustainable revenue</td></tr>
+      <tr><td>Privacy-preserving analytics</td><td><span class="pill p0">P0</span></td><td>Campaign measurement</td></tr>
+      <tr><td>Public knowledge catalog</td><td><span class="pill p1">P1</span></td><td>Search and AI discoverability</td></tr>
+      <tr><td>Creative asset library</td><td><span class="pill p1">P1</span></td><td>Consistent brand production</td></tr>
+      <tr><td>Campaign attribution</td><td><span class="pill p1">P1</span></td><td>Understand acquisition performance</td></tr>
+      <tr><td>Consent-controlled continuity</td><td><span class="pill p1">P1</span></td><td>Interconnected member experience</td></tr>
+      <tr><td>Marketing intelligence workspace</td><td><span class="pill p2">P2</span></td><td>Integrated marketing operations</td></tr>
+      <tr><td>Agent interoperability</td><td><span class="pill p2">P2</span></td><td>External AI-mediated discovery</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section>
+  <div class="sec-head"><span class="num">§12</span><h2>Marketing Command Center</h2><p class="muted">Planning prototype. Every Studio starts unassessed. Begin with the intelligence Heather needs to direct the business before any automated ad generation.</p></div>
+  <div class="cc">
+    <div class="stats">
+      <div class="stat"><span class="v" id="st-total">9</span><span class="k">Studio portfolios</span></div>
+      <div class="stat"><span class="v" id="st-active">0</span><span class="k">Campaigns marked active</span></div>
+      <div class="stat"><span class="v" id="st-prep">0</span><span class="k">Preparing</span></div>
+      <div class="stat"><span class="v" id="st-un">9</span><span class="k">Unassessed</span></div>
+    </div>
+    <div class="doors" id="doors"></div>
+    <div class="btn-row"><button class="btn" id="export">Export portfolio status</button><span class="toast" id="cc-toast" aria-live="polite"></span></div>
+    <p class="foot-note">Status selections are planning notes only, kept in this browser. They do not authorize or activate campaigns.</p>
+  </div>
+</section>
+
+<section>
+  <div class="sec-head"><span class="num">§13</span><h2>How we evaluate the first year</h2></div>
+  <div class="tbl"><table>
+    <thead><tr><th>Dimension</th><th>Success indicator</th></tr></thead>
+    <tbody>
+      <tr><td>Brand</td><td>Soullab has a recognizable identity and clear positioning</td></tr>
+      <tr><td>Doorways</td><td>Each released Studio has an effective independent entrance</td></tr>
+      <tr><td>Commerce</td><td>Members can participate à la carte without unnecessary friction</td></tr>
+      <tr><td>Audience</td><td>We understand who values each Studio and why</td></tr>
+      <tr><td>Revenue</td><td>Sustainable acquisition and recurring participation</td></tr>
+      <tr><td>Content</td><td>Original Soullab knowledge drives a consistent publishing ecosystem</td></tr>
+      <tr><td>Discovery</td><td>Search engines and AI agents accurately represent our offerings</td></tr>
+      <tr><td>Community</td><td>Practitioners and members contribute meaningfully</td></tr>
+      <tr><td>Intelligence</td><td>Heather has useful, integrated marketing capabilities</td></tr>
+      <tr><td>Trust</td><td>Member sovereignty and privacy remain intact</td></tr>
+    </tbody>
+  </table></div>
+  <p class="muted">No arbitrary revenue, follower or conversion targets until a first reliable performance baseline exists. After that, Heather develops evidence-based quarterly targets for each Studio.</p>
+</section>
+
+<section class="north">
+  <span class="eyebrow">§14 · Our North Star</span>
+  <div class="wordmark">S O U L L A B</div>
+  <h2>Many Doorways. One House.</h2>
+  <p class="lede">A living environment for human creativity, connection and development.</p>
+  <div class="lines">
+    <p>Heather's mandate is to make Soullab visible, accessible, understood and commercially sustainable without diminishing the depth of what we are creating.</p>
+    <p>The Studios provide the immediate reasons to enter. The larger Soullab environment provides the reasons to belong. MAIA provides the possibility of continuity. AIN OS provides the foundation for intelligence in relationship.</p>
+    <p class="bridge">Marketing becomes the bridge between the life people are already living and the possibilities Soullab opens for them.</p>
+  </div>
+  <p class="small muted"><i>For the life you live. For the world we make.</i></p>
+</section>
+
+</div>
+
+<script>
+(function(){
+  function load(k,d){try{var v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}}
+  function save(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
+  function copy(text,toastEl,okMsg){
+    var done=function(){toastEl.textContent=okMsg;setTimeout(function(){toastEl.textContent=""},2500)};
+    try{navigator.clipboard.writeText(text).then(done,fallback)}catch(e){fallback()}
+    function fallback(){var t=document.createElement("textarea");t.value=text;document.body.appendChild(t);t.select();try{document.execCommand("copy");done()}catch(e){toastEl.textContent="Copy was blocked. Select the text manually."}t.remove()}
+  }
+
+  var PLAN={
+    dec:{title:"Establish the foundation",prov:"",weeks:[
+      ["Strategic alignment",["Founder and Heather strategy session","Confirm master brand positioning","Inventory existing offerings and assets","Establish responsibilities and approval boundaries"]],
+      ["Audience and Doorway mapping",["Identify audiences for each Studio","Audit existing public Doorways","Map à la carte offerings","Establish Studio readiness matrix"]],
+      ["Creative identity",["Develop shared visual language","Establish Studio campaign identities","Build approved messaging library","Inventory original founder content"]],
+      ["Marketing operations",["Establish publishing calendar","Set up privacy-preserving measurement","Create campaign templates","Prepare January creative assets"]]]},
+    jan:{title:"Prepare Wave 1: Writer's Studio and MAIA",prov:"Draft for Heather to confirm. January and February tasks are derived from the launch waves (§5) and launch cycle (§6); the source plan listed only December's tasks.",weeks:[
+      ["Readiness and positioning",["Confirm Writer's Studio and MAIA readiness gate status","Finalize Wave 1 positioning and audiences","Confirm Wave 1 commercial offering with founder","Hold first weekly Product & Marketing Council"]],
+      ["Doorway build",["Draft Writer's Studio Doorway","Draft MAIA Doorway","Prepare demonstrations of verified capabilities only","Produce Wave 1 campaign assets"]],
+      ["Introduce",["Publish educational content and previews","Brief writing-teacher and author partners","Launch newsletter series","Check claims against the Readiness Register"]],
+      ["Invite",["Open approved early access list","Send launch communication for approval","Confirm measurement is live before launch","Monthly strategy review"]]]},
+    feb:{title:"Open Wave 1 and prepare Wave 2",prov:"Draft for Heather to confirm. Launch only proceeds if the Wave 1 readiness gate is satisfied.",weeks:[
+      ["Open the Doorway",["Launch Wave 1 if the gate is satisfied","Run organic campaigns","Monitor introductory experience and purchase","Log support questions and member feedback"]],
+      ["Understand",["T+2 activation and conversion review","Collect member experience in their own words","Report findings to the Council","Adjust Wave 1 messaging"]],
+      ["Wave 2 preparation",["Research Astrology and Divination audiences","Confirm Wave 2 readiness with Product","Draft Wave 2 positioning","Identify astrologer partners"]],
+      ["Develop and review",["T+4 retention review for Wave 1","Decide whether paid growth is worth testing","Record first performance baseline","Phase I retrospective and Phase II plan"]]]}
+  };
+  var MONTHS=["dec","jan","feb"], MN={dec:"December",jan:"January",feb:"February"};
+  var checks=load("soullab-plan-checks",{});
+  var current="dec";
+  var weeksEl=document.getElementById("weeks");
+
+  function total(){var n=0;MONTHS.forEach(function(m){PLAN[m].weeks.forEach(function(w){n+=w[1].length})});return n}
+  function doneCount(){return Object.keys(checks).filter(function(k){return checks[k]}).length}
+  function updateProgress(){var t=total(),d=doneCount();document.getElementById("prog-txt").textContent=d+" / "+t+" tasks";document.getElementById("prog-bar").style.width=(t?d/t*100:0)+"%"}
+  function render(){
+    var m=PLAN[current];
+    document.getElementById("month-h").textContent=m.title;
+    var p=document.getElementById("month-prov");p.textContent=m.prov;p.hidden=!m.prov;
+    weeksEl.innerHTML="";
+    m.weeks.forEach(function(w,wi){
+      var d=document.createElement("div");d.className="week";
+      d.innerHTML='<span class="wk">Week '+(wi+1)+'</span><h4></h4>';
+      d.querySelector("h4").textContent=w[0];
+      w[1].forEach(function(task,ti){
+        var id="t-"+current+"-"+wi+"-"+ti;
+        var l=document.createElement("label");l.className="task";l.htmlFor=id;
+        var cb=document.createElement("input");cb.type="checkbox";cb.id=id;cb.checked=!!checks[id];
+        cb.addEventListener("change",function(){checks[id]=cb.checked;save("soullab-plan-checks",checks);updateProgress()});
+        var s=document.createElement("span");s.textContent=task;
+        l.appendChild(cb);l.appendChild(s);d.appendChild(l);
+      });
+      weeksEl.appendChild(d);
+    });
+    document.querySelectorAll(".tabs button").forEach(function(b){b.setAttribute("aria-selected",b.dataset.m===current?"true":"false")});
+    updateProgress();
+  }
+  document.querySelectorAll(".tabs button").forEach(function(b){b.addEventListener("click",function(){current=b.dataset.m;render()})});
+  document.getElementById("copy-plan").addEventListener("click",function(){
+    var out=["Soullab — Heather's 90-day working plan (proposal, not ratified)",""];
+    MONTHS.forEach(function(m){
+      out.push(MN[m].toUpperCase()+" — "+PLAN[m].title+(PLAN[m].prov?" [draft to confirm]":""));
+      PLAN[m].weeks.forEach(function(w,wi){
+        out.push("  Week "+(wi+1)+": "+w[0]);
+        w[1].forEach(function(t,ti){out.push("    ["+(checks["t-"+m+"-"+wi+"-"+ti]?"x":" ")+"] "+t)});
+      });
+      out.push("");
+    });
+    copy(out.join("\n"),document.getElementById("plan-toast"),"Plan copied");
+  });
+  document.getElementById("reset-plan").addEventListener("click",function(){checks={};save("soullab-plan-checks",checks);render()});
+  render();
+
+  var STUDIOS=["MAIA","Writer's Studio","Astrology","Divination","Sound","Relationships","Practices","Community","Academies"];
+  var OPTS=[["unassessed","Unassessed"],["preparing","Preparing"],["ready","Ready for gate review"],["active","Marked active"],["held","Held"]];
+  var status=load("soullab-cc-status",{});
+  var doors=document.getElementById("doors");
+  function stats(){
+    var c={};STUDIOS.forEach(function(s){var v=status[s]||"unassessed";c[v]=(c[v]||0)+1});
+    document.getElementById("st-total").textContent=STUDIOS.length;
+    document.getElementById("st-active").textContent=c.active||0;
+    document.getElementById("st-prep").textContent=c.preparing||0;
+    document.getElementById("st-un").textContent=c.unassessed||0;
+  }
+  STUDIOS.forEach(function(s,i){
+    var d=document.createElement("div");d.className="door";d.dataset.s=status[s]||"unassessed";
+    var a=document.createElement("div");a.className="arch";var sp=document.createElement("span");sp.textContent=s;a.appendChild(sp);
+    var sel=document.createElement("select");sel.id="studio-"+i;sel.setAttribute("aria-label",s+" status");
+    OPTS.forEach(function(o){var op=document.createElement("option");op.value=o[0];op.textContent=o[1];sel.appendChild(op)});
+    sel.value=status[s]||"unassessed";
+    sel.addEventListener("change",function(){status[s]=sel.value;d.dataset.s=sel.value;save("soullab-cc-status",status);stats()});
+    d.appendChild(a);d.appendChild(sel);doors.appendChild(d);
+  });
+  stats();
+  document.getElementById("export").addEventListener("click",function(){
+    var lab={};OPTS.forEach(function(o){lab[o[0]]=o[1]});
+    var out=["Soullab Studio portfolio status (planning notes only; not authorization)",""];
+    STUDIOS.forEach(function(s){out.push(s+": "+lab[status[s]||"unassessed"])});
+    copy(out.join("\n"),document.getElementById("cc-toast"),"Status copied");
+  });
+})();
+</script>
