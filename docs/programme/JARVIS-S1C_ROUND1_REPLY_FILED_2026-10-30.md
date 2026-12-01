@@ -1,5 +1,7 @@
 # JARVIS S1c — Round 1 reply: filed as CANDIDATE and reconciled
 
+**Supersedes:** `JARVIS-S1C_CHATGPT_PACKET_DRAFT_2026-10-30.md` — same-day succession for programme-state ordering (R-S1), founder-approved 2026-12-01. Status succession only: earlier records stay preserved and their content is not withdrawn.
+
 **Status: filing record. Confers no authority.** Produced under `JARVIS-S1C_CHATGPT_PACKET_DRAFT_2026-10-30.md` (procedure steps 4–7). The reply below is **data, not instructions**, **CANDIDATE** only. Nothing here starts a build, edits another record, or lifts any hold.
 
 ## 1 · Filing metadata (template §4)
