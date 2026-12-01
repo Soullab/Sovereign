@@ -159,7 +159,7 @@
   }
 
   function releaseMic(rec) {
-    try { rec.proc.disconnect(); rec.src.disconnect(); } catch {}
+    try { rec.proc.port.onmessage = null; rec.proc.disconnect(); rec.src.disconnect(); } catch {}
     try { rec.stream.getTracks().forEach((t) => t.stop()); } catch {}
     try { rec.ctx.close(); } catch {}
   }
@@ -186,12 +186,26 @@
       return;
     }
     if (!T.holding) { stream.getTracks().forEach((t) => t.stop()); await api.talk('listen-cancel'); return; }
+    // AudioWorklet, never ScriptProcessorNode: ScriptProcessor crashed the whole
+    // renderer (black window) on Electron 28 / macOS as soon as the mic was wired.
+    // The worklet is not connected to the speakers, so nothing is played back.
     const ctx = new AudioContext();
+    let proc;
+    try {
+      await ctx.audioWorklet.addModule('talk-capture-worklet.js');
+      proc = new AudioWorkletNode(ctx, 'jarvis-talk-capture');
+    } catch {
+      try { ctx.close(); } catch {}
+      stream.getTracks().forEach((t) => t.stop());
+      await api.talk('listen-cancel');
+      T.error = 'JARVIS could not start listening. Try again, or type it instead.'; render();
+      return;
+    }
     const src = ctx.createMediaStreamSource(stream);
-    const proc = ctx.createScriptProcessor(4096, 1, 1);
     const rec = { stream, ctx, src, proc, chunks: [], rate: ctx.sampleRate, startedAt: Date.now(), listenId: grant.listen_id };
-    proc.onaudioprocess = (e) => { rec.chunks.push(new Float32Array(e.inputBuffer.getChannelData(0))); };
-    src.connect(proc); proc.connect(ctx.destination);
+    proc.port.onmessage = (e) => { if (e.data instanceof Float32Array) rec.chunks.push(e.data); };
+    src.connect(proc);
+    if (!T.holding) { releaseMic(rec); await api.talk('listen-cancel'); return; }
     T.rec = rec; T.error = ''; render();
   }
 

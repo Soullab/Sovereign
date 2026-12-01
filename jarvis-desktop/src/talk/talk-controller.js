@@ -138,7 +138,7 @@ function createTalkController(deps) {
     publish();
     let result;
     try {
-      const standing = await getStanding();
+      const standing = await getStanding(text);
       result = await thinker.think({ text, history, standing });
     } finally {
       gate.endThinking();
