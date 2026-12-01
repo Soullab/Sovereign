@@ -9,6 +9,15 @@
 //     Before 2026-12-01 only the first 9000 characters were sent, so any lane not
 //     in the newest two or three entries (Writer's Studio, founder witness) was
 //     invisible and JARVIS told the founder it had no notes on it.
+//   · docs/canon/*.md: titles only (first heading), so JARVIS knows what canon exists
+//   · the checkout's own commit SHA, read from .git files, so the picture is
+//     labelled "as of <sha>, log dated through <date>"
+//
+// Each log entry gets a plain status read only from that entry's own header words
+// (live / built, not live / merged, not shown deployed / planned only), or "not
+// clear from the log". Nothing is called live unless its entry says deployed or
+// production-witnessed. The founder's ruling: "Yes, teach it our projects" and
+// "Yes, go ahead", 2026-12-01.
 //
 // Only names, states and plain summaries are taken. No member data is in these
 // sources, and nothing here reads beyond them.
@@ -22,6 +31,8 @@ const ENTRY_CHARS = 4000;       // per matching entry
 const INDEX_LINE_CHARS = 240;   // per lane-index line
 const LOG_MAX_BYTES = 2_000_000;
 const MAX_ITEMS = 25;
+const CANON_MAX = 150;
+const CANON_TITLE_CHARS = 110;
 const FINISHED = new Set(['CLOSED', 'ADJUDICATED', 'STOPPED', 'RETURNED', 'SUPERSEDED']);
 
 const arr = (v) => (Array.isArray(v) ? v : []);
@@ -96,15 +107,77 @@ function relevantEntries(entries, question, max = 3) {
   return scored.filter((x) => x.n === best).slice(0, max).map((x) => x.e);
 }
 
+// Plain status from the entry's own header words only. Order matters: an explicit
+// "not merged" / "not deployed" outranks a bare MERGED elsewhere in the header.
+function statusOf(header) {
+  const h = String(header || '');
+  const negLive = /\bnot (merged|deployed|live)\b|production unchanged|nothing built/i.test(h);
+  if (!negLive && /DEPLOYED|PRODUCTION-WITNESSED|production-witnessed/.test(h)) return 'LIVE';
+  if (/built dark|not merged|PR for founder review/i.test(h)) return 'BUILT, NOT LIVE';
+  if (!negLive && /\bMERGED\b/.test(h)) return 'MERGED, NOT SHOWN DEPLOYED';
+  if (/docs only|nothing built|\bPROPOSED\b|design only/i.test(h)) return 'PLANNED ONLY';
+  return 'STATUS NOT CLEAR FROM THE LOG';
+}
+
 function laneIndex(entries) {
-  return entries.map((e) => `- ${e.date} — ${line(e.header, INDEX_LINE_CHARS)}`).join('\n');
+  return entries.map((e) => {
+    const ruling = /RULINGS? TAKEN/.test(e.header) ? '; founder ruling recorded' : '';
+    return `- ${e.date} [${statusOf(e.header)}${ruling}] ${line(e.header, INDEX_LINE_CHARS)}`;
+  }).join('\n');
+}
+
+function canonTitles(root) {
+  if (!root) return [];
+  const dir = path.join(root, 'docs', 'canon');
+  let files;
+  try { files = fs.readdirSync(dir).filter((f) => f.endsWith('.md')).sort(); } catch { return []; }
+  return files.slice(0, CANON_MAX).map((f) => {
+    let title = '';
+    try {
+      const fd = fs.openSync(path.join(dir, f), 'r');
+      try { const b = Buffer.alloc(600); const n = fs.readSync(fd, b, 0, 600, 0); title = (b.toString('utf8', 0, n).match(/^#\s+(.+)$/m) || [])[1] || ''; } finally { fs.closeSync(fd); }
+    } catch {}
+    return line(title || f.replace(/\.md$/, '').replace(/[_-]+/g, ' '), CANON_TITLE_CHARS);
+  });
+}
+
+// The checkout's commit, read from .git files (no child process). Handles a normal
+// clone and a worktree (.git file -> gitdir), detached or on a branch.
+function checkoutSha(root) {
+  if (!root) return '';
+  try {
+    let gitDir = path.join(root, '.git');
+    if (fs.statSync(gitDir).isFile()) {
+      const m = fs.readFileSync(gitDir, 'utf8').match(/^gitdir:\s*(.+)$/m);
+      if (!m) return '';
+      gitDir = path.resolve(root, m[1].trim());
+    }
+    const head = fs.readFileSync(path.join(gitDir, 'HEAD'), 'utf8').trim();
+    if (/^[0-9a-f]{40}$/.test(head)) return head;
+    const ref = (head.match(/^ref:\s*(.+)$/) || [])[1];
+    if (!ref) return '';
+    let common = gitDir;
+    try { common = path.resolve(gitDir, fs.readFileSync(path.join(gitDir, 'commondir'), 'utf8').trim()); } catch {}
+    for (const d of [gitDir, common]) {
+      try { const v = fs.readFileSync(path.join(d, ref), 'utf8').trim(); if (/^[0-9a-f]{40}$/.test(v)) return v; } catch {}
+    }
+    const packed = fs.readFileSync(path.join(common, 'packed-refs'), 'utf8');
+    const pm = packed.split('\n').find((l) => l.endsWith(` ${ref}`));
+    return pm ? pm.slice(0, 40) : '';
+  } catch { return ''; }
 }
 
 function composeStanding({ vm, root, question }) {
-  const parts = [summarizeViewModel(vm)];
   const log = readLog(root);
+  const entries = log ? parseEntries(log) : [];
+  const sha = checkoutSha(root);
+  const parts = [[
+    `This picture is read-only, taken from the repository checkout${sha ? ` at commit ${sha.slice(0, 9)}` : ' (commit not readable)'}`,
+    entries.length ? `; the priority thread log is dated ${entries[entries.length - 1].date} to ${entries[0].date}.` : '; the priority thread log was not readable.',
+    ' Statuses in square brackets come only from each entry\'s own words and are as of that entry\'s date; a later entry may have changed them. Only LIVE means members can use it now; everything else is not live, whatever it plans. A lane with no entry since the log\'s first date is not covered here, and GitHub owner issues are not included.',
+  ].join('')];
+  parts.push(`What is open in the JARVIS workspace now (including what is waiting on Kelly):\n${summarizeViewModel(vm)}`);
   if (!log) return parts.join('\n\n');
-  const entries = parseEntries(log);
   if (entries.length) {
     parts.push(`Every lane in the priority thread log, one line per dated entry (newest first). A lane listed here exists even if it is not in the newest entries:\n${laneIndex(entries)}`);
     const rel = relevantEntries(entries, question);
@@ -116,7 +189,9 @@ function composeStanding({ vm, root, question }) {
     }
   }
   parts.push(`Newest entries of the priority thread log (newest first; may be cut off):\n${log.slice(0, HEAD_CHARS)}`);
+  const canon = canonTitles(root);
+  if (canon.length) parts.push(`Canon documents that exist (titles only; their content is not included):\n${canon.map((t) => `- ${t}`).join('\n')}`);
   return parts.join('\n\n');
 }
 
-module.exports = { composeStanding, summarizeViewModel, priorityThreadHead, parseEntries, relevantEntries, laneIndex };
+module.exports = { composeStanding, summarizeViewModel, priorityThreadHead, parseEntries, relevantEntries, laneIndex, statusOf, canonTitles, checkoutSha };

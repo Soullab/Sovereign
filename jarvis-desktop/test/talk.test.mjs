@@ -374,8 +374,8 @@ test('project standing names every lane and pulls in entries the question is abo
   ].join('\n');
   fs.writeFileSync(path.join(fake, 'docs', 'PRIORITY_THREAD_LOG.md'), log);
   const s = STANDING.composeStanding({ vm: { work: { units: [] } }, root: fake, question: "I'd like to check on the writer's studio" });
-  assert.match(s, /- 2026-11-17 — Writer’s Studio relational architecture/, 'lane index lists an old lane');
-  assert.match(s, /- 2026-11-13 — Divination Studio/);
+  assert.match(s, /- 2026-11-17 \[BUILT, NOT LIVE\] Writer’s Studio relational architecture/, 'lane index lists an old lane with its status');
+  assert.match(s, /- 2026-11-13 \[STATUS NOT CLEAR FROM THE LOG\] Divination Studio/);
   assert.match(s, /WS-DETAIL-MARKER/, 'the matching entry is sent in full');
   assert.equal(s.includes('DIV-DETAIL-MARKER'), false, 'a weaker match is not sent in full');
   const none = STANDING.composeStanding({ vm: {}, root: fake, question: 'hello there' });
@@ -389,4 +389,45 @@ test('the question reaches the standing builder', async () => {
   const { c } = harness({ getStanding: async (q) => { asked = q; return ''; } });
   await c.ask({ text: 'Where is Writers Studio?' });
   assert.equal(asked, 'Where is Writers Studio?');
+});
+
+test('lane status is read only from the entry\'s own words, and nothing is called live without saying so', () => {
+  assert.equal(STANDING.statusOf('Journal choice · MERGED, DEPLOYED (production `abc`)'), 'LIVE');
+  assert.equal(STANDING.statusOf('Bloom remedy · MERGED, DEPLOYED, PRODUCTION-WITNESSED'), 'LIVE');
+  assert.equal(STANDING.statusOf('Door · #2440 MERGED + DEPLOYED · ⛔ #2441 grant merged, NOT deployed'), 'STATUS NOT CLEAR FROM THE LOG');
+  assert.equal(STANDING.statusOf('Free Studio step A · built dark, PR for founder review · ⛔ not merged'), 'BUILT, NOT LIVE');
+  assert.equal(STANDING.statusOf('Phase 1 · MERGED · production unchanged'), 'STATUS NOT CLEAR FROM THE LOG');
+  assert.equal(STANDING.statusOf('Studio rulings · MERGED'), 'MERGED, NOT SHOWN DEPLOYED');
+  assert.equal(STANDING.statusOf('Free Studio plan · ⭐ FOUNDER RULING TAKEN · docs only · ⛔ nothing built'), 'PLANNED ONLY');
+  assert.equal(STANDING.statusOf('Census rulings · owner record only'), 'STATUS NOT CLEAR FROM THE LOG');
+});
+
+test('standing is stamped with the checkout commit and lists canon by title only', () => {
+  const fake = fs.mkdtempSync(path.join(os.tmpdir(), 'standing-git-'));
+  const sha = 'a'.repeat(40);
+  // a worktree-style checkout: .git is a file pointing at a gitdir on a branch ref
+  const gitdir = path.join(fake, 'gd'); const common = path.join(fake, 'common');
+  fs.mkdirSync(path.join(common, 'refs', 'heads'), { recursive: true }); fs.mkdirSync(gitdir);
+  fs.writeFileSync(path.join(fake, '.git'), `gitdir: ${gitdir}\n`);
+  fs.writeFileSync(path.join(gitdir, 'HEAD'), 'ref: refs/heads/main\n');
+  fs.writeFileSync(path.join(gitdir, 'commondir'), '../common\n');
+  fs.writeFileSync(path.join(common, 'refs', 'heads', 'main'), `${sha}\n`);
+  fs.mkdirSync(path.join(fake, 'docs', 'canon'), { recursive: true });
+  fs.writeFileSync(path.join(fake, 'docs', 'canon', 'MAIA_OATH.md'), '# The MAIA Oath\nSECRET-BODY-MARKER');
+  fs.writeFileSync(path.join(fake, 'docs', 'PRIORITY_THREAD_LOG.md'), '- **2026-11-30 — Lane X · docs only.** body');
+  assert.equal(STANDING.checkoutSha(fake), sha);
+  const s = STANDING.composeStanding({ vm: {}, root: fake, question: 'x' });
+  assert.match(s.split('\n')[0], new RegExp(`at commit ${sha.slice(0, 9)}; the priority thread log is dated 2026-11-30 to 2026-11-30`));
+  assert.match(s, /Only LIVE means members can use it now/);
+  assert.match(s, /- The MAIA Oath/);
+  assert.equal(s.includes('SECRET-BODY-MARKER'), false, 'canon content is never included');
+  fs.writeFileSync(path.join(gitdir, 'HEAD'), `${'b'.repeat(40)}\n`);
+  assert.equal(STANDING.checkoutSha(fake), 'b'.repeat(40), 'detached HEAD');
+  fs.rmSync(fake, { recursive: true, force: true });
+});
+
+test('the system prompt tells JARVIS what each status means and never to call a plan live', () => {
+  const p = SHAPE.systemPrompt();
+  assert.match(p, /only an entry marked LIVE is something members can use now/);
+  assert.match(p, /PLANNED ONLY means nothing is built/);
 });
