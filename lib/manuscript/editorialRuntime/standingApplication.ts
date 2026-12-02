@@ -1,5 +1,6 @@
 /**
- * WHICH ACCEPTED EDIT STANDS — one rule, used by Undo, by Apply, and by what MAIA is told.
+ * WHICH ACCEPTED EDIT STANDS — one rule, used by Apply (`authorizeVersion`), by the Undo offer and by what MAIA is told
+ * (`readApplicationRecovery`). `undoApplication` enforces the same order itself, in SQL under its own locks.
  *
  * Founder rulings 2026-12-02 (#1800 comment 7350608769):
  *   1. When an edit the writer accepted in a conversation stands on the page, MAIA's next proposal in that conversation
@@ -49,7 +50,8 @@ export function standingApplicationOf(applications: readonly AcceptedApplication
     if (!application.undone) {
       return { application, settledAtVersion: settled ?? application.resultingVersion };
     }
-    /* An undone edit whose Undo version is unknown establishes nothing about where the draft was left. */
+    /* An undone edit whose Undo version is unknown establishes nothing about where the draft was left. The table's
+       CHECK forbids that row; this is the floor if it ever appears. */
     if (application.undoneToVersion === null) return null;
     settled = settled === null ? application.undoneToVersion : Math.max(settled, application.undoneToVersion);
   }

@@ -97,7 +97,8 @@ describe('an accepted edit stands on the page', () => {
     await runEditorialTurn(TURN);
     expect(system()).toContain(standingEditInstruction(true));
     expect(system()).toContain('your proposal replaces the wording that stands on the page now');
-    expect(system()).toContain('Undo steps back through the edits they accepted here, most recent first');
+    expect(system()).toContain('Undo is available now and steps back through the edits they accepted here, most recent first');
+    expect(system()).not.toContain('original wording.');
   });
 
   test('⛔ Undo is not offered when the server has not established it is possible', async () => {
@@ -105,7 +106,7 @@ describe('an accepted edit stands on the page', () => {
     fakeStructured.mockResolvedValue(reply({ kind: 'reply_only', reply: 'Yes.' }));
     await runEditorialTurn(TURN);
     expect(system()).toContain('Do not tell them to press Undo');
-    expect(system()).not.toContain('Undo steps back');
+    expect(system()).not.toContain('Undo is available now');
   });
 
   test('the edit laws measure against the standing wording: proposing it again is "no edit", kept as a reply', async () => {

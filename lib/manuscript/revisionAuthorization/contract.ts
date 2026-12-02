@@ -320,7 +320,8 @@ export { occurrences, applyExactlyOnce, type ExactMatch } from '@/lib/manuscript
  * on, which is no longer there. The caller is the authorizing seam and nothing else: it derives the wording from the
  * chain's own accepted, not-undone application (server receipts; `standingApplication.ts`), never from a request.
  * ⛔ It changes ONE thing, which characters must be found. Every other check is the same check: same Work, same draft,
- * same section, found exactly once in the reading, the reading's version. ⛔ An empty wording is refused, not ignored.
+ * same section, found exactly once in the reading, the reading's version. ⛔ An empty wording handed HERE is refused; the
+ * seam never hands one (a deletion has no wording to find, so the original law decides).
  * Absent, the law is exactly what it was.
  */
 export function resolveGuard(

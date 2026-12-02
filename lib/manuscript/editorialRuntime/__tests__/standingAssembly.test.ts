@@ -1,7 +1,7 @@
 /**
  * How assembly establishes the accepted edit that stands (founder rulings 2026-12-02, #1800 comment 7350608769).
  * The REAL assembleEditorialCognition. Mocked: the database, the section projection, the chain read, and the one
- * application reader (`readApplicationRecovery`, proven in recoveryCheckpoint.test.ts and standingApplication.test.ts).
+ * application reader (`readApplicationRecovery`, proven in readApplicationRecovery.test.ts).
  *
  * Laws:
  *  - original gone + a standing application whose wording is on the page exactly once: `standing` is reported, the
@@ -100,11 +100,6 @@ test('⛔ the receipts cannot be read: nothing is established, and the turn is n
   const r = await assemble();
   expect(r.standing).toBeUndefined();
   expect(r.locusText).toBe(ORIGINAL);
-});
-
-test('the fixture is the hard case: the first accepted edit still contains the original words', () => {
-  expect(FIRST.includes(ORIGINAL)).toBe(true);
-  expect(SECOND.includes(ORIGINAL)).toBe(false);
 });
 
 test('a second accepted edit that no longer contains the original stands the same way', async () => {

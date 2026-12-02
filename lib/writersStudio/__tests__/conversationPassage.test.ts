@@ -36,8 +36,10 @@ describe('conversationIsAbout', () => {
     expect(conversationIsAbout(thread({ ...live, undone: true, canUndo: false }), APPLIED)).toBe(false);
   });
 
-  it('⛔ not an edit that can no longer be undone: the same bound the Studio uses when a writer returns', () => {
-    expect(conversationIsAbout(thread({ ...live, canUndo: false }), APPLIED)).toBe(false);
+  it('an accepted edit still stands when it can no longer be undone: the same record the server reads', () => {
+    expect(standingAppliedWording(thread({ ...live, canUndo: false }))).toBe(APPLIED);
+    expect(conversationIsAbout(thread({ ...live, canUndo: false }), APPLIED)).toBe(true);
+    expect(cardBaseFor(thread({ ...live, canUndo: false }), 'v2')).toBe(APPLIED);
   });
 
   it('⛔ not an application naming a version this conversation does not hold', () => {

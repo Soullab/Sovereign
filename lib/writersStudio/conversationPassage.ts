@@ -8,12 +8,12 @@
  * 2026-12-02, #1800 comments 7349102053 and 7349141057).
  *
  * A conversation is about its original passage, and, while an edit the writer applied in THAT conversation stands, about
- * the wording that edit put on the page. Nothing else. This mirrors the server-owned rule already used when a writer
- * returns to a conversation (`resolveEditorialReturnBinding`): the application must be live (applied, not undone) and still
- * undoable, and must name an exact saved version of this conversation.
+ * the wording that edit put on the page. Nothing else. The application must be live (applied, not undone) and must name
+ * an exact saved version of this conversation. ⭐ It need NOT still be undoable (review 2026-12-02): the server decides
+ * what "Use it" replaces and what MAIA is told from the same record without that condition, and a client that disagreed
+ * showed a card striking through words the server would not remove.
  *
- * ⛔ NOT: the head or latest proposal, a proposal the writer never applied, an application that was undone or can no
- * longer be undone, prose that is merely similar, or anything remembered by the client. A conversation is never rebound
+ * ⛔ NOT: the head or latest proposal, a proposal the writer never applied, an application that was undone, prose that is merely similar, or anything remembered by the client. A conversation is never rebound
  * to unrelated text.
  *
  * Pure: no state, no reads. The thread is the server's own reading of the conversation.
@@ -29,7 +29,7 @@ export interface ConversationForPassage {
 /** The wording the conversation's own standing edit put on the page, or null when no such edit stands. */
 export function standingAppliedWording(thread: ConversationForPassage | null | undefined): string | null {
   const application = thread?.application;
-  if (!thread || !application || application.undone || application.canUndo !== true) return null;
+  if (!thread || !application || application.undone) return null;
   const version = thread.versions.find((candidate) => candidate.id === application.versionId);
   return version && version.wording.length > 0 ? version.wording : null;
 }

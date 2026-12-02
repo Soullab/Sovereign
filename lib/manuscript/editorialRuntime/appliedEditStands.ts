@@ -16,7 +16,7 @@ export function standingEditInstruction(canUndo: boolean): string {
     'Stay in this conversation with them. Talk about what changed, what the change does, and where they want to go next. If they say it is closer, or not yet right, take that as a real reading of the change and answer it.',
     'If a further edit is wanted and you may propose one, your proposal replaces the wording that stands on the page now, whole: write the passage as it should read next, starting from what the page reads, not from the wording they had before.',
     canUndo
-      ? 'Nothing is lost by a further edit: Undo steps back through the edits they accepted here, most recent first, to their original wording. Say so only if they ask or seem worried about losing something.'
+      ? 'Undo is available now and steps back through the edits they accepted here, most recent first. Mention it only if they ask or seem worried about losing something, and do not promise how far back it will reach.'
       : 'Do not tell them to press Undo: it may not be available for this edit now.',
     'Use quotation marks only around words that are in the text you were given.',
   ].join('\n');

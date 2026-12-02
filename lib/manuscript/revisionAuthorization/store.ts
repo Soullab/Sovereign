@@ -238,6 +238,7 @@ export async function authorizeVersion(
            an accepted edit usually still contains the original words ("slowly," became "slowly, boat by boat,"):
            seeking the original there would find it INSIDE the accepted edit and replace half of it.
            Otherwise the chain's original wording, by the law as it always was, including both of its refusals.
+           ⛔ A version with no wording (a deletion) leaves nothing to find, so it never decides: the original law does.
            ⛔ Read here, under the draft lock already held, from this chain's own receipts. The caller supplied
            none of it. ⛔ A standing edit whose wording the Work does not read (the member changed it by hand)
            grants nothing of its own: the original law decides. */
@@ -298,6 +299,12 @@ export async function authorizeVersion(
          base, not this permission's current binding. */
       [memberId, chain.id, version.id, reading.reading.version]);
     if (existing.rows.length > 0) {
+      /* ⛔ Recovered only if it names the SAME characters this act would (review 2026-12-02). An unspent permission
+         minted against the original, at this same Work version, while an accepted edit now decides the wording, is
+         not this act's permission. Refused conservatively; it clears as soon as the Work version moves. */
+      if (existing.rows[0].expected_text !== (standingWording ?? chain.locus.expectedText)) {
+        return no('expected_text_absent');
+      }
       /* ⭐ Through the canonical hydrator, like every other durable read — and
          returned WHOLE: same id, same authorizedAt. ⛔ `authorize()` is NOT
          called again: the act already happened, and re-performing it would mint
