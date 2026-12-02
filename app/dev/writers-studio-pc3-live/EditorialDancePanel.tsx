@@ -945,10 +945,10 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
           {version && !keyPrefix ? (
             <div className="ws-stage-option" data-stage-option={version.id}>
               <p className="ws-stage-option-count" data-stage-change-count>
-                {changeCount(wordDiff(cardBaseFor(props.thread, version.id) ?? props.currentText, version.wording))} to your words
+                {changeCount(wordDiff(cardBaseFor(props.thread, version.id, props.sectionBody) ?? props.currentText, version.wording))} to your words
               </p>
               <p className="ws-stage-option-words">
-                {wordDiff(cardBaseFor(props.thread, version.id) ?? props.currentText, version.wording).map((part, i) => part.kind === 'remove'
+                {wordDiff(cardBaseFor(props.thread, version.id, props.sectionBody) ?? props.currentText, version.wording).map((part, i) => part.kind === 'remove'
                   ? <del key={i}>{part.text}</del>
                   : part.kind === 'add' ? <ins key={i}>{part.text}</ins> : <span key={i}>{part.text}</span>)}
               </p>

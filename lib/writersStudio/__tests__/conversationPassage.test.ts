@@ -81,6 +81,11 @@ describe('cardBaseFor: what an edit card shows as changing', () => {
     expect(cardBaseFor(thread(live), 'v1')).toBe(ORIGINAL);
   });
 
+  it('⛔ the section no longer reads the standing wording (changed by hand): the card compares against the original, as the server will', () => {
+    expect(cardBaseFor(thread(live), 'v2', `Morning. ${APPLIED} and on.`)).toBe(APPLIED);
+    expect(cardBaseFor(thread(live), 'v2', 'Morning. The harbour woke slowly, boat after boat, and on.')).toBe(ORIGINAL);
+  });
+
   it('no conversation, no base', () => {
     expect(cardBaseFor(null, 'v1')).toBeNull();
   });

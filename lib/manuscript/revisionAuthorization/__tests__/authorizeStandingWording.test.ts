@@ -21,6 +21,7 @@ const M = '11111111-1111-4111-8111-111111111111', C = '22222222-2222-4222-8222-2
 const W = '33333333-3333-4333-8333-333333333333', D = '44444444-4444-4444-8444-444444444444';
 const S = '55555555-5555-4555-8555-555555555555', V2 = '66666666-6666-4666-8666-666666666666';
 const A9 = '99999999-9999-4999-8999-999999999999';
+const OLD = '88888888-8888-4888-8888-888888888888';
 const ORIGINAL = 'The harbour woke slowly,';
 const FIRST = 'The harbour woke slowly, boat by boat,';
 const SECOND = 'The harbour woke, boat by boat,';
@@ -97,13 +98,18 @@ test('⛔ an accepted deletion has no wording to find: the original law decides'
 });
 
 test('⛔ an unspent permission naming other characters is not recovered', async () => {
-  const stale = { id: A9, member_id: M, proposal_chain_id: C, proposal_version_id: V2, work_id: W, draft_id: D, base_version: 6,
+  const stale = { id: OLD, member_id: M, proposal_chain_id: C, proposal_version_id: V2, work_id: W, draft_id: D, base_version: 6,
     target_section_id: S, expected_text: ORIGINAL, operation: 'replace_exact_text',
     authorized_at: new Date('2026-12-02T09:00:00Z'), accepted_at: null, resulting_version: null };
   state = { text: page(FIRST), applications: [accepted(FIRST)], existing: [stale] };
   expect(await against()).toBe('refused:expected_text_absent');
+  expect(calls.some((c) => c.sql.includes('INSERT INTO'))).toBe(false);
+  /* ...and one naming the same characters IS recovered whole: its own id, and nothing new is written. */
+  calls.length = 0;
   state = { text: page(FIRST), applications: [accepted(FIRST)], existing: [{ ...stale, expected_text: FIRST }] };
-  expect(await against()).toBe(FIRST);
+  const recovered = await authorizeVersion(M, C, V2);
+  expect(recovered.ok && recovered.authorization.id).toBe(OLD);
+  expect(calls.some((c) => c.sql.includes('INSERT INTO'))).toBe(false);
 });
 
 test('the standing read is scoped to this chain and this member', async () => {

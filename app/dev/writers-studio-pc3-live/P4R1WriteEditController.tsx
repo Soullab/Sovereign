@@ -2045,11 +2045,15 @@ export default function FlagshipWriteEditController() {
               /* ⭐ The wording is read from the conversation AS RE-READ AFTER Apply, below (live walk 2026-12-02): "Use it"
                  can apply a version saved by this very act, which the conversation read before Apply does not contain.
                  Looking it up there found nothing, held nothing, and the next message left the conversation. */
-              const revisionNumber = writingRef.current?.currentRevisionId() ?? fresh.version;
               holdApplied = (versions) => {
+                /* Run after one more network read: the same mounted session only, and the body and revision as they
+                   are THEN, not as captured before it. */
+                if (writingRef.current?.currentRevisionId !== revisionReader) return;
+                const bodyNow = writingRef.current?.bodyOf(focusId) ?? section.body;
+                const revisionNumber = writingRef.current?.currentRevisionId() ?? fresh.version;
                 const appliedWording = versions.find((candidate) => candidate.id === versionId)?.wording ?? null;
                 const place = workspaceOpen && !editorialBusy && appliedWording
-                  ? passagePlaceAfterUndo(section.body, appliedWording) : null;
+                  ? passagePlaceAfterUndo(bodyNow, appliedWording) : null;
                 const held: Pc3HeldPassage | null = place && appliedWording ? {
                   draftSectionId: focusId,
                   start: place.start,
@@ -2185,21 +2189,31 @@ export default function FlagshipWriteEditController() {
 
       if (undoThread && undoThread === heldApplicationThread) {
         // The held conversation's edit is undone; nothing is left to hold.
-        if (serverUndone && sameRequest()) setHeldApplicationThread(null);
+        if (serverUndone && sameRequest()) {
+          setHeldApplicationThread(null);
+          /* That conversation is not re-read here, so whether one of its earlier accepted edits is what came back is
+             not known: only what Undo guarantees is said. */
+          if (visibleRestored) setUndoMessage(UNDO_RESTORED_MESSAGES.steppedBack);
+        }
       } else if (scopedEditorialThread) {
         const reread = await readBoundEditorialThread(scopedEditorialThread.threadId, focusId, scopedA2Relationship.id);
+        if (!reread.ok && sameRequest() && visibleRestored) setUndoMessage(UNDO_RESTORED_MESSAGES.historyPending);
         if (reread.ok && sameRequest()) {
           setEditorialThread(reread.thread);
           /* ⭐ Undo steps back ONE accepted edit (founder ruling 2026-12-02; live walk the same day). If an earlier
              accepted edit of this conversation is what came back, THAT wording is the passage now: it is held in place
              of the original (whose characters usually survive inside it), and the writer is told an edit is back, not
              that their own wording is. Same limits as the hold above: exact and unique on the restored page, stage
-             open, no message in flight, never over a selection made while Undo ran. */
+             open, no message in flight. It replaces only what this Undo itself held or the hold at the gesture.
+             ⛔ "The edit is back" is said only when the page READS that edit; "Undo again" only when the server offers
+             Undo for it. Otherwise only what Undo guarantees is said (review 2026-12-02). */
           const earlier = visibleRestored ? standingAppliedWording(reread.thread) : null;
           const restoredBody = earlier ? writingRef.current?.bodyOf(focusId) ?? null : null;
           const place = earlier && restoredBody !== null && workspaceOpen && !editorialBusy
             && reread.thread.targetSectionId === focusId ? passagePlaceAfterUndo(restoredBody, earlier) : null;
-          if (earlier) setUndoMessage(UNDO_RESTORED_MESSAGES.earlierEdit);
+          const earlierOnPage = Boolean(earlier && restoredBody !== null && passagePlaceAfterUndo(restoredBody, earlier));
+          if (earlier) setUndoMessage(earlierOnPage && reread.thread.application?.canUndo === true
+            ? UNDO_RESTORED_MESSAGES.earlierEdit : UNDO_RESTORED_MESSAGES.steppedBack);
           if (earlier && place) {
             const held: Pc3HeldPassage = {
               draftSectionId: focusId, start: place.start, end: place.end, text: earlier,

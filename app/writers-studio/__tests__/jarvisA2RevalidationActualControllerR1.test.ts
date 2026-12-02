@@ -206,7 +206,7 @@ jest.mock('@/lib/writersStudio/rebuild/returnStateClient',()=>({
   clearRelationshipReturnClient:jest.fn(async()=>{})
 }));
 jest.mock('@/app/dev/writers-studio-pc3-live/P4R1Pc3WriteEditView',()=>({
-  UNDO_RESTORED_MESSAGES: {complete: 'Undone. Your own wording is back.', historyPending: 'Undone. Your own wording is back, but I couldn’t refresh our conversation just now.', earlierEdit: 'Undone. The edit you accepted before this one is back. Undo again to step back further.'},
+  UNDO_RESTORED_MESSAGES: {complete: 'Undone. Your own wording is back.', historyPending: 'Undone. The page reads as it did before that edit, but I couldn’t refresh our conversation just now.', steppedBack: 'Undone. The page reads as it did before that edit.', earlierEdit: 'Undone. The edit you accepted before this one is back. Undo again to step back further.'},
   P4R1Pc3WriteEditView:(props)=>{
     mockViewProps=props;
     return React.createElement('main',{'data-testid':'fictional-controller-view'},
@@ -791,6 +791,30 @@ describe('after Undo the conversation keeps its passage',()=>{
     expect([...mockWritingBody].slice(mockViewProps.held.start,mockViewProps.held.end).join('')).toBe(earlierWording);
   });
 
+  // Review 2026-12-02: the message must not claim more than is true.
+  function admitUndoToEarlier(body,canUndo){
+    mockUndoReply=async()=>({status:200,ok:true,json:async()=>({kind:'undone'})});
+    mockContextRead=async()=>({status:200,ok:true,json:async()=>({...freshUndoContext(),sections:[{...section,body}]})});
+    require('@/lib/writersStudio/rebuild/editorialCollaboration').readBoundEditorialThread.mockResolvedValue({ok:true,thread:{...mockThread,
+      versions:[{id:'fiction-earlier',author:'maia',wording:'fictional lamp',supersedes:null,rationale:null},...mockThread.versions],
+      application:{authorizationId:'fiction-authorization-1',versionId:'fiction-earlier',resultingVersion:1,undone:false,canUndo}}});
+  }
+  it('U16 ⛔ an earlier accepted edit stands in the record but the page does not read it: "the edit is back" is not said, nothing is held',async()=>{
+    await mountAppliedPassageThread();
+    admitUndoToEarlier(original.replace(heldPassage,'fictional lamp changed by hand'.replace('lamp','lantern-lamp')),true);
+    await React.act(async()=>{mockViewProps.onUndo();await settle(100)});
+    expect(mockViewProps.undoMessage).toBe('Undone. The page reads as it did before that edit.');
+    expect(mockViewProps.held?.text).not.toBe('fictional lamp');
+  });
+  it('U17 ⛔ the earlier edit is on the page but Undo is not offered for it: "Undo again" is not promised',async()=>{
+    await mountAppliedPassageThread();
+    admitUndoToEarlier(original.replace(heldPassage,'fictional lamp'),false);
+    await React.act(async()=>{mockViewProps.onUndo();await settle(100)});
+    expect(mockViewProps.undoMessage).toBe('Undone. The page reads as it did before that edit.');
+    expect(mockViewProps.undoMessage).not.toContain('Undo again');
+    expect(mockViewProps.held?.text).toBe('fictional lamp');
+  });
+
   it('U09 the next message after Undo goes to the SAME conversation: none is discovered, opened or chosen',async()=>{
     await mountAppliedPassageThread();admitUndoReadback();
     await React.act(async()=>{mockViewProps.onUndo();await settle(100)});
@@ -944,7 +968,9 @@ it('U07 a history read failure after reconciliation does not misreport the alrea
   await React.act(async()=>{mockViewProps.onUndo();await settle(80)});
   expect(mockWritingBody).toBe(original);
   expect(mockViewProps.context.version).toBe(3);
-  expect(mockViewProps.undoMessage).toContain('Your own wording is back');
+  /* The conversation could not be re-read, so only what Undo guarantees is said: not whose wording came back. */
+  expect(mockViewProps.undoMessage).toContain('The page reads as it did before that edit');
+  expect(mockViewProps.undoMessage).not.toContain('Your own wording is back');
   expect(mockViewProps.undoMessage).toContain('couldn’t refresh our conversation');
   expect(mockViewProps.undoMessage).not.toContain('current text could not be read');
   expect(mockViewProps.adoptionBusy).toBe(false);
@@ -1047,7 +1073,7 @@ describe('after Use it the conversation stays the conversation',()=>{
     collab.readBoundEditorialThread.mockResolvedValue({ok:true,thread:after});
     mockThread.versions=[];mockThread.headVersionId=null;   // the copy on the stage does not hold the applied version
     await render();
-    await React.act(async()=>{mockViewProps.onApplyVersion?.('fiction-version-a');mockViewProps.onApplyVersion||mockViewProps.onApply();await settle(120)});
+    await React.act(async()=>{mockViewProps.onApply();await settle(120)});
     expect(mockAdopt).toHaveBeenCalledTimes(1);
     expect(mockViewProps.held).toEqual({draftSectionId:'section-a',start:appliedStart,end:appliedEnd,text:appliedPassage,revisionNumber:2});
   });

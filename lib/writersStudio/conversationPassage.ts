@@ -10,8 +10,9 @@
  * A conversation is about its original passage, and, while an edit the writer applied in THAT conversation stands, about
  * the wording that edit put on the page. Nothing else. The application must be live (applied, not undone) and must name
  * an exact saved version of this conversation. ⭐ It need NOT still be undoable (review 2026-12-02): the server decides
- * what "Use it" replaces and what MAIA is told from the same record without that condition, and a client that disagreed
- * showed a card striking through words the server would not remove.
+ * what "Use it" replaces and what MAIA is told from the same record without that condition. The server ALSO requires
+ * the page to read that wording; this function does not see the page, so callers that show or act on it check the page
+ * themselves (`cardBaseFor` with the section body; the controller's place check).
  *
  * ⛔ NOT: the head or latest proposal, a proposal the writer never applied, an application that was undone, prose that is merely similar, or anything remembered by the client. A conversation is never rebound
  * to unrelated text.
@@ -47,10 +48,17 @@ export function conversationIsAbout(thread: ConversationForPassage | null | unde
  * While an accepted edit of this conversation stands, every OTHER version would replace that standing wording (founder
  * ruling 2026-12-02), so that is what its card shows as changing. The standing version's own card, and every card when
  * nothing stands, compares against the conversation's original passage.
+ *
+ * ⛔ Only while the section READS the standing wording. If the writer changed it by hand, the server's "Use it" falls
+ * back to the original passage, and so does the card: it must not strike through words that will not be removed
+ * (review 2026-12-02). `sectionBody` absent means the page is not known here, and the record alone decides.
  */
-export function cardBaseFor(thread: ConversationForPassage | null | undefined, versionId: string): string | null {
+export function cardBaseFor(
+  thread: ConversationForPassage | null | undefined, versionId: string, sectionBody?: string | null,
+): string | null {
   if (!thread) return null;
   const standing = standingAppliedWording(thread);
-  if (standing !== null && thread.application?.versionId !== versionId) return standing;
+  const onPage = typeof sectionBody !== 'string' || (standing !== null && sectionBody.includes(standing));
+  if (standing !== null && onPage && thread.application?.versionId !== versionId) return standing;
   return thread.locusText;
 }
