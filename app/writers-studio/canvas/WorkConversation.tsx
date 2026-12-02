@@ -359,8 +359,15 @@ function ScopedWorkConversation({
      edits and examples), read after mount so the server render and the first client render agree; unreadable ⇒ the smallest. */
   const [exampleLatitude, setExampleLatitude] = useState<EditorialLatitude>(DEFAULT_EDITORIAL_LATITUDE);
   useEffect(() => { setExampleLatitude(readStoredLatitude().latitude); }, []);
-  /* "Not this one": the writer set an example aside. Sends nothing, keeps nothing; held only while this conversation is on screen. */
+  /* "Not this one": the writer set an example aside. Sends nothing, keeps nothing: held only while this conversation is on
+     screen, and the writer can bring it back. It is reset whenever the conversation changes, because it is keyed by reply number
+     and reply N of one conversation is not reply N of another (second independent review, finding 7).
+     ⛔ Not remembered across a reload. This surface reads and writes no browser storage (the law stated just below), so making a
+     decline last needs either a ruling on that law or a server record; neither is decided here. */
   const [setAsideExamples, setSetAsideExamples] = useState<ReadonlySet<number>>(new Set());
+  useEffect(() => { setSetAsideExamples(new Set()); }, [threadId]);
+  const setExampleAside = (turnIndex: number) => setSetAsideExamples((s) => new Set(s).add(turnIndex));
+  const bringExampleBack = (turnIndex: number) => setSetAsideExamples((s) => { const next = new Set(s); next.delete(turnIndex); return next; });
   /* WS-WHOLE-BOOK-CONVERSATION (founder approval 2026-11-10, D1): the writer DECLARES what a question is about. "where I am" is the
      default; "the whole book" carries her complete account. ⛔ A phrase in the draft may only OFFER the whole book, never switch to it. */
   /* Held in component state only: this surface reads and writes no browser storage (identity-is-server-truth law). It lasts while the
@@ -921,12 +928,20 @@ function ScopedWorkConversation({
                 {answerReadSentence(answerRead.read)}
               </StudioText>
             ) : null}
-            {t.speaker === 'maia' && t.index === latestMaiaIndex && containsExample(t.body) && setAsideExamples.has(t.index) ? (
+            {/* An example stays reachable after later turns (founder directive 2026-12-01, #1800 comment 7326127161): under an
+                older reply the writer keeps the two choices that name THAT reply, "Try this on my page" and "Not this one".
+                Lighter and Deeper, and the level line, stay under the latest reply only: they ask for a NEW example in the
+                current conversation and carry no turn, so under an older example they would act on something else and relabel it. */}
+            {t.speaker === 'maia' && containsExample(t.body) && setAsideExamples.has(t.index) ? (
               <StudioText role="metadata" tone="quiet" as="p" data-example-set-aside={t.index}>
-                Set aside. Nothing was changed, and nothing was sent to MAIA.
+                Set aside. Nothing was changed, and nothing was sent to MAIA.{' '}
+                <button type="button" data-example-bring-back="true" onClick={() => bringExampleBack(t.index)}
+                  style={{ background: 'transparent', border: 'none', padding: 0, color: INK.secondary, textDecoration: 'underline', cursor: 'pointer', font: 'inherit' }}>
+                  Bring it back
+                </button>
               </StudioText>
             ) : null}
-            {t.speaker === 'maia' && t.index === latestMaiaIndex && containsExample(t.body) && !setAsideExamples.has(t.index) ? (() => {
+            {t.speaker === 'maia' && containsExample(t.body) && !setAsideExamples.has(t.index) ? (() => {
               /* Founder 2026-11-24: under an example, the writer sees how much it may change their words and chooses lighter or
                  deeper. Pressing one changes their Revision latitude (the same setting as Passage Focus) and asks for a new example. */
               const band = LATITUDE_BANDS[exampleLatitude];
@@ -940,24 +955,47 @@ function ScopedWorkConversation({
               const busy = pending !== null || mode.kind === 'blocked';
               const buttonStyle = { background: 'transparent', border: `1px solid ${RULE.soft}`, borderRadius: RADIUS.sm,
                 padding: `${SPACE.hairline}px ${SPACE.tight}px`, cursor: 'pointer', color: INK.secondary } as const;
+              const isLatestReply = t.index === latestMaiaIndex;
               return (
-                <div data-example-level={exampleLatitude} role="group" aria-label="How much an example may change your words"
+                <div {...(isLatestReply ? { 'data-example-level': exampleLatitude } : { 'data-example-earlier': t.index })} role="group"
+                  aria-label={isLatestReply ? 'How much an example may change your words' : 'This earlier example'}
                   style={{ marginTop: SPACE.snug, border: `1px solid ${RULE.soft}`, borderRadius: RADIUS.sm, padding: SPACE.snug, maxWidth: '64ch' }}>
-                  <StudioText role="panelLabel" as="p" style={{ margin: 0 }}>
-                    How much this example may change your words: <strong>{band.label}</strong>
-                  </StudioText>
-                  <StudioText role="metadata" tone="secondary" as="p" style={{ margin: `${SPACE.hairline}px 0 0` }}>
-                    {band.description}
-                  </StudioText>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: SPACE.tight, marginTop: SPACE.hairline }}>
-                    <button type="button" data-example-lighter="true" disabled={busy || lighter === exampleLatitude}
-                      onClick={() => press(LIGHTER_EXAMPLE_WORDS, lighter)} style={buttonStyle}>
-                      <StudioText role="metadata" as="span">Lighter{lighter !== exampleLatitude ? ` (${LATITUDE_BANDS[lighter].label})` : ''}</StudioText>
-                    </button>
-                    <button type="button" data-example-deeper="true" disabled={busy || deeper === exampleLatitude}
-                      onClick={() => press(DEEPER_EXAMPLE_WORDS, deeper)} style={buttonStyle}>
-                      <StudioText role="metadata" as="span">Deeper{deeper !== exampleLatitude ? ` (${LATITUDE_BANDS[deeper].label})` : ''}</StudioText>
-                    </button>
+                  {isLatestReply ? (
+                    <>
+                      <StudioText role="panelLabel" as="p" style={{ margin: 0 }}>
+                        How much this example may change your words: <strong>{band.label}</strong>
+                      </StudioText>
+                      <StudioText role="metadata" tone="secondary" as="p" style={{ margin: `${SPACE.hairline}px 0 0` }}>
+                        {band.description}
+                      </StudioText>
+                      {t.receipt?.current ? (
+                        /* The latest example too: the writer may have moved to another passage since it was written. */
+                        <StudioText role="metadata" tone="secondary" as="p" data-example-written-for="true" style={{ margin: `${SPACE.hairline}px 0 0` }}>
+                          This example was written for {t.receipt.current.name}.
+                        </StudioText>
+                      ) : null}
+                    </>
+                  ) : t.receipt?.current ? (
+                    /* An earlier example was written about the passage the writer was in THEN. "Try this on my page" takes it to
+                       the passage in view NOW, which may be another one, so the box says where it came from (the server's own
+                       receipt for that answer; names only). With no receipt nothing is claimed. */
+                    <StudioText role="metadata" tone="secondary" as="p" data-example-written-for="true" style={{ margin: 0 }}>
+                      This example was written for {t.receipt.current.name}.
+                    </StudioText>
+                  ) : null}
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: SPACE.tight, marginTop: isLatestReply || t.receipt?.current ? SPACE.hairline : 0 }}>
+                    {isLatestReply ? (
+                      <>
+                        <button type="button" data-example-lighter="true" disabled={busy || lighter === exampleLatitude}
+                          onClick={() => press(LIGHTER_EXAMPLE_WORDS, lighter)} style={buttonStyle}>
+                          <StudioText role="metadata" as="span">Lighter{lighter !== exampleLatitude ? ` (${LATITUDE_BANDS[lighter].label})` : ''}</StudioText>
+                        </button>
+                        <button type="button" data-example-deeper="true" disabled={busy || deeper === exampleLatitude}
+                          onClick={() => press(DEEPER_EXAMPLE_WORDS, deeper)} style={buttonStyle}>
+                          <StudioText role="metadata" as="span">Deeper{deeper !== exampleLatitude ? ` (${LATITUDE_BANDS[deeper].label})` : ''}</StudioText>
+                        </button>
+                      </>
+                    ) : null}
                     {onTryExampleOnPage && manuscriptId && thread?.id && t.body.length <= EXAMPLE_REPLY_MAX ? (
                       <button type="button" data-example-try-on-page="true" disabled={busy}
                         onClick={() => onTryExampleOnPage({ askThreadId: thread.id, turnIndex: t.index })} style={buttonStyle}>
@@ -965,7 +1003,7 @@ function ScopedWorkConversation({
                       </button>
                     ) : null}
                     <button type="button" data-example-set-aside-button="true" disabled={busy}
-                      onClick={() => setSetAsideExamples((s) => new Set(s).add(t.index))} style={buttonStyle}>
+                      onClick={() => setExampleAside(t.index)} style={buttonStyle}>
                       <StudioText role="metadata" as="span">Not this one</StudioText>
                     </button>
                   </div>
@@ -1293,8 +1331,15 @@ function ScopedWorkConversation({
               </button>
             ))}
             {carryScope === 'whole_book' ? (
+              /* A statement of PERMISSION, which is the one thing this line can say truly in every state. Saved text beyond the
+                 passage in view can be supplied only under the WORK-level grant, whose button reads "Let MAIA read my saved work"
+                 (a chapter-level grant sits under the same status label and supplies no other pages, so the button is named).
+                 It says "can read", not "reads": even with that grant, what is supplied is bounded by a budget (selectSections),
+                 and what she actually read for an answer is that answer's own receipt. It says nothing about her earlier
+                 readings, which this chip does carry more fully but in amounts this line cannot state. Three earlier wordings
+                 each claimed more than the code does (independent reviews 1, 2 and 3). */
               <StudioText role="metadata" tone="quiet" as="span" data-whole-book-on="true">
-                Every question here is about {wholeScope} until you choose “where I am”.
+                Your questions here are about {wholeScope} until you choose “where I am”. MAIA can read your other saved pages for them only if you have chosen “Let MAIA read my saved work”.
               </StudioText>
             ) : null}
             {offerWholeBook ? (

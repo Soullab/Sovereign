@@ -2,6 +2,7 @@
 
 import type { ExampleOriginRef } from '@/lib/writersStudio/exampleOrigin';
 import { MaiaRelationshipPromise } from './MaiaQuestionsOnlyCopy';
+import { relationshipGateCopy } from '@/lib/writersStudio/relationshipGateCopy';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { chooseReplyLength } from '@/lib/writersStudio/replyLengthPreference';
 import { parseAnswerChoices } from '@/lib/writersStudio/answerChoices';
@@ -631,15 +632,27 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
     void Promise.resolve(props.onOpenWithMaia?.()).then((sent) => { if (sent === false) setOpeningDeclined(true); });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [conversationKey, openingWanted, postureBlocksEditorial, relationshipBlocks, choiceBlocks, props.busy, threadIsEmpty, props.openingFailure, heldAct, props.requestedAct, props.pendingQuestion]);
-  const heldNotice = heldAct ? (
+  /* A request held only because the panel is busy (every gate already answered): MAIA mid-reply, or an Apply or save in flight,
+     hence "as soon as I'm free" rather than "when I've finished replying". The gate notice below is not shown on most of
+     this path and its words ("When you've answered…") would be wrong for it, so without this the writer saw only "MAIA is
+     reading…" and then their request went by itself, with no way to call it back (independent review 2026-12-01). Each layout
+     shows exactly one of the two notices. */
+  const heldWhileBusy = heldAct && props.busy && !postureBlocksEditorial && !relationshipBlocks && !choiceBlocks ? (
+    <p className="p4r1-dance-held" role="status" data-held-while-busy>
+      As soon as I’m free, I’ll continue with “{heldAct.label}”.{' '}
+      <button type="button" data-held-while-busy-cancel onClick={() => setHeldAct(null)}>Don’t continue</button>
+    </p>
+  ) : null;
+  const heldNotice = heldWhileBusy ?? (heldAct ? (
     <p className="p4r1-dance-held" role="status" data-held-act>
       When you’ve answered, I’ll continue with “{heldAct.label}”.{' '}
       <button type="button" onClick={() => setHeldAct(null)}>Don’t continue</button>
     </p>
-  ) : null;
+  ) : null);
   const keepWriting = props.onBackToPage ? (
     <button type="button" data-gate-keep-writing onClick={() => { setHeldAct(null); props.onBackToPage?.(); }}>Just keep writing</button>
   ) : null;
+  const gateCopy = relationshipGateCopy(props.maiaRelationship?.choices ?? []);
   const relationshipGate = relationshipBlocks && !postureBlocksEditorial && props.maiaRelationship ? (
     <div
       ref={relationshipRef}
@@ -649,25 +662,32 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
       data-relationship-gate
     >
       <div>
-        <b>{props.notYetCopy ?? 'I haven’t read this Work with you yet.'}</b>
+        {/* F1: the gate is about a kept conversation, not about reading; it never claims what MAIA has or hasn't read. */}
+        <b>{props.notYetCopy ?? gateCopy.heading}</b>
         <MaiaRelationshipPromise paused={Boolean(props.revisionsPaused)} />
         {relationshipNudge ? (
-          <span role="status" data-relationship-nudge>Start with me first, and I’ll pick this up. I haven’t sent anything.</span>
+          <span role="status" data-relationship-nudge>{gateCopy.nudge}</span>
         ) : null}
         {props.maiaRelationship.message ? <span role="status">{props.maiaRelationship.message}</span> : null}
       </div>
       <div className="p4r1-dance-posture-actions">
+        {gateCopy.primary.kind === 'continue' ? (
+          <button type="button" data-relationship-continue disabled={props.maiaRelationship.busy}
+            onClick={() => props.maiaRelationship!.onChoose((gateCopy.primary as { id: string }).id)}>
+            {gateCopy.primary.label}
+          </button>
+        ) : null}
         <button type="button" disabled={props.maiaRelationship.busy} onClick={props.maiaRelationship.onBegin}>
-          {props.maiaRelationship.busy ? 'Starting…' : 'Start with MAIA'}
+          {props.maiaRelationship.busy ? 'Starting…' : gateCopy.beginInstead ?? gateCopy.primary.label}
         </button>
-        {props.maiaRelationship.choices.map((choice) => (
+        {gateCopy.older.map((choice) => (
           <button
             key={choice.id}
             type="button"
             disabled={props.maiaRelationship!.busy}
             onClick={() => props.maiaRelationship!.onChoose(choice.id)}
           >
-            Continue · {new Date(choice.createdAt).toLocaleDateString()}
+            {choice.label}
           </button>
         ))}
         {/* Conversation-stage step 1 (founder decision 2026-11-04): Keep this private turns Sanctuary on and drops any held act;
@@ -1109,6 +1129,7 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
             <li className="ws-stage-turn is-writer is-pending" data-turn-speaker="author" data-pending-turn><p>{pending}</p></li>
           ) : null}
           {props.busy && !choiceBlocks ? <li className="ws-stage-turn is-maia is-thinking" aria-live="polite">MAIA is reading…</li> : null}
+          {heldWhileBusy ? <li className="ws-stage-turn is-maia">{heldWhileBusy}</li> : null}
           {appliedUndoUnshown ? (
             // The writer's own applied wording appears on no MAIA option, so no
             // option row can carry its Undo (#1800, production re-walk 2026-12-01).
@@ -1172,6 +1193,7 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
               <span className="p4r1-eyebrow">Your conversation</span>
               <FocusConversation turns={conversation} pending={props.pendingQuestion} latestAction={props.busy || props.message ? null : replyAction} />
               {props.busy ? <p className="p4r1-dance-status" role="status">MAIA is with the passage…</p> : null}
+              {heldWhileBusy}
               {props.message ? <p className="p4r1-dance-status" role="status">{props.message}</p> : null}
             </>
           ) : (
@@ -1182,6 +1204,7 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
                 : props.message
                   ? 'That turn could not be completed.'
                   : 'Here’s what I’m seeing.'}</h3>
+              {heldWhileBusy}
               {props.message ? (
                 <p className="p4r1-dance-status" role="status">{props.message}</p>
               ) : reply ? (
@@ -1216,6 +1239,7 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
   return (
     <section className="p4r1-dance" data-editorial-dance>
       {noticeLine}
+      {heldWhileBusy}
       {props.showOriginal !== false ? (
         <div className="p4r1-dance-original">
           <div>

@@ -30,7 +30,7 @@ import type { ProAskDepth, ProAskMode, ProAskSection, ProAskView } from '@/lib/a
 import { usePanelState } from './panelMemory';
 import { useMaiaDock, useMaiaSubject } from './maiaDock';
 import type { ProAskFocus, ProShowItem } from '@/lib/astrology/proAskFocus';
-import { describeShowItem, inHandStarters, mergeSuggestion, mergeTranscript, parseShowItems, plainForSpeech, type InHand } from './inHand';
+import { describeShowItem, inHandStarters, mergeSuggestion, mergeTranscript, parseShowItems, plainForSpeech, requestFieldsFor, usesNatalSelection, type InHand } from './inHand';
 import { ProVoiceBar, useReadAloud } from './ProVoiceControls';
 import { keptNote } from './studioActions';
 import styles from './pro-ask-maia.module.css';
@@ -260,6 +260,8 @@ export function ProAskMaiaConversation({ request, readsWhose, mode = 'ask', stag
         method: 'POST', headers: { 'Content-Type': 'application/json' }, cache: 'no-store',
         body: JSON.stringify({
           ...request,
+          // Transits and progressions are read against the natal chart: what is in hand there goes too.
+          ...(stage && !natal && usesNatalSelection(request.section) ? requestFieldsFor(dock?.selection ?? null) : {}),
           ...(natal && onDate ? { at: `${onDate}T12:00:00` } : {}),
           ...(request.section === 'progressed' && since ? { from: `${since}T12:00:00` } : {}),
           ...(mentor ? { mode: 'mentor' } : {}),
@@ -281,8 +283,8 @@ export function ProAskMaiaConversation({ request, readsWhose, mode = 'ask', stag
         return;
       }
       if (keep && typeof body.threadId === 'string') setThreadId(body.threadId);
-      // MAIA may point at the natal wheel; only natal answers carry items of that wheel.
-      const show = natal && stage ? parseShowItems(body.show) : [];
+      // MAIA may point at the natal wheel: natal, transit and progression answers carry items of that wheel.
+      const show = stage && usesNatalSelection(request.section) ? parseShowItems(body.show) : [];
       const current = mountedRef.current && keyRef.current === askedKey;
       if (current && show.length > 0) setHighlights?.(show);
       if (current && readAloud) speech.speak(plainForSpeech(body.answer));

@@ -13,6 +13,7 @@ export type Reach =
   | { kind: 'offer'; action: StudioActionId }          // MAIA may offer it; the writer's click performs it
   | { kind: 'conversation' }                           // the control is itself a way of asking her
   | { kind: 'doorway' }                                // a control that only reveals others; lawful only while every capability behind it is reachable
+  | { kind: 'authorship'; ruling: string }             // the writer's own act of authorship, exempt from the rule by a recorded founder ruling; MAIA never performs or offers it
   | { kind: 'defect'; note: string };                  // not reachable through her yet: a defect against the rule
 
 export type DevelopCapability = {
@@ -30,13 +31,13 @@ export const DEVELOP_CAPABILITIES: readonly DevelopCapability[] = [
   { key: 'presentation', what: 'change how the Studio looks, by asking in words', controls: ['data-maia-presentation-confirm'], reach: { kind: 'conversation' } },
   { key: 'view', what: 'choose the View (Quiet / Balanced / All tools); asking in words ("simplify", "show me all the tools") offers the same change', controls: ['data-develop-view'], reach: { kind: 'conversation' } },
   { key: 'resume-conversation', what: 'continue an earlier conversation', controls: ['data-discovery'], reach: { kind: 'conversation' } },
-  { key: 'send', what: 'ask MAIA', controls: ['data-maia-composer'], reach: { kind: 'conversation' } },
-  { key: 'correct-maia', what: 'correct MAIA’s understanding', controls: ['data-maia-correction'], reach: { kind: 'conversation' } },
+  { key: 'send', what: 'ask MAIA', controls: ['data-maia-composer', 'data-maia-composer-input'], reach: { kind: 'conversation' } },
+  { key: 'correct-maia', what: 'correct MAIA’s understanding (and answer her when she asks whether to keep a correction)', controls: ['data-maia-correction', 'data-correction-offer-accept', 'data-correction-offer-decline'], reach: { kind: 'conversation' } },
   { key: 'read-chapter', what: 'MAIA reads the chapter (and shows what she read: the reading line, her quoted words marked in the text, her reading beside the conversation)',
-    controls: ['data-develop-read-chapter', 'data-develop-reading-line', 'data-develop-evidence', 'data-develop-cited-here', 'data-develop-reading-card', 'data-develop-reading-items', 'data-develop-reading-item'],
+    controls: ['data-develop-read-chapter', 'data-develop-reading-line', 'data-develop-evidence', 'data-develop-cited-here', 'data-develop-reading-card', 'data-develop-reading-items', 'data-develop-reading-item', 'data-develop-maia-read-chapter'],
     reach: { kind: 'offer', action: 'read-chapter' } },
   { key: 'reading-choices', what: 'after her reading: go through what she noticed, talk about a passage, work toward a revision, leave it', controls: ['data-develop-choice'], reach: { kind: 'conversation' } },
-  { key: 'editorial-pass', what: 'the whole-book editorial pass, started and followed from the stage', controls: ['data-develop-pass', 'data-develop-pass-progress'], reach: { kind: 'offer', action: 'editorial-pass' } },
+  { key: 'editorial-pass', what: 'the whole-book editorial pass, started and followed from the stage', controls: ['data-develop-pass', 'data-develop-pass-progress', 'data-develop-pass-go', 'data-develop-pass-cancel'], reach: { kind: 'offer', action: 'editorial-pass' } },
   { key: 'lenses', what: 'open a lens (arc, structure, voice …) from the ways row; it opens beside the chapter, with Back to the reading', controls: ['data-develop-ways', 'data-develop-way', 'data-lens-chapter', 'data-lens-back'],
     reach: { kind: 'defect', note: 'MAIA cannot yet offer a specific lens page as a clickable action; the ways row is the only route (2026-11-11).' } },
   { key: 'whole-book-scope', what: 'ask about where I am, or about the whole book', controls: ['data-carry-scope', 'data-whole-book-offer', 'data-whole-book-on'], reach: { kind: 'conversation' } },
@@ -58,6 +59,16 @@ export const DEVELOP_CAPABILITIES: readonly DevelopCapability[] = [
   { key: 'open-in-maia', what: 'continue in MAIA', controls: ['data-open-in-maia'], reach: { kind: 'offer', action: 'open-in-maia' } },
   { key: 'focus', what: 'focus the conversation', controls: ['data-maia-focus-toggle'], reach: { kind: 'offer', action: 'focus' } },
   { key: 'close-conversation', what: 'close the conversation', controls: ['data-close-conversation'], reach: { kind: 'offer', action: 'close-conversation' } },
+  /* Classified 2026-12-01 (controls added 2026-11-21 … 11-29 that were never listed here). */
+  /* Browser walk 2026-12-01 (local harness): find-a-beginning, keep-my-words and "Try this on my page" are rendered by the Work conversation only
+     when its host wires them, and today only Write does (P4R1Pc3WriteEditView); they do not appear in Develop. They are listed because the
+     acceptance test scans WorkConversation.tsx, the conversation both rooms share. */
+  { key: 'find-a-beginning', what: 'Help me find a beginning: one press sends those words only; the shape of her answer is server-owned', controls: ['data-start-intent-send', 'data-start-intent-dismiss'], reach: { kind: 'conversation' } },
+  { key: 'suggested-start', what: 'a suggested start beside the message box: Use this puts it in the box, unsent; Not now removes it', controls: ['data-composer-starter-use', 'data-composer-starter-dismiss'], reach: { kind: 'conversation' } },
+  { key: 'examples', what: 'answer an example MAIA gave: Lighter / Deeper (pressed words only), Try this on my page (she proposes it as a passage edit the writer applies), Not this one (sends nothing)',
+    controls: ['data-example-lighter', 'data-example-deeper', 'data-example-try-on-page', 'data-example-set-aside-button'], reach: { kind: 'conversation' } },
+  { key: 'keep-my-words', what: 'Keep my words: the writer’s own message goes onto their page, exactly as written', controls: ['data-keep-words-button'],
+    reach: { kind: 'authorship', ruling: 'Founder ruling 2026-12-01 (Kelly, in session: "Yes, exempt"): Keep my words is the writer’s own act of authorship and is exempt from the ask-MAIA rule. MAIA neither offers nor performs it.' } },
   { key: 'more', what: 'the one quiet More on the stage and in the conversation', controls: ['data-develop-more', 'data-conversation-more'], reach: { kind: 'doorway' } },
   { key: 'tools-size', what: 'resize or fold the All-tools panel under the chapter (layout only; reveals nothing new)', controls: ['data-develop-tools-splitter', 'data-develop-tools-fold'], reach: { kind: 'doorway' } },
 ];
