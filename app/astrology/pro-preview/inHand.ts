@@ -23,6 +23,17 @@ export function requestFieldsFor(item: InHand | null): { point?: string; focus?:
   return { focus: { kind: item.kind, a: item.a, b: item.b } };
 }
 
+/**
+ * Sections whose answers are read against the natal chart, so the natal
+ * selection goes with the question and MAIA's highlights land on the natal
+ * wheel (M1 context integrity, 2026-12-02). The server accepts a point and a
+ * focus for exactly these sections.
+ */
+const NATAL_GROUNDED = new Set(['natal', 'transits', 'progressed']);
+export function usesNatalSelection(section: string): boolean {
+  return NATAL_GROUNDED.has(section);
+}
+
 /** In the astrologer's words: "the Sun conjunction Moon", "house 4", "Venus". */
 export function describeInHand(item: InHand): string {
   switch (item.kind) {

@@ -11,9 +11,8 @@
  * not asked · the client never sees any of it.
  */
 import type { BirthChart } from './proEphemerisCalculator';
-import { MAJOR_ASPECTS } from './proEphemerisCalculator';
 import { chartBodies } from './proChartGeometry';
-import { detectAllPatterns, type Aspect as PatternAspect } from './aspectPatternDetector';
+import { closeAspects, detectChartPatterns, patternPartAspects } from './proGivenAspects';
 import type { CrossAspect } from './proComparison';
 import type { TransitAspect } from './proTransits';
 import type { FourPillars, LuckDirection } from './proFourPillars';
@@ -40,19 +39,9 @@ const PATTERN_NAMES: Record<string, string> = {
   'grand-trine': 'Grand trine', 't-square': 'T-square', 'grand-cross': 'Grand cross',
   yod: 'Yod', stellium: 'Stellium', 'mystic-rectangle': 'Mystic rectangle',
 };
-const TEN_PLANETS = new Set(['Sun', 'Moon', 'Mercury', 'Venus', 'Mars', 'Jupiter', 'Saturn', 'Uranus', 'Neptune', 'Pluto']);
-const PATTERN_ASPECTS = new Set(['conjunction', 'sextile', 'square', 'trine', 'opposition', 'quincunx']);
-
 /** The named aspect patterns of a chart: which pattern, which planets, the focal one. Facts only. */
 export function chartPatterns(chart: BirthChart): string[] {
-  // The ten planets only: nodes and Chiron are conventionally left out of named patterns.
-  const planets = chartBodies(chart).filter((b) => TEN_PLANETS.has(b.name)).map((b) => ({
-    name: b.name, sign: b.position.sign, house: b.position.house, degree: b.position.degree, longitude: b.longitude,
-  }));
-  const names = new Set<string>(planets.map((p) => p.name));
-  const aspects = (chart.aspects || []).filter((a) =>
-    PATTERN_ASPECTS.has(a.type) && names.has(a.planet1) && names.has(a.planet2)) as PatternAspect[];
-  return detectAllPatterns(aspects, planets).map((p) => {
+  return detectChartPatterns(chart).map((p) => {
     const where = p.sign ? ` in ${p.sign}` : p.house ? ` in house ${p.house}` : '';
     const focal = p.focalPlanet ? `, focal ${p.focalPlanet}` : '';
     return `${PATTERN_NAMES[p.type] ?? p.type}${where}: ${p.planets.join(', ')}${focal}`;
@@ -74,14 +63,15 @@ export function chartFacts(chart: BirthChart, heading: string,
   if (dignity) lines.push(dignity);
   const cusps = houseCuspFacts(chart, options.houseSystem ?? null);
   if (cusps) lines.push(cusps);
-  const aspects = (chart.aspects || [])
-    .filter((a) => MAJOR_ASPECTS.has(a.type) && a.orb <= 5)
-    .sort((a, b) => a.orb - b.orb)
-    .slice(0, 24)
-    .map((a) => `${a.planet1} ${a.type} ${a.planet2} (${a.orb.toFixed(1)}°)`);
+  const line = (a: { planet1: string; type: string; planet2: string; orb: number }) =>
+    `${a.planet1} ${a.type} ${a.planet2} (${a.orb.toFixed(1)}°)`;
+  const aspects = closeAspects(chart).map(line);
   if (aspects.length) lines.push(`  Aspects: ${aspects.join('; ')}`);
   const patterns = chartPatterns(chart);
   if (patterns.length) lines.push(`  Patterns: ${patterns.join('; ')}`);
+  // The aspects that make up those patterns, so every pattern can be cited from its parts.
+  const parts = patternPartAspects(chart).map(line);
+  if (parts.length) lines.push(`  Aspects in the patterns, beyond those above: ${parts.join('; ')}`);
   if (options.spiralogic) lines.push(spiralogicChartFacts(chart));
   return lines.join('\n');
 }
@@ -193,6 +183,10 @@ HOW YOU WRITE:
 - Where it would help the astrologer, name what would deepen the work (for example progressions over a period, or consulting a living daykeeper).${lifeContext ? `
 - The astrologer has shared what they know of this person's life, below. Use it as context, with care. Never say or imply that the chart caused, predicted or explains any illness, addiction, injury or death; at most, say the chart offers a language for themes the person lived with. If the person has died, write with tenderness and without speculation about how or why.` : ''}
 - Refer to the person as "the person" or by the role the astrologer uses; do not ask for names or birth details.
+${PRO_EPISTEMIC_LAW}
+${DEEP_READING_NOTE}
+
+${spiralogicReference()}
 
 ──────── THE FACTS ────────
 ${facts}${lifeContext ? `
@@ -250,6 +244,14 @@ export function declinationFacts(declinations: readonly Declination[]): string {
   return `Declinations: ${each.join('; ')}\nParallels within 1°: ${pairs.length ? pairs.join('; ') : 'none'}`;
 }
 
+/** In a transit or progression reading the wheel MAIA points at is the natal chart. */
+export const NATAL_SHOW_ONLY =
+  '- The wheel you can point at is the natal chart. In this reading, name in the SHOW line only natal items: a natal body, an aspect from the natal chart\'s own facts, or a house. Never name a transiting or progressed position there.';
+
+/** In a written reading: no one is there to answer, and the facts carry no Spiralogic view. */
+export const DEEP_READING_NOTE =
+  '- This is a written reading, not a conversation: offer possibilities as questions the astrologer can bring to the person, and do not end by asking the astrologer to reply. These facts carry no Spiralogic view, so describe element or house emphasis through Spiralogic only from the placements listed.';
+
 /** Sections whose facts carry a Western chart, and so its Spiralogic view. */
 const SPIRALOGIC_SECTIONS = new Set<ProAskSection>(['natal', 'transits', 'progressed', 'biwheel', 'composite']);
 
@@ -277,7 +279,9 @@ export function proAskSystemPrompt(section: ProAskSection, facts: string,
     ? 'Go as deep as the question asks: several full paragraphs (up to about 700 words), moving from the chart\'s structure to what it opens.'
     : 'Keep to a few short paragraphs (under about 250 words).';
   const view = where.view ? PRO_ASK_VIEWS[where.view] : null;
-  const selected = where.focus ?? where.point;
+  // In a transit or progression reading, what is selected is an item of the natal chart.
+  const picked = where.focus ?? where.point;
+  const selected = picked && (section === 'transits' || section === 'progressed') ? `${picked} in the natal chart` : picked;
   const looking = (view
     ? ` Right now they have ${view.phrase} open${selected ? `, with ${selected} selected` : ''}.${view.sees ? '' : ' You are not given that view\'s own figures: answer from the facts below and say plainly what you cannot see from here.'}`
     : selected ? ` They have ${selected} selected.` : '') +
@@ -308,7 +312,7 @@ ${manner}
 - The chart is symbolic: patterns to work with, never a fate. Offer possibilities and leave the meaning to them and the person whose chart it is.
 - Address the astrologer directly as "you". Never refer to them as "the astrologer" or in the third person.
 ${PRO_ASTROLOGY_KNOWLEDGE_RULE}
-${PRO_EPISTEMIC_LAW}${where.canShow ? `\n${PRO_SHOW_INSTRUCTION}` : ''}
+${PRO_EPISTEMIC_LAW}${where.canShow ? `\n${PRO_SHOW_INSTRUCTION}` : ''}${where.canShow && (section === 'transits' || section === 'progressed') ? `\n${NATAL_SHOW_ONLY}` : ''}
 - The people are "the first chart" and "the second chart"; you do not know their names, and do not ask for them or for birth details.
 - Do not predict events, deaths, illness, accidents, pregnancies, legal or money outcomes, or their timing. Do not give medical, psychological, legal or financial advice.
 - For the traditional Maya count, give the dates and explain how the count works, but do not assign meanings to its days: those belong to living daykeepers. The Dreamspell is a modern system: you may discuss its signature, tone and three-stage path of life, always naming it as Dreamspell and never as the traditional Maya count. Lead with the traditional day; never present a Dreamspell sign as the person's Mayan or Tzolk’in sign, and never treat the two as translations of one another.

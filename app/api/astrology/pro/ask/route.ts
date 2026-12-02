@@ -348,7 +348,17 @@ export async function POST(request: NextRequest) {
     console.log('[astrology/pro/ask] answered');
     // The SHOW line becomes checked highlights and leaves the answer before it is
     // shown, kept or carried; it is removed even where highlights are not offered.
-    const shown = extractShow(llm.text || '', first.chart);
+    // The aspect in hand was found in this chart and named to MAIA, so she may show it too.
+    const handAspect = focus && focusIn?.kind === 'aspect'
+      ? (() => {
+        const found = (first.chart.aspects || []).find((x) =>
+          (!focusIn.type || x.type === focusIn.type) &&
+          ((x.planet1 === focusIn.a && x.planet2 === focusIn.b) || (x.planet1 === focusIn.b && x.planet2 === focusIn.a)));
+        const type = found?.type ?? focusIn.type;
+        return type ? { a: focusIn.a, b: focusIn.b, type } : null;
+      })()
+      : null;
+    const shown = extractShow(llm.text || '', first.chart, handAspect);
     const show = canShow && !deep ? shown.show : [];
     const answer = plainAnswer(shown.answer);
     if (!answer) return proError(503, 'no_answer');

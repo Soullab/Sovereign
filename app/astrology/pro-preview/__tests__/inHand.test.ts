@@ -1,7 +1,15 @@
 import {
   requestFieldsFor, describeInHand, sameInHand, parseShowItems, buildHighlightModel, aspectHighlighted,
   inHandStarters, plainForSpeech, voiceStatusMessage, micErrorMessage, mergeTranscript, describeShowItem,
+  usesNatalSelection,
 } from '../inHand';
+
+describe('which readings use the natal selection (M1)', () => {
+  it('natal, transits and progressions do; the rest do not, matching the server', () => {
+    for (const s of ['natal', 'transits', 'progressed']) expect(usesNatalSelection(s)).toBe(true);
+    for (const s of ['biwheel', 'composite', 'vedic', 'mayan', 'four-pillars', 'deep']) expect(usesNatalSelection(s)).toBe(false);
+  });
+});
 
 describe('in-hand item to request fields', () => {
   it('sends nothing when nothing is in hand', () => expect(requestFieldsFor(null)).toEqual({}));
