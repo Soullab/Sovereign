@@ -81,6 +81,7 @@ export function EditorialLetterPanel(props: {
   /* Step 2: the letter and decisions live on the server, per Work, so they are there on any device and after any visit. The copy on
      this device is used only when the server has none (a pass made in Sanctuary, or before letters were kept). */
   const [loaded, setLoaded] = useState(false);
+  const [letterUnknown, setLetterUnknown] = useState(false);
   useEffect(() => {
     let cancelled = false;
     setPass(loadSavedPass(manuscriptId));
@@ -92,6 +93,8 @@ export function EditorialLetterPanel(props: {
         setPass({ draftRevision: out.letter.draftRevision, map: out.letter.map, letterId: out.letter.id });
         setDecisions(out.decisions);
       }
+      /* `undefined` is "could not ask", which is not "there is no letter" (third independent review, finding 8). */
+      setLetterUnknown(out === undefined);
       setLoaded(true);
     });
     return () => { cancelled = true; };
@@ -318,15 +321,25 @@ export function EditorialLetterPanel(props: {
       {' '}<button type="button" data-letter-continue="true" onClick={() => void read()} style={quiet}>{run.state === 'failed' && (run.refusal ?? '').startsWith('synthesis') ? 'Try the letter again' : 'Continue'}</button>
     </p>
   ) : null;
+  if (!pass && !loaded) {
+    /* Until the server has answered, this panel does not know whether a letter exists, so it says neither (second independent
+       review, finding 8: it said "I don't have a letter" before it had asked). */
+    return <section data-editorial-letter="checking" role="status" aria-live="polite" className="fr-say"><p style={{ margin: 0 }}>Looking for your letter…</p></section>;
+  }
   if (!pass) {
     return (
       <section data-editorial-letter="none" className="fr-say">
+        {/* This panel knows one thing: whether a LETTER exists, and how far a letter reading got. It does not know what MAIA has
+            read elsewhere (in the Work conversation, in a chapter reading), so it never says she has not read the Work. It said
+            exactly that to a writer after she had read and discussed all three chapters (re-walk 2026-12-01, F3). */}
         <p style={{ margin: 0 }}>
           {draftRevision === null
-            ? 'I can’t establish your current draft safely just now, so I haven’t read it.'
+            ? 'I can’t establish your current draft safely just now, so I haven’t started a letter for it.'
             : run && run.done >= run.total
               ? 'I’ve read your Work. My letter isn’t ready yet.'
-              : 'I haven’t read this Work yet. When I have, I’ll bring you a short letter and we can go through it together, one place at a time.'}
+              : letterUnknown
+                ? 'I couldn’t check for your letter just now. You can still ask me to read your Work for one.'
+                : 'I don’t have a letter for this Work yet. Ask me to read it for one, and I’ll bring you a short letter we can go through together, one place at a time.'}
         </p>
         {error ? <p role="alert" style={{ margin: '6px 0 0', fontSize: 12 }}><ProMention message={error} /></p> : null}
         {runEnded}

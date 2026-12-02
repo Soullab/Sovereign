@@ -144,6 +144,10 @@ function addressStillNames(threadId: string): boolean {
   return new URLSearchParams(window.location.search).get(CANVAS_EDITORIAL_THREAD_PARAM) === threadId;
 }
 
+/* Said when a send reaches the controller while it is busy (MAIA replying, or conversations still resolving), so the request
+   is never dropped in silence. Neutral about WHY it is busy, and withdrawn when the in-flight request lands. */
+const BUSY_REFUSAL = 'I’m in the middle of something, so I haven’t sent this. Ask me again in a moment.';
+
 export default function FlagshipWriteEditController() {
   const params = useSearchParams();
   const router = useRouter();
@@ -1530,7 +1534,14 @@ export default function FlagshipWriteEditController() {
     // displayText belongs to the local author-facing Craft presentation only.
     // It is neither a persistable author-turn field nor server authority.
     const text = (requestText ?? editorialDraft).trim();
-    if (!text || editorialBusy) return false;
+    if (!text) return false;
+    if (editorialBusy) {
+      // A refusal the writer cannot see reads as a dead button, and this one was silent: a request that
+      // reached here while MAIA was replying simply vanished (re-walk 2026-12-01). The Write view now
+      // holds such requests instead of sending them; this line is for any path that still arrives.
+      setEditorialFailure(BUSY_REFUSAL);
+      return false;
+    }
     if (!focusId || !context || !work || !currentWorkGesture()) {
       // A refusal the writer cannot see reads as a dead button.
       setEditorialFailure('I can’t see this passage just now. Select it again, or reopen the Work, and ask me again. I haven’t sent anything, and your writing is untouched.');
@@ -1760,6 +1771,8 @@ export default function FlagshipWriteEditController() {
       }
       setEditorialThread(outcome.thread);
       setVoiceNotice(outcome.voice?.note ?? null);
+      // A "still busy" refusal raised while this request was in flight has nothing left to say once it lands.
+      setEditorialFailure((current) => (current === BUSY_REFUSAL ? null : current));
       if (outcome.producedVersionId) setSuggestedVersionId(outcome.producedVersionId);
       if (!requestText) setEditorialDraft('');
       return true;
