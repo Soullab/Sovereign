@@ -37,7 +37,7 @@ import type { SectionWriting } from '@/lib/writersStudio/useSectionWriting';
 import { chapterSpanFor, type RebuildSection } from '@/lib/writersStudio/rebuild/model';
 import { locationForSection, replacePlaceAddress, resolveInitialSection, SECTION_PARAM } from '@/lib/writersStudio/placeInWork';
 import { passagePlaceAfterUndo } from '@/lib/writersStudio/passageAfterUndo';
-import { conversationIsAbout } from '@/lib/writersStudio/conversationPassage';
+import { conversationIsAbout, standingAppliedWording } from '@/lib/writersStudio/conversationPassage';
 import {
   adoptBoundEditorialVersion,
   discoverEditorialRelationships,
@@ -2009,6 +2009,7 @@ export default function FlagshipWriteEditController() {
         return;
       }
 
+      let holdApplied: ((versions: readonly { readonly id: string; readonly wording: string }[]) => void) | null = null;
       setAdoptionOutcome(result.outcome);
       if (result.outcome.kind === 'applied') {
         setAppliedVersionId(versionId);
@@ -2041,17 +2042,23 @@ export default function FlagshipWriteEditController() {
                  · Only while the stage is open and no message is in flight, and never over a selection the writer made
                    while Apply was running (the same limits as after Undo).
                  · A whole-section conversation needs no hold: the section is already what an unheld message is about. */
-              const appliedWording = scopedEditorialThread.versions.find((candidate) => candidate.id === versionId)?.wording ?? null;
-              const place = workspaceOpen && !editorialBusy && appliedWording
-                ? passagePlaceAfterUndo(section.body, appliedWording) : null;
-              const held: Pc3HeldPassage | null = place && appliedWording ? {
-                draftSectionId: focusId,
-                start: place.start,
-                end: place.end,
-                text: appliedWording,
-                revisionNumber: writingRef.current?.currentRevisionId() ?? fresh.version,
-              } : null;
-              setSelectedPassage((current) => (current === selectedAtApply ? held : current));
+              /* ⭐ The wording is read from the conversation AS RE-READ AFTER Apply, below (live walk 2026-12-02): "Use it"
+                 can apply a version saved by this very act, which the conversation read before Apply does not contain.
+                 Looking it up there found nothing, held nothing, and the next message left the conversation. */
+              const revisionNumber = writingRef.current?.currentRevisionId() ?? fresh.version;
+              holdApplied = (versions) => {
+                const appliedWording = versions.find((candidate) => candidate.id === versionId)?.wording ?? null;
+                const place = workspaceOpen && !editorialBusy && appliedWording
+                  ? passagePlaceAfterUndo(section.body, appliedWording) : null;
+                const held: Pc3HeldPassage | null = place && appliedWording ? {
+                  draftSectionId: focusId,
+                  start: place.start,
+                  end: place.end,
+                  text: appliedWording,
+                  revisionNumber,
+                } : null;
+                setSelectedPassage((current) => (current === selectedAtApply ? held : current));
+              };
             }
           } else {
             setEditorialFailure('Your revision was applied, but the current writing could not be safely refreshed. Your local writing has been preserved; review it before continuing.');
@@ -2060,8 +2067,12 @@ export default function FlagshipWriteEditController() {
       }
 
       const reread = await readBoundEditorialThread(scopedEditorialThread.threadId, focusId, scopedA2Relationship.id);
-      if (memberSaveScopeRef.current === scopeAtGesture && !workReentryRequired.current
-        && currentWorkGesture() && reread.ok) setEditorialThread(reread.thread);
+      if (memberSaveScopeRef.current === scopeAtGesture && !workReentryRequired.current && currentWorkGesture()) {
+        if (reread.ok) setEditorialThread(reread.thread);
+        /* Held in the same update as the re-read conversation, so the stage never shows one without the other. If the
+           re-read failed, the conversation as it was is the only source left. */
+        holdApplied?.(reread.ok ? reread.thread.versions : scopedEditorialThread.versions);
+      }
     } finally {
       setAdoptionBusy(false);
     }
@@ -2109,6 +2120,9 @@ export default function FlagshipWriteEditController() {
     let serverUndone = false;
     let visibleRestored = false;
     const selectedAtGesture = selectedPassage;
+    /* What this Undo itself held after restoring the page (possibly nothing). A later step of the same Undo may replace
+       exactly that, and never a selection the writer made meanwhile. */
+    let undoHeld: Pc3HeldPassage | null = null;
 
     setAdoptionBusy(true);
     setUndoMessage(null);
@@ -2158,6 +2172,7 @@ export default function FlagshipWriteEditController() {
             text: conversation.locusText,
             revisionNumber: writingRef.current?.currentRevisionId() ?? fresh.version,
           } : null;
+          undoHeld = held;
           setSelectedPassage((current) => (current === selectedAtGesture ? held : current));
           setUndoMessage(UNDO_RESTORED_MESSAGES.complete);
         } else {
@@ -2173,7 +2188,27 @@ export default function FlagshipWriteEditController() {
         if (serverUndone && sameRequest()) setHeldApplicationThread(null);
       } else if (scopedEditorialThread) {
         const reread = await readBoundEditorialThread(scopedEditorialThread.threadId, focusId, scopedA2Relationship.id);
-        if (reread.ok && sameRequest()) setEditorialThread(reread.thread);
+        if (reread.ok && sameRequest()) {
+          setEditorialThread(reread.thread);
+          /* ⭐ Undo steps back ONE accepted edit (founder ruling 2026-12-02; live walk the same day). If an earlier
+             accepted edit of this conversation is what came back, THAT wording is the passage now: it is held in place
+             of the original (whose characters usually survive inside it), and the writer is told an edit is back, not
+             that their own wording is. Same limits as the hold above: exact and unique on the restored page, stage
+             open, no message in flight, never over a selection made while Undo ran. */
+          const earlier = visibleRestored ? standingAppliedWording(reread.thread) : null;
+          const restoredBody = earlier ? writingRef.current?.bodyOf(focusId) ?? null : null;
+          const place = earlier && restoredBody !== null && workspaceOpen && !editorialBusy
+            && reread.thread.targetSectionId === focusId ? passagePlaceAfterUndo(restoredBody, earlier) : null;
+          if (earlier) setUndoMessage(UNDO_RESTORED_MESSAGES.earlierEdit);
+          if (earlier && place) {
+            const held: Pc3HeldPassage = {
+              draftSectionId: focusId, start: place.start, end: place.end, text: earlier,
+              revisionNumber: writingRef.current?.currentRevisionId() ?? 0,
+            };
+            setSelectedPassage((current) => (
+              current === selectedAtGesture || current === undoHeld ? held : current));
+          }
+        }
       }
     } catch {
       if (sameRequest()) setUndoMessage(visibleRestored

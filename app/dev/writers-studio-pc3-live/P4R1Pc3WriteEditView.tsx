@@ -18,6 +18,9 @@ import { CoverageLine, sessionReadFor, type PageReadReceipt, type SessionRead } 
 export const UNDO_RESTORED_MESSAGES = {
   complete: 'Undone. Your own wording is back.',
   historyPending: 'Undone. Your own wording is back, but I couldn’t refresh our conversation just now.',
+  /* Undo steps back one accepted edit at a time (founder ruling 2026-12-02). When an earlier accepted edit is what
+     came back, the page does not yet read the writer's own wording, and is not said to. */
+  earlierEdit: 'Undone. The edit you accepted before this one is back. Undo again to step back further.',
 } as const;
 
 export function undoMessageForVisibleDraft(
@@ -27,7 +30,8 @@ export function undoMessageForVisibleDraft(
   body: string,
 ): string | null {
   const claimsRestoration = message === UNDO_RESTORED_MESSAGES.complete
-    || message === UNDO_RESTORED_MESSAGES.historyPending;
+    || message === UNDO_RESTORED_MESSAGES.historyPending
+    || message === UNDO_RESTORED_MESSAGES.earlierEdit;
   return claimsRestoration && !isWriteRoomReadbackCurrent(readback, sectionId, body)
     ? 'The words on this page have not been confirmed against the saved draft. Your current writing remains visible.'
     : message;
