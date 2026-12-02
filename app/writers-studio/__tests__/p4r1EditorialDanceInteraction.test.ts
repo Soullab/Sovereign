@@ -581,7 +581,7 @@ describe('an act chosen at a gate continues once the writer has answered (founde
     const draw = () => act(() => root.render(React.createElement(EditorialDancePanel, props)));
     draw();
     expect(props.onSend).not.toHaveBeenCalled();
-    expect(heldBusy()?.textContent).toContain('When I’ve finished, I’ll continue with “Show me an edit”.');
+    expect(heldBusy()?.textContent).toContain('As soon as I’m free, I’ll continue with “Show me an edit”.');
     props = { ...props, requestedAct: null, busy: false };
     draw();
     expect(props.onSend).toHaveBeenCalledTimes(1);

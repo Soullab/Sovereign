@@ -25,6 +25,7 @@ jest.mock('next/link', () => ({
   default: ({ children, ...props }: any) => React.createElement('a', props, children),
 }));
 import WorkConversation from '@/app/writers-studio/canvas/WorkConversation';
+import { readSetAside, writeSetAside } from '@/lib/writersStudio/exampleSetAside';
 import type { LivingWork } from '@/app/writers-studio/useLivingWorks';
 import { LATITUDE_STORAGE_KEY } from '@/lib/writersStudio/editingLatitude';
 import { containsExample, stepLatitude, WORK_EXAMPLE_LINE } from '@/lib/writersStudio/exampleLevel';
@@ -199,6 +200,53 @@ test('an earlier example keeps "Try this on my page" and "Not this one", naming 
   expect(host.querySelector('[data-example-earlier="1"]')).toBeNull();
   expect(host.querySelector('[data-example-set-aside="1"]')).not.toBeNull();
   expect(mockAsk).not.toHaveBeenCalled();
+});
+
+/* Second independent review 2026-12-02, finding 7, and founder 2026-12-02 ("persistence of declined suggestions"; "correct
+   association between older examples and their original manuscript context"). */
+test('an earlier example says which passage it was written for, from that answer’s own receipt; with no receipt it claims nothing', async () => {
+  const turns = (receipt?: unknown) => [
+    { index: 0, speaker: 'author', body: 'Can you make this sound more like a book?', staleness: 'current' },
+    { index: 1, speaker: 'maia', body: WITH_EXAMPLE, staleness: 'current', ...(receipt ? { receipt } : {}) },
+    { index: 2, speaker: 'author', body: 'Why the cold?', staleness: 'current' },
+    { index: 3, speaker: 'maia', body: 'Because the creek is the first thing she feels.', staleness: 'current' },
+  ];
+  const receipt = { evidence: 'recorded', reading: 'none_supplied', current: { name: 'Chapter Two', textChangedSince: false }, supplied: [], notSupplied: [] };
+  mockAsk.mockResolvedValue({ ...thread(WITH_EXAMPLE), thread: { ...thread(WITH_EXAMPLE).thread, turns: turns(receipt) } });
+  await mount({ onTryExampleOnPage: jest.fn() });
+  await say('Why the cold?');
+  expect(host.querySelector('[data-example-earlier="1"] [data-example-written-for]')?.textContent).toBe('This example was written for Chapter Two.');
+});
+
+test('with no receipt for that answer, an earlier example names no passage', async () => {
+  mockAsk.mockResolvedValue({ ...thread(WITH_EXAMPLE), thread: { ...thread(WITH_EXAMPLE).thread, turns: [
+    { index: 0, speaker: 'author', body: 'Can you make this sound more like a book?', staleness: 'current' },
+    { index: 1, speaker: 'maia', body: WITH_EXAMPLE, staleness: 'current' },
+    { index: 2, speaker: 'author', body: 'Why the cold?', staleness: 'current' },
+    { index: 3, speaker: 'maia', body: 'Because the creek is the first thing she feels.', staleness: 'current' },
+  ] } });
+  await mount({ onTryExampleOnPage: jest.fn() });
+  await say('Why the cold?');
+  expect(host.querySelector('[data-example-earlier="1"]')).not.toBeNull();
+  expect(host.querySelector('[data-example-written-for]')).toBeNull();
+});
+
+test('a declined example is remembered per conversation on this device: kept for that conversation, never applied to another', () => {
+  window.localStorage.clear();
+  expect([...readSetAside('thread-a')]).toEqual([]);
+  writeSetAside('thread-a', new Set([1, 5]));
+  expect([...readSetAside('thread-a')].sort()).toEqual([1, 5]);
+  /* The defect the review found: the same reply number in a different conversation must not be hidden. */
+  expect([...readSetAside('thread-b')]).toEqual([]);
+  /* No conversation id (nothing kept yet, or Sanctuary): nothing is stored and nothing is read. */
+  writeSetAside(null, new Set([9]));
+  expect([...readSetAside(null)]).toEqual([]);
+  expect(Object.keys(window.localStorage)).toEqual(['ws:example-set-aside:thread-a']);
+  /* Only reply numbers are kept, never words; damaged storage reads as nothing declined. */
+  expect(window.localStorage.getItem('ws:example-set-aside:thread-a')).toMatch(/^\[[\d,]*\]$/);
+  window.localStorage.setItem('ws:example-set-aside:thread-a', '{not json');
+  expect([...readSetAside('thread-a')]).toEqual([]);
+  window.localStorage.clear();
 });
 
 test('the example is found only by its own line, and levels never step past either end', () => {

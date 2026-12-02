@@ -632,13 +632,14 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
     void Promise.resolve(props.onOpenWithMaia?.()).then((sent) => { if (sent === false) setOpeningDeclined(true); });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [conversationKey, openingWanted, postureBlocksEditorial, relationshipBlocks, choiceBlocks, props.busy, threadIsEmpty, props.openingFailure, heldAct, props.requestedAct, props.pendingQuestion]);
-  /* A request held only because MAIA is mid-reply (every gate already answered). The gate notice below is not shown on most of
+  /* A request held only because the panel is busy (every gate already answered): MAIA mid-reply, or an Apply or save in flight,
+     hence "as soon as I'm free" rather than "when I've finished replying". The gate notice below is not shown on most of
      this path and its words ("When you've answered…") would be wrong for it, so without this the writer saw only "MAIA is
      reading…" and then their request went by itself, with no way to call it back (independent review 2026-12-01). Each layout
      shows exactly one of the two notices. */
   const heldWhileBusy = heldAct && props.busy && !postureBlocksEditorial && !relationshipBlocks && !choiceBlocks ? (
     <p className="p4r1-dance-held" role="status" data-held-while-busy>
-      When I’ve finished, I’ll continue with “{heldAct.label}”.{' '}
+      As soon as I’m free, I’ll continue with “{heldAct.label}”.{' '}
       <button type="button" data-held-while-busy-cancel onClick={() => setHeldAct(null)}>Don’t continue</button>
     </p>
   ) : null;
@@ -1203,6 +1204,7 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
                 : props.message
                   ? 'That turn could not be completed.'
                   : 'Here’s what I’m seeing.'}</h3>
+              {heldWhileBusy}
               {props.message ? (
                 <p className="p4r1-dance-status" role="status">{props.message}</p>
               ) : reply ? (

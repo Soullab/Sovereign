@@ -318,6 +318,11 @@ export function EditorialLetterPanel(props: {
       {' '}<button type="button" data-letter-continue="true" onClick={() => void read()} style={quiet}>{run.state === 'failed' && (run.refusal ?? '').startsWith('synthesis') ? 'Try the letter again' : 'Continue'}</button>
     </p>
   ) : null;
+  if (!pass && !loaded) {
+    /* Until the server has answered, this panel does not know whether a letter exists, so it says neither (second independent
+       review, finding 8: it said "I don't have a letter" before it had asked). */
+    return <section data-editorial-letter="checking" role="status" aria-live="polite" className="fr-say"><p style={{ margin: 0 }}>Looking for your letter…</p></section>;
+  }
   if (!pass) {
     return (
       <section data-editorial-letter="none" className="fr-say">

@@ -1530,7 +1530,14 @@ export default function FlagshipWriteEditController() {
     // displayText belongs to the local author-facing Craft presentation only.
     // It is neither a persistable author-turn field nor server authority.
     const text = (requestText ?? editorialDraft).trim();
-    if (!text || editorialBusy) return false;
+    if (!text) return false;
+    if (editorialBusy) {
+      // A refusal the writer cannot see reads as a dead button, and this one was silent: a request that
+      // reached here while MAIA was replying simply vanished (re-walk 2026-12-01). The Write view now
+      // holds such requests instead of sending them; this line is for any path that still arrives.
+      setEditorialFailure('I’m still with your last request, so I haven’t sent this one. Ask me again in a moment.');
+      return false;
+    }
     if (!focusId || !context || !work || !currentWorkGesture()) {
       // A refusal the writer cannot see reads as a dead button.
       setEditorialFailure('I can’t see this passage just now. Select it again, or reopen the Work, and ask me again. I haven’t sent anything, and your writing is untouched.');

@@ -31,12 +31,21 @@ describe('F2 · the conversation names the whole Work in the program’s words',
     expect(src).toContain("studioPathById(work.studioPath ?? null)?.studioCopy.wholeScope ?? 'the whole book'");
     expect(src).toContain("{s === 'here' ? 'where I am' : wholeScope}");
     expect(src).toContain('Your questions here are about {wholeScope} until you choose “where I am”.');
-    /* The on-notice must be true whether saved Work reading is on or off (F1, 2026-12-01). It may not read as a claim that MAIA
-       was given the whole Work, and it may not say the chip changes nothing: under a work-level grant the chip does widen what
-       she is given (selectSections). The first rewording made that second, false claim; the independent review caught it. */
-    expect(src).toContain('MAIA reads your other saved pages for them only if you have allowed saved Work reading.');
+    /* The on-notice must be true in every reading state (F1, 2026-12-01). Three wordings were wrong before this one:
+       "Every question here is about …" read as what MAIA had been given; "It does not change what MAIA may read" is false
+       under a work-level grant; "only if you have allowed saved Work reading" is the STATUS label, which a chapter-level grant
+       also sits under while supplying no other pages. This one names the work-level button itself. */
+    expect(src).toContain('MAIA reads the rest of your saved pages for them only if you have chosen “Let MAIA read my saved work”.');
     expect(src).not.toContain('Every question here is about');
     expect(src).not.toContain('It does not change what MAIA may read');
+    expect(src).not.toContain('only if you have allowed saved Work reading');
+  });
+  test('the button the notice names is the one the reading control shows for the work-level grant', () => {
+    const control = read('app/writers-studio/canvas/ReadScopeControl.tsx');
+    expect(control).toContain("change({ action: 'grant', level: 'work' }); }}>\n                Let MAIA read my saved work");
+  });
+  test('the clause about MAIA’s earlier readings is shown only when the posture is known and Sanctuary is off', () => {
+    expect(src).toMatch(/p\.resolved && !p\.sanctuary \? ' Her own earlier readings of it come with her either way\.' : null/);
   });
   test('the notice’s condition is the code’s: the chip widens what is supplied only under a work-level grant', () => {
     const scope = read('lib/manuscript/ask/workReadScope.ts');

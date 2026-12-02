@@ -2,6 +2,7 @@
 
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import ReadScopeControl from './ReadScopeControl';
+import { readSetAside, writeSetAside } from '@/lib/writersStudio/exampleSetAside';
 import SettledDecisions from './SettledDecisions';
 import { declaredSanctuaryPosture, readCurrentSanctuaryPosture } from '@/lib/sanctuary/currentClientPosture';
 import { parseStudioActions, showLabel, SHOW_PLACES, type ShowPlace } from '@/lib/writersStudio/studioActions';
@@ -359,8 +360,17 @@ function ScopedWorkConversation({
      edits and examples), read after mount so the server render and the first client render agree; unreadable ⇒ the smallest. */
   const [exampleLatitude, setExampleLatitude] = useState<EditorialLatitude>(DEFAULT_EDITORIAL_LATITUDE);
   useEffect(() => { setExampleLatitude(readStoredLatitude().latitude); }, []);
-  /* "Not this one": the writer set an example aside. Sends nothing, keeps nothing; held only while this conversation is on screen. */
+  /* "Not this one": the writer set an example aside. Sends nothing to MAIA and nothing to the server. It is remembered on this
+     device, per conversation, so a declined example stays declined after a reload (founder 2026-12-02: persistence of declined
+     suggestions). Keyed by the conversation's id: a set-aside at reply N of one conversation never hides reply N of another
+     (second independent review, finding 7). No conversation id (nothing kept yet, or Sanctuary) means nothing is stored. */
   const [setAsideExamples, setSetAsideExamples] = useState<ReadonlySet<number>>(new Set());
+  useEffect(() => { setSetAsideExamples(readSetAside(threadId)); }, [threadId]);
+  const setExampleAside = (turnIndex: number) => setSetAsideExamples((s) => {
+    const next = new Set(s).add(turnIndex);
+    writeSetAside(threadId, next);
+    return next;
+  });
   /* WS-WHOLE-BOOK-CONVERSATION (founder approval 2026-11-10, D1): the writer DECLARES what a question is about. "where I am" is the
      default; "the whole book" carries her complete account. ⛔ A phrase in the draft may only OFFER the whole book, never switch to it. */
   /* Held in component state only: this surface reads and writes no browser storage (identity-is-server-truth law). It lasts while the
@@ -958,8 +968,15 @@ function ScopedWorkConversation({
                         {band.description}
                       </StudioText>
                     </>
+                  ) : t.receipt?.current ? (
+                    /* An earlier example was written about the passage the writer was in THEN. "Try this on my page" takes it to
+                       the passage in view NOW, which may be another one, so the box says where it came from (the server's own
+                       receipt for that answer; names only). With no receipt nothing is claimed. */
+                    <StudioText role="metadata" tone="secondary" as="p" data-example-written-for="true" style={{ margin: 0 }}>
+                      This example was written for {t.receipt.current.name}.
+                    </StudioText>
                   ) : null}
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: SPACE.tight, marginTop: isLatestReply ? SPACE.hairline : 0 }}>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: SPACE.tight, marginTop: isLatestReply || t.receipt?.current ? SPACE.hairline : 0 }}>
                     {isLatestReply ? (
                       <>
                         <button type="button" data-example-lighter="true" disabled={busy || lighter === exampleLatitude}
@@ -979,7 +996,7 @@ function ScopedWorkConversation({
                       </button>
                     ) : null}
                     <button type="button" data-example-set-aside-button="true" disabled={busy}
-                      onClick={() => setSetAsideExamples((s) => new Set(s).add(t.index))} style={buttonStyle}>
+                      onClick={() => setExampleAside(t.index)} style={buttonStyle}>
                       <StudioText role="metadata" as="span">Not this one</StudioText>
                     </button>
                   </div>
@@ -1307,12 +1324,17 @@ function ScopedWorkConversation({
               </button>
             ))}
             {carryScope === 'whole_book' ? (
-              /* The chip grants no reading, but it is not inert: under a work-level grant it widens what MAIA is given from the
-                 passage in view to the saved sections (selectSections), and with no such grant she is still given only the passage.
-                 The line it replaces said every question "is about" the whole book, which read as what she had been given either way
-                 (re-walk 2026-12-01, F1). This one states the condition, true with the grant on or off. */
+              /* The chip grants no reading, but it is not inert. What it changes, exactly (selectSections; carriedReadings):
+                 · saved TEXT beyond the passage in view is supplied only under the WORK-level grant, whose button reads
+                   "Let MAIA read my saved work". A chapter-level grant ("Only the passage I am in") supplies no other pages, so
+                   the line names the button, not the status label, which a chapter grant also sits under;
+                 · MAIA's own earlier readings of the Work are carried more fully with this chip, grant or no grant, but never in
+                   Sanctuary. So that clause is shown only when the posture is known and Sanctuary is off.
+                 The line it replaces said every question "is about" the whole book, which read as what she had been given
+                 (re-walk 2026-12-01, F1). Two earlier rewordings were each wrong in some state (independent reviews 1 and 2). */
               <StudioText role="metadata" tone="quiet" as="span" data-whole-book-on="true">
-                Your questions here are about {wholeScope} until you choose “where I am”. MAIA reads your other saved pages for them only if you have allowed saved Work reading.
+                Your questions here are about {wholeScope} until you choose “where I am”. MAIA reads the rest of your saved pages for them only if you have chosen “Let MAIA read my saved work”.
+                {(() => { const p = readCurrentSanctuaryPosture(); return p.resolved && !p.sanctuary ? ' Her own earlier readings of it come with her either way.' : null; })()}
               </StudioText>
             ) : null}
             {offerWholeBook ? (
