@@ -18,6 +18,7 @@ import type { BirthChart } from './proEphemerisCalculator';
 import { chartBodies, toEclipticLongitude } from './proChartGeometry';
 import { ASPECT_DEFINITIONS, MAX_ORB } from './proAspectOrbs';
 import type { DeclinationPair } from './proDeclinations';
+import { givenAspects } from './proGivenAspects';
 
 export type ProAskFocus =
   | { kind: 'aspect'; a: string; b: string; type?: string }
@@ -112,7 +113,10 @@ const SHOW_LINE = /^(?:\s*[*_>#-]*\s*)SHOW:\s*(.*)$|^(.*?)[*_]*\bSHOW:\s*(.*)$/i
  * this chart. The answer comes back without the lines whether or not any item
  * was valid.
  */
-export function extractShow(text: string, chart: BirthChart): { answer: string; show: ProShowItem[] } {
+export function extractShow(text: string, chart: BirthChart,
+  /** The aspect the astrologer has in hand, already found in this chart: MAIA was given it, so she may show it. */
+  inHand: { a: string; b: string; type: string } | null = null,
+): { answer: string; show: ProShowItem[] } {
   const lines = text.split('\n');
   const asked: string[] = [];
   const kept: string[] = [];
@@ -145,9 +149,13 @@ export function extractShow(text: string, chart: BirthChart): { answer: string; 
     }
     const pair = /^(.+?)\s+(conjunction|opposition|trine|square|sextile|quincunx|semisextile|semisquare|sesquiquadrate|quintile|biquintile)\s+(.+)$/i.exec(item);
     if (pair) {
-      const aspect = (chart.aspects || []).find((x) =>
+      // Only an aspect MAIA was given can be shown: the same list as her facts.
+      const aspect = givenAspects(chart).find((x) =>
         x.type === pair[2].toLowerCase() && samePair(x.planet1, x.planet2, pair[1], pair[3]));
       if (aspect) push({ kind: 'aspect', a: aspect.planet1, b: aspect.planet2, type: aspect.type });
+      else if (inHand && inHand.type === pair[2].toLowerCase() && samePair(inHand.a, inHand.b, pair[1], pair[3])) {
+        push({ kind: 'aspect', a: inHand.a, b: inHand.b, type: inHand.type });
+      }
       continue;
     }
     if (bodies.has(item)) push({ kind: 'body', name: item });
