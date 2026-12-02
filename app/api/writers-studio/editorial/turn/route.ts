@@ -513,7 +513,6 @@ async function postHandler(request: NextRequest) {
       || turn.reason === 'sequence_discussion_first'
       || turn.reason === 'proposal_policy_reply_only'
       || turn.reason === 'noop_editorial_adjustment'
-      || turn.reason === 'unchanged_editorial_proposal'
       || turn.reason === 'relationship_scope_unmeasured'
       || turn.reason === 'relationship_refused';;
     /* ⭐ A DISCLOSURE REFUSAL IS ALSO NOT A SERVER FAULT — and not a scope
@@ -616,6 +615,9 @@ async function postHandler(request: NextRequest) {
      * to fail — and for a writer still finding their voice, noticing in time is
      * the whole of the protection. */
     voice: turn.voice,
+    /* A thing the writer must be told about this successful turn (e.g. MAIA's reply was kept but the "edit" she
+       offered matched the passage, so no edit was added). Plain text, or null. Never a failure. */
+    notice: turn.notice,
   });
 }
 

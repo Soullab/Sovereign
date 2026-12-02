@@ -84,13 +84,6 @@ export type EditorialAssemblyResult =
        * arriving through the measurement instead of the write.
        */
       readonly locusText: string;
-      /**
-       * Does the page still read `locusText`? The SAME value the locus block carried into
-       * cognition, from the same read. `undefined` = the section could not be read, which is
-       * never said and never treated as either answer. Used by the unchanged-proposal law: when
-       * the page has moved on, wording equal to the original is a restoration, not a non-edit.
-       */
-      readonly locusPresentNow?: boolean;
       readonly locusScopeKind: LocusScopeKind | null;
       /**
        * ⭐ The writer's own nearby prose, as a VOCABULARY SAMPLE for the voice
@@ -243,7 +236,6 @@ export async function assembleEditorialCognition(
     /* ⭐ THE SAME VALUE THE LOCUS BLOCK CARRIED INTO COGNITION, from the same
        read. ⛔ Not a second lookup that could disagree with it. */
     locusText: locus.expectedText,
-    ...(presentNow === undefined ? {} : { locusPresentNow: presentNow }),
     locusScopeKind: locus.locusScopeKind ?? null,
     authorSample: surround ? `${surround.before}\n${surround.after}` : '',
     /* ⭐ From the history already read — strictly before the current turn. */

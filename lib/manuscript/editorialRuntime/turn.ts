@@ -95,7 +95,7 @@ import { workPausesRevisions, workQuestionsOnlyInstruction, workStudioProgram, w
 import { studioPathById } from '@/lib/writersStudio/studioPaths';
 import { persistMaiaEditorialOutcome, type MaiaOutcomeRefusal, type MaiaOutcomeResult } from './maiaOutcome';
 import { detectNoopAdjustment, type NoopAdjustmentReason } from './noopProposal';
-import { evaluateUnchangedProposal, type UnchangedProposalReason } from './unchangedProposal';
+import { evaluateUnchangedProposal } from './unchangedProposal';
 
 /** ⭐ The capability owns its model pin. ⛔ Never chosen by HTTP. */
 export const EDITORIAL_MODEL = process.env.MAIA_EDITORIAL_MODEL || 'claude-opus-5';
@@ -230,11 +230,6 @@ export type EditorialTurnRefusal =
    */
   | NoopAdjustmentReason
   /**
-   * ⭐⭐ THE PROPOSAL IS THE WRITER'S OWN PASSAGE, BYTE-IDENTICAL: it changes
-   * nothing (founder ruling 2026-12-01, `unchangedProposal.ts`). ⛔ Nothing was written.
-   */
-  | UnchangedProposalReason
-  /**
    * ⭐ MAIA's reply put a long span in quotation marks that is not in the text she was given for this turn
    * (WS-WORK-CONTINUITY A2). ⛔ Nothing was written; the whole turn is refused, never repaired.
    */
@@ -254,6 +249,12 @@ export type EditorialTurnResult =
         readonly note: string; readonly unfamiliar: readonly string[];
         readonly sampleWords: number;
       } | null;
+      /**
+       * Something the writer must be told about this SUCCESSFUL turn, or `null`. Today only:
+       * MAIA offered an "edit" identical to the passage, so her reply was kept and no edit
+       * was added (`unchangedProposal.ts`). ⛔ Not a refusal and not an error.
+       */
+      readonly notice: string | null;
     }
   | {
       readonly ok: false;
@@ -645,28 +646,40 @@ export async function runEditorialTurn(
     note: string; unfamiliar: readonly string[]; sampleWords: number;
   } | null = null;
 
+  /* What is persisted. It is `admission.outcome` unless the unchanged-proposal law below
+     withholds the proposal and keeps the reply. */
+  let outcome: typeof admission.outcome = admission.outcome;
+  let notice: string | null = null;
+
   if (admission.outcome.kind === 'reply_with_proposal') {
-    /* 6a1 ⭐⭐ THE UNCHANGED-PROPOSAL LAW (founder ruling 2026-12-01).
+    /* 6a1 ⭐⭐ THE UNCHANGED-PROPOSAL LAW (founder rulings 2026-12-01 and 2026-12-02).
      *
      * A candidate byte-identical to the passage this conversation is about is not an
      * edit. ⛔ Measured against `invocation.locusText`, so it holds for a FIRST proposal,
-     * where the no-op law below has no predecessor and stays silent. ⛔⛔ REFUSES THE
-     * WHOLE TURN: MAIA's reply and proposal are NOT persisted, so no "No change to your
-     * words" card can stand under a reply that describes a change. (The writer's own turn
-     * was saved before cognition and the model call has already happened and been metered;
-     * this law changes neither.) Pure: no read, no model.
+     * where the no-op law below has no predecessor and stays silent.
      *
-     * ⛔ NOT when the page is known to have moved on (`locusPresentNow === false`): wording
-     * equal to the original is then a RESTORATION, a real change to what the page reads,
-     * and refusing it would close the writer's way back. Unknown (`undefined`) is not
-     * "moved on"; the law still applies.
+     * ⭐ THE EDIT IS WITHHELD; THE CONVERSATION IS KEPT. The proposal is not persisted, so
+     * no "No change to your words" card can stand under a reply that describes a change.
+     * MAIA's reply IS persisted, as a reply, and the writer is told in the same breath that
+     * no edit was added (`notice`). Founder, 2026-12-02: "reject the invalid editorial
+     * operation while preserving any valid and useful conversation… distinguish the
+     * integrity of an editorial action from the continuity of a relationship."
+     *
+     * ⛔ THIS IS THE ONLY LAW HERE THAT KEEPS THE REPLY. The no-op, scope and voice laws
+     * below still refuse the whole turn, by their own rulings; nothing about them changes.
+     * It applies whether or not the page still reads the passage: the card diffs the same
+     * frozen text, so a "restoration" would render as no change too.
+     * Pure: no read, no model.
      */
-    const unchanged = assembly.locusPresentNow === false
-      ? { isUnchanged: false as const }
-      : evaluateUnchangedProposal(
-        invocation.locusText, admission.outcome.proposal.replacementText);
-    if (unchanged.isUnchanged) return { ok: false, reason: unchanged.reason, detail: unchanged.detail };
+    const unchanged = evaluateUnchangedProposal(
+      invocation.locusText, admission.outcome.proposal.replacementText);
+    if (unchanged.isUnchanged) {
+      outcome = { kind: 'reply_only', reply: admission.outcome.reply };
+      notice = unchanged.notice;
+    }
+  }
 
+  if (admission.outcome.kind === 'reply_with_proposal' && notice === null) {
     /* 6a2 ⭐⭐ THE NO-OP LAW — EA-NOOP-ADJUSTMENT-01.
      *
      * ⛔ Measured against the EXACT frozen predecessor this turn was invoked
@@ -732,7 +745,7 @@ export async function runEditorialTurn(
   /* 7 · persist, with the provenance of the answer that ACTUALLY came back */
   const persisted = await persistMaiaEditorialOutcome({
     keep: KeepWitness.fromDeclaration(input.sanctuary),
-    memberId, invocation, outcome: admission.outcome,
+    memberId, invocation, outcome,
     ...(input.opening ? {} : { answersMemberTurnIndex: input.currentTurnIndex }),
     ...(input.relationshipId !== undefined
       ? { relationshipAdmission: input.opening
@@ -763,5 +776,5 @@ export async function runEditorialTurn(
   });
   if (!persisted.ok) return { ok: false, reason: persisted.reason, detail: persisted.detail };
 
-  return { ok: true, invocation, request, persisted, voice };
+  return { ok: true, invocation, request, persisted, voice, notice };
 }

@@ -1,16 +1,18 @@
 /**
- * The unchanged-proposal law at runtime (founder ruling 2026-12-01, #1800 comment 7326127161).
+ * The unchanged-proposal law at runtime (founder rulings 2026-12-01 and 2026-12-02).
  * The REAL runEditorialTurn, providers mocked (the harness of workRevisionPauseRuntime.test.ts).
- * No model, no database, no network: this proves the seam's behaviour, not MAIA's.
+ * No model, no database, no network: this proves the seam's behaviour, not MAIA's. `assembly`
+ * is mocked, so nothing here tests how the passage text is read from the Work.
  *
  * Laws:
- *  - a proposal byte-identical to the passage under discussion is refused, and MAIA's outcome
- *    is NEVER persisted (so no "No change to your words" card can exist);
+ *  - a proposal byte-identical to the passage is WITHHELD as an edit, and MAIA's reply is KEPT:
+ *    the turn succeeds, what is persisted is `reply_only` with her exact reply, and the writer
+ *    gets a notice;
  *  - it holds for a FIRST proposal (no predecessor), where the no-op law is silent;
- *  - NEGATIVE: a real edit (a reorder of the same words) is persisted as before;
- *  - NEGATIVE: when the page is known to have moved on, wording equal to the original is a
- *    restoration and is NOT refused by this law;
- *  - an unknown page state is not "moved on": the law still applies.
+ *  - it holds whether or not the page still reads the passage;
+ *  - NEGATIVE: a real edit (a reorder), and a whitespace-only difference, are persisted as
+ *    proposals with no notice;
+ *  - NEGATIVE: the no-op law still refuses the WHOLE turn; this change did not soften it.
  */
 const fakeQuery = jest.fn();
 const fakeAssemble = jest.fn();
@@ -18,6 +20,7 @@ const fakeBoundary = jest.fn();
 const fakeStructured = jest.fn();
 const fakeConfirm = jest.fn();
 const fakePersist = jest.fn();
+const fakeReadProposalWork = jest.fn();
 
 jest.mock('@/lib/db/postgres', () => ({ query: (...a: unknown[]) => fakeQuery(...a) }));
 jest.mock('@/lib/ai/structured/router', () => ({ runStructured: (...a: unknown[]) => fakeStructured(...a) }));
@@ -35,13 +38,15 @@ jest.mock('@/lib/writers-studio/canonicalWriterTurn', () => ({
 }));
 jest.mock('../assembly', () => ({ assembleEditorialCognition: (...a: unknown[]) => fakeAssemble(...a) }));
 jest.mock('../maiaOutcome', () => ({ persistMaiaEditorialOutcome: (...a: unknown[]) => fakePersist(...a) }));
+jest.mock('../../proposalChain/proposalWork', () => ({ readProposalWork: (...a: unknown[]) => fakeReadProposalWork(...a) }));
 
 import { runEditorialTurn } from '../turn';
 import { WORK_REVISION_PAUSE_SQL } from '../workRevisionPause';
-import { UNCHANGED_PROPOSAL_DETAIL } from '../unchangedProposal';
+import { UNCHANGED_PROPOSAL_NOTICE } from '../unchangedProposal';
 
 const PASSAGE = 'When the fog lifted, the harbour was exactly as empty as she had feared.';
 const REORDERED = 'The harbour was exactly as empty as she had feared when the fog lifted.';
+const MAIA_REPLY = 'I moved the fog to the end so the emptiness lands first.';
 
 const TURN = {
   identity: { status: 'verified' as const, memberId: 'm1' },
@@ -58,13 +63,14 @@ const reply = (input: unknown) => ({
   result: { content: [{ type: 'tool_use', name: 'editorial_outcome', input }], usage: { inputTokens: 1, outputTokens: 1 }, provenance: prov },
 });
 const proposing = (replacementText: string) => reply({
-  kind: 'reply_with_proposal', reply: 'I moved the fog to the end so the emptiness lands first.',
+  kind: 'reply_with_proposal', reply: MAIA_REPLY,
   proposal: { replacementText, rationale: 'Editorial purpose: Emphasis. The harbour arrives first.' },
 });
 const assembled = (extra: Record<string, unknown> = {}) => ({
   ok: true, chainId: 'c1', manuscriptId: 'w1', blocks: [], invokedAgainstVersionId: null,
   locusText: PASSAGE, locusScopeKind: 'passage', authorSample: '', hasPriorMaiaTurn: true, ...extra,
 });
+const persistedOutcome = () => (fakePersist.mock.calls[0]![0] as { outcome: { kind: string; reply: string; proposal?: unknown } }).outcome;
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -75,52 +81,48 @@ beforeEach(() => {
   fakeAssemble.mockResolvedValue(assembled());
   fakeBoundary.mockResolvedValue({ kind: 'may_cross' });
   fakeConfirm.mockResolvedValue(true);
-  fakePersist.mockResolvedValue({ ok: true, turnIndex: 3, reply: 'ok', direction: null, version: { id: 'v1' } });
+  fakePersist.mockResolvedValue({ ok: true, turnIndex: 3, reply: MAIA_REPLY, direction: null, version: null });
 });
 
 describe('unchanged-proposal law · runEditorialTurn', () => {
-  test('a first proposal identical to the passage is refused in the writer’s terms and never persisted', async () => {
+  test('a first proposal identical to the passage: the edit is withheld, MAIA’s reply is kept, the writer is told', async () => {
     fakeStructured.mockResolvedValue(proposing(PASSAGE));
     const r = await runEditorialTurn(TURN);
-    expect(r).toMatchObject({ ok: false, reason: 'unchanged_editorial_proposal', detail: UNCHANGED_PROPOSAL_DETAIL });
-    expect(fakePersist).not.toHaveBeenCalled();
-    /* The model was asked: this is a refusal of what came back, not a pre-flight block. */
-    expect(fakeStructured).toHaveBeenCalledTimes(1);
+    expect(r).toMatchObject({ ok: true, notice: UNCHANGED_PROPOSAL_NOTICE });
+    expect(fakePersist).toHaveBeenCalledTimes(1);
+    /* Exactly her reply, and no proposal: nothing a "No change to your words" card could be drawn from. */
+    expect(persistedOutcome()).toEqual({ kind: 'reply_only', reply: MAIA_REPLY });
+    /* The predecessor read belongs to the no-op law, which is skipped here. */
+    expect(fakeReadProposalWork).not.toHaveBeenCalled();
   });
 
-  test('NEGATIVE: a reorder of the same words is a real edit and is persisted', async () => {
+  test('NEGATIVE: a reorder of the same words is a real edit: persisted as a proposal, with no notice', async () => {
     fakeStructured.mockResolvedValue(proposing(REORDERED));
     const r = await runEditorialTurn(TURN);
-    expect(r).not.toMatchObject({ reason: 'unchanged_editorial_proposal' });
-    expect(fakePersist).toHaveBeenCalledTimes(1);
+    expect(r).toMatchObject({ ok: true, notice: null });
+    expect(persistedOutcome()).toMatchObject({ kind: 'reply_with_proposal', reply: MAIA_REPLY, proposal: { replacementText: REORDERED } });
   });
 
-  test('NEGATIVE: a whitespace-only difference is not refused by this law (exact bytes only)', async () => {
+  test('NEGATIVE: a whitespace-only difference is not caught (exact bytes only): it stays a proposal', async () => {
     fakeStructured.mockResolvedValue(proposing(PASSAGE + ' '));
     const r = await runEditorialTurn(TURN);
-    expect(r).not.toMatchObject({ reason: 'unchanged_editorial_proposal' });
+    expect(r).toMatchObject({ ok: true, notice: null });
+    expect(persistedOutcome()).toMatchObject({ kind: 'reply_with_proposal', proposal: { replacementText: PASSAGE + ' ' } });
   });
 
-  test('NEGATIVE: when the page has moved on, wording equal to the original is a restoration and is not refused', async () => {
-    fakeAssemble.mockResolvedValue(assembled({ locusPresentNow: false }));
-    fakeStructured.mockResolvedValue(proposing(PASSAGE));
-    const r = await runEditorialTurn(TURN);
-    expect(r).not.toMatchObject({ reason: 'unchanged_editorial_proposal' });
-    expect(fakePersist).toHaveBeenCalledTimes(1);
-  });
-
-  test('the page still reading the passage (true), or its state unknown (absent), both keep the law', async () => {
-    fakeAssemble.mockResolvedValue(assembled({ locusPresentNow: true }));
-    fakeStructured.mockResolvedValue(proposing(PASSAGE));
-    expect(await runEditorialTurn(TURN)).toMatchObject({ ok: false, reason: 'unchanged_editorial_proposal' });
-    fakeAssemble.mockResolvedValue(assembled());
-    expect(await runEditorialTurn(TURN)).toMatchObject({ ok: false, reason: 'unchanged_editorial_proposal' });
-    expect(fakePersist).not.toHaveBeenCalled();
-  });
-
-  test('a reply with no proposal is untouched by this law', async () => {
+  test('a reply with no proposal is persisted as it came, with no notice', async () => {
     fakeStructured.mockResolvedValue(reply({ kind: 'reply_only', reply: 'What should the reader feel first?' }));
     const r = await runEditorialTurn(TURN);
-    expect(r).not.toMatchObject({ reason: 'unchanged_editorial_proposal' });
+    expect(r).toMatchObject({ ok: true, notice: null });
+    expect(persistedOutcome()).toEqual({ kind: 'reply_only', reply: 'What should the reader feel first?' });
+  });
+
+  test('NEGATIVE: the no-op law is not softened: a repeat of MAIA’s own preceding proposal still refuses the whole turn', async () => {
+    fakeAssemble.mockResolvedValue(assembled({ invokedAgainstVersionId: 'v-prev' }));
+    fakeReadProposalWork.mockResolvedValue({ ok: true, work: { chain: {}, versions: [], focused: { id: 'v-prev', author: 'maia', replacementText: REORDERED } } });
+    fakeStructured.mockResolvedValue(proposing(REORDERED));
+    const r = await runEditorialTurn(TURN);
+    expect(r).toMatchObject({ ok: false, reason: 'noop_editorial_adjustment' });
+    expect(fakePersist).not.toHaveBeenCalled();
   });
 });

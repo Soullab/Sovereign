@@ -1,7 +1,7 @@
 /**
- * THE UNCHANGED-PROPOSAL LAW (founder ruling 2026-12-01, #1800 comment 7326127161).
+ * THE UNCHANGED-PROPOSAL LAW (founder rulings 2026-12-01, #1800 comment 7326127161, and 2026-12-02).
  *
- * ⭐⭐ WHAT THIS FILE REFUSES, STATED EXACTLY:
+ * ⭐⭐ WHAT THIS FILE DECIDES, STATED EXACTLY:
  *
  *   MAIA's `reply_with_proposal` candidate is BYTE-IDENTICAL to the passage this
  *   conversation is about (`invocation.locusText`, the chain's frozen expected text).
@@ -10,50 +10,46 @@
  *   card contradicts MAIA (production re-walk 2026-12-01, #1800 comment 7321903496).
  *   The card diffs the same frozen text byte-exactly, so the law and the card agree.
  *
+ * ⭐ WHAT THE CALLER (`turn.ts`) DOES WITH A POSITIVE VERDICT: withholds the proposal,
+ * KEEPS MAIA's reply as a reply, and carries `notice` to the writer so the reply does
+ * not stand alone describing an edit that was not added. Founder, 2026-12-02: reject the
+ * invalid editorial operation, preserve the conversation. (The first form of this law,
+ * one day earlier, refused the whole turn and lost the reply; that is superseded.)
+ *
  * ⛔ NOT THIS FILE'S BUSINESS:
  *
  *   · a repeat of MAIA's own preceding proposal. That is EA-NOOP-ADJUSTMENT-01
- *     (`noopProposal.ts`), which compares against a predecessor version and is
- *     deliberately silent on a first proposal. This law compares against the passage
- *     and needs no predecessor, so it also covers the first proposal in a chain.
+ *     (`noopProposal.ts`), which compares against a predecessor version, is silent on a
+ *     first proposal, and still refuses the whole turn. Nothing here changes it.
  *   · normalized equality (whitespace, case, punctuation). Exact bytes only, the same
  *     bound the no-op law's governing review set. A candidate that differs only in
- *     whitespace is not refused here; widening that is a separate ruling.
+ *     whitespace still becomes a card; widening that is a separate ruling.
  *   · whether MAIA's reply truthfully describes the proposal. Nothing here reads `reply`.
- *   · whether the page still reads the passage. The CALLER (`turn.ts`) does not apply
- *     this law when the page is known to have moved on, because wording equal to the
- *     original is then a restoration. This function is told nothing about the page.
- *
- * ⛔⛔ REFUSES THE WHOLE TURN, like the no-op and scope laws: never downgraded to
- * `reply_only`, never repaired by keeping `reply` alone. MAIA's reply and proposal are
- * not persisted. The writer's own turn was already saved and the model call already made.
+ *   · whether the page still reads the passage. The verdict is the same either way,
+ *     because the card is drawn against the same frozen text.
  *
  * Pure and total: no database, no model, no clock.
  */
-
-/** ⛔ One reason, naming exactly the defect this law refuses. */
-export type UnchangedProposalReason = 'unchanged_editorial_proposal';
 
 export type UnchangedProposalVerdict =
   | { readonly isUnchanged: false }
   | {
       readonly isUnchanged: true;
-      readonly reason: UnchangedProposalReason;
       /** Writer-facing. Says what happened and what to do; discloses no wording. */
-      readonly detail: string;
+      readonly notice: string;
     };
 
 /* Says only what this law knows: the offered wording equals the passage the conversation is
    about. It does not say "as it stands on your page", which this law cannot see. */
-export const UNCHANGED_PROPOSAL_DETAIL =
-  'The wording MAIA offered is the same as the passage you are discussing, so it was not '
-  + 'added as an edit. Nothing in your writing was changed. Ask her again, or tell her what '
-  + 'you would like to be different.';
+export const UNCHANGED_PROPOSAL_NOTICE =
+  'MAIA’s reply is kept above. The wording she offered as an edit is the same as the passage '
+  + 'you are discussing, so no edit was added and nothing in your writing was changed. Ask her '
+  + 'again, or tell her what you would like to be different.';
 
 export function evaluateUnchangedProposal(
   locusText: string,
   candidateReplacementText: string,
 ): UnchangedProposalVerdict {
   if (candidateReplacementText !== locusText) return { isUnchanged: false };
-  return { isUnchanged: true, reason: 'unchanged_editorial_proposal', detail: UNCHANGED_PROPOSAL_DETAIL };
+  return { isUnchanged: true, notice: UNCHANGED_PROPOSAL_NOTICE };
 }

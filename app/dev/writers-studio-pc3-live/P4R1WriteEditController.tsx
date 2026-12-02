@@ -1760,6 +1760,9 @@ export default function FlagshipWriteEditController() {
       }
       setEditorialThread(outcome.thread);
       setVoiceNotice(outcome.voice?.note ?? null);
+      /* The turn succeeded and MAIA's reply is in the thread, but there is something to say about it (her "edit" matched
+         the passage, so none was added). Shown on the same status line a refusal uses; it was cleared when the send began. */
+      if (outcome.notice) setEditorialFailure(outcome.notice);
       if (outcome.producedVersionId) setSuggestedVersionId(outcome.producedVersionId);
       if (!requestText) setEditorialDraft('');
       return true;

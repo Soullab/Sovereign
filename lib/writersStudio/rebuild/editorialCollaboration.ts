@@ -175,6 +175,8 @@ export type EditorialTurnOutcome =
       maiaTurnIndex: number;
       /** ⭐ Carried on SUCCESS — noticing in time IS the protection. */
       voice: VoiceNotice | null;
+      /** Something to tell the writer about this successful turn, or null. */
+      notice?: string | null;
     }
   | {
       ok: false;
@@ -315,18 +317,6 @@ export async function sendBoundEditorialTurn(
             : 'That adjustment repeated the existing proposal unchanged. Nothing new was added.',
         };
       }
-      /* The offered wording was the writer's own passage, byte for byte: not an edit, so no card was made
-         (unchangedProposal.ts). A result in the writer's terms, never a raw code and never "something broke". */
-      if (res.status === 409 && body?.error === 'unchanged_editorial_proposal') {
-        return {
-          ok: false,
-          ...priorAct,
-          reason: 'turn_refused',
-          detail: typeof body?.detail === 'string'
-            ? body.detail
-            : 'The wording MAIA offered is your passage exactly as it already stands, so it was not added as an edit. Nothing was changed.',
-        };
-      }
       if (res.status === 500 && body?.error === 'disclosure_confirmation_unresolved') {
         return {
           ok: false,
@@ -393,7 +383,9 @@ export async function sendBoundEditorialTurn(
         detail: 'The submitted writer act and MAIA reply could not be matched to exact persisted turn identities.',
       };
     }
-    return { ok: true, thread: reread.thread, producedVersionId, voice,
+    /* A plain-text note about this successful turn, or null (see the turn route). */
+    const notice = typeof body?.notice === 'string' && body.notice.trim() ? body.notice as string : null;
+    return { ok: true, thread: reread.thread, producedVersionId, voice, notice,
       memberTurnIndex, maiaTurnIndex };
   } catch {
     /* P0-A (#1800): a thrown request is a transport fact, not a verdict. It says nothing
