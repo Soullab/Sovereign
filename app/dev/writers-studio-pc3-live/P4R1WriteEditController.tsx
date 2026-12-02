@@ -36,6 +36,7 @@ import { QUOTE_NOT_IN_TEXT_DETAIL, QUOTE_HELD_FOR_QUESTIONS_ONLY_DETAIL } from '
 import type { SectionWriting } from '@/lib/writersStudio/useSectionWriting';
 import { chapterSpanFor, type RebuildSection } from '@/lib/writersStudio/rebuild/model';
 import { locationForSection, replacePlaceAddress, resolveInitialSection, SECTION_PARAM } from '@/lib/writersStudio/placeInWork';
+import { passagePlaceAfterUndo } from '@/lib/writersStudio/passageAfterUndo';
 import {
   adoptBoundEditorialVersion,
   discoverEditorialRelationships,
@@ -2090,7 +2091,21 @@ export default function FlagshipWriteEditController() {
         if (reconciled && fresh) {
           visibleRestored = true;
           setContext(fresh);
-          setSelectedPassage(null);
+          /* The page is back to the wording this conversation is about, so hold that passage again at its place in the
+             refreshed text. Letting go of it here (as this did since 2026-10-28) left the stage open with nothing held:
+             the next message was then taken to be about the whole section and went to a different conversation, silently
+             (production walk 2026-12-02). Exact and unique or nothing; a whole-section conversation needs no hold. */
+          const conversation = scopedEditorialThread?.targetSectionId === focusId ? scopedEditorialThread : null;
+          const restoredSection = fresh.sections.find((section) => section.draftSectionId === focusId);
+          const place = conversation && restoredSection
+            ? passagePlaceAfterUndo(restoredSection.body, conversation.locusText) : null;
+          setSelectedPassage(place && conversation ? {
+            draftSectionId: focusId,
+            start: place.start,
+            end: place.end,
+            text: conversation.locusText,
+            revisionNumber: writingRef.current?.currentRevisionId() ?? fresh.version,
+          } : null);
           setUndoMessage(UNDO_RESTORED_MESSAGES.complete);
         } else {
           setUndoMessage('Undo was saved on the server, but the current writing could not be safely refreshed. Your local writing has been preserved; review it before continuing.');
