@@ -41,9 +41,10 @@
 import { query, transaction, type TransactionClient } from '@/lib/db/postgres';
 import { splitStoredSection } from '@/lib/manuscript/sections/sectionProjection';
 import {
-  authorize, hydrateAuthorization, resolveGuard,
+  authorize, hydrateAuthorization, occurrences, resolveGuard,
   type RevisionAuthorization, type WorkStateReading,
 } from './contract';
+import { standingApplicationOf } from '@/lib/manuscript/editorialRuntime/standingApplication';
 import type { ProposalChain, ProposalVersion } from '@/lib/manuscript/proposalChain/contract';
 
 /* ══════════════════════════════════════════════════════════════════════════
@@ -231,8 +232,21 @@ export async function authorizeVersion(
     const reading = await readWorkAtTarget(tx, memberId, chain);
     if (!reading.ok) return no(reading.reason);
 
+    /* 4b · ⭐⭐ WHICH WORDING THE PERMISSION IS AGAINST (founder ruling 2026-12-02).
+           If an edit the member accepted in THIS chain stands in the record and the Work reads its wording, the
+           permission is against that wording, and `resolveGuard` requires it exactly once. It is asked FIRST because
+           an accepted edit usually still contains the original words ("slowly," became "slowly, boat by boat,"):
+           seeking the original there would find it INSIDE the accepted edit and replace half of it.
+           Otherwise the chain's original wording, by the law as it always was, including both of its refusals.
+           ⛔ Read here, under the draft lock already held, from this chain's own receipts. The caller supplied
+           none of it. ⛔ A standing edit whose wording the Work does not read (the member changed it by hand)
+           grants nothing of its own: the original law decides. */
+    const recorded = await readStandingWording(tx, memberId, chain.id);
+    const standingWording = recorded !== null && occurrences(reading.reading.textAtTarget, recorded) > 0
+      ? recorded : null;
+
     /* 5 · The proof is minted from that reading and from nothing else. */
-    const guard = resolveGuard(chain, reading.reading);
+    const guard = resolveGuard(chain, reading.reading, standingWording ?? undefined);
     if (!guard.ok) {
       return no(guard.reason === 'expected_text_absent' ? 'expected_text_absent'
         : guard.reason === 'expected_text_ambiguous' ? 'expected_text_ambiguous'
@@ -388,6 +402,42 @@ type ReadResult =
  * for sections that have one. FOCUS-W3 cost this programme two days on exactly
  * that substitution.
  */
+/**
+ * The wording of the accepted edit that stands in this chain, or null.
+ *
+ * ⭐ The standing edit is decided by the one rule every reader uses (`standingApplicationOf`): the newest accepted
+ * application that has not been undone. Its wording is the exact formulation of the version it applied.
+ * ⛔ This reports the RECORD. Whether the page reads that wording, exactly once, is `resolveGuard`'s question, asked of
+ * the coherent reading the caller already holds; a record is never promoted to a fact about the manuscript here.
+ * ⛔ Member-scoped in the statement, like every read in this seam.
+ */
+async function readStandingWording(
+  tx: TransactionClient, memberId: string, chainId: string,
+): Promise<string | null> {
+  const r = await tx.query<{
+    id: string; proposal_version_id: string; resulting_version: number | string;
+    has_snapshot: boolean; undone_at: Date | null; undone_to_version: number | string | null;
+    formulation: string;
+  }>(
+    `SELECT a.id, a.proposal_version_id, a.resulting_version,
+            (r.authorization_id IS NOT NULL) AS has_snapshot, r.undone_at,
+            r.resulting_version AS undone_to_version, v.formulation
+       FROM manuscript_revision_authorizations a
+       JOIN proposal_versions v ON v.id = a.proposal_version_id AND v.chain_id = a.proposal_chain_id
+       LEFT JOIN manuscript_application_recovery r ON r.authorization_id = a.id
+      WHERE a.proposal_chain_id = $1 AND a.member_id = $2 AND a.accepted_at IS NOT NULL`,
+    [chainId, memberId]);
+  const standing = standingApplicationOf(r.rows.map((row) => ({
+    authorizationId: row.id, versionId: row.proposal_version_id,
+    resultingVersion: Number(row.resulting_version), hasSnapshot: row.has_snapshot,
+    undone: row.undone_at !== null,
+    undoneToVersion: row.undone_to_version === null ? null : Number(row.undone_to_version),
+  })));
+  if (!standing) return null;
+  const wording = r.rows.find((row) => row.id === standing.application.authorizationId)?.formulation ?? null;
+  return wording !== null && wording.length > 0 ? wording : null;
+}
+
 async function readWorkAtTarget(
   tx: TransactionClient, memberId: string, chain: ProposalChain,
 ): Promise<ReadResult> {

@@ -29,6 +29,7 @@ import FocusConversation from './FocusConversation';
 import { CORRECTION_OFFER_ACCEPT, CORRECTION_OFFER_COPY, CORRECTION_OFFER_DECLINE, correctionOfferFor } from '@/lib/writersStudio/correctionOffer';
 import { createWriterCorrection } from '@/lib/writersStudio/writerCorrectionsClient';
 import P4R1VoiceCapture from './P4R1VoiceCapture';
+import { cardBaseFor } from '@/lib/writersStudio/conversationPassage';
 
 /** A passage act the writer chose: plain data, so a held act runs with the
  *  panel's current props rather than those from before the gates were met. */
@@ -944,10 +945,10 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
           {version && !keyPrefix ? (
             <div className="ws-stage-option" data-stage-option={version.id}>
               <p className="ws-stage-option-count" data-stage-change-count>
-                {changeCount(wordDiff(props.thread?.locusText ?? props.currentText, version.wording))} to your words
+                {changeCount(wordDiff(cardBaseFor(props.thread, version.id) ?? props.currentText, version.wording))} to your words
               </p>
               <p className="ws-stage-option-words">
-                {wordDiff(props.thread?.locusText ?? props.currentText, version.wording).map((part, i) => part.kind === 'remove'
+                {wordDiff(cardBaseFor(props.thread, version.id) ?? props.currentText, version.wording).map((part, i) => part.kind === 'remove'
                   ? <del key={i}>{part.text}</del>
                   : part.kind === 'add' ? <ins key={i}>{part.text}</ins> : <span key={i}>{part.text}</span>)}
               </p>

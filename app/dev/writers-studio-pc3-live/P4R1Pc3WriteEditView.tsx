@@ -1,5 +1,6 @@
 'use client';
 
+import { conversationIsAbout } from '@/lib/writersStudio/conversationPassage';
 import { TRY_EXAMPLE_WORDS } from '@/lib/writersStudio/exampleOrigin';
 import type { ExampleOriginRef } from '@/lib/writersStudio/exampleOrigin';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
@@ -1217,7 +1218,7 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
   } : null;
   const craftThread = craftTarget && props.editorialThread
     && props.editorialThread.targetSectionId === craftTarget.sectionId
-    && props.editorialThread.locusText === craftTarget.text
+    && conversationIsAbout(props.editorialThread, craftTarget.text)
     ? props.editorialThread : null;
   const craftVersion = craftThread && props.suggestedVersion
     && craftThread.versions.some(version => version.id === props.suggestedVersion?.id)

@@ -1,23 +1,23 @@
 /**
- * When the writer has taken MAIA's wording onto the page and it stands there now.
+ * What MAIA is told when an edit the writer accepted in this conversation stands on the page.
  *
- * Founder direction 2026-12-02: the conversation continues across an accepted edit. The writer can say, straight after
- * "Use it", "That's closer to what I mean. Let's explore it further", and MAIA must know exactly what they mean.
- * `assembly.ts` establishes the fact (the page no longer reads the original; one of this chain's own applied, not-undone
- * versions stands on it exactly once) and the locus block tells MAIA which wording is which.
+ * Founder rulings 2026-12-02 (#1800 comment 7350608769): the conversation continues across "Use it"; MAIA's next
+ * proposal may replace the standing wording; Undo steps back through the accepted edits, most recent first.
  *
- * ⛔ WHAT SHE MAY NOT DO YET, AND WHY IT IS SAID TO HER: a proposal on this chain replaces the chain's ORIGINAL wording
- * (`revisionAuthorization/store.ts` locates the frozen expected text). That wording is no longer on the page, so a second
- * "Use it" would be refused as "work moved". Until an edit permission can be bound to the standing wording (a ruling the
- * founder has not made), a further proposal here would be a card that cannot be used. So while an applied edit stands,
- * this turn is reply-only, and MAIA tells the writer the two real ways to change the wording again. Honest, not final.
+ * The locus block already says WHICH version the page reads. This says how to behave about it. It grants nothing: whether
+ * a proposal may be made at all is still the proposal policy and the Work-wide "MAIA asks, never rewrites" setting.
+ *
+ * ⛔ Undo is mentioned only when the server has established that Undo is possible now (`canUndo`). A writer is never sent
+ * to a control that will refuse them.
  */
-export function appliedEditStandsInstruction(): string {
+export function standingEditInstruction(canUndo: boolean): string {
   return [
-    'THE WRITER HAS TAKEN YOUR WORDING ONTO THE PAGE, AND IT STANDS THERE NOW.',
+    'THE WRITER HAS TAKEN AN EDIT FROM THIS CONVERSATION ONTO THE PAGE, AND IT STANDS THERE NOW.',
     'Stay in this conversation with them. Talk about what changed, what the change does, and where they want to go next. If they say it is closer, or not yet right, take that as a real reading of the change and answer it.',
-    'You cannot offer a new proposal in this reply: the Studio can apply one of your edits to this passage at a time, and one is applied.',
-    'If they want the wording changed again, say so plainly and once: they can change the words themselves on the page, or press Undo to return to their original wording and ask you for another edit. Never suggest a further edit is on its way.',
-    'Describe any further change in plain words. Use quotation marks only around words that are in the text you were given.',
+    'If a further edit is wanted and you may propose one, your proposal replaces the wording that stands on the page now, whole: write the passage as it should read next, starting from what the page reads, not from the wording they had before.',
+    canUndo
+      ? 'Nothing is lost by a further edit: Undo steps back through the edits they accepted here, most recent first, to their original wording. Say so only if they ask or seem worried about losing something.'
+      : 'Do not tell them to press Undo: it may not be available for this edit now.',
+    'Use quotation marks only around words that are in the text you were given.',
   ].join('\n');
 }

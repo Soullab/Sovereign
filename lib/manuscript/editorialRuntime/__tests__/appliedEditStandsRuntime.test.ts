@@ -1,16 +1,16 @@
 /**
- * The conversation continues across "Use it" (founder direction 2026-12-02), at the turn runtime.
- * The REAL runEditorialTurn, providers mocked (the harness of workRevisionPauseRuntime.test.ts). `assembly` is mocked, so
- * how the standing edit is established from the Work is NOT tested here; this proves what the turn does once it is.
+ * An accepted edit stands on the page, at the turn runtime (founder rulings 2026-12-02, #1800 comment 7350608769).
+ * The REAL runEditorialTurn, providers mocked (the harness of workRevisionPauseRuntime.test.ts). `assembly` is mocked:
+ * how the standing edit is established is proven in standingAssembly.test.ts; this proves what the turn does with it.
  *
  * Laws:
- *  - when an applied edit of this conversation stands on the page, the turn goes ahead (the conversation continues);
- *  - it is reply-only whatever the client declares, and the schema offers MAIA no proposal kind: a proposal here would
- *    replace wording that is no longer on the page and could not be used;
- *  - MAIA is told that her wording stands, and the two real ways the writer can change it again;
- *  - a proposal that comes back anyway is refused and never persisted;
- *  - NEGATIVE: with no standing edit, nothing changes: proposals are offered and the instruction is absent;
- *  - the Work-wide "MAIA asks, never rewrites" setting still outranks this and keeps its own stricter instruction.
+ *  - the conversation continues AND MAIA may propose again: the schema offers the proposal kind;
+ *  - she is told the edit stands and that a further proposal replaces what the page reads;
+ *  - Undo is mentioned only when the server established it is possible;
+ *  - the edit laws measure against the STANDING wording: a proposal equal to it is "no edit", while a proposal equal to
+ *    the writer's ORIGINAL wording is a real change (it would put the original back) and is kept as a proposal;
+ *  - the Work-wide "MAIA asks, never rewrites" setting still outranks all of it;
+ *  - NEGATIVE: with no standing edit, the instruction is absent.
  */
 const fakeQuery = jest.fn();
 const fakeAssemble = jest.fn();
@@ -38,9 +38,10 @@ jest.mock('../maiaOutcome', () => ({ persistMaiaEditorialOutcome: (...a: unknown
 
 import { runEditorialTurn } from '../turn';
 import { WORK_REVISION_PAUSE_SQL } from '../workRevisionPause';
-import { appliedEditStandsInstruction } from '../appliedEditStands';
+import { standingEditInstruction } from '../appliedEditStands';
 
 const ORIGINAL = 'The harbour woke slowly,';
+const STANDING = 'The harbour woke slowly, boat by boat,';
 const TURN = {
   identity: { status: 'verified' as const, memberId: 'm1' },
   threadId: 'th1', currentTurnIndex: 4,
@@ -73,40 +74,55 @@ beforeEach(() => {
   fakePersist.mockResolvedValue({ ok: true, turnIndex: 5, reply: 'ok', direction: null, version: null });
 });
 
-describe('an applied edit stands on the page', () => {
-  beforeEach(() => fakeAssemble.mockResolvedValue(assembled({ appliedStandsNow: true })));
+const proposing = (replacementText: string) => reply({
+  kind: 'reply_with_proposal', reply: 'Try this.',
+  proposal: { replacementText, rationale: 'Editorial purpose: Pace. Because.' },
+});
+const persisted = () => (fakePersist.mock.calls[0]![0] as { outcome: { kind: string; reply: string; proposal?: { replacementText: string } } }).outcome;
+const standing = (canUndo: boolean) => assembled({ locusText: STANDING, standing: { versionId: 'v1', canUndo } });
 
-  test('the conversation continues: the turn is answered and persisted as a reply', async () => {
-    fakeStructured.mockResolvedValue(reply({ kind: 'reply_only', reply: 'Then the boats are doing the waking now. What should they lead to?' }));
+describe('an accepted edit stands on the page', () => {
+  beforeEach(() => fakeAssemble.mockResolvedValue(standing(true)));
+
+  test('the conversation continues and a further proposal is on offer', async () => {
+    fakeStructured.mockResolvedValue(reply({ kind: 'reply_only', reply: 'Then the boats are doing the waking now.' }));
     const r = await runEditorialTurn(TURN);
     expect(r).toMatchObject({ ok: true });
-    expect(fakePersist).toHaveBeenCalledTimes(1);
-    expect((fakePersist.mock.calls[0]![0] as { outcome: unknown }).outcome)
-      .toEqual({ kind: 'reply_only', reply: 'Then the boats are doing the waking now. What should they lead to?' });
+    expect(kinds()).toContain('reply_with_proposal');
+    expect(persisted()).toEqual({ kind: 'reply_only', reply: 'Then the boats are doing the waking now.' });
   });
 
-  test('it is reply-only even though the client declared allow, and the schema offers no proposal kind', async () => {
-    fakeStructured.mockResolvedValue(reply({ kind: 'reply_only', reply: 'Yes.' }));
-    await runEditorialTurn({ ...TURN, proposalPolicy: 'allow' });
-    expect(kinds()).toEqual(['reply_only']);
-  });
-
-  test('MAIA is told her wording stands and how the writer can change it again', async () => {
+  test('MAIA is told the edit stands and that a further proposal replaces what the page reads', async () => {
     fakeStructured.mockResolvedValue(reply({ kind: 'reply_only', reply: 'Yes.' }));
     await runEditorialTurn(TURN);
-    expect(system()).toContain(appliedEditStandsInstruction());
-    expect(system()).toContain('THE WRITER HAS TAKEN YOUR WORDING ONTO THE PAGE, AND IT STANDS THERE NOW.');
-    expect(system()).toContain('press Undo to return to their original wording');
+    expect(system()).toContain(standingEditInstruction(true));
+    expect(system()).toContain('your proposal replaces the wording that stands on the page now');
+    expect(system()).toContain('Undo steps back through the edits they accepted here, most recent first');
   });
 
-  test('NEGATIVE: a proposal that comes back anyway is refused and never persisted', async () => {
-    fakeStructured.mockResolvedValue(reply({
-      kind: 'reply_with_proposal', reply: 'Try this.',
-      proposal: { replacementText: 'The harbour woke, boat by boat,', rationale: 'Editorial purpose: Pace. Because.' },
-    }));
+  test('⛔ Undo is not offered when the server has not established it is possible', async () => {
+    fakeAssemble.mockResolvedValue(standing(false));
+    fakeStructured.mockResolvedValue(reply({ kind: 'reply_only', reply: 'Yes.' }));
+    await runEditorialTurn(TURN);
+    expect(system()).toContain('Do not tell them to press Undo');
+    expect(system()).not.toContain('Undo steps back');
+  });
+
+  test('the edit laws measure against the standing wording: proposing it again is "no edit", kept as a reply', async () => {
+    fakeStructured.mockResolvedValue(proposing(STANDING));
     const r = await runEditorialTurn(TURN);
-    expect(r).toMatchObject({ ok: false, reason: 'proposal_policy_reply_only' });
-    expect(fakePersist).not.toHaveBeenCalled();
+    expect(r).toMatchObject({ ok: true });
+    expect(persisted().kind).toBe('reply_only');
+    expect(persisted().reply).toContain('no edit was added here');
+  });
+
+  test('...and a proposal that puts the ORIGINAL wording back is a real change, kept as a proposal', async () => {
+    /* No predecessor named: the separate no-op law (its own suite) has nothing to compare and reads no chain here. */
+    fakeAssemble.mockResolvedValue({ ...standing(true), invokedAgainstVersionId: null });
+    fakeStructured.mockResolvedValue(proposing(ORIGINAL));
+    const r = await runEditorialTurn(TURN);
+    expect(r).toMatchObject({ ok: true });
+    expect(persisted()).toMatchObject({ kind: 'reply_with_proposal', proposal: { replacementText: ORIGINAL } });
   });
 
   test('the Work-wide "MAIA asks, never rewrites" setting outranks it: that instruction is given, this one is not', async () => {
@@ -114,20 +130,17 @@ describe('an applied edit stands on the page', () => {
     fakeStructured.mockResolvedValue(reply({ kind: 'reply_only', reply: 'What do you want the reader to feel?' }));
     await runEditorialTurn(TURN);
     expect(system()).toContain('THE WRITER HAS CHOSEN "MAIA ASKS, NEVER REWRITES"');
-    expect(system()).not.toContain('THE WRITER HAS TAKEN YOUR WORDING ONTO THE PAGE');
+    expect(system()).not.toContain('THE WRITER HAS TAKEN AN EDIT FROM THIS CONVERSATION ONTO THE PAGE');
     expect(kinds()).toEqual(['reply_only']);
   });
 });
 
-describe('NEGATIVE: no applied edit stands', () => {
-  test.each([
-    ['the field is absent', {}],
-    ['the page still reads the original', { locusPresentNow: true }],
-  ])('%s: proposals are still offered and the instruction is absent', async (_n, extra) => {
-    fakeAssemble.mockResolvedValue(assembled(extra));
-    fakeStructured.mockResolvedValue(reply({ kind: 'reply_only', reply: 'Here is what I notice.' }));
+describe('NEGATIVE: no accepted edit stands', () => {
+  test('the instruction is absent, and proposing the original passage again is "no edit"', async () => {
+    fakeAssemble.mockResolvedValue(assembled());
+    fakeStructured.mockResolvedValue(proposing(ORIGINAL));
     await runEditorialTurn(TURN);
-    expect(kinds()).toContain('reply_with_proposal');
-    expect(system()).not.toContain('THE WRITER HAS TAKEN YOUR WORDING ONTO THE PAGE');
+    expect(system()).not.toContain('THE WRITER HAS TAKEN AN EDIT FROM THIS CONVERSATION ONTO THE PAGE');
+    expect(persisted().kind).toBe('reply_only');
   });
 });

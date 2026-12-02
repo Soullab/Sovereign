@@ -2,7 +2,7 @@
  * What a passage conversation is about now (founder direction 2026-12-02: it continues across an accepted edit).
  * ⛔ What must be ABSENT: any text other than the original passage or the conversation's own STANDING applied wording.
  */
-import { conversationIsAbout, standingAppliedWording, type ConversationForPassage } from '../conversationPassage';
+import { cardBaseFor, conversationIsAbout, standingAppliedWording, type ConversationForPassage } from '../conversationPassage';
 
 const ORIGINAL = 'The harbour woke slowly,';
 const APPLIED = 'The harbour woke slowly, boat by boat,';
@@ -62,5 +62,24 @@ describe('conversationIsAbout', () => {
     const bare: ConversationForPassage = { locusText: ORIGINAL, versions: [{ id: 'v1', wording: APPLIED }] };
     expect(conversationIsAbout(bare, ORIGINAL)).toBe(true);
     expect(conversationIsAbout(bare, APPLIED)).toBe(false);
+  });
+});
+
+describe('cardBaseFor: what an edit card shows as changing', () => {
+  it('nothing stands: every card compares against the original passage', () => {
+    expect(cardBaseFor(thread(null), 'v1')).toBe(ORIGINAL);
+    expect(cardBaseFor(thread({ ...live, undone: true, canUndo: false }), 'v2')).toBe(ORIGINAL);
+  });
+
+  it('an edit stands: another version would replace the standing wording, so its card compares against that', () => {
+    expect(cardBaseFor(thread(live), 'v2')).toBe(APPLIED);
+  });
+
+  it('the standing version’s own card still compares against the original it replaced', () => {
+    expect(cardBaseFor(thread(live), 'v1')).toBe(ORIGINAL);
+  });
+
+  it('no conversation, no base', () => {
+    expect(cardBaseFor(null, 'v1')).toBeNull();
   });
 });

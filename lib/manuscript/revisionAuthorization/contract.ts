@@ -314,20 +314,32 @@ export { occurrences, applyExactlyOnce, type ExactMatch } from '@/lib/manuscript
  * `chain.locus` would carry a version number nobody read at the authorizing
  * act — the same defect as a store synthesizing `supersedes` from whatever it
  * found under its lock, one layer up.
+ *
+ * ⭐ `standingWording` (founder ruling 2026-12-02, #1800 comment 7350608769). When an edit the member accepted in this
+ * chain stands on the page, the next permission in the chain is against THAT wording, not the wording the chain opened
+ * on, which is no longer there. The caller is the authorizing seam and nothing else: it derives the wording from the
+ * chain's own accepted, not-undone application (server receipts; `standingApplication.ts`), never from a request.
+ * ⛔ It changes ONE thing, which characters must be found. Every other check is the same check: same Work, same draft,
+ * same section, found exactly once in the reading, the reading's version. ⛔ An empty wording is refused, not ignored.
+ * Absent, the law is exactly what it was.
  */
 export function resolveGuard(
-  chain: ProposalChain, reading: WorkStateReading,
+  chain: ProposalChain, reading: WorkStateReading, standingWording?: string,
 ): GuardResult {
   if (typeof reading?.textAtTarget !== 'string' || !Number.isInteger(reading?.version)) {
     return { ok: false, reason: 'malformed' };
   }
+  if (standingWording !== undefined && (typeof standingWording !== 'string' || standingWording.length === 0)) {
+    return { ok: false, reason: 'malformed' };
+  }
+  const expectedText = standingWording ?? chain.locus.expectedText;
   if (reading.workId !== chain.locus.workId) return { ok: false, reason: 'work_mismatch' };
   /* ⭐ The draft, checked here and not merely by the caller's construction. */
   if (reading.draftId !== chain.locus.draftId) return { ok: false, reason: 'draft_mismatch' };
   if (reading.sectionId !== chain.locus.targetSectionId) {
     return { ok: false, reason: 'section_mismatch' };
   }
-  const n = occurrences(reading.textAtTarget, chain.locus.expectedText);
+  const n = occurrences(reading.textAtTarget, expectedText);
   if (n === 0) return { ok: false, reason: 'expected_text_absent' };
   if (n > 1) return { ok: false, reason: 'expected_text_ambiguous' };
   return {
@@ -337,7 +349,7 @@ export function resolveGuard(
       /* ⭐ THE READING'S VERSION. ⛔ NOT `chain.locus.baseVersion`. */
       baseVersion: reading.version,
       targetSectionId: reading.sectionId,
-      expectedText: chain.locus.expectedText,
+      expectedText,
       operation: 'replace_exact_text',
     }),
   };

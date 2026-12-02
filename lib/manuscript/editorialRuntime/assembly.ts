@@ -37,6 +37,7 @@ import { query } from '@/lib/db/postgres';
 import { surroundOf } from '../editorialScope/surround';
 import { loadProjectedSectionBody } from '../ask/workContext';
 import { readProposalWork } from '../proposalChain/proposalWork';
+import { readApplicationRecovery } from './recovery';
 import type { LocusScopeKind } from '../proposalChain/contract';
 import {
   editorialCandidates,
@@ -83,13 +84,13 @@ export type EditorialAssemblyResult =
        * the same defect class as rebasing her proposal onto a newer version,
        * arriving through the measurement instead of the write.
        */
-      readonly locusText: string;
       /**
-       * True when the page no longer reads `locusText` because one of this chain's own versions is applied, not undone,
-       * and stands on the page exactly once. Absent otherwise (including "unknown"). The turn is then reply-only: a
-       * proposal here would replace wording that is no longer on the page (`appliedEditStands.ts`).
+       * The wording MAIA's next proposal replaces and every edit law measures against: the chain's original passage,
+       * or, when an edit the writer accepted in this conversation stands on the page, that edit's wording.
        */
-      readonly appliedStandsNow?: true;
+      readonly locusText: string;
+      /** Set only when an accepted edit of this chain stands on the page (checked exactly once). */
+      readonly standing?: { readonly versionId: string; readonly canUndo: boolean };
       readonly locusScopeKind: LocusScopeKind | null;
       /**
        * ⭐ The writer's own nearby prose, as a VOCABULARY SAMPLE for the voice
@@ -222,28 +223,37 @@ export async function assembleEditorialCognition(
      section; an unreadable section leaves it unknown, and unknown is never said. */
   const presentNow = projected ? passageReadsNow(projected.body, locus.expectedText) : undefined;
 
-  /* ⭐ THE APPLIED EDIT THAT STANDS (founder direction 2026-12-02: the conversation continues across "Use it").
+  /* ⭐ THE ACCEPTED EDIT THAT STANDS (founder rulings 2026-12-02, #1800 comment 7350608769).
    *
-   * When the page no longer reads the original, the commonest reason is the writer's own Apply in THIS chain. If one
-   * of this chain's versions is applied and not undone (the receipts read above), and its wording stands on the page
-   * exactly once, then what the page reads now is KNOWN, not guessed: it is that version. MAIA is told which wording
-   * the writer had and which they have, and the surround is taken around the standing wording so she has the page.
+   * When the page no longer reads the original, the commonest reason is the writer's own "Use it" in THIS conversation.
+   * Which accepted edit stands is decided by the one rule Undo and Apply use (`standingApplicationOf`, through
+   * `readApplicationRecovery`): the newest accepted application that has not been undone. If its wording is on the page
+   * exactly once, what the page reads is KNOWN: MAIA is told what the writer had and what they have, the surround is
+   * taken around the standing wording, and the edit laws measure her next proposal against it, because that is the
+   * wording the next "Use it" replaces (`authorizeVersion`, the same rule on the same receipts).
    *
-   * ⛔ Exactly once, by the same law as the surround (`surroundOf`): absent, or present twice, establishes nothing and
-   * nothing is said. ⛔ The LATEST applied version only; an undone one never. ⛔ This reads; it rebinds nothing: the
-   * chain's locus is immutable and every proposal still replaces the ORIGINAL wording. */
-  const standingVersion = presentNow === false && projected
-    ? [...versions].reverse().find((v) => v.application === 'applied')
-    : undefined;
+   * ⛔ Exactly once, by the surround's own law: absent or twice establishes nothing and nothing is said.
+   * ⛔ Application order, never succession order: a later sibling version is not a later edit.
+   * ⭐ Asked whether or not the original's characters are still found: an accepted edit usually still CONTAINS the
+   * original words ("slowly," became "slowly, boat by boat,"), and the page then reads the edit, not the original.
+   * When no accepted edit stands on the page, the original law is untouched.
+   * ⛔ A failed read establishes nothing. The chain's locus is immutable and is not rebound here. */
+  let recovery: Awaited<ReturnType<typeof readApplicationRecovery>> = null;
+  if (projected) {
+    try { recovery = await readApplicationRecovery(memberId, threadId); } catch { recovery = null; }
+  }
+  const standingVersion = recovery && !recovery.undone
+    ? versions.find((v) => v.id === recovery!.versionId) : undefined;
   const standingSurround = standingVersion && projected
     ? surroundOf(projected.body, standingVersion.wording) : null;
   const appliedStands = Boolean(standingVersion && standingSurround);
-  const surround = originalSurround ?? (appliedStands ? standingSurround : null);
+  const surround = appliedStands ? standingSurround : originalSurround;
 
   const participation = editorialCandidates({
     locus: { chainId, originalText: locus.expectedText,
-      ...(presentNow === undefined ? {} : { presentNow }),
-      ...(appliedStands && standingVersion ? { standingVersionId: standingVersion.id } : {}) },
+      /* The passage on the page is the standing version, even where the original's characters survive inside it. */
+      ...(appliedStands && standingVersion ? { presentNow: false, standingVersionId: standingVersion.id }
+        : presentNow === undefined ? {} : { presentNow }) },
     surround,
     turns, versions, insights, directions, bindings, declaredAct,
   });
@@ -260,8 +270,9 @@ export async function assembleEditorialCognition(
     invokedAgainstVersionId: work.work.focused?.id ?? null,
     /* ⭐ THE SAME VALUE THE LOCUS BLOCK CARRIED INTO COGNITION, from the same
        read. ⛔ Not a second lookup that could disagree with it. */
-    locusText: locus.expectedText,
-    ...(appliedStands ? { appliedStandsNow: true as const } : {}),
+    locusText: appliedStands && standingVersion ? standingVersion.wording : locus.expectedText,
+    ...(appliedStands && standingVersion && recovery
+      ? { standing: { versionId: standingVersion.id, canUndo: recovery.canUndo } } : {}),
     locusScopeKind: locus.locusScopeKind ?? null,
     authorSample: surround ? `${surround.before}\n${surround.after}` : '',
     /* ⭐ From the history already read — strictly before the current turn. */

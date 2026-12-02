@@ -836,7 +836,8 @@ describe('after Undo the kept passage does not get in the way',()=>{
     mockSendBound.mockClear();
     await React.act(async()=>{mockViewProps.onSendEditorial('After changing the passage');await settle(100)});
     expect(mockSendBound).not.toHaveBeenCalled();
-    expect(mockViewProps.editorialFailure).toContain('selected manuscript words or revision changed');
+    /* They selected nothing, so they are told what happened to the passage, not that "the selection changed". */
+    expect(mockViewProps.editorialFailure).toContain('The words this conversation is about have changed on your page');
   });
 
   it('U14 with the desk closed, Undo holds nothing: there is no conversation on the stage to keep',async()=>{

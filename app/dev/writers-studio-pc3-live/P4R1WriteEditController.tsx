@@ -1596,7 +1596,12 @@ export default function FlagshipWriteEditController() {
         && conversationIsAbout(scopedEditorialThread, heldAtGesture.text)
         && passagePlaceAfterUndo(bodyAtGesture, heldAtGesture.text) !== null;
       if (!stillTheConversationsPassage) {
-        setEditorialFailure('The selected manuscript words or revision changed. Select the current passage before requesting MAIA.');
+        /* The hold WAS this conversation's passage and the page no longer reads it (the writer changed those words by
+           hand). They may have selected nothing, so they are told what happened, not that "the selection changed". */
+        setEditorialFailure(scopedEditorialThread?.targetSectionId === focusId
+          && conversationIsAbout(scopedEditorialThread, heldAtGesture.text)
+          ? 'The words this conversation is about have changed on your page. Select the passage as it reads now to go on with MAIA.'
+          : 'The selected manuscript words or revision changed. Select the current passage before requesting MAIA.');
         return false;
       }
     }

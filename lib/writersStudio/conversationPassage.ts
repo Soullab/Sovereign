@@ -40,3 +40,17 @@ export function conversationIsAbout(thread: ConversationForPassage | null | unde
   if (thread.locusText === text) return true;
   return standingAppliedWording(thread) === text;
 }
+
+/**
+ * The wording an edit card compares a version against: what pressing "Use it" on that version would replace.
+ *
+ * While an accepted edit of this conversation stands, every OTHER version would replace that standing wording (founder
+ * ruling 2026-12-02), so that is what its card shows as changing. The standing version's own card, and every card when
+ * nothing stands, compares against the conversation's original passage.
+ */
+export function cardBaseFor(thread: ConversationForPassage | null | undefined, versionId: string): string | null {
+  if (!thread) return null;
+  const standing = standingAppliedWording(thread);
+  if (standing !== null && thread.application?.versionId !== versionId) return standing;
+  return thread.locusText;
+}
