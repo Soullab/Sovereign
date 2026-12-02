@@ -731,6 +731,131 @@ it('U01 Undo publishes restored wording only after the protected context is acce
   expect(mockViewProps.undoMessage).toContain('Your own wording is back');
 });
 
+// Production walk 2026-12-02 (#1800 comment 7349102053): after Undo the held passage was dropped, the stage stayed open,
+// and the next message was resolved against the WHOLE SECTION, so it went to a different conversation without a word.
+// Undo restores the wording the conversation is about, so that passage is held again and the conversation continues.
+const heldPassage='fictional lantern';
+const heldStart=[...original.slice(0,original.indexOf(heldPassage))].length;
+const heldEnd=heldStart+[...heldPassage].length;
+async function mountAppliedPassageThread() {
+  // An earlier test leaves an unconsumed once-value on the open mock; these tests must open the fixture's own thread.
+  const collab=require('@/lib/writersStudio/rebuild/editorialCollaboration');
+  for(const open of [collab.openBoundEditorialThread,collab.openBoundEditorialPassage]){
+    open.mockReset();open.mockImplementation(async()=>({ok:true,thread:mockThread}));
+  }
+  await mountB();
+  await React.act(async()=>{mockViewProps.onHoldPassage(section,heldStart,heldEnd,heldPassage);await settle(10)});
+  mockSendBound.mockResolvedValue({ok:true,thread:mockThread,producedVersionId:null,voice:null});
+  await React.act(async()=>{mockViewProps.onSendEditorial('Fictional passage request');await settle(100)});
+  expect(mockViewProps.editorialThread?.threadId).toBe('fiction-thread');
+  const applied=original.replace(heldPassage,'fictional beacon');
+  mockThread.application={authorizationId:'fiction-authorization',versionId:'fiction-applied',
+    resultingVersion:2,undone:false,canUndo:true};
+  mockThread.versions=[{id:'fiction-applied',author:'member',wording:'fictional beacon',supersedes:null,rationale:null}];
+  mockThread.headVersionId='fiction-applied';
+  mockWritingBody=applied;mockWritingRevision=2;
+  mockContext.version=2;mockContext.sections=[{...section,body:applied}];
+  await render();
+  expect(mockViewProps.editorialThread?.application?.canUndo).toBe(true);
+  // The conversation is on the stage: that is the state in which losing the passage sends the next message elsewhere.
+  await React.act(async()=>{mockViewProps.onOpenWorkspace();await settle(10)});
+  expect(mockViewProps.workspaceOpen).toBe(true);
+}
+describe('after Undo the conversation keeps its passage',()=>{
+  const wholeSectionLocus=mockThread.locusText;
+  beforeEach(()=>{mockThread.locusText=heldPassage;});
+  afterEach(()=>{mockThread.locusText=wholeSectionLocus;});
+
+  it('U08 Undo holds the conversation’s passage again, at its place in the restored text and at the restored revision',async()=>{
+    await mountAppliedPassageThread();admitUndoReadback();
+    await React.act(async()=>{mockViewProps.onUndo();await settle(100)});
+    expect(mockViewProps.undoMessage).toContain('Your own wording is back');
+    expect(mockViewProps.held).toEqual({draftSectionId:'section-a',start:heldStart,end:heldEnd,text:heldPassage,revisionNumber:3});
+    expect([...mockWritingBody].slice(heldStart,heldEnd).join('')).toBe(heldPassage);
+  });
+
+  it('U09 the next message after Undo goes to the SAME conversation: none is discovered, opened or chosen',async()=>{
+    await mountAppliedPassageThread();admitUndoReadback();
+    await React.act(async()=>{mockViewProps.onUndo();await settle(100)});
+    const collab=require('@/lib/writersStudio/rebuild/editorialCollaboration');
+    collab.openBoundEditorialThread.mockClear();collab.discoverEditorialRelationships.mockClear();mockSendBound.mockClear();
+    mockSendBound.mockResolvedValue({ok:true,thread:{...mockThread,application:{...mockThread.application,undone:true,canUndo:false}},producedVersionId:null,voice:null});
+    await React.act(async()=>{mockViewProps.onSendEditorial('What does my undo tell you?');await settle(100)});
+    expect(mockViewProps.editorialFailure ?? null).toBeNull();
+    expect(mockSendBound).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(mockSendBound.mock.calls[0])).toContain('fiction-thread');
+    expect(collab.openBoundEditorialThread).not.toHaveBeenCalled();
+    expect(collab.discoverEditorialRelationships).not.toHaveBeenCalled();
+    expect(mockViewProps.editorialThread?.threadId).toBe('fiction-thread');
+  });
+
+  it('U10 ⛔ if the restored text does not hold the passage exactly once, nothing is held (never the wrong words)',async()=>{
+    await mountAppliedPassageThread();
+    mockUndoReply=async()=>({status:200,ok:true,json:async()=>({kind:'undone'})});
+    const doubled=original+' '+heldPassage+'.';
+    mockContextRead=async()=>({status:200,ok:true,json:async()=>({...mockContext,version:3,sections:[{...section,body:doubled}]})});
+    require('@/lib/writersStudio/rebuild/editorialCollaboration').readBoundEditorialThread
+      .mockResolvedValue({ok:true,thread:{...mockThread,application:{...mockThread.application,undone:true,canUndo:false}}});
+    await React.act(async()=>{mockViewProps.onUndo();await settle(100)});
+    expect(mockViewProps.undoMessage).toContain('Your own wording is back');
+    expect(mockViewProps.held).toBeNull();
+  });
+});
+
+describe('after Undo the kept passage does not get in the way',()=>{
+  const wholeSectionLocus=mockThread.locusText;
+  beforeEach(()=>{mockThread.locusText=heldPassage;});
+  afterEach(()=>{mockThread.locusText=wholeSectionLocus;});
+
+  // Independent review 2026-12-02: the kept passage is stamped with the restored revision. If the writer then types
+  // elsewhere, the revision moves and the hold is out of date; refusing with "select the current passage" would ask
+  // for a selection the writer never made.
+  it('U12 typing elsewhere after Undo does not block the next message: same conversation, no refusal',async()=>{
+    await mountAppliedPassageThread();admitUndoReadback();
+    await React.act(async()=>{mockViewProps.onUndo();await settle(100)});
+    expect(mockViewProps.held?.revisionNumber).toBe(3);
+    mockWritingBody=original+' A new fictional sentence.';mockWritingRevision=4;
+    mockContext.version=4;mockContext.sections=[{...section,body:mockWritingBody}];
+    await render();
+    const collab=require('@/lib/writersStudio/rebuild/editorialCollaboration');
+    collab.openBoundEditorialThread.mockClear();mockSendBound.mockClear();
+    mockSendBound.mockResolvedValue({ok:true,thread:{...mockThread,application:{...mockThread.application,undone:true,canUndo:false}},producedVersionId:null,voice:null});
+    await React.act(async()=>{mockViewProps.onSendEditorial('After typing elsewhere');await settle(100)});
+    expect(mockViewProps.editorialFailure ?? null).toBeNull();
+    expect(mockSendBound).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(mockSendBound.mock.calls[0])).toContain('fiction-thread');
+    expect(collab.openBoundEditorialThread).not.toHaveBeenCalled();
+  });
+
+  it('U13 ⛔ if the writer then changes the passage itself, the next message is refused: MAIA is not sent words that moved on',async()=>{
+    await mountAppliedPassageThread();admitUndoReadback();
+    await React.act(async()=>{mockViewProps.onUndo();await settle(100)});
+    mockWritingBody=original.replace(heldPassage,'fictional lamp');mockWritingRevision=4;
+    mockContext.version=4;mockContext.sections=[{...section,body:mockWritingBody}];
+    await render();
+    mockSendBound.mockClear();
+    await React.act(async()=>{mockViewProps.onSendEditorial('After changing the passage');await settle(100)});
+    expect(mockSendBound).not.toHaveBeenCalled();
+    expect(mockViewProps.editorialFailure).toContain('selected manuscript words or revision changed');
+  });
+
+  it('U14 with the desk closed, Undo holds nothing: there is no conversation on the stage to keep',async()=>{
+    await mountAppliedPassageThread();admitUndoReadback();
+    await React.act(async()=>{mockViewProps.onCloseWorkspace();await settle(10)});
+    expect(mockViewProps.workspaceOpen).toBe(false);
+    await React.act(async()=>{mockViewProps.onUndo();await settle(100)});
+    expect(mockViewProps.undoMessage).toContain('Your own wording is back');
+    expect(mockViewProps.held).toBeNull();
+  });
+});
+
+it('U11 a conversation about the whole section holds nothing after Undo, as before',async()=>{
+  await mountAppliedThread();admitUndoReadback();
+  await React.act(async()=>{mockViewProps.onUndo();await settle(100)});
+  expect(mockViewProps.undoMessage).toContain('Your own wording is back');
+  expect(mockViewProps.held).toBeNull();
+});
+
 it('U02 unsettled member writing blocks Undo before an HTTP mutation is sent',async()=>{
   await mountAppliedThread();admitUndoReadback();
   mockWritingUnsaved=true;mockWritingStatus='dirty';mockWritingBody='Newer member words';
