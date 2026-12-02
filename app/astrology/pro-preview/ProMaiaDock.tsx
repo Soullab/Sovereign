@@ -25,7 +25,7 @@ import { useEffect, useState } from 'react';
 import type { ProAskMode, ProAskSection } from '@/lib/astrology/proAskMaiaSections';
 import { usePanelState } from './panelMemory';
 import { useMaiaDock, type MaiaSubject } from './maiaDock';
-import { describeInHand, describeShowItem } from './inHand';
+import { describeInHand, describeShowItem, usesNatalSelection } from './inHand';
 import { ProAskMaiaConversation } from './ProAskMaiaPanel';
 import { ProHelpConversation, type HelpExchange } from './ProMaiaHelp';
 import styles from './pro-cockpit.module.css';
@@ -57,17 +57,21 @@ export default function ProMaiaStage({ chartOpen, whereLabel, preferSections, he
   const [helpQuestion, setHelpQuestion] = useState('');
   const [helpExchanges, setHelpExchanges] = useState<HelpExchange[]>([]);
   const subjectNow = dock ? maiaSubjectInHand(dock.subjects, dock.focusKey, preferSections) : undefined;
-  const awayFromNatal = !!dock && !!subjectNow && subjectNow.request.section !== 'natal';
+  const awayFromNatal = !!dock && !!subjectNow && !usesNatalSelection(subjectNow.request.section);
   const setHighlights = dock?.setHighlights;
-  // MAIA's highlights belong to the natal wheel: they end when the dock turns to another subject.
+  // MAIA's highlights belong to the natal wheel: they end when the dock turns to a reading not read against it.
   useEffect(() => { if (awayFromNatal) setHighlights?.([]); }, [awayFromNatal, setHighlights]);
   if (!dock || !dock.open) return null;
 
   const all = [...dock.subjects.values()];
   const subject = subjectNow;
   const onNatal = subject?.request.section === 'natal';
-  const hand = onNatal ? dock.selection : null;
-  const showing = onNatal ? dock.highlights : [];
+  // Transits and progressions are read against the natal chart, so what is in hand goes with the question.
+  const natalGrounded = !!subject && usesNatalSelection(subject.request.section);
+  const hand = natalGrounded ? dock.selection : null;
+  // Something is selected that this reading cannot use: say so rather than leave "this" to mean nothing.
+  const leftOut = !natalGrounded ? dock.selection : null;
+  const showing = natalGrounded ? dock.highlights : [];
   const clearAll = () => { dock.setSelection(null); dock.setHighlights([]); };
 
   return (
@@ -121,7 +125,17 @@ export default function ProMaiaStage({ chartOpen, whereLabel, preferSections, he
                 · you have {whereLabel ?? 'the chart'} open{hand ? `, ${describeInHand(hand)} selected` : ''}, so you can say “this”
               </span>
             )}
-            {(hand || showing.length > 0) && (
+            {!onNatal && hand && (
+              <span className={styles.maiaWhere}>
+                · {describeInHand(hand)} in the natal chart is selected, so you can say “this”
+              </span>
+            )}
+            {leftOut && (
+              <span className={styles.maiaWhere} role="status">
+                · {describeInHand(leftOut)} is selected, but MAIA doesn’t use it in this reading
+              </span>
+            )}
+            {(hand || leftOut || showing.length > 0) && (
               <button type="button" className={styles.back} onClick={clearAll}
                 title="Clear what is selected and what MAIA is showing on the wheel">
                 Clear

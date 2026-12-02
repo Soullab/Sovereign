@@ -20,6 +20,12 @@ const NOT_CONTROLS = new Set([
   'data-develop-place', 'data-develop-panel-open',
   /* EA walk 2026-11-11: each section of the whole chapter, on the stage and in the lens pane (read-only display) */
   'data-develop-section', 'data-lens-section',
+  /* Classified 2026-12-01. Groups that only hold the controls listed in developAskable.ts: */
+  'data-start-intent', 'data-composer-starter', 'data-example-level', 'data-keep-words', 'data-correction-offer',
+  'data-develop-pass-confirm', 'data-develop-maia-reading-invitation',
+  /* Read-only lines and labels (what she read for an answer, a delivery note, a kept or set-aside notice, a conversation's title): */
+  'data-answer-read', 'data-answer-receipt', 'data-maia-delivery-note', 'data-keep-words-done', 'data-keep-words-note',
+  'data-example-set-aside', 'data-resume-title', 'data-resume-context', 'data-situated-label',
 ]);
 
 it('every control on the Develop stage and in its conversation is classified against the rule', () => {
@@ -40,6 +46,12 @@ it('every offer named is a real Work-conversation action', () => {
 
 it('no open defects: every capability is reachable by asking MAIA (14 recorded 2026-11-09, all closed the same day)', () => {
   expect(DEVELOP_ASKABLE_DEFECTS.map((d) => d.key)).toEqual([]);
+});
+
+it('an exemption is a named founder ruling, never a convenience: exactly the acts of authorship ruled exempt', () => {
+  const exempt = DEVELOP_CAPABILITIES.filter((c) => c.reach.kind === 'authorship');
+  expect(exempt.map((c) => c.key)).toEqual(['keep-my-words']); // adding one here without a ruling fails this line
+  for (const c of exempt) expect((c.reach as { ruling: string }).ruling).toMatch(/Founder ruling \d{4}-\d{2}-\d{2}/);
 });
 
 it('a doorway (More) is lawful only while nothing behind it is a defect', () => {
