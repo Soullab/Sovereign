@@ -132,12 +132,6 @@ describe('fresh Writer return visible-locus authority', () => {
     ['no application', null, [{
       id: 'member-version-1', author: 'member', wording: 'Applied.', supersedes: null, rationale: null,
     }]],
-    ['not current/undoable', {
-      authorizationId: 'authorization-1', versionId: 'member-version-1',
-      resultingVersion: 3, undone: false, canUndo: false,
-    }, [{
-      id: 'member-version-1', author: 'member', wording: 'Applied.', supersedes: null, rationale: null,
-    }]],
     ['already undone', {
       authorizationId: 'authorization-1', versionId: 'member-version-1',
       resultingVersion: 3, undone: true, canUndo: false,
@@ -152,6 +146,17 @@ describe('fresh Writer return visible-locus authority', () => {
     }]],
   ] as const)('refuses applied-wording fallback for %s', (_name, application, versions) => {
     expect(resolveEditorialReturnBinding(returnThread({ application, versions }), 'Applied.')).toBeNull();
+  });
+
+  /* Founder ruling 2026-12-02 ("Yes, keep it"). This case was refused until then. */
+  it('keeps the conversation for an accepted edit that is live and on the page once, though it can no longer be undone', () => {
+    const versions = [{ id: 'member-version-1', author: 'member' as const, wording: 'Applied.', supersedes: null, rationale: null }];
+    const application = { authorizationId: 'authorization-1', versionId: 'member-version-1', resultingVersion: 3, undone: false, canUndo: false };
+    expect(resolveEditorialReturnBinding(returnThread({ application, versions }), 'Before. Applied. After.'))
+      .toMatchObject({ source: 'active_application' });
+    /* ⛔ Still refused when the wording is not on the page, or is there twice. */
+    expect(resolveEditorialReturnBinding(returnThread({ application, versions }), 'Before. Changed. After.')).toBeNull();
+    expect(resolveEditorialReturnBinding(returnThread({ application, versions }), 'Applied. Between. Applied.')).toBeNull();
   });
 
   it('refuses ambiguous applied wording rather than choosing a position', () => {
