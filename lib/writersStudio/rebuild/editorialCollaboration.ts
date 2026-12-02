@@ -175,8 +175,6 @@ export type EditorialTurnOutcome =
       maiaTurnIndex: number;
       /** ⭐ Carried on SUCCESS — noticing in time IS the protection. */
       voice: VoiceNotice | null;
-      /** Something to tell the writer about this successful turn, or null. */
-      notice?: string | null;
     }
   | {
       ok: false;
@@ -383,9 +381,7 @@ export async function sendBoundEditorialTurn(
         detail: 'The submitted writer act and MAIA reply could not be matched to exact persisted turn identities.',
       };
     }
-    /* A plain-text note about this successful turn, or null (see the turn route). */
-    const notice = typeof body?.notice === 'string' && body.notice.trim() ? body.notice as string : null;
-    return { ok: true, thread: reread.thread, producedVersionId, voice, notice,
+    return { ok: true, thread: reread.thread, producedVersionId, voice,
       memberTurnIndex, maiaTurnIndex };
   } catch {
     /* P0-A (#1800): a thrown request is a transport fact, not a verdict. It says nothing

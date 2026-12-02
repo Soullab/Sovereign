@@ -81,6 +81,7 @@ export function EditorialLetterPanel(props: {
   /* Step 2: the letter and decisions live on the server, per Work, so they are there on any device and after any visit. The copy on
      this device is used only when the server has none (a pass made in Sanctuary, or before letters were kept). */
   const [loaded, setLoaded] = useState(false);
+  const [letterUnknown, setLetterUnknown] = useState(false);
   useEffect(() => {
     let cancelled = false;
     setPass(loadSavedPass(manuscriptId));
@@ -92,6 +93,8 @@ export function EditorialLetterPanel(props: {
         setPass({ draftRevision: out.letter.draftRevision, map: out.letter.map, letterId: out.letter.id });
         setDecisions(out.decisions);
       }
+      /* `undefined` is "could not ask", which is not "there is no letter" (third independent review, finding 8). */
+      setLetterUnknown(out === undefined);
       setLoaded(true);
     });
     return () => { cancelled = true; };
@@ -334,7 +337,9 @@ export function EditorialLetterPanel(props: {
             ? 'I can’t establish your current draft safely just now, so I haven’t started a letter for it.'
             : run && run.done >= run.total
               ? 'I’ve read your Work. My letter isn’t ready yet.'
-              : 'I don’t have a letter for this Work yet. Ask me to read it for one, and I’ll bring you a short letter we can go through together, one place at a time.'}
+              : letterUnknown
+                ? 'I couldn’t check for your letter just now. You can still ask me to read your Work for one.'
+                : 'I don’t have a letter for this Work yet. Ask me to read it for one, and I’ll bring you a short letter we can go through together, one place at a time.'}
         </p>
         {error ? <p role="alert" style={{ margin: '6px 0 0', fontSize: 12 }}><ProMention message={error} /></p> : null}
         {runEnded}

@@ -11,8 +11,9 @@
  *   The card diffs the same frozen text byte-exactly, so the law and the card agree.
  *
  * ⭐ WHAT THE CALLER (`turn.ts`) DOES WITH A POSITIVE VERDICT: withholds the proposal,
- * KEEPS MAIA's reply as a reply, and carries `notice` to the writer so the reply does
- * not stand alone describing an edit that was not added. Founder, 2026-12-02: reject the
+ * KEEPS MAIA's reply as a reply, and appends `note` to the stored turn, so the reply
+ * never stands alone describing an edit that was not added: not after a reload, not on
+ * another surface, and not in the history MAIA is given on her next turn. Founder, 2026-12-02: reject the
  * invalid editorial operation, preserve the conversation. (The first form of this law,
  * one day earlier, refused the whole turn and lost the reply; that is superseded.)
  *
@@ -35,21 +36,20 @@ export type UnchangedProposalVerdict =
   | { readonly isUnchanged: false }
   | {
       readonly isUnchanged: true;
-      /** Writer-facing. Says what happened and what to do; discloses no wording. */
-      readonly notice: string;
+      /** Appended to MAIA's stored reply. Marked as the Studio's words, not hers; discloses no wording. */
+      readonly note: string;
     };
 
 /* Says only what this law knows: the offered wording equals the passage the conversation is
    about. It does not say "as it stands on your page", which this law cannot see. */
-export const UNCHANGED_PROPOSAL_NOTICE =
-  'MAIA’s reply is kept above. The wording she offered as an edit is the same as the passage '
-  + 'you are discussing, so no edit was added and nothing in your writing was changed. Ask her '
-  + 'again, or tell her what you would like to be different.';
+export const UNCHANGED_PROPOSAL_NOTE =
+  '(Studio note: no edit was added here. The wording offered as an edit was the same as the '
+  + 'passage being discussed, so nothing in the writing was changed.)';
 
 export function evaluateUnchangedProposal(
   locusText: string,
   candidateReplacementText: string,
 ): UnchangedProposalVerdict {
   if (candidateReplacementText !== locusText) return { isUnchanged: false };
-  return { isUnchanged: true, notice: UNCHANGED_PROPOSAL_NOTICE };
+  return { isUnchanged: true, note: UNCHANGED_PROPOSAL_NOTE };
 }

@@ -85,6 +85,15 @@ describe('she reads by herself only with whole-Work permission', () => {
     expect(none).not.toMatch(/haven’t read/);
     expect(q('[data-letter-read]')).not.toBeNull();
   });
+  it('a letter check that could not be made is not reported as "no letter"', async () => {
+    /* fetchLetter answers undefined when the server could not be asked (third independent review, finding 8). */
+    fetchLetter.mockResolvedValue(undefined);
+    await mount();
+    const none = q('[data-editorial-letter="none"]')?.textContent ?? '';
+    expect(none).toContain('I couldn’t check for your letter just now');
+    expect(none).not.toContain('I don’t have a letter');
+    expect(q('[data-letter-read]')).not.toBeNull();
+  });
   it('no state of the letter panel claims the Work is unread', () => {
     const src = require('node:fs').readFileSync(require('node:path').join(process.cwd(), 'app/dev/writers-studio-pc3-live/EditorialLetterPanel.tsx'), 'utf8') as string;
     const code = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');

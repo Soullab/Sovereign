@@ -249,12 +249,6 @@ export type EditorialTurnResult =
         readonly note: string; readonly unfamiliar: readonly string[];
         readonly sampleWords: number;
       } | null;
-      /**
-       * Something the writer must be told about this SUCCESSFUL turn, or `null`. Today only:
-       * MAIA offered an "edit" identical to the passage, so her reply was kept and no edit
-       * was added (`unchangedProposal.ts`). ⛔ Not a refusal and not an error.
-       */
-      readonly notice: string | null;
     }
   | {
       readonly ok: false;
@@ -649,7 +643,7 @@ export async function runEditorialTurn(
   /* What is persisted. It is `admission.outcome` unless the unchanged-proposal law below
      withholds the proposal and keeps the reply. */
   let outcome: typeof admission.outcome = admission.outcome;
-  let notice: string | null = null;
+  let withheld = false;
 
   if (admission.outcome.kind === 'reply_with_proposal') {
     /* 6a1 ⭐⭐ THE UNCHANGED-PROPOSAL LAW (founder rulings 2026-12-01 and 2026-12-02).
@@ -660,8 +654,11 @@ export async function runEditorialTurn(
      *
      * ⭐ THE EDIT IS WITHHELD; THE CONVERSATION IS KEPT. The proposal is not persisted, so
      * no "No change to your words" card can stand under a reply that describes a change.
-     * MAIA's reply IS persisted, as a reply, and the writer is told in the same breath that
-     * no edit was added (`notice`). Founder, 2026-12-02: "reject the invalid editorial
+     * MAIA's reply IS persisted, as a reply, with a Studio note appended to the stored
+     * turn itself saying no edit was added. The note is IN the turn, not beside it, so it
+     * is there after a reload, on every surface that shows the conversation, and in the
+     * history MAIA is given next time (third independent review: a note held only on
+     * screen left the stored reply claiming an edit that did not exist). Founder, 2026-12-02: "reject the invalid editorial
      * operation while preserving any valid and useful conversation… distinguish the
      * integrity of an editorial action from the continuity of a relationship."
      *
@@ -674,12 +671,12 @@ export async function runEditorialTurn(
     const unchanged = evaluateUnchangedProposal(
       invocation.locusText, admission.outcome.proposal.replacementText);
     if (unchanged.isUnchanged) {
-      outcome = { kind: 'reply_only', reply: admission.outcome.reply };
-      notice = unchanged.notice;
+      outcome = { kind: 'reply_only', reply: `${admission.outcome.reply}\n\n${unchanged.note}` };
+      withheld = true;
     }
   }
 
-  if (admission.outcome.kind === 'reply_with_proposal' && notice === null) {
+  if (admission.outcome.kind === 'reply_with_proposal' && !withheld) {
     /* 6a2 ⭐⭐ THE NO-OP LAW — EA-NOOP-ADJUSTMENT-01.
      *
      * ⛔ Measured against the EXACT frozen predecessor this turn was invoked
@@ -776,5 +773,5 @@ export async function runEditorialTurn(
   });
   if (!persisted.ok) return { ok: false, reason: persisted.reason, detail: persisted.detail };
 
-  return { ok: true, invocation, request, persisted, voice, notice };
+  return { ok: true, invocation, request, persisted, voice };
 }

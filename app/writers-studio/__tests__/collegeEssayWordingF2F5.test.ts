@@ -31,25 +31,22 @@ describe('F2 · the conversation names the whole Work in the program’s words',
     expect(src).toContain("studioPathById(work.studioPath ?? null)?.studioCopy.wholeScope ?? 'the whole book'");
     expect(src).toContain("{s === 'here' ? 'where I am' : wholeScope}");
     expect(src).toContain('Your questions here are about {wholeScope} until you choose “where I am”.');
-    /* The on-notice must be true in every reading state (F1, 2026-12-01). Three wordings were wrong before this one:
-       "Every question here is about …" read as what MAIA had been given; "It does not change what MAIA may read" is false
-       under a work-level grant; "only if you have allowed saved Work reading" is the STATUS label, which a chapter-level grant
-       also sits under while supplying no other pages. This one names the work-level button itself. */
-    expect(src).toContain('MAIA reads the rest of your saved pages for them only if you have chosen “Let MAIA read my saved work”.');
+    /* The on-notice must be true in every reading state (F1, 2026-12-01). Four wordings claimed more than the code does:
+       "Every question here is about …" (read as what MAIA had been given); "It does not change what MAIA may read" (false under
+       a work-level grant); "only if you have allowed saved Work reading" (the status label a chapter-level grant also sits
+       under); "reads the rest of your saved pages" (reading is bounded by a budget). This one states permission only. */
+    expect(src).toContain('MAIA can read your other saved pages for them only if you have chosen “Let MAIA read my saved work”.');
     expect(src).not.toContain('Every question here is about');
     expect(src).not.toContain('It does not change what MAIA may read');
     expect(src).not.toContain('only if you have allowed saved Work reading');
+    expect(src).not.toContain('MAIA reads the rest of your saved pages');
+    expect(src).not.toContain('come with her either way');
   });
   test('the button the notice names is the one the reading control shows for the work-level grant', () => {
     const control = read('app/writers-studio/canvas/ReadScopeControl.tsx');
     expect(control).toContain("change({ action: 'grant', level: 'work' }); }}>\n                Let MAIA read my saved work");
   });
-  test('the clause about MAIA’s earlier readings is shown only when the posture is known and Sanctuary is off', () => {
-    expect(src).toMatch(/p\.resolved && !p\.sanctuary \? ' Her own earlier readings of it come with her either way\.' : null/);
-  });
-  test('the notice’s condition is the code’s: the chip widens what is supplied only under a work-level grant', () => {
-    const scope = read('lib/manuscript/ask/workReadScope.ts');
-    expect(scope).toContain("if (level === 'work' && scope === 'whole_book') {");
+  test('the offer and the chip keep the program-aware phrase', () => {
     expect(src).toContain('Ask about {wholeScope}?');
     expect(src).not.toMatch(/>\s*Ask about the whole book\?|: 'the whole book'\}/);
   });

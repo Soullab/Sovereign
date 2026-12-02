@@ -6,10 +6,9 @@
  *
  * Laws:
  *  - a proposal byte-identical to the passage is WITHHELD as an edit, and MAIA's reply is KEPT:
- *    the turn succeeds, what is persisted is `reply_only` with her exact reply, and the writer
- *    gets a notice;
+ *    the turn succeeds and what is persisted is `reply_only`: her exact reply, then a Studio note
+ *    saying no edit was added, in the stored turn itself;
  *  - it holds for a FIRST proposal (no predecessor), where the no-op law is silent;
- *  - it holds whether or not the page still reads the passage;
  *  - NEGATIVE: a real edit (a reorder), and a whitespace-only difference, are persisted as
  *    proposals with no notice;
  *  - NEGATIVE: the no-op law still refuses the WHOLE turn; this change did not soften it.
@@ -42,7 +41,7 @@ jest.mock('../../proposalChain/proposalWork', () => ({ readProposalWork: (...a: 
 
 import { runEditorialTurn } from '../turn';
 import { WORK_REVISION_PAUSE_SQL } from '../workRevisionPause';
-import { UNCHANGED_PROPOSAL_NOTICE } from '../unchangedProposal';
+import { UNCHANGED_PROPOSAL_NOTE } from '../unchangedProposal';
 
 const PASSAGE = 'When the fog lifted, the harbour was exactly as empty as she had feared.';
 const REORDERED = 'The harbour was exactly as empty as she had feared when the fog lifted.';
@@ -88,10 +87,12 @@ describe('unchanged-proposal law · runEditorialTurn', () => {
   test('a first proposal identical to the passage: the edit is withheld, MAIA’s reply is kept, the writer is told', async () => {
     fakeStructured.mockResolvedValue(proposing(PASSAGE));
     const r = await runEditorialTurn(TURN);
-    expect(r).toMatchObject({ ok: true, notice: UNCHANGED_PROPOSAL_NOTICE });
+    expect(r).toMatchObject({ ok: true });
     expect(fakePersist).toHaveBeenCalledTimes(1);
-    /* Exactly her reply, and no proposal: nothing a "No change to your words" card could be drawn from. */
-    expect(persistedOutcome()).toEqual({ kind: 'reply_only', reply: MAIA_REPLY });
+    /* Her reply word for word, then the Studio's note, and no proposal: nothing a "No change to your words" card could be
+       drawn from, and nothing left claiming an edit uncorrected after a reload. */
+    expect(persistedOutcome()).toEqual({ kind: 'reply_only', reply: `${MAIA_REPLY}\n\n${UNCHANGED_PROPOSAL_NOTE}` });
+    expect(persistedOutcome().reply.startsWith(MAIA_REPLY)).toBe(true);
     /* The predecessor read belongs to the no-op law, which is skipped here. */
     expect(fakeReadProposalWork).not.toHaveBeenCalled();
   });
@@ -99,21 +100,21 @@ describe('unchanged-proposal law · runEditorialTurn', () => {
   test('NEGATIVE: a reorder of the same words is a real edit: persisted as a proposal, with no notice', async () => {
     fakeStructured.mockResolvedValue(proposing(REORDERED));
     const r = await runEditorialTurn(TURN);
-    expect(r).toMatchObject({ ok: true, notice: null });
+    expect(r).toMatchObject({ ok: true });
     expect(persistedOutcome()).toMatchObject({ kind: 'reply_with_proposal', reply: MAIA_REPLY, proposal: { replacementText: REORDERED } });
   });
 
   test('NEGATIVE: a whitespace-only difference is not caught (exact bytes only): it stays a proposal', async () => {
     fakeStructured.mockResolvedValue(proposing(PASSAGE + ' '));
     const r = await runEditorialTurn(TURN);
-    expect(r).toMatchObject({ ok: true, notice: null });
-    expect(persistedOutcome()).toMatchObject({ kind: 'reply_with_proposal', proposal: { replacementText: PASSAGE + ' ' } });
+    expect(r).toMatchObject({ ok: true });
+    expect(persistedOutcome()).toMatchObject({ kind: 'reply_with_proposal', reply: MAIA_REPLY, proposal: { replacementText: PASSAGE + ' ' } });
   });
 
-  test('a reply with no proposal is persisted as it came, with no notice', async () => {
+  test('a reply with no proposal is persisted exactly as it came, with no note', async () => {
     fakeStructured.mockResolvedValue(reply({ kind: 'reply_only', reply: 'What should the reader feel first?' }));
     const r = await runEditorialTurn(TURN);
-    expect(r).toMatchObject({ ok: true, notice: null });
+    expect(r).toMatchObject({ ok: true });
     expect(persistedOutcome()).toEqual({ kind: 'reply_only', reply: 'What should the reader feel first?' });
   });
 

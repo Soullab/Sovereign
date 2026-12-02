@@ -13,7 +13,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   evaluateUnchangedProposal,
-  UNCHANGED_PROPOSAL_NOTICE,
+  UNCHANGED_PROPOSAL_NOTE,
   type UnchangedProposalVerdict,
 } from '../unchangedProposal';
 
@@ -21,19 +21,19 @@ const PASSAGE = 'When the fog lifted, the harbour was exactly as empty as she ha
 const read = (p: string) => readFileSync(join(process.cwd(), p), 'utf8');
 
 describe('unchanged-proposal law · evaluateUnchangedProposal', () => {
-  it('catches a candidate byte-identical to the passage, with a notice for the writer', () => {
+  it('catches a candidate byte-identical to the passage, with a note for the stored reply', () => {
     const verdict = evaluateUnchangedProposal(PASSAGE, PASSAGE);
-    expect(verdict).toEqual({ isUnchanged: true, notice: UNCHANGED_PROPOSAL_NOTICE });
+    expect(verdict).toEqual({ isUnchanged: true, note: UNCHANGED_PROPOSAL_NOTE });
   });
 
-  it('the notice says the reply is kept and nothing was changed, and discloses no wording', () => {
+  it('the note is marked as the Studio’s, says no edit was added, and discloses no wording', () => {
     const caught = evaluateUnchangedProposal(PASSAGE, PASSAGE) as Extract<UnchangedProposalVerdict, { isUnchanged: true }>;
-    expect(caught.notice).toContain('MAIA’s reply is kept');
-    expect(caught.notice).toContain('no edit was added');
-    expect(caught.notice).toContain('nothing in your writing was changed');
-    expect(caught.notice).not.toContain('harbour');
+    expect(caught.note.startsWith('(Studio note: ')).toBe(true);
+    expect(caught.note).toContain('no edit was added');
+    expect(caught.note).toContain('nothing in the writing was changed');
+    expect(caught.note).not.toContain('harbour');
     /* It may say only what the law knows. It cannot see the page, so it must not claim the page reads this. */
-    expect(caught.notice).not.toMatch(/as it (already )?stands|on your page/);
+    expect(caught.note).not.toMatch(/as it (already )?stands|on your page/);
   });
 
   it('does not catch a reorder of the same words (a real edit)', () => {
@@ -84,13 +84,13 @@ describe('unchanged-proposal law · how the verdict travels', () => {
   });
 
   it('what is persisted is the reply alone, and the other proposal laws are skipped for it', () => {
-    expect(turn).toContain("outcome = { kind: 'reply_only', reply: admission.outcome.reply };");
-    expect(turn).toContain("if (admission.outcome.kind === 'reply_with_proposal' && notice === null) {");
+    expect(turn).toContain("outcome = { kind: 'reply_only', reply: `${admission.outcome.reply}\\n\\n${unchanged.note}` };");
+    expect(turn).toContain("if (admission.outcome.kind === 'reply_with_proposal' && !withheld) {");
     expect(turn).toMatch(/memberId, invocation, outcome,/);
   });
 
-  it('the notice reaches the writer: route sends it, client carries it', () => {
-    expect(route).toContain('notice: turn.notice,');
-    expect(client).toMatch(/const notice = typeof body\?\.notice === 'string'/);
+  it('there is no side channel to forget: nothing called a notice travels beside the turn', () => {
+    expect(route).not.toContain('notice: turn.notice');
+    expect(client).not.toMatch(/body\?\.notice/);
   });
 });

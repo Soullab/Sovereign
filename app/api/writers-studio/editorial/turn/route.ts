@@ -615,9 +615,6 @@ async function postHandler(request: NextRequest) {
      * to fail — and for a writer still finding their voice, noticing in time is
      * the whole of the protection. */
     voice: turn.voice,
-    /* A thing the writer must be told about this successful turn (e.g. MAIA's reply was kept but the "edit" she
-       offered matched the passage, so no edit was added). Plain text, or null. Never a failure. */
-    notice: turn.notice,
   });
 }
 
