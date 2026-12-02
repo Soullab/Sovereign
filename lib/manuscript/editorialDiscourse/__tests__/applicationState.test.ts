@@ -86,3 +86,40 @@ describe('whether the page still reads the passage reaches MAIA', () => {
     expect(text).not.toContain('NO LONGER reads');
   });
 });
+
+/* Founder direction 2026-12-02: the conversation continues across "Use it". When the page was CHECKED and reads one of
+   this chain's own applied versions, MAIA is told which wording the writer had and which they have. */
+describe('after the writer takes a version, MAIA is told what the page reads now', () => {
+  function renderLocus(locus: { presentNow?: boolean; standingVersionId?: string }, application?: 'applied' | 'undone'): string {
+    const v = { kind: 'version', id: 'v1', author: 'maia', wording: CUT, supersedes: null, ...(application ? { application } : {}) } as VersionRecord;
+    const out = editorialCandidates({
+      locus: { chainId: 'c1', originalText: ORIGINAL, ...locus },
+      surround: null, turns: [], versions: [v], insights: [], directions: [], bindings: [],
+      declaredAct: 'discourse',
+    });
+    if (!out.ok) throw new Error(out.reason);
+    return out.blocks.map((b) => b.text).join('\n');
+  }
+
+  test('a standing applied version is named as the passage as it stands, and the original as what they had', () => {
+    const text = renderLocus({ presentNow: false, standingVersionId: 'v1' }, 'applied');
+    expect(text).toContain('because the writer took your wording onto the page: it now reads version v1 below, exactly');
+    expect(text).toContain('the wording here is what they HAD; version v1 is what they HAVE');
+    expect(text).toContain('they mean what the page reads now');
+    /* Her own Apply is not described as an unexplained change by the writer. */
+    expect(text).not.toContain('the writer has changed it since');
+    /* The proposal law is not loosened: a proposal still replaces the original wording only. */
+    expect(text).toContain('THIS IS THE ONLY TEXT ANY PROPOSAL OF YOURS REPLACES');
+  });
+
+  test('NEGATIVE: the page moved on but nothing was established: the old, cautious line and no claim about what it reads', () => {
+    const text = renderLocus({ presentNow: false }, 'applied');
+    expect(text).toContain('The manuscript NO LONGER reads exactly this wording: the writer has changed it since.');
+    expect(text).not.toContain('it now reads version');
+  });
+
+  test('NEGATIVE: a standing version is never said while the page still reads the original, or when presence is unknown', () => {
+    expect(renderLocus({ presentNow: true, standingVersionId: 'v1' }, 'applied')).not.toContain('it now reads version');
+    expect(renderLocus({ standingVersionId: 'v1' }, 'applied')).not.toContain('it now reads version');
+  });
+});

@@ -96,6 +96,7 @@ import { studioPathById } from '@/lib/writersStudio/studioPaths';
 import { persistMaiaEditorialOutcome, type MaiaOutcomeRefusal, type MaiaOutcomeResult } from './maiaOutcome';
 import { detectNoopAdjustment, type NoopAdjustmentReason } from './noopProposal';
 import { evaluateUnchangedProposal } from './unchangedProposal';
+import { appliedEditStandsInstruction } from './appliedEditStands';
 
 /** ⭐ The capability owns its model pin. ⛔ Never chosen by HTTP. */
 export const EDITORIAL_MODEL = process.env.MAIA_EDITORIAL_MODEL || 'claude-opus-5';
@@ -430,7 +431,11 @@ export async function runEditorialTurn(
   /* Ambiguous, unreadable, or a stored id the registry no longer knows: the conservative common ground (review F3). */
   const workProgramUncertain = workProgram.kind === 'ambiguous' || workProgram.kind === 'unknown'
     || (workProgram.kind === 'one' && workPath === null);
-  const proposalPolicy: ProposalPolicy = input.opening || workPaused
+  /* An applied edit of this conversation stands on the page (assembly established it). The conversation continues, but
+     a proposal now would replace wording that is no longer there and could not be used, so this turn is reply-only and
+     MAIA is told why and what the writer can do (`appliedEditStands.ts`). A client cannot send 'allow' past it. */
+  const appliedStands = !input.opening && assembly.appliedStandsNow === true;
+  const proposalPolicy: ProposalPolicy = input.opening || workPaused || appliedStands
     ? 'reply_only' : (input.proposalPolicy ?? 'allow');
 
   /* ⭐⭐ THE SEQUENCE GATE (founder ruling, 2026-09-20): at latitude 1, and only
@@ -512,6 +517,8 @@ export async function runEditorialTurn(
       proposalPolicyInstruction(proposalPolicy),
       // Work-wide "MAIA asks, never rewrites": no wording in any channel (2026-11-15).
       workPaused ? workQuestionsOnlyInstruction() : '',
+      // The writer's own "Use it" stands on the page: stay in the conversation, no new proposal (2026-12-02).
+      appliedStands && !workPaused ? appliedEditStandsInstruction() : '',
       // The Work's Studio program, in its own posture (registry by id; never client-supplied text).
       workPath ? workPath.studioPosture : workProgramUncertain ? workProgramUncertainInstruction() : '',
       // Last, so the writer's own length choice outranks every default shape.

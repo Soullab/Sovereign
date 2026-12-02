@@ -84,6 +84,12 @@ export type EditorialAssemblyResult =
        * arriving through the measurement instead of the write.
        */
       readonly locusText: string;
+      /**
+       * True when the page no longer reads `locusText` because one of this chain's own versions is applied, not undone,
+       * and stands on the page exactly once. Absent otherwise (including "unknown"). The turn is then reply-only: a
+       * proposal here would replace wording that is no longer on the page (`appliedEditStands.ts`).
+       */
+      readonly appliedStandsNow?: true;
       readonly locusScopeKind: LocusScopeKind | null;
       /**
        * ⭐ The writer's own nearby prose, as a VOCABULARY SAMPLE for the voice
@@ -209,16 +215,35 @@ export async function assembleEditorialCognition(
   const locus = work.work.chain.locus;
   const projected = await loadProjectedSectionBody(
     locus.workId, memberId, locus.targetSectionId);
-  const surround = projected
+  const originalSurround = projected
     ? surroundOf(projected.body, locus.expectedText) : null;
 
   /* ⭐ Does the page still read the passage? Checked against the CURRENT projected
      section; an unreadable section leaves it unknown, and unknown is never said. */
   const presentNow = projected ? passageReadsNow(projected.body, locus.expectedText) : undefined;
 
+  /* ⭐ THE APPLIED EDIT THAT STANDS (founder direction 2026-12-02: the conversation continues across "Use it").
+   *
+   * When the page no longer reads the original, the commonest reason is the writer's own Apply in THIS chain. If one
+   * of this chain's versions is applied and not undone (the receipts read above), and its wording stands on the page
+   * exactly once, then what the page reads now is KNOWN, not guessed: it is that version. MAIA is told which wording
+   * the writer had and which they have, and the surround is taken around the standing wording so she has the page.
+   *
+   * ⛔ Exactly once, by the same law as the surround (`surroundOf`): absent, or present twice, establishes nothing and
+   * nothing is said. ⛔ The LATEST applied version only; an undone one never. ⛔ This reads; it rebinds nothing: the
+   * chain's locus is immutable and every proposal still replaces the ORIGINAL wording. */
+  const standingVersion = presentNow === false && projected
+    ? [...versions].reverse().find((v) => v.application === 'applied')
+    : undefined;
+  const standingSurround = standingVersion && projected
+    ? surroundOf(projected.body, standingVersion.wording) : null;
+  const appliedStands = Boolean(standingVersion && standingSurround);
+  const surround = originalSurround ?? (appliedStands ? standingSurround : null);
+
   const participation = editorialCandidates({
     locus: { chainId, originalText: locus.expectedText,
-      ...(presentNow === undefined ? {} : { presentNow }) },
+      ...(presentNow === undefined ? {} : { presentNow }),
+      ...(appliedStands && standingVersion ? { standingVersionId: standingVersion.id } : {}) },
     surround,
     turns, versions, insights, directions, bindings, declaredAct,
   });
@@ -236,6 +261,7 @@ export async function assembleEditorialCognition(
     /* ⭐ THE SAME VALUE THE LOCUS BLOCK CARRIED INTO COGNITION, from the same
        read. ⛔ Not a second lookup that could disagree with it. */
     locusText: locus.expectedText,
+    ...(appliedStands ? { appliedStandsNow: true as const } : {}),
     locusScopeKind: locus.locusScopeKind ?? null,
     authorSample: surround ? `${surround.before}\n${surround.after}` : '',
     /* ⭐ From the history already read — strictly before the current turn. */

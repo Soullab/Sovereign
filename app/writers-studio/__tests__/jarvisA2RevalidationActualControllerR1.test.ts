@@ -964,6 +964,69 @@ it('A01 Apply reconciles the clean writing session to the applied revision befor
   expect(mockViewProps.editorialFailure).toBeNull();
 });
 
+// Founder direction 2026-12-02: the conversation continues across an accepted edit. Production walk 2026-12-02: after
+// "Use it" the passage was let go, and the next message went to a conversation about the whole section.
+describe('after Use it the conversation stays the conversation',()=>{
+  const wholeSectionLocus=mockThread.locusText;
+  const appliedPassage='fictional beacon';
+  const appliedBody=original.replace(heldPassage,appliedPassage);
+  const appliedStart=heldStart, appliedEnd=heldStart+[...appliedPassage].length;
+  async function mountPassageThreadWithProposal() {
+    const collab=require('@/lib/writersStudio/rebuild/editorialCollaboration');
+    for(const open of [collab.openBoundEditorialThread,collab.openBoundEditorialPassage]){
+      open.mockReset();open.mockImplementation(async()=>({ok:true,thread:mockThread}));
+    }
+    // The fixture's proposal: the version id the mocked exactVersion names, with the wording Apply will put on the page.
+    mockThread.versions=[{id:'fiction-version-a',author:'maia',wording:appliedPassage,supersedes:null,rationale:'Fixture'}];
+    mockThread.headVersionId='fiction-version-a';
+    await mountB();
+    await React.act(async()=>{mockViewProps.onHoldPassage(section,heldStart,heldEnd,heldPassage);await settle(10)});
+    mockSendBound.mockResolvedValue({ok:true,thread:mockThread,producedVersionId:'fiction-version-a',voice:null});
+    await React.act(async()=>{mockViewProps.onSendEditorial('Fictional passage request');await settle(100)});
+    expect(mockViewProps.editorialThread?.threadId).toBe('fiction-thread');
+    await React.act(async()=>{mockViewProps.onOpenWorkspace();await settle(10)});
+    // After Apply: the page reads the applied wording, and the server's reading of the thread carries the application.
+    mockContextRead=async()=>({status:200,ok:true,json:async()=>({...mockContext,version:2,sections:[{...section,body:appliedBody}]})});
+    collab.readBoundEditorialThread.mockResolvedValue({ok:true,thread:{...mockThread,
+      application:{authorizationId:'fiction-authorization',versionId:'fiction-version-a',resultingVersion:2,undone:false,canUndo:true}}});
+  }
+  beforeEach(()=>{mockThread.locusText=heldPassage;});
+  afterEach(()=>{mockThread.locusText=wholeSectionLocus;mockThread.versions=[];mockThread.headVersionId=null;});
+
+  it('A06 Use it holds the applied wording at its place in the refreshed text, at the applied revision',async()=>{
+    await mountPassageThreadWithProposal();
+    await React.act(async()=>{mockViewProps.onApply();await settle(120)});
+    expect(mockAdopt).toHaveBeenCalledTimes(1);
+    expect(mockWritingBody).toBe(appliedBody);
+    expect(mockViewProps.held).toEqual({draftSectionId:'section-a',start:appliedStart,end:appliedEnd,text:appliedPassage,revisionNumber:2});
+    expect(mockViewProps.editorialThread?.threadId).toBe('fiction-thread');
+  });
+
+  it('A07 the next message after Use it goes to the SAME conversation: none is discovered or opened, nothing is refused',async()=>{
+    await mountPassageThreadWithProposal();
+    await React.act(async()=>{mockViewProps.onApply();await settle(120)});
+    const collab=require('@/lib/writersStudio/rebuild/editorialCollaboration');
+    collab.openBoundEditorialThread.mockClear();collab.openBoundEditorialPassage.mockClear();collab.discoverEditorialRelationships.mockClear();mockSendBound.mockClear();
+    const after={...mockThread,application:{authorizationId:'fiction-authorization',versionId:'fiction-version-a',resultingVersion:2,undone:false,canUndo:true}};
+    mockSendBound.mockResolvedValue({ok:true,thread:after,producedVersionId:null,voice:null});
+    await React.act(async()=>{mockViewProps.onSendEditorial('That is closer to what I mean. Let us explore it further.');await settle(120)});
+    expect(mockViewProps.editorialFailure ?? null).toBeNull();
+    expect(mockSendBound).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(mockSendBound.mock.calls[0])).toContain('fiction-thread');
+    expect(collab.discoverEditorialRelationships).not.toHaveBeenCalled();
+    expect(collab.openBoundEditorialThread).not.toHaveBeenCalled();
+    expect(collab.openBoundEditorialPassage).not.toHaveBeenCalled();
+    expect(mockViewProps.editorialThread?.threadId).toBe('fiction-thread');
+  });
+
+  it('A08 ⛔ if the applied wording is not on the refreshed page exactly once, nothing is held',async()=>{
+    await mountPassageThreadWithProposal();
+    mockContextRead=async()=>({status:200,ok:true,json:async()=>({...mockContext,version:2,sections:[{...section,body:appliedBody+' '+appliedPassage+'.'}]})});
+    await React.act(async()=>{mockViewProps.onApply();await settle(120)});
+    expect(mockViewProps.held).toBeNull();
+  });
+});
+
 it('A02 a refused local reconciliation after Apply keeps the writing and says so, without publishing the new revision',async()=>{
   await mountOpenThread();admitApplyReadback();
   mockReconcileResult=false;
