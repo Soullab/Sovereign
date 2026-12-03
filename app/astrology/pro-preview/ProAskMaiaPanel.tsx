@@ -51,6 +51,8 @@ export interface ProAskRequest {
   point?: string;
   /** An aspect, declination pair or house of this chart the astrologer has selected. Does not change the conversation key. */
   focus?: ProAskFocus;
+  /** A return shown in Progressions, so MAIA reads it too (M3). Progressions only. Does not change the conversation key. */
+  returnBody?: 'Sun' | 'Moon' | 'Mercury' | 'Venus' | 'Mars' | 'Jupiter' | 'Saturn';
 }
 
 const ERRORS: Record<string, string> = {

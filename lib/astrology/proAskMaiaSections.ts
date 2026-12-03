@@ -12,16 +12,16 @@
  */
 import type { BirthChart } from './proEphemerisCalculator';
 import { chartBodies } from './proChartGeometry';
-import { closeAspects, detectChartPatterns, patternPartAspects } from './proGivenAspects';
+import { CLOSE_ORB, closeAspects, detectChartPatterns, patternPartAspects } from './proGivenAspects';
+import { ASPECT_DEFINITIONS } from './proAspectOrbs';
 import type { CrossAspect } from './proComparison';
-import type { TransitAspect } from './proTransits';
 import type { FourPillars, LuckDirection } from './proFourPillars';
 import type { TraditionalMaya } from './proTraditionalMaya';
 import { declinationPairs, type Declination } from './proDeclinations';
 import type { ProOtherSystems } from './proOtherSystems';
 import { proGuideInstruction } from './proGuide';
 import { PRO_SHOW_INSTRUCTION } from './proAskFocus';
-import { PRO_ASTROLOGY_KNOWLEDGE_RULE, PRO_EPISTEMIC_LAW, dignityFacts, houseCuspFacts, spiralogicChartFacts, spiralogicReference } from './proAstrologyKnowledge';
+import { PRO_ASTROLOGY_KNOWLEDGE_RULE, PRO_EPISTEMIC_LAW, chartConventionsFact, chartRulerFact, dignityFacts, houseCuspFacts, spiralogicChartFacts, spiralogicReference } from './proAstrologyKnowledge';
 
 export const PRO_ASK_SECTIONS = ['natal', 'transits', 'biwheel', 'composite', 'four-pillars', 'progressed', 'vedic', 'mayan', 'deep'] as const;
 export type ProAskSection = typeof PRO_ASK_SECTIONS[number];
@@ -59,6 +59,9 @@ export function chartFacts(chart: BirthChart, heading: string,
   for (const b of chartBodies(chart)) {
     lines.push(`  ${b.name}: ${b.position.sign} ${deg(b.position.degree)}, house ${b.position.house}${b.position.retrograde ? ', retrograde' : ''}`);
   }
+  lines.push(chartConventionsFact(ASPECT_DEFINITIONS, CLOSE_ORB));
+  const ruler = chartRulerFact(chart);
+  if (ruler) lines.push(ruler);
   const dignity = dignityFacts(chart);
   if (dignity) lines.push(dignity);
   const cusps = houseCuspFacts(chart, options.houseSystem ?? null);
@@ -74,11 +77,6 @@ export function chartFacts(chart: BirthChart, heading: string,
   if (parts.length) lines.push(`  Aspects in the patterns, beyond those above: ${parts.join('; ')}`);
   if (options.spiralogic) lines.push(spiralogicChartFacts(chart));
   return lines.join('\n');
-}
-
-export function transitFacts(aspects: readonly TransitAspect[], when: string): string {
-  const list = aspects.slice(0, 16).map((t) => `transiting ${t.transit} ${t.type} natal ${t.natal} (${t.orb.toFixed(1)}°)`);
-  return `Transits on ${when}: ${list.length ? list.join('; ') : 'none within 2°'}`;
 }
 
 export function contactFacts(contacts: readonly CrossAspect[]): string {

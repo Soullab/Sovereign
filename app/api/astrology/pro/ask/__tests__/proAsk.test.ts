@@ -141,6 +141,43 @@ describe('Ask MAIA inside Pro', () => {
     expect(period).toContain('from 2024-06 to 2026-06');
   }, 30_000);
 
+  describe('M3 knowledge', () => {
+    it('states the conventions and the chart ruler with every chart', async () => {
+      await ask({ section: 'natal', subject: 'first', question: 'What stands out?' });
+      const prompt = generateSimple.mock.calls[0][0].systemPrompt as string;
+      expect(prompt).toContain('Conventions: tropical zodiac, geocentric positions');
+      expect(prompt).toContain('conjunction, opposition, trine, square 8°');
+      expect(prompt).toMatch(/Chart ruler \(ruler of the \w+ Ascendant\): \w+, in \w+ \d+°\d{2}′, house \d+/);
+    });
+
+    it('gives transiting positions in natal houses, and each transit\'s phase', async () => {
+      await ask({ section: 'transits', subject: 'first', at: '2026-06-21T12:00:00Z', question: 'What is active?' });
+      const prompt = generateSimple.mock.calls[0][0].systemPrompt as string;
+      expect(prompt).toContain('Transits on 2026-06-21 (tropical, geocentric; exact dates are estimates');
+      expect(prompt).toMatch(/Transiting positions: Sun Cancer 0°\d{2}′, in natal house \d+/);
+      expect(prompt).toMatch(/\((\d+\.\d)°, (applying|separating)/);
+    }, 30_000);
+
+    it('reads a return chosen in Progressions with the progressions', async () => {
+      await ask({ section: 'progressed', subject: 'first', at: '2026-06-21T12:00:00', returnBody: 'Sun', question: 'And the solar return?' });
+      const prompt = generateSimple.mock.calls[0][0].systemPrompt as string;
+      expect(prompt).toContain('Secondary progressions for 2026-06-21');
+      expect(prompt).toMatch(/Solar return on 2027-03-\d{2} \d{2}:\d{2} UTC, cast for the birth place: Ascendant/);
+    }, 30_000);
+
+    it('refuses a return outside Progressions, or one it does not cast', async () => {
+      for (const body of [
+        { section: 'natal', subject: 'first', returnBody: 'Sun', question: 'Q?' },
+        { section: 'progressed', subject: 'first', at: '2026-06-21T12:00:00', returnBody: 'Uranus', question: 'Q?' },
+      ]) {
+        const res = await ask(body);
+        expect(res.status).toBe(400);
+        expect((await res.json()).error).toBe('return_body_invalid');
+      }
+      expect(generateSimple).not.toHaveBeenCalled();
+    });
+  });
+
   it('refuses a period that runs backwards or longer than ten years', async () => {
     expect((await ask({ section: 'progressed', subject: 'first', at: '2026-01-01', from: '2027-01-01', question: 'x' })).status).toBe(400);
     expect((await ask({ section: 'progressed', subject: 'first', at: '2026-01-01', from: '2010-01-01', question: 'x' })).status).toBe(400);
