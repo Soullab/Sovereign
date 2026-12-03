@@ -28,6 +28,7 @@ import { splitStoredSection } from '@/lib/manuscript/sections/sectionProjection'
 import { projectEditorialSelection, type EditorialSelectionRange } from './selection';
 import { locusIsAdoptable } from '../proposalChain/legacyLocus';
 import { openChainWithExecutor } from '../proposalChain/store';
+import { recordPassageMarkAtOpen } from './passageMarkStore';
 import { readProposalWork } from '../proposalChain/proposalWork';
 import type { VersionAuthor } from '../proposalChain/contract';
 import type { VerifiedIdentity } from './turn';
@@ -256,6 +257,13 @@ export async function openEditorialRelationshipWithClient(
         locusScopeKind: selection === null ? 'section' : 'passage',
         expectedText,
       },
+    });
+
+    /* Where the passage sits, recorded for later (founder 2026-12-03; `passageMarkStore.ts`). ⛔ Advisory: it runs in
+       its own savepoint and can never refuse or disturb this opening. Nothing reads it yet. */
+    await recordPassageMarkAtOpen(tx, {
+      chainId: chain.id, memberId, draftId: row.draft_id, sectionId: input.sectionId,
+      body: split.body, passage: expectedText,
     });
 
     const originId = randomUUID();
