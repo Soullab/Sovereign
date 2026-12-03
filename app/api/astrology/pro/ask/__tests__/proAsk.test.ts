@@ -10,6 +10,7 @@ import { loadSubjectBirth } from '@/lib/astrology/proSubjectBirth';
 import { PRO_ASK_SAFETY_REPLY } from '@/lib/astrology/proAskMaiaSections';
 import { loadMemberMemoryAtomsForPrompt } from '@/lib/maia/memoryAtomsLoader';
 import { appendExchange, openThread, ownsKeptThread, recallSubjectExchanges } from '@/lib/astrology/proConversationStore';
+import { ASK_MAIA_MAX_QUESTION } from '@/lib/astrology/proAskMaia';
 import { POST } from '../route';
 
 jest.mock('@/lib/astrology/proConversationStore', () => ({
@@ -399,6 +400,34 @@ describe('Ask MAIA inside Pro', () => {
       expect(body.safety).toBe(true);
       expect(appendExchange).not.toHaveBeenCalled();
       expect(openThread).not.toHaveBeenCalled();
+    });
+
+    it('keeps a transit question with the moment of sky it read, and tells MAIA so (M2)', async () => {
+      const body = await (await ask({ section: 'transits', subject: 'own', at: '2026-12-02T19:00:30.000Z',
+        question: 'What stands out?', subjectKey: 'ask.transits.own.' })).json();
+      const call = generateSimple.mock.calls[0][0];
+      expect(call.messages.at(-1).content).toBe('[sky 2026-12-02T19:00Z] What stands out?');
+      expect(call.systemPrompt).toContain('moment of sky it was asked about');
+      expect(appendExchange).toHaveBeenCalledWith(body.threadId, `member-${testMember}`, '[sky 2026-12-02T19:00Z] What stands out?', 'The composite Sun…');
+    });
+
+    it('stamps nothing outside a dated transit question', async () => {
+      await ask(base);
+      await ask({ section: 'transits', subject: 'own', question: 'What stands out?', subjectKey: 'ask.transits.own.' });
+      for (const [call] of generateSimple.mock.calls) {
+        expect(call.messages.at(-1).content).toBe('What stands out?');
+        expect(call.systemPrompt).not.toContain('moment of sky it was asked about');
+      }
+    });
+
+    it('accepts a stamped earlier turn as history, counting only the member\'s words toward the limit', async () => {
+      const long = 'x'.repeat(ASK_MAIA_MAX_QUESTION);
+      const ok = await ask({ section: 'transits', subject: 'own', at: '2026-12-02T19:00:00Z', question: 'And now?', subjectKey: 'ask.transits.own.',
+        history: [{ q: `[sky 2026-11-01T10:00Z] ${long}`, a: 'Then.' }] });
+      expect(ok.status).toBe(200);
+      const tooLong = await ask({ section: 'transits', subject: 'own', at: '2026-12-02T19:00:00Z', question: 'And now?', subjectKey: 'ask.transits.own.',
+        history: [{ q: `${long}x`, a: 'Then.' }] });
+      expect(tooLong.status).toBe(400);
     });
   });
   describe('per-chart recall (ASTRO-PRO-KEEP Phase 2)', () => {

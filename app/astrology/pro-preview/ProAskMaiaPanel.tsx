@@ -33,6 +33,7 @@ import type { ProAskFocus, ProShowItem } from '@/lib/astrology/proAskFocus';
 import { describeShowItem, inHandStarters, mergeSuggestion, mergeTranscript, parseShowItems, plainForSpeech, requestFieldsFor, usesNatalSelection, type InHand } from './inHand';
 import { ProVoiceBar, useReadAloud } from './ProVoiceControls';
 import { keptNote } from './studioActions';
+import { splitSkyStamp, stampSkyMoment } from '@/lib/astrology/proSkyStamp';
 import styles from './pro-ask-maia.module.css';
 
 export interface ProAskRequest {
@@ -181,12 +182,13 @@ export function ProAskMaiaConversation({ request, readsWhose, mode = 'ask', stag
   const suggested = dock?.suggested;
   const clearSuggested = dock?.clearSuggested;
   useEffect(() => {
-    if (!stage || !natal || !suggested) return;
+    // A transit row's question reaches the transit reading; any other suggestion is about the natal chart.
+    if (!stage || !suggested || !(natal || usesNatalSelection(request.section))) return;
     // Merge, never overwrite what the member has typed.
     setQuestion((current) => mergeSuggestion(current, suggested.text));
     clearSuggested?.();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [suggested?.id, stage, natal]);
+  }, [suggested?.id, stage, natal, request.section]);
 
   // Resume: when the log is empty, bring back the latest kept conversation for this subject.
   useEffect(() => {
@@ -289,7 +291,8 @@ export function ProAskMaiaConversation({ request, readsWhose, mode = 'ask', stag
       if (current && show.length > 0) setHighlights?.(show);
       if (current && readAloud) speech.speak(plainForSpeech(body.answer));
       setExchanges((list) => [...list, {
-        q, a: body.answer, safety: body.safety === true, mentor,
+        // A transit question keeps the moment it read, exactly as the server stamps it (proSkyStamp).
+        q: request.section === 'transits' && request.at ? stampSkyMoment(q, new Date(request.at)) : q, a: body.answer, safety: body.safety === true, mentor,
         ...(typeof body.keptUsed === 'number' ? { keptUsed: body.keptUsed } : {}),
         ...(typeof body.turnIndex === 'number' ? { turnIndex: body.turnIndex } : {}),
         ...(typeof body.recalledUsed === 'number' ? { recalledUsed: body.recalledUsed } : {}),
@@ -369,7 +372,12 @@ export function ProAskMaiaConversation({ request, readsWhose, mode = 'ask', stag
       <div className={stage ? styles.thread : undefined} aria-live="polite">
         {exchanges.map((e, i) => (
           <div key={i} className={styles.exchange}>
-            <p className={styles.q}>{e.mentor ? 'Mentor · ' : ''}{e.q}</p>
+            <p className={styles.q}>{e.mentor ? 'Mentor · ' : ''}{splitSkyStamp(e.q).text}</p>
+            {splitSkyStamp(e.q).at && (
+              <p className={styles.skyMoment}>
+                Sky on {new Date(splitSkyStamp(e.q).at as string).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}
+              </p>
+            )}
             <p className={e.safety ? `${styles.a} ${styles.safety}` : styles.a}>{e.a}</p>
             {typeof e.recalledUsed === 'number' && e.recalledUsed > 0 && (
               <p className={styles.provenance}>

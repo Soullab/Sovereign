@@ -40,8 +40,10 @@ function proSkyUrl(isoInstant: string): string {
 }
 
 export default function ProTransitPanel({
-  natalBodies, transits, onTransits, showNowRequest = 0, skyUrl = proSkyUrl, ask,
+  natalBodies, transits, onTransits, showNowRequest = 0, skyUrl = proSkyUrl, ask, onAskAspect,
 }: {
+  /** Ask MAIA about one transit row: the natal body goes in hand and a question is offered (M2). Pro only. */
+  onAskAspect?: (aspect: { transit: string; natal: string; type: string }) => void;
   /** Pro only: Ask MAIA about these transits. A shared client page passes none. */
   ask?: { subject: string; houseSystem: string; readsWhose: string };
   /** Where to read the sky; a shared chart reads it through its own link. */
@@ -193,6 +195,13 @@ export default function ProTransitPanel({
                   <span>natal {a.natal}</span>
                   <span className={styles.orb}>{a.orb.toFixed(2)}°</span>
                   <small className={styles.tradition}>{aspectReading('transiting ' + a.transit, 'natal ' + a.natal, a.type)}</small>
+                  {onAskAspect && (
+                    <button type="button" className={styles.ask}
+                      aria-label={`Ask MAIA about transiting ${a.transit} ${a.type} natal ${a.natal}`}
+                      onClick={() => onAskAspect({ transit: a.transit, natal: a.natal, type: a.type })}>
+                      Ask MAIA
+                    </button>
+                  )}
                 </li>
               ))}
             </ul>
