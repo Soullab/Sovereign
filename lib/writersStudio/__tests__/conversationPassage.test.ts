@@ -86,6 +86,10 @@ describe('cardBaseFor: what an edit card shows as changing', () => {
     expect(cardBaseFor(thread(live), 'v2', 'Morning. The harbour woke slowly, boat after boat, and on.')).toBe(ORIGINAL);
   });
 
+  it('the standing wording is on the page twice: still the base, as on the server, where "Use it" is then refused as ambiguous', () => {
+    expect(cardBaseFor(thread(live), 'v2', `${APPLIED} and again ${APPLIED}`)).toBe(APPLIED);
+  });
+
   it('no conversation, no base', () => {
     expect(cardBaseFor(null, 'v1')).toBeNull();
   });

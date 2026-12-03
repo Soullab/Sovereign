@@ -193,7 +193,7 @@ jest.mock('@/lib/writersStudio/rebuild/relationshipOrchestration',()=>({
     const original=locate(thread.locusText,'original_locus');
     if(original)return original;
     const app=thread.application;
-    if(!app||app.undone||app.canUndo!==true)return null;
+    if(!app||app.undone)return null;   // the real rule since 2026-12-02 (founder: "Yes, keep it")
     const version=thread.versions?.find(item=>item.id===app.versionId);
     return version?locate(version.wording,'active_application'):null;
   }
@@ -801,10 +801,17 @@ describe('after Undo the conversation keeps its passage',()=>{
   }
   it('U16 ⛔ an earlier accepted edit stands in the record but the page does not read it: "the edit is back" is not said, nothing is held',async()=>{
     await mountAppliedPassageThread();
-    admitUndoToEarlier(original.replace(heldPassage,'fictional lamp changed by hand'.replace('lamp','lantern-lamp')),true);
+    admitUndoToEarlier(original.replace(heldPassage,'fictional candle'),true);
     await React.act(async()=>{mockViewProps.onUndo();await settle(100)});
     expect(mockViewProps.undoMessage).toBe('Undone. The page reads as it did before that edit.');
-    expect(mockViewProps.held?.text).not.toBe('fictional lamp');
+    expect(mockViewProps.held).toBeNull();
+  });
+  it('U18 ⛔ the conversation cannot be re-read after Undo (a refusal, not an error): whose wording came back is not claimed',async()=>{
+    await mountAppliedPassageThread();admitUndoReadback();
+    require('@/lib/writersStudio/rebuild/editorialCollaboration').readBoundEditorialThread.mockResolvedValue({ok:false,reason:'unavailable'});
+    await React.act(async()=>{mockViewProps.onUndo();await settle(100)});
+    expect(mockViewProps.undoMessage).toContain('The page reads as it did before that edit, but I couldn’t refresh our conversation');
+    expect(mockViewProps.undoMessage).not.toContain('Your own wording is back');
   });
   it('U17 ⛔ the earlier edit is on the page but Undo is not offered for it: "Undo again" is not promised',async()=>{
     await mountAppliedPassageThread();
