@@ -54,9 +54,9 @@ export function conversationIsAbout(thread: ConversationForPassage | null | unde
  * ruling 2026-12-02), so that is what its card shows as changing. The standing version's own card, and every card when
  * nothing stands, compares against the conversation's original passage.
  *
- * ⛔ Only while the section READS the standing wording. If the writer changed it by hand, the server's "Use it" falls
- * back to the original passage, and so does the card: it must not strike through words that will not be removed
- * (review 2026-12-02). `sectionBody` absent means the page is not known here, and the record alone decides.
+ * ⛔ Only while the section READS the standing wording. If the writer changed it by hand, the card must not strike
+ * through that wording: it falls back to the original passage. The server refuses "Use it" in that state, and MAIA
+ * offers no new card there (review 2026-12-03); a card already on screen then describes a change that is refused. `sectionBody` absent means the page is not known here, and the record alone decides.
  */
 export function cardBaseFor(
   thread: ConversationForPassage | null | undefined, versionId: string, sectionBody?: string | null,

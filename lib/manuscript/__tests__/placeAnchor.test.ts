@@ -117,3 +117,15 @@ describe('standsInPlace: alignment first, then neighbours', () => {
     expect(standsInPlace(body, 'cold', refrain)).toBe(true);
   });
 });
+
+/* Review 2026-12-03: one counter. A second, overlapping count let the place check be skipped on self-overlapping text. */
+test('uniqueIndex counts as the applying law does (without overlap): "again and again" inside "again and again and again" is ONE', () => {
+  const W = 'again and again';
+  const elsewhere = 'It came again and again and again.';
+  expect(uniqueIndex(elsewhere, W)).toBe(elsewhere.indexOf(W));
+  const snap = `She tried ${W}, he said. The end.`;
+  const placed = placedAfter(snap.replace(W, 'once'), 'once', W)!;
+  const body = `${snap.replace(`${W},`, 'twice,')} ${elsewhere}`;
+  /* The slot was rewritten by hand; the wording stands once, elsewhere. It is located, checked, and refused. */
+  expect(standsInPlace(body, W, placed)).toBe(false);
+});

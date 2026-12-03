@@ -242,7 +242,7 @@ export async function authorizeVersion(
            ⛔ A version with no wording (a deletion) leaves nothing to find, so it never decides: the original law does.
            ⛔ Read here, under the draft lock already held, from this chain's own receipts. The caller supplied
            none of it. ⛔ A standing edit whose wording the Work does not read (the member changed it by hand)
-           grants nothing of its own: the original law decides. */
+           is refused below; it is NOT sought as the original instead. */
     const record = await readChainPlace(tx, memberId, chain.id, chain.locus.expectedText);
     const pageText = reading.reading.textAtTarget;
     let standingWording: string | null = null;

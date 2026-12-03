@@ -143,6 +143,13 @@ describe('the place, not only the characters', () => {
     expect(await against()).toBe('refused:expected_text_ambiguous');
   });
 
+  test('⛔ self-overlapping wording standing once elsewhere is still checked for its place, and refused (review 2026-12-03)', async () => {
+    const W = 'again and again';
+    state = { text: `${page('twice,')} It came again and again and again.`,
+      applications: [accepted(W, { before_body: page(ORIGINAL) })], existing: [] };
+    expect(await against()).toBe('refused:expected_text_ambiguous');
+  });
+
   test('a hand change elsewhere in the section does not disturb it', async () => {
     state = { text: `A new opening line. ${page(FIRST)} A new closing line.`, applications: [accepted(FIRST)], existing: [] };
     expect(await against()).toBe(FIRST);
