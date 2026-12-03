@@ -42,6 +42,15 @@ describe('conversationIsAbout', () => {
     expect(cardBaseFor(thread({ ...live, canUndo: false }), 'v2')).toBe(APPLIED);
   });
 
+  it('⛔ not an edit the server found is not where it was put (changed by hand, or identical words elsewhere)', () => {
+    expect(standingAppliedWording(thread({ ...live, atItsPlace: false }))).toBeNull();
+    expect(conversationIsAbout(thread({ ...live, atItsPlace: false }), APPLIED)).toBe(false);
+    expect(cardBaseFor(thread({ ...live, atItsPlace: false }), 'v2')).toBe(ORIGINAL);
+    /* ...and one the server found in place, or could not place for want of a snapshot, stands. */
+    expect(standingAppliedWording(thread({ ...live, atItsPlace: true }))).toBe(APPLIED);
+    expect(standingAppliedWording(thread(live))).toBe(APPLIED);
+  });
+
   it('⛔ not an application naming a version this conversation does not hold', () => {
     expect(conversationIsAbout(thread({ ...live, versionId: 'elsewhere' }), APPLIED)).toBe(false);
   });

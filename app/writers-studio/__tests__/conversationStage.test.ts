@@ -116,7 +116,8 @@ test('an unanswered gate speaks in the conversation with its buttons; nothing is
 test('controller: a conversation held after Use this is never pulled back over the new one', () => {
   const src = fs.readFileSync(path.join(process.cwd(), 'app/dev/writers-studio-pc3-live/P4R1WriteEditController.tsx'), 'utf8');
   expect(src).toContain('|| heldApplicationThread?.threadId === candidate.threadId) return;');
-  expect(src).toContain('setHeldApplicationThread(previous);');
+  /* The rule itself now lives in lib/writersStudio/heldApplication.ts (its own suite); the controller must call it. */
+  expect(src).toContain('setHeldApplicationThread((held) => nextHeldApplication({ previous, incoming: thread, held }));');
   expect(src).toContain(': heldApplicationThread ?? scopedEditorialThread;');
 });
 

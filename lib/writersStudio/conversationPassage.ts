@@ -24,13 +24,17 @@ export interface ConversationForPassage {
   readonly versions: readonly { readonly id: string; readonly wording: string }[];
   readonly application?: {
     readonly versionId: string; readonly undone: boolean; readonly canUndo: boolean;
+    /** Server-read: the standing wording is on the page once, where the edit put it. Absent = not known. */
+    readonly atItsPlace?: boolean;
   } | null;
 }
 
 /** The wording the conversation's own standing edit put on the page, or null when no such edit stands. */
 export function standingAppliedWording(thread: ConversationForPassage | null | undefined): string | null {
   const application = thread?.application;
-  if (!thread || !application || application.undone) return null;
+  /* ⛔ The server read the page and the wording is NOT where the edit put it (changed by hand, or identical words
+     elsewhere): nothing stands, exactly as the server will decide on "Use it". */
+  if (!thread || !application || application.undone || application.atItsPlace === false) return null;
   const version = thread.versions.find((candidate) => candidate.id === application.versionId);
   return version && version.wording.length > 0 ? version.wording : null;
 }

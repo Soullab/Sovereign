@@ -54,7 +54,7 @@ import { authorizeVersion } from '../store';
 
 const accepted = (wording: string, extra: Row = {}): Row => ({
   id: 'a1', proposal_version_id: 'v1', resulting_version: 5, has_snapshot: true, undone_at: null, undone_to_version: null,
-  formulation: wording, ...extra,
+  formulation: wording, replaced: ORIGINAL, before_body: page(ORIGINAL), ...extra,
 });
 const against = async () => {
   const r = await authorizeVersion(M, C, V2);
@@ -110,6 +110,43 @@ test('⛔ an unspent permission naming other characters is not recovered', async
   const recovered = await authorizeVersion(M, C, V2);
   expect(recovered.ok && recovered.authorization.id).toBe(OLD);
   expect(calls.some((c) => c.sql.includes('INSERT INTO'))).toBe(false);
+});
+
+/* Founder 2026-12-03: identical words elsewhere are never mistaken for the passage (`placeAnchor.ts`). */
+describe('the place, not only the characters', () => {
+  test('⛔ the accepted edit was rewritten by hand and its words stand once ELSEWHERE in the section: refused', async () => {
+    state = { text: `${page('The harbour stirred,')} Much later she wrote it again: ${FIRST} and stopped.`,
+      applications: [accepted(FIRST)], existing: [] };
+    expect(await against()).toBe('refused:expected_text_ambiguous');
+    expect(calls.some((c) => c.sql.includes('INSERT INTO'))).toBe(false);
+  });
+
+  test('⛔ the accepted edit was changed by hand so only the ORIGINAL words survive inside it: refused, not half-replaced', async () => {
+    state = { text: page('The harbour woke slowly, boat after boat,'), applications: [accepted(FIRST)], existing: [] };
+    expect(await against()).toBe('refused:expected_text_ambiguous');
+  });
+
+  test('⛔ every edit undone, then the passage rewritten and the original words left once elsewhere: refused', async () => {
+    state = { text: `${page('The harbour stirred,')} As she once wrote: ${ORIGINAL} no more.`,
+      applications: [accepted(FIRST, { undone_at: new Date(), undone_to_version: 6 })], existing: [] };
+    expect(await against()).toBe('refused:expected_text_ambiguous');
+  });
+
+  test('a hand change elsewhere in the section does not disturb it', async () => {
+    state = { text: `A new opening line. ${page(FIRST)} A new closing line.`, applications: [accepted(FIRST)], existing: [] };
+    expect(await against()).toBe(FIRST);
+  });
+
+  test('no snapshot (an application older than snapshots): no anchor, the law as it was', async () => {
+    state = { text: `${page('The harbour stirred,')} Elsewhere: ${FIRST} and on.`,
+      applications: [accepted(FIRST, { has_snapshot: false, before_body: null })], existing: [] };
+    expect(await against()).toBe(FIRST);
+  });
+
+  test('NEGATIVE: a conversation with no applied edit has no anchor; its original is held by exact-once alone', async () => {
+    state = { text: `${page('The harbour stirred,')} Elsewhere: ${ORIGINAL} and on.`, applications: [], existing: [] };
+    expect(await against()).toBe(ORIGINAL);
+  });
 });
 
 test('the standing read is scoped to this chain and this member', async () => {

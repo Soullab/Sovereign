@@ -38,6 +38,7 @@ import { chapterSpanFor, type RebuildSection } from '@/lib/writersStudio/rebuild
 import { locationForSection, replacePlaceAddress, resolveInitialSection, SECTION_PARAM } from '@/lib/writersStudio/placeInWork';
 import { passagePlaceAfterUndo } from '@/lib/writersStudio/passageAfterUndo';
 import { conversationIsAbout, standingAppliedWording } from '@/lib/writersStudio/conversationPassage';
+import { nextHeldApplication } from '@/lib/writersStudio/heldApplication';
 import {
   adoptBoundEditorialVersion,
   discoverEditorialRelationships,
@@ -1247,14 +1248,8 @@ export default function FlagshipWriteEditController() {
     // It is NOT server proof that this transcript belongs to LivingWork.id.
     setEditorialLivingWorkId(work.id);
     const previous = editorialThreadRef.current;
-    const previousApp = previous?.application;
-    if (previous && previous.threadId !== thread.threadId
-      && previous.targetSectionId === thread.targetSectionId
-      && previousApp && !previousApp.undone && previousApp.canUndo) {
-      setHeldApplicationThread(previous);
-    } else if (thread.application && !thread.application.undone) {
-      setHeldApplicationThread(null);
-    }
+    /* Which conversation's Undo stays reachable beside this one: `heldApplication.ts` (founder 2026-12-03). */
+    setHeldApplicationThread((held) => nextHeldApplication({ previous, incoming: thread, held }));
     setEditorialThread(thread);
     if (typeof window !== 'undefined') {
       window.history.replaceState(

@@ -246,7 +246,9 @@ export async function assembleEditorialCognition(
     ? versions.find((v) => v.id === recovery!.versionId) : undefined;
   const standingSurround = standingVersion && projected
     ? surroundOf(projected.body, standingVersion.wording) : null;
-  const appliedStands = Boolean(standingVersion && standingSurround);
+  /* ⛔ Once on the page is not enough: it must be where the edit put it (`placeAnchor.ts`). Identical words elsewhere in
+     the section are not the passage, and MAIA is not told the page reads the version. */
+  const appliedStands = Boolean(standingVersion && standingSurround && recovery?.atItsPlace !== false);
   const surround = appliedStands ? standingSurround : originalSurround;
 
   const participation = editorialCandidates({

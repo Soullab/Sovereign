@@ -64,6 +64,22 @@ test('the standing edit is on the page once: it is what the conversation is abou
   expect(fakeRecovery).toHaveBeenCalledWith('m1', 'th1');
 });
 
+/* Founder 2026-12-03: identical words elsewhere are not the passage, and MAIA is not told the page reads the version. */
+test('⛔ the wording is on the page once but NOT where the edit put it: nothing stands', async () => {
+  fakeProjected.mockResolvedValue({ body: page(SECOND) });
+  fakeRecovery.mockResolvedValue(recovery('v2', { atItsPlace: false }));
+  const r = await assemble();
+  expect(r.standing).toBeUndefined();
+  expect(r.locusText).toBe(ORIGINAL);
+  expect(r.text).not.toContain('it now reads version');
+});
+
+test('the place not known (an application older than snapshots): exact-once decides, as before', async () => {
+  fakeProjected.mockResolvedValue({ body: page(SECOND) });
+  fakeRecovery.mockResolvedValue(recovery('v2'));   // no atItsPlace field
+  expect((await assemble()).standing?.versionId).toBe('v2');
+});
+
 test('whether Undo is possible is carried as the server read it', async () => {
   fakeProjected.mockResolvedValue({ body: page(FIRST) });
   fakeRecovery.mockResolvedValue(recovery('v1', { canUndo: false }));

@@ -31,7 +31,7 @@ export interface RebuildEditorialVersion {
 }
 
 export interface RebuildEditorialThread {
-  application?: { authorizationId: string; versionId: string; resultingVersion: number; undone: boolean; canUndo: boolean } | null;
+  application?: { authorizationId: string; versionId: string; resultingVersion: number; undone: boolean; canUndo: boolean; atItsPlace?: boolean } | null;
   threadId: string;
   chainId: string;
   /** Verified server read includes the owning manuscript Work; older client fixtures may omit it. */

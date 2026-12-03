@@ -17,14 +17,18 @@ jest.mock('@/lib/db/postgres', () => ({
 
 import { readApplicationRecovery } from '../recovery';
 
-const AFTER = 'Morning came. The harbour woke, boat by boat, and the salt caught the light.';
+const ORIGINAL = 'The harbour woke slowly,';
+const WORDING = 'The harbour woke, boat by boat,';
+const BEFORE = `Morning came. ${ORIGINAL} and the salt caught the light.`;
+const AFTER = `Morning came. ${WORDING} and the salt caught the light.`;
+const PAGE = { after_body: AFTER, before_body: BEFORE, replaced: ORIGINAL, formulation: WORDING, text: AFTER, heading: null as string | null };
 const app = (id: string, versionId: string, resulting: number, extra: Record<string, unknown> = {}) => ({
   id, proposal_version_id: versionId, resulting_version: resulting, undone_at: null, undone_to_version: null,
   current_version: 6, has_snapshot: true, last_idempotency_op: null, last_idempotency_response: null, ...extra,
 });
-function db(rows: unknown[], page: { after_body: string; text: string; heading: string | null } | null = { after_body: AFTER, text: AFTER, heading: null }) {
+function db(rows: unknown[], page: typeof PAGE | null = PAGE) {
   fakeQuery.mockImplementation((sql: string) => Promise.resolve({
-    rows: sql.includes('r.after_body, s.text') ? (page ? [page] : []) : rows,
+    rows: sql.includes('r.after_body, r.before_body') ? (page ? [page] : []) : rows,
   }));
 }
 beforeEach(() => jest.clearAllMocks());
@@ -32,7 +36,7 @@ beforeEach(() => jest.clearAllMocks());
 test('two accepted edits: the newer one stands and can be undone', async () => {
   db([app('a2', 'v2', 6), app('a1', 'v1', 5)]);
   expect(await readApplicationRecovery('m1', 'th1')).toEqual({
-    authorizationId: 'a2', versionId: 'v2', resultingVersion: 6, undone: false, canUndo: true });
+    authorizationId: 'a2', versionId: 'v2', resultingVersion: 6, undone: false, canUndo: true, atItsPlace: true });
 });
 
 test('the newer one was undone: the older one stands, and can be undone where that Undo left the draft', async () => {
@@ -42,17 +46,41 @@ test('the newer one was undone: the older one stands, and can be undone where th
 });
 
 test('⛔ the section no longer reads what the standing edit left: it stands, but Undo is not offered', async () => {
-  db([app('a1', 'v1', 6)], { after_body: AFTER, text: `${AFTER} A line added by hand.`, heading: null });
-  expect(await readApplicationRecovery('m1', 'th1')).toMatchObject({ authorizationId: 'a1', undone: false, canUndo: false });
+  db([app('a1', 'v1', 6)], { ...PAGE, text: `${AFTER} A line added by hand.` });
+  /* ...and it still stands at its place: the hand change was elsewhere in the section. */
+  expect(await readApplicationRecovery('m1', 'th1')).toMatchObject({ authorizationId: 'a1', undone: false, canUndo: false, atItsPlace: true });
 });
 
-test.each([
-  ['the draft has moved on', [app('a1', 'v1', 5, { current_version: 9 })]],
-  ['there is no snapshot', [app('a1', 'v1', 6, { has_snapshot: false })]],
-])('⛔ %s: Undo is not offered, and the page is not even read', async (_n, rows) => {
-  db(rows);
-  expect(await readApplicationRecovery('m1', 'th1')).toMatchObject({ undone: false, canUndo: false });
+test('⛔ the draft has moved on: Undo is not offered, though the edit still stands at its place', async () => {
+  db([app('a1', 'v1', 5, { current_version: 9 })]);
+  expect(await readApplicationRecovery('m1', 'th1')).toMatchObject({ undone: false, canUndo: false, atItsPlace: true });
+});
+
+test('⛔ there is no snapshot: Undo is not offered, the page is not read, and the place is reported as not known', async () => {
+  db([app('a1', 'v1', 6, { has_snapshot: false })]);
+  const r = await readApplicationRecovery('m1', 'th1');
+  expect(r).toMatchObject({ undone: false, canUndo: false });
+  expect(r).not.toHaveProperty('atItsPlace');
   expect(fakeQuery).toHaveBeenCalledTimes(1);
+});
+
+/* Founder 2026-12-03: identical words elsewhere are not the passage. */
+describe('the standing wording counts only where the edit put it', () => {
+  test.each([
+    ['changed by hand at its place, and the same words stand once elsewhere',
+      `Morning came. The harbour stirred, and the salt caught the light. Later: ${WORDING} again.`],
+    ['changed by hand and gone', 'Morning came. The harbour stirred, and the salt caught the light.'],
+    ['on the page twice', `${AFTER} ${WORDING}`],
+    ['its neighbours were changed by hand', `Morning broke. ${WORDING} and the salt caught the light.`],
+  ])('⛔ %s: not at its place, and Undo is not offered', async (_n, text) => {
+    db([app('a1', 'v1', 6)], { ...PAGE, text });
+    expect(await readApplicationRecovery('m1', 'th1')).toMatchObject({ canUndo: false, atItsPlace: false });
+  });
+
+  test('a change far from the passage leaves it at its place', async () => {
+    db([app('a1', 'v1', 6)], { ...PAGE, text: `A new first line, added by hand. ${AFTER} And a new last line.` });
+    expect(await readApplicationRecovery('m1', 'th1')).toMatchObject({ atItsPlace: true });
+  });
 });
 
 test('⛔ the section cannot be read: Undo is not offered', async () => {

@@ -45,6 +45,7 @@ import {
   type RevisionAuthorization, type WorkStateReading,
 } from './contract';
 import { standingApplicationOf } from '@/lib/manuscript/editorialRuntime/standingApplication';
+import { anchorOfSlot, readsAtAnchor, uniqueIndex, type PlaceAnchor } from '@/lib/manuscript/placeAnchor';
 import type { ProposalChain, ProposalVersion } from '@/lib/manuscript/proposalChain/contract';
 
 /* ══════════════════════════════════════════════════════════════════════════
@@ -242,9 +243,19 @@ export async function authorizeVersion(
            ⛔ Read here, under the draft lock already held, from this chain's own receipts. The caller supplied
            none of it. ⛔ A standing edit whose wording the Work does not read (the member changed it by hand)
            grants nothing of its own: the original law decides. */
-    const recorded = await readStandingWording(tx, memberId, chain.id);
-    const standingWording = recorded !== null && occurrences(reading.reading.textAtTarget, recorded) > 0
-      ? recorded : null;
+    const record = await readChainPlace(tx, memberId, chain.id);
+    const pageText = reading.reading.textAtTarget;
+    const standingOnPage = record.standingWording !== null && occurrences(pageText, record.standingWording) > 0;
+    /* ⭐⭐ THE PLACE, not only the characters (founder 2026-12-03; `placeAnchor.ts`). Whichever wording is sought, if
+       it is found once but NOT where this conversation's own applied edit left the passage, it is identical text
+       somewhere else and nothing is authorized. ⛔ Refusal only: twice is still `resolveGuard`'s refusal, absent is
+       still absent. ⛔ No snapshot, no anchor: the law is then exactly what it was. */
+    const sought = standingOnPage ? record.standingWording! : chain.locus.expectedText;
+    const anchor = standingOnPage ? record.standingAnchor : record.latestAnchor;
+    if (anchor !== null && uniqueIndex(pageText, sought) !== null && !readsAtAnchor(pageText, sought, anchor)) {
+      return no('expected_text_ambiguous');
+    }
+    const standingWording = standingOnPage ? record.standingWording : null;
 
     /* 5 · The proof is minted from that reading and from nothing else. */
     const guard = resolveGuard(chain, reading.reading, standingWording ?? undefined);
@@ -410,39 +421,51 @@ type ReadResult =
  * that substitution.
  */
 /**
- * The wording of the accepted edit that stands in this chain, or null.
+ * What this chain's own receipts say about its passage: the wording of the accepted edit that stands (or null), and
+ * the anchors of the slot it was written into.
  *
  * ⭐ The standing edit is decided by the one rule every reader uses (`standingApplicationOf`): the newest accepted
  * application that has not been undone. Its wording is the exact formulation of the version it applied.
- * ⛔ This reports the RECORD. Whether the page reads that wording, exactly once, is `resolveGuard`'s question, asked of
- * the coherent reading the caller already holds; a record is never promoted to a fact about the manuscript here.
+ * ⭐ `standingAnchor`: the slot's neighbours from the standing edit's own snapshot. `latestAnchor`: the same from the
+ * newest application that has a snapshot, standing or undone, for when the original wording is what is sought.
+ * ⛔ This reports the RECORD. Whether the page reads that wording, once and in that slot, is asked of the coherent
+ * reading the caller already holds; a record is never promoted to a fact about the manuscript here.
  * ⛔ Member-scoped in the statement, like every read in this seam.
  */
-async function readStandingWording(
+async function readChainPlace(
   tx: TransactionClient, memberId: string, chainId: string,
-): Promise<string | null> {
+): Promise<{ standingWording: string | null; standingAnchor: PlaceAnchor | null; latestAnchor: PlaceAnchor | null }> {
   const r = await tx.query<{
     id: string; proposal_version_id: string; resulting_version: number | string;
     has_snapshot: boolean; undone_at: Date | null; undone_to_version: number | string | null;
-    formulation: string;
+    formulation: string; replaced: string; before_body: string | null;
   }>(
     `SELECT a.id, a.proposal_version_id, a.resulting_version,
             (r.authorization_id IS NOT NULL) AS has_snapshot, r.undone_at,
-            r.resulting_version AS undone_to_version, v.formulation
+            r.resulting_version AS undone_to_version, v.formulation,
+            a.expected_text AS replaced, r.before_body
        FROM manuscript_revision_authorizations a
        JOIN proposal_versions v ON v.id = a.proposal_version_id AND v.chain_id = a.proposal_chain_id
        LEFT JOIN manuscript_application_recovery r ON r.authorization_id = a.id
       WHERE a.proposal_chain_id = $1 AND a.member_id = $2 AND a.accepted_at IS NOT NULL`,
     [chainId, memberId]);
+  const slot = (row: (typeof r.rows)[number] | undefined) =>
+    row && typeof row.before_body === 'string' ? anchorOfSlot(row.before_body, row.replaced) : null;
+  const latest = r.rows.filter((row) => typeof row.before_body === 'string')
+    .sort((a, b) => Number(b.resulting_version) - Number(a.resulting_version))[0];
   const standing = standingApplicationOf(r.rows.map((row) => ({
     authorizationId: row.id, versionId: row.proposal_version_id,
     resultingVersion: Number(row.resulting_version), hasSnapshot: row.has_snapshot,
     undone: row.undone_at !== null,
     undoneToVersion: row.undone_to_version === null ? null : Number(row.undone_to_version),
   })));
-  if (!standing) return null;
-  const wording = r.rows.find((row) => row.id === standing.application.authorizationId)?.formulation ?? null;
-  return wording !== null && wording.length > 0 ? wording : null;
+  const standingRow = standing ? r.rows.find((row) => row.id === standing.application.authorizationId) : undefined;
+  const wording = standingRow?.formulation ?? null;
+  return {
+    standingWording: wording !== null && wording.length > 0 ? wording : null,
+    standingAnchor: slot(standingRow),
+    latestAnchor: slot(latest),
+  };
 }
 
 async function readWorkAtTarget(
