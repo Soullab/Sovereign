@@ -105,6 +105,25 @@ export async function readApplicationRecovery(memberId: string, threadId: string
     resultingVersion: standing.application.resultingVersion, undone: false,
     canUndo: bodyStands, ...(atItsPlace === undefined ? {} : { atItsPlace }) };
 }
+/**
+ * The wording a conversation's standing accepted edit put on the page, when the server has read the page and found it
+ * there, once, where the edit put it. Null in every other case, including "not known" (no snapshot).
+ *
+ * For OFFERING A CONVERSATION BACK (founder 2026-12-03: "Yes, offer it back"): after an accepted edit, the passage's
+ * words are no longer the ones the conversation opened on, so a writer who selects the passage as it now reads was
+ * matched to nothing and given a new conversation. This is what such a selection is compared with.
+ * ⛔ It names nothing and binds nothing. The surface still verifies the conversation through its own bound read.
+ */
+export async function standingWordingInPlace(memberId: string, threadId: string): Promise<string | null> {
+  const recovery = await readApplicationRecovery(memberId, threadId);
+  if (!recovery || recovery.undone || recovery.atItsPlace !== true) return null;
+  const v = await query<{ formulation: string }>(
+    `SELECT v.formulation FROM manuscript_revision_authorizations a
+       JOIN proposal_versions v ON v.id = a.proposal_version_id AND v.chain_id = a.proposal_chain_id
+      WHERE a.id = $1 AND a.member_id = $2`, [recovery.authorizationId, memberId]);
+  const wording = v.rows[0]?.formulation ?? '';
+  return wording.length > 0 ? wording : null;
+}
 export type RecoveryOutcome =
   | { kind: 'undone'; resultingVersion: number }
   | { kind: 'refused'; reason: 'unknown_application' | 'already_undone' | 'work_moved' | 'section_unreadable' | 'write_refused' };

@@ -1085,6 +1085,54 @@ describe('after Use it the conversation stays the conversation',()=>{
     expect(mockViewProps.held).toEqual({draftSectionId:'section-a',start:appliedStart,end:appliedEnd,text:appliedPassage,revisionNumber:2});
   });
 
+  // Founder 2026-12-03 ("Yes, offer it back"); live walk the same day: after going back to the page and typing one
+  // word, selecting the accepted words opened a NEW conversation and MAIA had lost the thread.
+  describe('a conversation is offered back for the words its accepted edit put on the page',()=>{
+    const savedSections=()=>mockContext.sections, savedVersion=()=>mockContext.version;
+    let sectionsBefore,versionBefore,bodyBefore;
+    beforeEach(()=>{sectionsBefore=savedSections();versionBefore=savedVersion();bodyBefore=mockWritingBody;});
+    afterEach(()=>{mockContext.sections=sectionsBefore;mockContext.version=versionBefore;mockWritingBody=bodyBefore;});
+    async function returnToAcceptedWords(standingWording){
+      const collab=require('@/lib/writersStudio/rebuild/editorialCollaboration');
+      for(const open of [collab.openBoundEditorialThread,collab.openBoundEditorialPassage]){
+        open.mockReset();open.mockImplementation(async()=>({ok:true,thread:{...mockThread,threadId:'brand-new-thread',locusText:appliedPassage,versions:[]}}));
+      }
+      mockThread.versions=[{id:'fiction-version-a',author:'maia',wording:appliedPassage,supersedes:null,rationale:'Fixture'}];
+      const earlier={...mockThread,versions:[...mockThread.versions],
+        application:{authorizationId:'fiction-authorization',versionId:'fiction-version-a',resultingVersion:2,undone:false,canUndo:false,atItsPlace:true}};
+      // The writer is back on the page; it reads the accepted edit; no conversation is on the stage.
+      mockWritingBody=appliedBody;mockContext.sections=[{...section,body:appliedBody}];
+      await mountB();
+      collab.discoverEditorialRelationships.mockResolvedValue({ok:true,relationships:[{threadId:'fiction-thread',chainId:'fiction-chain',
+        sectionId:'section-a',sectionLabel:null,locusText:heldPassage,openedAt:'2026-12-03T10:00:00.000Z',lastSpokeAt:null,turnCount:2,versionCount:1,
+        legacyLocus:false,standingWording}]});
+      collab.readBoundEditorialThread.mockResolvedValue({ok:true,thread:earlier});
+      await React.act(async()=>{mockViewProps.onHoldPassage({...section,body:appliedBody},appliedStart,appliedEnd,appliedPassage);await settle(10)});
+      mockSendBound.mockClear();
+      mockSendBound.mockResolvedValue({ok:true,thread:earlier,producedVersionId:null,voice:null});
+      await React.act(async()=>{mockViewProps.onSendEditorial('Where were we with this line?');await settle(120)});
+      return collab;
+    }
+
+    it('A10 selecting the accepted words and speaking continues THAT conversation, though its edit can no longer be undone',async()=>{
+      const collab=await returnToAcceptedWords(appliedPassage);
+      expect(mockViewProps.editorialFailure ?? null).toBeNull();
+      expect(collab.openBoundEditorialThread).not.toHaveBeenCalled();
+      expect(collab.openBoundEditorialPassage).not.toHaveBeenCalled();
+      expect(mockSendBound).toHaveBeenCalledTimes(1);
+      expect(JSON.stringify(mockSendBound.mock.calls[0])).toContain('fiction-thread');
+      expect(mockViewProps.editorialThread?.threadId).toBe('fiction-thread');
+      expect(mockViewProps.held?.text).toBe(appliedPassage);
+    });
+
+    it('A11 ⛔ NEGATIVE: the server did not find that conversation’s edit standing in place: it is not offered, a new one opens',async()=>{
+      const collab=await returnToAcceptedWords(null);
+      expect(collab.readBoundEditorialThread).not.toHaveBeenCalled();
+      expect(collab.openBoundEditorialThread.mock.calls.length+collab.openBoundEditorialPassage.mock.calls.length).toBe(1);
+      expect(JSON.stringify(mockSendBound.mock.calls[0] ?? [])).not.toContain('fiction-thread');
+    });
+  });
+
   it('A08 ⛔ if the applied wording is not on the refreshed page exactly once, nothing is held',async()=>{
     await mountPassageThreadWithProposal();
     mockContextRead=async()=>({status:200,ok:true,json:async()=>({...mockContext,version:2,sections:[{...section,body:appliedBody+' '+appliedPassage+'.'}]})});

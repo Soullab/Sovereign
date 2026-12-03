@@ -1229,7 +1229,16 @@ export default function FlagshipWriteEditController() {
     }
 
     const live = writingRef.current?.bodyOf(focusId) ?? focusSection?.body ?? '';
-    const returnBinding = resolveEditorialReturnBinding(thread, live);
+    /* ⭐ A conversation whose accepted edit stands on the page is bound to THAT wording (founder 2026-12-03). It is
+       asked first: the original's characters usually survive inside the accepted edit, and binding to them would
+       hold half of the passage. `standingAppliedWording` is null unless the server found the wording in place; it
+       must also be on this page exactly once. The return rule below is unchanged for every other case. */
+    const standingNow = standingAppliedWording(thread);
+    const standingPlace = standingNow === null ? null
+      : standingNow === live ? { start: 0, end: Array.from(live).length } : passagePlaceAfterUndo(live, standingNow);
+    const returnBinding = standingNow !== null && standingPlace
+      ? { source: 'active_application' as const, text: standingNow, start: standingPlace.start, end: standingPlace.end }
+      : resolveEditorialReturnBinding(thread, live);
     if (!returnBinding) {
       setEditorialFailure('This conversation’s original or actively applied passage is no longer uniquely present here. Nothing was changed.');
       return false;
@@ -1411,7 +1420,13 @@ export default function FlagshipWriteEditController() {
       return null;
     }
 
-    const matching = found.relationships.filter((relationship) => relationship.locusText === desired);
+    /* A conversation is offered back for its original passage, as always, AND for the wording its own standing
+       accepted edit put on the page (founder 2026-12-03: "Yes, offer it back"; live walk the same day: after one
+       hand-typed word, selecting the accepted words opened a new conversation and MAIA had lost the thread).
+       The server read the page for `standingWording`; the same rules as before then apply: one verified
+       conversation is continued, several are put to the writer, and "start a new conversation" still starts one. */
+    const matching = found.relationships.filter((relationship) => relationship.locusText === desired
+      || (typeof relationship.standingWording === 'string' && relationship.standingWording === desired));
     setRelationshipChoices([]);
     setConversationChoices([]);
     if (matching.length === 0) return startNewEditorial(stillCurrent);

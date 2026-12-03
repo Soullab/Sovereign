@@ -15,7 +15,7 @@ jest.mock('@/lib/db/postgres', () => ({
   transaction: () => { throw new Error('not used'); },
 }));
 
-import { readApplicationRecovery } from '../recovery';
+import { readApplicationRecovery, standingWordingInPlace } from '../recovery';
 
 const ORIGINAL = 'The harbour woke slowly,';
 const WORDING = 'The harbour woke, boat by boat,';
@@ -113,4 +113,30 @@ test('both reads are scoped to the member in the statement', async () => {
   const [first, second] = fakeQuery.mock.calls as [string, unknown[]][];
   expect(first[0]).toContain('t.member_id = $2'); expect(first[1]).toEqual(['th1', 'm1']);
   expect(second[0]).toContain('a.member_id = $2'); expect(second[1]).toEqual(['a1', 'm1']);
+});
+
+/* Founder 2026-12-03 ("Yes, offer it back"): what a selection of the passage as it now reads is compared with. */
+describe('standingWordingInPlace', () => {
+  const withWording = (rows: unknown[], page: typeof PAGE | null = PAGE) => {
+    fakeQuery.mockImplementation((sql: string) => Promise.resolve({
+      rows: sql.includes('r.after_body, r.before_body') ? (page ? [page] : [])
+        : sql.startsWith('SELECT v.formulation') ? [{ formulation: WORDING }] : rows,
+    }));
+  };
+  test('the standing edit is on the page, in place: its wording, even when it can no longer be undone', async () => {
+    withWording([app('a1', 'v1', 5, { current_version: 9 })]);
+    expect(await standingWordingInPlace('m1', 'th1')).toBe(WORDING);
+    const last = fakeQuery.mock.calls.at(-1) as [string, unknown[]];
+    expect(last[0]).toContain('a.member_id = $2'); expect(last[1]).toEqual(['a1', 'm1']);
+  });
+  test.each([
+    ['nothing was accepted', [], PAGE],
+    ['the edit was undone', [app('a1', 'v1', 6, { undone_at: new Date(), undone_to_version: 7, current_version: 7 })], PAGE],
+    ['the edit was changed by hand', [app('a1', 'v1', 6)], { ...PAGE, text: 'Morning came. The harbour stirred, and the salt caught the light.' }],
+    ['the same words stand only elsewhere', [app('a1', 'v1', 6)], { ...PAGE, text: `Morning came. The harbour stirred, and the salt caught the light. Later: ${WORDING} again.` }],
+    ['there is no snapshot to know the place by', [app('a1', 'v1', 6, { has_snapshot: false })], PAGE],
+  ])('⛔ %s: null', async (_n, rows, page) => {
+    withWording(rows, page);
+    expect(await standingWordingInPlace('m1', 'th1')).toBeNull();
+  });
 });

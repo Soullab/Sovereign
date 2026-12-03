@@ -568,6 +568,8 @@ export interface RebuildEditorialRelationship {
   turnCount: number;
   versionCount: number;
   legacyLocus: boolean;
+  /** Server-read: the conversation's standing accepted wording, on the page now, in place. Absent or null otherwise. */
+  standingWording?: string | null;
 }
 
 export type RelationshipDiscovery =
