@@ -36,6 +36,10 @@ interface Props {
   selection?: InHand | null;
   /** What MAIA has pointed at, drawn in a different colour from the astrologer's own selection. */
   highlights?: readonly ProShowItem[];
+  /** Select a house by its sector (M2). Absent where there is no conversation, such as a shared chart. */
+  onSelectHouse?: (house: number) => void;
+  /** Select an aspect by its line (M2). Absent where there is no conversation. */
+  onSelectAspect?: (a: string, b: string, type: string) => void;
 }
 
 const MAIA_COLOUR = '#7fe3d2';
@@ -100,6 +104,8 @@ export function CelestialChartWheel({
   centreLabel = 'Your chart',
   selection = null,
   highlights = [],
+  onSelectHouse,
+  onSelectAspect,
 }: Props) {
   const model = useMemo(() => buildHighlightModel(highlights), [highlights]);
   const centre = centreText(centreLabel);
@@ -194,6 +200,25 @@ export function CelestialChartWheel({
           );
         })}
 
+        {/* Each house can be selected by its sector (M2); the planets drawn later stay on top. */}
+        {onSelectHouse && chart.houses.map((longitude, index) => {
+          const house = index + 1;
+          const next = chart.houses[(index + 1) % chart.houses.length];
+          return (
+            <path key={`hit-${house}`} d={sectorPath(longitude, next, ascendant, 163, 273)}
+              fill="transparent" stroke="none" className={styles.wheelHouse}
+              role="button" tabIndex={0} aria-label={`Select house ${house}`}
+              aria-pressed={selection?.kind === 'house' && selection.house === house}
+              onClick={() => onSelectHouse(house)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onSelectHouse(house); }
+              }}
+              data-house-hit={house}>
+              <title>{`House ${house}`}</title>
+            </path>
+          );
+        })}
+
         {showHouseLines && chart.houses.map((longitude, index) => {
           const inner = radialPoint(longitude, ascendant, 163);
           const outer = radialPoint(longitude, ascendant, 273);
@@ -230,7 +255,8 @@ export function CelestialChartWheel({
           const byMember = selection?.kind === 'aspect' && pairMatches(selection.a, selection.b, aspect.planet1, aspect.planet2);
           const dimmed = model.active && !byMaia && !byMember;
           return (
-            <line key={index}
+            <g key={index}>
+            <line
               x1={start.x} y1={start.y} x2={end.x} y2={end.y}
               stroke={byMaia ? MAIA_COLOUR : byMember ? '#f6e3b5' : ASPECT_COLOR[aspect.type] || '#a8b6be'}
               strokeDasharray={minor && !byMaia && !byMember ? '4 3' : undefined}
@@ -241,7 +267,17 @@ export function CelestialChartWheel({
               data-focused={focused || undefined}
               data-maia-highlight={byMaia || undefined}
               data-selected={byMember || undefined}
+              pointerEvents="none"
             />
+            {/* A wider, invisible line to click (M2). The aspect grid is the keyboard way to the same aspects. */}
+            {onSelectAspect && (
+              <line x1={start.x} y1={start.y} x2={end.x} y2={end.y} stroke="transparent" strokeWidth="11"
+                className={styles.wheelAspect} data-aspect-hit={aspect.planet1 + '-' + aspect.type + '-' + aspect.planet2}
+                onClick={() => onSelectAspect(aspect.planet1, aspect.planet2, aspect.type)}>
+                <title>{`${aspect.planet1} ${aspect.type} ${aspect.planet2} · orb ${aspect.orb.toFixed(2)}°`}</title>
+              </line>
+            )}
+            </g>
           );
         })}
 
