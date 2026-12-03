@@ -2180,6 +2180,12 @@ export default function FlagshipWriteEditController() {
         setAppliedVersionId(null);
       } else {
         setUndoMessage('That application could not be undone just now. Nothing else was changed.');
+        /* The conversation held aside is a copy from when it was left; it is never re-read. If the server refuses its
+           Undo, offering the same control again would only fail again (review 2026-12-03). It is let go, and said. */
+        if (undoThread && undoThread === heldApplicationThread && response.ok && body?.kind === 'refused') {
+          setHeldApplicationThread(null);
+          setUndoMessage('That earlier edit can no longer be undone: the page has changed since. Nothing was changed.');
+        }
       }
 
       if (undoThread && undoThread === heldApplicationThread) {

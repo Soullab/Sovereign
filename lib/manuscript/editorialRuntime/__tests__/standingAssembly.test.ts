@@ -79,9 +79,29 @@ test('⛔ a standing edit changed by hand so only the ORIGINAL words survive ins
   fakeRecovery.mockResolvedValue(recovery('v1', { atItsPlace: false, canUndo: false }));
   const r = await assemble();
   expect(r.standing).toBeUndefined();
-  expect(r.text).toContain('The manuscript NO LONGER reads exactly this wording: the writer has changed it since.');
+  expect(r.acceptedEditChangedByHand).toBe(true);
+  expect(r.text).toContain('What the page reads there now is not established.');
+  expect(r.text).toContain('NO PROPOSAL OF YOURS CAN BE APPLIED HERE NOW');
   expect(r.text).not.toContain('The manuscript reads exactly this wording now.');
+  expect(r.text).not.toContain('NO LONGER reads');
   expect(r.authorSample).toBe('');
+});
+
+/* Review 2026-12-03: MAIA must not be told the page does NOT read the original when the writer typed it back. */
+test.each([
+  ['the writer typed the ORIGINAL back by hand', page(ORIGINAL), recovery('v2', { atItsPlace: false, canUndo: false })],
+  ['the standing wording is gone (changed by hand)', page('The harbour stirred,'), recovery('v1', { atItsPlace: false })],
+  ['the standing wording is on the page twice', `${page(SECOND)} ${SECOND}`, recovery('v2', { atItsPlace: false })],
+])('⛔ an accepted edit stands in the record but %s: nothing is claimed about the page, and no proposal can be applied', async (_n, body, rec) => {
+  fakeProjected.mockResolvedValue({ body });
+  fakeRecovery.mockResolvedValue(rec);
+  const r = await assemble();
+  expect(r.standing).toBeUndefined();
+  expect(r.acceptedEditChangedByHand).toBe(true);
+  expect(r.text).toContain('What the page reads there now is not established.');
+  expect(r.text).not.toContain('The manuscript reads exactly this wording now.');
+  expect(r.text).not.toContain('NO LONGER reads');
+  expect(r.text).not.toContain('THIS IS THE ONLY TEXT ANY PROPOSAL OF YOURS REPLACES');
 });
 
 test('the place not known (an application older than snapshots): exact-once decides, as before', async () => {
@@ -105,8 +125,6 @@ test('⛔ application order, not succession order: the applied v1 stands, though
 });
 
 test.each([
-  ['the standing wording is not on the page (changed by hand)', page('The harbour stirred,'), recovery('v1')],
-  ['the standing wording is on the page twice', `${page(SECOND)} ${SECOND}`, recovery('v2')],
   ['the application was undone', page(SECOND), recovery('v2', { undone: true, canUndo: false })],
   ['there is no application', page(SECOND), null],
   ['the application names a version outside this chain', page(SECOND), recovery('elsewhere')],

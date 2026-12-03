@@ -18,8 +18,9 @@
  * ⛔ This only ever REFUSES. It never chooses between two occurrences and never locates a passage the exact-once law
  * has not already located.
  * ⚠️ NOT A PROOF. "The writer rewrote the passage and typed the same words elsewhere" and "the writer inserted text
- * before the passage" can be the same change to the text. Where changes surround the slot and its neighbours recur
- * (a refrain, a list), reading 2 can still accept identical words. Closing that needs the place tracked through the
+ * before the passage" can be the same change to the text, and BOTH readings share that: reading 1 places
+ * "Intro. P" → "Intro. Q. More. P" as text inserted before P. Where changes surround the slot and its neighbours
+ * recur (a refrain, a list), reading 2 can likewise accept identical words. Closing that needs the place tracked through the
  * writer's own edits, which the Studio does not record.
  * ⚠️ A conversation with no applied edit has no snapshot at all: its original passage is held by exact-once alone, and
  * a first "Use it" on the wrong occurrence would then anchor the wrong slot. Closing that needs the place recorded
@@ -27,16 +28,18 @@
  *
  * Pure: no database, no clock. Offsets are UTF-16 code units throughout, on both sides of every comparison.
  */
+import { occurrences } from './exactText';
+
 export const ANCHOR_SPAN = 16;
 
 export interface PlaceAnchor { readonly left: string; readonly right: string }
 
 /** The index of `part` in `body` when it occurs exactly once; otherwise null. */
 export function uniqueIndex(body: string, part: string): number | null {
-  if (part.length === 0) return null;
-  const first = body.indexOf(part);
-  if (first < 0 || body.indexOf(part, first + 1) >= 0) return null;
-  return first;
+  /* The SAME count the applying law uses (`occurrences`, without overlap). A second counter that disagreed on
+     self-overlapping text ("again and again" inside "again and again and again") let the place check be skipped
+     where the law then found exactly one (review 2026-12-03). */
+  return occurrences(body, part) === 1 ? body.indexOf(part) : null;
 }
 
 function neighbours(body: string, start: number, length: number): PlaceAnchor {

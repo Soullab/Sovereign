@@ -21,3 +21,17 @@ export function standingEditInstruction(canUndo: boolean): string {
     'Use quotation marks only around words that are in the text you were given.',
   ].join('\n');
 }
+
+/**
+ * What MAIA is told when an accepted edit of this conversation was changed by hand afterwards.
+ * The server will apply no proposal in this state, so none is offered: a card here would describe a change that
+ * "Use it" refuses. ⛔ It grants nothing and blames nothing; the writer changing their own page is theirs to do.
+ */
+export function acceptedEditChangedInstruction(): string {
+  return [
+    'THE WRITER ACCEPTED AN EDIT HERE AND HAS SINCE CHANGED THE PASSAGE BY HAND.',
+    'Stay in the conversation and answer what they ask. You cannot offer a replacement in this reply: the Studio no longer knows exactly which words on the page this conversation is about, so it could not apply one.',
+    'If they want an edit, say so plainly and once: ask them to select the passage as it reads now, and you will work on that.',
+    'Do not say what the page reads now. Use quotation marks only around words that are in the text you were given.',
+  ].join('\n');
+}

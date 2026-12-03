@@ -89,6 +89,8 @@ export type EditorialAssemblyResult =
        * or, when an edit the writer accepted in this conversation stands on the page, that edit's wording.
        */
       readonly locusText: string;
+      /** An accepted edit stands in the record but not on the page as put: the server applies nothing here. */
+      readonly acceptedEditChangedByHand?: true;
       /** Set only when an accepted edit of this chain stands on the page (checked exactly once). */
       readonly standing?: { readonly versionId: string; readonly canUndo: boolean };
       readonly locusScopeKind: LocusScopeKind | null;
@@ -236,7 +238,8 @@ export async function assembleEditorialCognition(
    * ⛔ Application order, never succession order: a later sibling version is not a later edit.
    * ⭐ Asked whether or not the original's characters are still found: an accepted edit usually still CONTAINS the
    * original words ("slowly," became "slowly, boat by boat,"), and the page then reads the edit, not the original.
-   * When no accepted edit stands on the page, the original law is untouched.
+   * When no accepted edit stands in the RECORD, the original law is untouched. When one stands in the record but
+   * not on the page, see `standingGone` below.
    * ⛔ A failed read establishes nothing. The chain's locus is immutable and is not rebound here. */
   let recovery: Awaited<ReturnType<typeof readApplicationRecovery>> = null;
   if (projected) {
@@ -251,16 +254,17 @@ export async function assembleEditorialCognition(
   const appliedStands = Boolean(standingVersion && standingSurround && recovery?.atItsPlace !== false);
   /* ⛔ An accepted edit stands in the record but NOT on the page (changed by hand, or not where it was put). The page
      then reads neither that edit nor, as the passage, the original, even where the original's characters survive
-     inside a hand-changed edit. MAIA is told only that the writer has changed it since, and is given no surround
-     taken around the wrong words (review 2026-12-03). The server refuses "Use it" in the same state. */
-  const standingGone = Boolean(recovery && !recovery.undone && projected && !appliedStands);
+     inside a hand-changed edit. MAIA is told that what the page reads there is not established (never that it does
+     or does not read the original: the writer may have typed the original back), is given no surround taken around
+     the wrong words, and may not propose: the server refuses "Use it" in the same state (review 2026-12-03). */
+  const standingGone = Boolean(recovery && !recovery.undone && standingVersion && projected && !appliedStands);
   const surround = appliedStands ? standingSurround : standingGone ? null : originalSurround;
 
   const participation = editorialCandidates({
     locus: { chainId, originalText: locus.expectedText,
       /* The passage on the page is the standing version, even where the original's characters survive inside it. */
       ...(appliedStands && standingVersion ? { presentNow: false, standingVersionId: standingVersion.id }
-        : standingGone ? { presentNow: false }
+        : standingGone ? { acceptedEditChangedByHand: true as const }
         : presentNow === undefined ? {} : { presentNow }) },
     surround,
     turns, versions, insights, directions, bindings, declaredAct,
@@ -281,6 +285,7 @@ export async function assembleEditorialCognition(
     locusText: appliedStands && standingVersion ? standingVersion.wording : locus.expectedText,
     ...(appliedStands && standingVersion && recovery
       ? { standing: { versionId: standingVersion.id, canUndo: recovery.canUndo } } : {}),
+    ...(standingGone ? { acceptedEditChangedByHand: true as const } : {}),
     locusScopeKind: locus.locusScopeKind ?? null,
     authorSample: surround ? `${surround.before}\n${surround.after}` : '',
     /* ⭐ From the history already read — strictly before the current turn. */
