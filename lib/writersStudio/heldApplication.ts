@@ -10,7 +10,8 @@
  *
  * The rule:
  *  1. Leaving a conversation (same section) whose edit can be undone: THAT one is held.
- *  2. Otherwise the held one is let go only if the incoming conversation brings its own working Undo, or IS the held one.
+ *  2. Otherwise, when the incoming conversation has a live accepted edit, the held one is let go only if the incoming
+ *     one brings its own working Undo, IS the held one, or is in another section.
  *  3. Otherwise it stays as it was.
  *
  * Pure. The server remains the judge of whether an Undo is admitted; this decides only what stays reachable.
@@ -29,9 +30,11 @@ export function nextHeldApplication<T extends HeldCandidate>(input: {
 }): T | null {
   const { previous, incoming, held } = input;
   if (previous && previous.threadId !== incoming.threadId
-    && Boolean(previous.targetSectionId) && previous.targetSectionId === incoming.targetSectionId
-    && undoable(previous)) return previous;
+    && previous.targetSectionId === incoming.targetSectionId && undoable(previous)) return previous;
   if (incoming.application && !incoming.application.undone
-    && (undoable(incoming) || held?.threadId === incoming.threadId)) return null;
+    && (undoable(incoming) || held?.threadId === incoming.threadId
+      /* A held conversation is shown as "earlier, about the previous wording" of THIS passage's section. Beside a
+         conversation in another section that is untrue, so it is let go there, as it always was. */
+      || (held !== null && held.targetSectionId !== incoming.targetSectionId))) return null;
   return held;
 }

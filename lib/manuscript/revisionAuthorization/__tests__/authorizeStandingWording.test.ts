@@ -77,7 +77,7 @@ test('NEGATIVE: the same page with no accepted edit is the original law (it find
   expect(await against()).toBe(ORIGINAL);
 });
 
-test('⛔ it stands in the record but the Work does not read it: the original law decides, and refuses when absent', async () => {
+test('⛔ it stands in the record but the Work does not read it: refused', async () => {
   state = { text: page('The harbour stirred,'), applications: [accepted(FIRST)], existing: [] };
   expect(await against()).toBe('refused:expected_text_absent');
 });
@@ -123,7 +123,18 @@ describe('the place, not only the characters', () => {
 
   test('⛔ the accepted edit was changed by hand so only the ORIGINAL words survive inside it: refused, not half-replaced', async () => {
     state = { text: page('The harbour woke slowly, boat after boat,'), applications: [accepted(FIRST)], existing: [] };
-    expect(await against()).toBe('refused:expected_text_ambiguous');
+    expect(await against()).toBe('refused:expected_text_absent');
+    expect(calls.some((c) => c.sql.includes('INSERT INTO'))).toBe(false);
+  });
+
+  test('a typo fixed right beside the accepted edit does not disturb it (review 2026-12-03)', async () => {
+    state = { text: page(FIRST).replace('and the salt', 'and then the salt'), applications: [accepted(FIRST)], existing: [] };
+    expect(await against()).toBe(FIRST);
+  });
+
+  test('⛔ the member put the original back by hand while an accepted edit stands in the record: refused, the conversation no longer matches the page', async () => {
+    state = { text: page(ORIGINAL), applications: [accepted(SECOND, { before_body: page(ORIGINAL) })], existing: [] };
+    expect(await against()).toBe('refused:expected_text_absent');
   });
 
   test('⛔ every edit undone, then the passage rewritten and the original words left once elsewhere: refused', async () => {

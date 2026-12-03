@@ -2,7 +2,7 @@
  * Where a passage sits (founder 2026-12-03: identical words elsewhere are never mistaken for it).
  * ⛔ What must be ABSENT: any acceptance of words that are not in the slot the applied edit wrote into.
  */
-import { ANCHOR_SPAN, anchorOfSlot, readsAtAnchor, uniqueIndex } from '../placeAnchor';
+import { ANCHOR_SPAN, anchorOfSlot, placedAfter, placedBefore, readsAtAnchor, slotIndexNow, standsInPlace, uniqueIndex } from '../placeAnchor';
 
 const ORIGINAL = 'The harbour woke slowly,';
 const WORDING = 'The harbour woke, boat by boat,';
@@ -60,4 +60,59 @@ test('no anchor from a snapshot that does not hold the replaced text exactly onc
   expect(anchorOfSlot(before, 'not there')).toBeNull();
   expect(anchorOfSlot(`${ORIGINAL} ${ORIGINAL}`, ORIGINAL)).toBeNull();
   expect(uniqueIndex(before, '')).toBeNull();
+});
+
+/* Review 2026-12-03: neighbours alone were both too strict (a typo beside the passage broke it) and too loose. */
+describe('standsInPlace: alignment first, then neighbours', () => {
+  const placed = placedAfter(before, ORIGINAL, WORDING)!;
+  const now = page(WORDING);
+
+  test('the snapshot it reads is the section as the edit left it', () => {
+    expect(placed).toEqual({ snapshot: now, slotStart: before.indexOf(ORIGINAL) });
+    expect(placedBefore(before, ORIGINAL)).toEqual({ snapshot: before, slotStart: before.indexOf(ORIGINAL) });
+    expect(placedAfter(before, 'not there', WORDING)).toBeNull();
+  });
+
+  test('untouched: in place', () => {
+    expect(standsInPlace(now, WORDING, placed)).toBe(true);
+  });
+
+  test.each([
+    ['a typo fixed right after the passage', now.replace('and the salt', 'and then the salt')],
+    ['a word changed right before the passage', now.replace('long time.', 'long while.')],
+    ['a line added far above', `A new opening line. ${now}`],
+    ['a line added far below', `${now} A new closing line.`],
+  ])('one stretch of change that does not touch the slot (%s): still in place', (_n, body) => {
+    expect(slotIndexNow(placed.snapshot, placed.slotStart, WORDING.length, body)).toBe(body.indexOf(WORDING));
+    expect(standsInPlace(body, WORDING, placed)).toBe(true);
+  });
+
+  test('changes on BOTH sides, neither beside the passage: placed by its neighbours', () => {
+    const body = `A new opening line. ${now} A new closing line.`;
+    expect(slotIndexNow(placed.snapshot, placed.slotStart, WORDING.length, body)).toBeNull();
+    expect(standsInPlace(body, WORDING, placed)).toBe(true);
+  });
+
+  test('⛔ the slot rewritten by hand and the same words once elsewhere: not in place', () => {
+    const body = `${page('The harbour stirred,')} Much later she wrote: ${WORDING} and stopped.`;
+    expect(standsInPlace(body, WORDING, placed)).toBe(false);
+  });
+
+  test('⛔ the original sought after every edit was undone, the slot rewritten, the original once elsewhere: not in place', () => {
+    const body = `${page('The harbour stirred,')} As she once wrote: ${ORIGINAL} no more.`;
+    expect(standsInPlace(body, ORIGINAL, placedBefore(before, ORIGINAL)!)).toBe(false);
+  });
+
+  test.each([['absent', page('The harbour stirred,')], ['twice', `${now} ${WORDING}`]])('⛔ %s: not in place', (_n, body) => {
+    expect(standsInPlace(body, WORDING, placed)).toBe(false);
+  });
+
+  test('⚠️ KNOWN LIMIT, recorded not hidden: changes surround the slot and its neighbours recur (a refrain)', () => {
+    const line = (w: string) => `She said: the river runs ${w}.\n`;
+    const snap = `He heard it.\n${line('cold')}${line('warm')}${line('go')}`;
+    const refrain = placedBefore(snap, 'cold')!;
+    const body = `He heard it.\n${line('deep')}${line('cold')}${line('go')}`;
+    /* The writer moved "cold" to the second line by hand. Text alone cannot tell that from the passage moving. */
+    expect(standsInPlace(body, 'cold', refrain)).toBe(true);
+  });
 });

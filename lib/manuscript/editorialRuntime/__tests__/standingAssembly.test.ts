@@ -74,6 +74,16 @@ test('⛔ the wording is on the page once but NOT where the edit put it: nothing
   expect(r.text).not.toContain('it now reads version');
 });
 
+test('⛔ a standing edit changed by hand so only the ORIGINAL words survive inside it: MAIA is not told the page reads the original', async () => {
+  fakeProjected.mockResolvedValue({ body: page('The harbour woke slowly, boat after boat,') });
+  fakeRecovery.mockResolvedValue(recovery('v1', { atItsPlace: false, canUndo: false }));
+  const r = await assemble();
+  expect(r.standing).toBeUndefined();
+  expect(r.text).toContain('The manuscript NO LONGER reads exactly this wording: the writer has changed it since.');
+  expect(r.text).not.toContain('The manuscript reads exactly this wording now.');
+  expect(r.authorSample).toBe('');
+});
+
 test('the place not known (an application older than snapshots): exact-once decides, as before', async () => {
   fakeProjected.mockResolvedValue({ body: page(SECOND) });
   fakeRecovery.mockResolvedValue(recovery('v2'));   // no atItsPlace field

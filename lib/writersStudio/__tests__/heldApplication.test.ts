@@ -23,6 +23,15 @@ it('an incoming conversation that brings its own working Undo replaces the held 
   expect(nextHeldApplication({ previous: t('b'), incoming: t('c', canUndo), held: t('a', canUndo) })).toBeNull();
 });
 
+it('an incoming conversation in ANOTHER section lets the held one go, as before: it is not that passage’s earlier wording', () => {
+  expect(nextHeldApplication({ previous: null, incoming: t('c', pastUndo, 's2'), held: t('a', canUndo) })).toBeNull();
+});
+
+it('a previous conversation with no section recorded is held beside another with none, as before', () => {
+  const a = { threadId: 'a', targetSectionId: null, application: canUndo };
+  expect(nextHeldApplication({ previous: a, incoming: { threadId: 'b', targetSectionId: null }, held: null })).toBe(a);
+});
+
 it('binding the held conversation itself takes it off the side', () => {
   expect(nextHeldApplication({ previous: t('b'), incoming: t('a', pastUndo), held: t('a', canUndo) })).toBeNull();
 });

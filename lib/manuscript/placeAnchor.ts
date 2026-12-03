@@ -1,20 +1,29 @@
 /**
- * WHERE a passage sits, so identical words elsewhere are never mistaken for it.
+ * WHERE a passage sits, so identical words elsewhere are not taken for it.
  *
  * Founder 2026-12-03: "A writer must be able to trust that MAIA is working on the exact passage they intended."
  *
  * The exact-once law says WHICH characters; it cannot say WHERE. If the writer rewrites the passage by hand and the
  * same words happen to stand once somewhere else in the section, exact-once alone would take that other place for the
  * passage. A recovery snapshot knows better: it holds the section as it was when an edit of this conversation was
- * applied, so the few characters on either side of the passage's slot are known. Those are the anchor.
+ * applied, with the passage at a known offset (its "slot").
  *
- * ⛔ An anchor only ever REFUSES. It never chooses between two occurrences and never locates a passage that the
- * exact-once law has not already located. A passage found once whose neighbours are not the anchor's is not the
- * passage, and nothing is replaced.
- * ⛔ Deliberately strict: a hand edit within ANCHOR_SPAN characters of the passage also fails the anchor. The writer
- * is then asked to select the passage again, which is recoverable; replacing the wrong words is not.
- * ⚠️ A conversation with no applied edit has no snapshot and therefore no anchor: its original passage is still held
- * by exact-once alone. Closing that needs the place recorded when the conversation opens (a schema change).
+ * Two readings of the snapshot, in this order:
+ *  1. ALIGNMENT. If everything the writer has changed since lies in one stretch that does not touch the slot, the
+ *     slot's position now is known exactly, and the passage is there. A typo fixed right beside the passage is such
+ *     a change, and does not disturb it.
+ *  2. NEIGHBOURS. If the changes surround the slot (before AND after it), alignment cannot place it. Then the few
+ *     characters on either side of the slot must still be the passage's neighbours.
+ *
+ * ⛔ This only ever REFUSES. It never chooses between two occurrences and never locates a passage the exact-once law
+ * has not already located.
+ * ⚠️ NOT A PROOF. "The writer rewrote the passage and typed the same words elsewhere" and "the writer inserted text
+ * before the passage" can be the same change to the text. Where changes surround the slot and its neighbours recur
+ * (a refrain, a list), reading 2 can still accept identical words. Closing that needs the place tracked through the
+ * writer's own edits, which the Studio does not record.
+ * ⚠️ A conversation with no applied edit has no snapshot at all: its original passage is held by exact-once alone, and
+ * a first "Use it" on the wrong occurrence would then anchor the wrong slot. Closing that needs the place recorded
+ * when the conversation opens (a schema change).
  *
  * Pure: no database, no clock. Offsets are UTF-16 code units throughout, on both sides of every comparison.
  */
@@ -56,4 +65,45 @@ export function readsAtAnchor(body: string, wording: string, anchor: PlaceAnchor
      is not a change to the passage's neighbours, so the anchor is compared as far as it reaches and no further.
      ⚠️ At the edge itself the anchor on that side is empty and says nothing; the other side still must hold. */
   return now.left.endsWith(anchor.left) && now.right.startsWith(anchor.right);
+}
+
+/**
+ * Where a slot of `snapshot` is in `body` now, when one stretch of change that does not touch it accounts for every
+ * difference. Null when the slot was touched, or when the changes surround it.
+ */
+export function slotIndexNow(snapshot: string, slotStart: number, slotLength: number, body: string): number | null {
+  const limit = Math.min(snapshot.length, body.length);
+  let prefix = 0;
+  while (prefix < limit && snapshot.charCodeAt(prefix) === body.charCodeAt(prefix)) prefix += 1;
+  let suffix = 0;
+  while (suffix < limit - prefix
+    && snapshot.charCodeAt(snapshot.length - 1 - suffix) === body.charCodeAt(body.length - 1 - suffix)) suffix += 1;
+  if (slotStart + slotLength <= prefix) return slotStart;
+  if (slotStart >= snapshot.length - suffix) return slotStart + (body.length - snapshot.length);
+  return null;
+}
+
+/** A snapshot of the section with the passage at a known offset. */
+export interface PlacedPassage { readonly snapshot: string; readonly slotStart: number }
+
+/** The section as an application LEFT it, with the wording it wrote in its slot. Null if the snapshot cannot place it. */
+export function placedAfter(beforeBody: string, replaced: string, wording: string): PlacedPassage | null {
+  const at = uniqueIndex(beforeBody, replaced);
+  return at === null ? null
+    : { snapshot: beforeBody.slice(0, at) + wording + beforeBody.slice(at + replaced.length), slotStart: at };
+}
+
+/** The section as it was just BEFORE an application, with the text it was about to replace in its slot. */
+export function placedBefore(beforeBody: string, replaced: string): PlacedPassage | null {
+  const at = uniqueIndex(beforeBody, replaced);
+  return at === null ? null : { snapshot: beforeBody, slotStart: at };
+}
+
+/** Does `body` read `wording` exactly once, in the slot `placed` knows? Alignment first, then neighbours. */
+export function standsInPlace(body: string, wording: string, placed: PlacedPassage): boolean {
+  const at = uniqueIndex(body, wording);
+  if (at === null) return false;
+  const known = slotIndexNow(placed.snapshot, placed.slotStart, wording.length, body);
+  if (known !== null) return at === known;
+  return readsAtAnchor(body, wording, neighbours(placed.snapshot, placed.slotStart, wording.length));
 }

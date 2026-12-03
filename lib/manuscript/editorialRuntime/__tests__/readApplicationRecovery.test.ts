@@ -71,10 +71,17 @@ describe('the standing wording counts only where the edit put it', () => {
       `Morning came. The harbour stirred, and the salt caught the light. Later: ${WORDING} again.`],
     ['changed by hand and gone', 'Morning came. The harbour stirred, and the salt caught the light.'],
     ['on the page twice', `${AFTER} ${WORDING}`],
-    ['its neighbours were changed by hand', `Morning broke. ${WORDING} and the salt caught the light.`],
   ])('⛔ %s: not at its place, and Undo is not offered', async (_n, text) => {
     db([app('a1', 'v1', 6)], { ...PAGE, text });
     expect(await readApplicationRecovery('m1', 'th1')).toMatchObject({ canUndo: false, atItsPlace: false });
+  });
+
+  test.each([
+    ['a word changed right before it', `Morning broke. ${WORDING} and the salt caught the light.`],
+    ['a typo fixed right after it', `Morning came. ${WORDING} and then the salt caught the light.`],
+  ])('a hand change BESIDE the passage (%s) leaves it at its place', async (_n, text) => {
+    db([app('a1', 'v1', 6)], { ...PAGE, text });
+    expect(await readApplicationRecovery('m1', 'th1')).toMatchObject({ atItsPlace: true });
   });
 
   test('a change far from the passage leaves it at its place', async () => {

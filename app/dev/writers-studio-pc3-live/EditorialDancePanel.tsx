@@ -379,8 +379,8 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
   const conversation = props.thread?.turns ?? [];
   // Step 3: MAIA's latest turn is shown as the option card, not repeated above it.
   const optionApplied = Boolean(props.appliedVersionId && props.onUndo);
-  /* ⛔ Undo is shown only when the server offers it for this conversation's edit (founder 2026-12-03). The control was
-     shown whenever an edit was applied, and did nothing when Undo was no longer available. */
+  /* ⛔ Undo is shown only when the server offers it for this conversation's edit. This is the NON-stage card, which
+     the product does not currently mount; the control the product shows is gated in CraftsmansTableR1.tsx. */
   const optionUndoable = optionApplied && props.thread?.application?.undone === false
     && props.thread.application.canUndo === true;
   /* Step 3: "Use this" is one act. The writer's version is MAIA's wording, saved by

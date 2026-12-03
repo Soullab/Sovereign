@@ -1,7 +1,7 @@
 import { transaction, query } from '@/lib/db/postgres';
 import { saveSectionInTransaction } from '@/lib/manuscript/sections/saveSection';
 import { splitStoredSection } from '@/lib/manuscript/sections/sectionProjection';
-import { anchorOfSlot, readsAtAnchor } from '@/lib/manuscript/placeAnchor';
+import { placedAfter, standsInPlace } from '@/lib/manuscript/placeAnchor';
 import { newestApplicationOf, standingApplicationOf, type AcceptedApplication } from './standingApplication';
 
 export interface ApplicationRecovery {
@@ -98,8 +98,8 @@ export async function readApplicationRecovery(memberId: string, threadId: string
     const row = page.rows[0];
     const split = row ? splitStoredSection(row.text, row.heading) : null;
     bodyStands = Boolean(base !== null && row && split && split.body === row.after_body);
-    const anchor = row ? anchorOfSlot(row.before_body, row.replaced) : null;
-    atItsPlace = Boolean(row && split && anchor && readsAtAnchor(split.body, row.formulation, anchor));
+    const placed = row ? placedAfter(row.before_body, row.replaced, row.formulation) : null;
+    atItsPlace = Boolean(row && split && placed && standsInPlace(split.body, row.formulation, placed));
   }
   return { authorizationId: standing.application.authorizationId, versionId: standing.application.versionId,
     resultingVersion: standing.application.resultingVersion, undone: false,

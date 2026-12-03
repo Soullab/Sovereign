@@ -33,7 +33,8 @@ export interface ConversationForPassage {
 export function standingAppliedWording(thread: ConversationForPassage | null | undefined): string | null {
   const application = thread?.application;
   /* ⛔ The server read the page and the wording is NOT where the edit put it (changed by hand, or identical words
-     elsewhere): nothing stands, exactly as the server will decide on "Use it". */
+     elsewhere): it is not treated as the passage here. The server refuses "Use it" in that state; it does not fall
+     back to the original, so a card shown then describes a change that will be refused, with the reason given. */
   if (!thread || !application || application.undone || application.atItsPlace === false) return null;
   const version = thread.versions.find((candidate) => candidate.id === application.versionId);
   return version && version.wording.length > 0 ? version.wording : null;

@@ -249,12 +249,18 @@ export async function assembleEditorialCognition(
   /* ⛔ Once on the page is not enough: it must be where the edit put it (`placeAnchor.ts`). Identical words elsewhere in
      the section are not the passage, and MAIA is not told the page reads the version. */
   const appliedStands = Boolean(standingVersion && standingSurround && recovery?.atItsPlace !== false);
-  const surround = appliedStands ? standingSurround : originalSurround;
+  /* ⛔ An accepted edit stands in the record but NOT on the page (changed by hand, or not where it was put). The page
+     then reads neither that edit nor, as the passage, the original, even where the original's characters survive
+     inside a hand-changed edit. MAIA is told only that the writer has changed it since, and is given no surround
+     taken around the wrong words (review 2026-12-03). The server refuses "Use it" in the same state. */
+  const standingGone = Boolean(recovery && !recovery.undone && projected && !appliedStands);
+  const surround = appliedStands ? standingSurround : standingGone ? null : originalSurround;
 
   const participation = editorialCandidates({
     locus: { chainId, originalText: locus.expectedText,
       /* The passage on the page is the standing version, even where the original's characters survive inside it. */
       ...(appliedStands && standingVersion ? { presentNow: false, standingVersionId: standingVersion.id }
+        : standingGone ? { presentNow: false }
         : presentNow === undefined ? {} : { presentNow }) },
     surround,
     turns, versions, insights, directions, bindings, declaredAct,
