@@ -193,7 +193,7 @@ jest.mock('@/lib/writersStudio/rebuild/relationshipOrchestration',()=>({
     const original=locate(thread.locusText,'original_locus');
     if(original)return original;
     const app=thread.application;
-    if(!app||app.undone)return null;   // the real rule since 2026-12-02 (founder: "Yes, keep it")
+    if(!app||app.undone||app.canUndo!==true)return null;
     const version=thread.versions?.find(item=>item.id===app.versionId);
     return version?locate(version.wording,'active_application'):null;
   }

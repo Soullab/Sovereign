@@ -153,17 +153,8 @@ function exactReturnBinding(
  * The original locus remains the first authority when it still appears once.
  * After an explicit Apply, the original may correctly be absent. In that case
  * only the server-owned current application may nominate a replacement: it
- * must be live (not undone), must name an exact saved version in this protected
+ * must still be undoable, must name an exact saved version in this protected
  * thread, and that exact wording must appear once in the current section.
- * Founder ruling 2026-12-02 ("Yes, keep it"): it need NOT still be undoable.
- * A writer who stays, and the server's own rule for what "Use it" replaces, do
- * not require that.
- * ⚠️ This is the RESOLVER only (correction, review 2026-12-02). The Studio's
- * automatic reopening of a conversation on return is decided earlier, in the
- * controller's return-candidate effect, which still reopens only a conversation
- * whose accepted edit is undoable, and otherwise reopens nothing, silently.
- * That gate is unchanged and awaits its own ruling; until then this branch is
- * reached only through an explicit bind.
  * Head/latest versions, URL state, prose similarity and client memory confer
  * no return authority.
  */
@@ -175,7 +166,7 @@ export function resolveEditorialReturnBinding(
   if (original) return original;
 
   const application = thread.application;
-  if (!application || application.undone) return null;
+  if (!application || application.undone || application.canUndo !== true) return null;
   const appliedVersion = exactVersion(thread, application.versionId);
   if (!appliedVersion) return null;
   return exactReturnBinding(liveText, appliedVersion.wording, 'active_application');
