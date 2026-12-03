@@ -1,6 +1,7 @@
 import { transaction, query } from '@/lib/db/postgres';
 import { saveSectionInTransaction } from '@/lib/manuscript/sections/saveSection';
 import { splitStoredSection } from '@/lib/manuscript/sections/sectionProjection';
+import { newestApplicationOf, standingApplicationOf, type AcceptedApplication } from './standingApplication';
 
 export interface ApplicationRecovery {
   authorizationId: string; versionId: string; resultingVersion: number;
@@ -31,12 +32,20 @@ export function undoBaseVersion(state: UndoVersionState): number | null {
   return state.currentVersion;
 }
 
+/**
+ * The conversation's application as its reader should see it.
+ *
+ * Founder ruling 2026-12-02: Undo steps back through a conversation's accepted edits, most recent first. So this returns
+ * the application that STANDS (the newest not undone; `standingApplication.ts`), with whether it can be undone now. After
+ * a second edit is undone, the first is what stands and is offered for Undo in its turn. When nothing stands it returns
+ * the newest application, undone, as before. With at most one accepted edit this is exactly the earlier behaviour.
+ */
 export async function readApplicationRecovery(memberId: string, threadId: string): Promise<ApplicationRecovery | null> {
   const result = await query<{
     id: string; proposal_version_id: string; resulting_version: number;
-    undone_at: Date | null; current_version: number; has_snapshot: boolean;
+    undone_at: Date | null; undone_to_version: number | null; current_version: number; has_snapshot: boolean;
     last_idempotency_op: string | null; last_idempotency_response: unknown;
-  }>(`SELECT a.id, a.proposal_version_id, a.resulting_version, r.undone_at,
+  }>(`SELECT a.id, a.proposal_version_id, a.resulting_version, r.undone_at, r.resulting_version AS undone_to_version,
       d.version AS current_version, d.last_idempotency_op, d.last_idempotency_response,
       (r.authorization_id IS NOT NULL) AS has_snapshot
     FROM ask_threads t JOIN manuscript_revision_authorizations a
@@ -44,17 +53,46 @@ export async function readApplicationRecovery(memberId: string, threadId: string
     JOIN manuscript_working_drafts d ON d.id = a.draft_id AND d.member_id = a.member_id
     LEFT JOIN manuscript_application_recovery r ON r.authorization_id = a.id
     WHERE t.id = $1 AND t.member_id = $2 AND a.accepted_at IS NOT NULL
-    ORDER BY a.resulting_version DESC LIMIT 1`, [threadId, memberId]);
-  const row = result.rows[0];
-  const base = row ? undoBaseVersion({
-    currentVersion: Number(row.current_version),
-    resultingVersion: Number(row.resulting_version),
-    lastIdempotencyOp: row.last_idempotency_op,
-    lastIdempotencyResponse: row.last_idempotency_response,
-  }) : null;
-  return row ? { authorizationId: row.id, versionId: row.proposal_version_id,
-    resultingVersion: Number(row.resulting_version), undone: row.undone_at !== null,
-    canUndo: row.has_snapshot && row.undone_at === null && base !== null } : null;
+    ORDER BY a.resulting_version DESC`, [threadId, memberId]);
+  const first = result.rows[0];
+  if (!first) return null;
+  const applications: AcceptedApplication[] = result.rows.map((row) => ({
+    authorizationId: row.id, versionId: row.proposal_version_id,
+    resultingVersion: Number(row.resulting_version), hasSnapshot: row.has_snapshot,
+    undone: row.undone_at !== null,
+    undoneToVersion: row.undone_to_version === null ? null : Number(row.undone_to_version),
+  }));
+  const standing = standingApplicationOf(applications);
+  if (!standing) {
+    const newest = newestApplicationOf(applications)!;
+    return { authorizationId: newest.authorizationId, versionId: newest.versionId,
+      resultingVersion: newest.resultingVersion, undone: newest.undone, canUndo: false };
+  }
+  const base = undoBaseVersion({
+    currentVersion: Number(first.current_version),
+    resultingVersion: standing.settledAtVersion,
+    lastIdempotencyOp: first.last_idempotency_op,
+    lastIdempotencyResponse: first.last_idempotency_response,
+  });
+  /* ⭐ Undo is offered only when Undo would be admitted (review 2026-12-02): `undoApplication` also requires the
+     section to read exactly what this edit left (`after_body`). After a hand edit followed by a later accepted edit
+     and its Undo, the version can be right and the body not. ⛔ A read, not a lock: Undo itself is still the judge. */
+  let bodyStands = false;
+  if (standing.application.hasSnapshot && base !== null) {
+    const page = await query<{ after_body: string; text: string; heading: string | null }>(
+      `SELECT r.after_body, s.text, ms.heading
+         FROM manuscript_revision_authorizations a
+         JOIN manuscript_application_recovery r ON r.authorization_id = a.id
+         JOIN manuscript_draft_sections s ON s.id = a.target_section_id AND s.draft_id = a.draft_id
+         LEFT JOIN manuscript_sections ms ON ms.id = s.source_section_id
+        WHERE a.id = $1 AND a.member_id = $2`, [standing.application.authorizationId, memberId]);
+    const row = page.rows[0];
+    const split = row ? splitStoredSection(row.text, row.heading) : null;
+    bodyStands = Boolean(row && split && split.body === row.after_body);
+  }
+  return { authorizationId: standing.application.authorizationId, versionId: standing.application.versionId,
+    resultingVersion: standing.application.resultingVersion, undone: false,
+    canUndo: bodyStands };
 }
 export type RecoveryOutcome =
   | { kind: 'undone'; resultingVersion: number }
@@ -67,9 +105,9 @@ export type RecoveryOutcome =
 export async function undoApplication(memberId: string, authorizationId: string): Promise<RecoveryOutcome> {
   return transaction(async tx => {
     const result = await tx.query<{
-      id: string; work_id: string; draft_id: string; target_section_id: string; resulting_version: number;
+      id: string; proposal_chain_id: string; work_id: string; draft_id: string; target_section_id: string; resulting_version: number;
       before_body: string; after_body: string; undone_at: Date | null;
-    }>(`SELECT a.id, a.work_id, a.draft_id, a.target_section_id, a.resulting_version,
+    }>(`SELECT a.id, a.proposal_chain_id, a.work_id, a.draft_id, a.target_section_id, a.resulting_version,
         r.before_body, r.after_body, r.undone_at
       FROM manuscript_revision_authorizations a
       JOIN manuscript_application_recovery r ON r.authorization_id = a.id
@@ -78,6 +116,21 @@ export async function undoApplication(memberId: string, authorizationId: string)
     const a = result.rows[0];
     if (!a) return { kind: 'refused', reason: 'unknown_application' };
     if (a.undone_at) return { kind: 'refused', reason: 'already_undone' };
+    /* ⭐ MOST RECENT FIRST (founder ruling 2026-12-02). An edit may be undone only when every edit this conversation
+       accepted after it has already been undone. Then the draft should be where the newest of those undos left it,
+       not at this edit's own version. ⛔ A newer accepted edit that still stands refuses this one outright: undoing
+       underneath it would restore a body that no longer exists. The body check below is still the final word. */
+    const later = await tx.query<{ undone_at: Date | null; undone_to_version: number | null }>(
+      `SELECT r2.undone_at, r2.resulting_version AS undone_to_version
+         FROM manuscript_revision_authorizations a2
+         LEFT JOIN manuscript_application_recovery r2 ON r2.authorization_id = a2.id
+        WHERE a2.proposal_chain_id = $1 AND a2.member_id = $2 AND a2.accepted_at IS NOT NULL
+          AND a2.resulting_version > $3`, [a.proposal_chain_id, memberId, a.resulting_version]);
+    if (later.rows.some((row) => row.undone_at === null || row.undone_to_version === null)) {
+      return { kind: 'refused', reason: 'work_moved' };
+    }
+    const settledAtVersion = later.rows.reduce(
+      (newest, row) => Math.max(newest, Number(row.undone_to_version)), Number(a.resulting_version));
     const draft = await tx.query<{
       version: number; last_idempotency_op: string | null; last_idempotency_response: unknown;
     }>(
@@ -87,7 +140,7 @@ export async function undoApplication(memberId: string, authorizationId: string)
     const current = draft.rows[0];
     const baseVersion = current ? undoBaseVersion({
       currentVersion: Number(current.version),
-      resultingVersion: Number(a.resulting_version),
+      resultingVersion: settledAtVersion,
       lastIdempotencyOp: current.last_idempotency_op,
       lastIdempotencyResponse: current.last_idempotency_response,
     }) : null;

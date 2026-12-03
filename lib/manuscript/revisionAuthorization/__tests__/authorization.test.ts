@@ -114,6 +114,46 @@ describe('⭐⭐ the guard is resolved from the WORK, never copied from the chai
     expect(resolveGuard(CHAIN, moved)).toEqual({ ok: false, reason: 'expected_text_absent' });
   });
 
+  /* Founder ruling 2026-12-02: when an accepted edit of the chain stands, the next permission is against its wording. */
+  describe('a standing accepted wording', () => {
+    const STANDS = { ...READING, textAtTarget: 'He was there, held, and the river ran.' };
+
+    test('the permission is against the standing wording, found exactly once in the reading', () => {
+      const g = resolveGuard(CHAIN, STANDS, ', held');
+      expect(g.ok).toBe(true);
+      if (!g.ok) return;
+      const a = authorize({
+        id: 'a2', memberId: 'm1', chain: CHAIN, versions: VERSIONS,
+        versionId: 'v2', proof: g.proof, authorizedAt: '2026-12-02T11:00:00.000Z',
+      });
+      expect(a.ok).toBe(true);
+      if (a.ok) expect(a.authorization.guard).toMatchObject({ expectedText: ', held', baseVersion: 41, targetSectionId: 's1' });
+    });
+
+    test('NEGATIVE: without it, the same reading refuses exactly as before', () => {
+      expect(resolveGuard(CHAIN, STANDS)).toEqual({ ok: false, reason: 'expected_text_absent' });
+    });
+
+    test('⛔ a standing wording the page does not read refuses', () => {
+      expect(resolveGuard(CHAIN, STANDS, ', steady')).toEqual({ ok: false, reason: 'expected_text_absent' });
+    });
+
+    test('⛔ a standing wording the page reads twice refuses', () => {
+      expect(resolveGuard(CHAIN, { ...READING, textAtTarget: 'a, held b, held c' }, ', held'))
+        .toEqual({ ok: false, reason: 'expected_text_ambiguous' });
+    });
+
+    test('⛔ an empty standing wording is refused, never ignored', () => {
+      expect(resolveGuard(CHAIN, READING, '')).toEqual({ ok: false, reason: 'malformed' });
+    });
+
+    test('⛔ it changes only which characters are sought: another Work, draft or section still refuses', () => {
+      for (const other of [{ workId: 'w2' }, { draftId: 'd9' }, { sectionId: 's9' }]) {
+        expect(resolveGuard(CHAIN, { ...STANDS, ...other }, ', held').ok).toBe(false);
+      }
+    });
+  });
+
   test('⭐ ambiguity refuses — a permission that cannot say WHICH is not one', () => {
     const twice = { ...READING, textAtTarget: 'a, fixated b, fixated c' };
     expect(resolveGuard(CHAIN, twice)).toEqual({ ok: false, reason: 'expected_text_ambiguous' });
