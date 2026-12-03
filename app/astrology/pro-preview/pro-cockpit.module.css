@@ -181,6 +181,37 @@
   /* The header wraps here, so sharing returns to the flow beneath it. */
   .sharePopover { position: static; width: auto; max-height: none; border-radius: 0; box-shadow: none; border-width: 0 0 1px; }
 }
+/* MAIA open on a chart under 900px (M4): the wheel stays pinned above the conversation, so a
+   highlight and the answer that explains it are on screen together. Only the wheel is pinned;
+   its layer controls and planet buttons step aside (a planet can still be tapped on the wheel).
+   The Traditional | Elemental switch stays, beside the way to tuck the wheel away. */
+.pinToggle { display: none; }
+@media (max-width: 900px) {
+  .withMaia .rail { position: static; }
+  .withMaia .stage {
+    position: sticky; top: 0; z-index: 6;
+    padding: 4px 10px 6px;
+    background: #0c1119;
+    border-bottom: 1px solid var(--line);
+    box-shadow: 0 10px 22px rgba(0, 0, 0, .45);
+  }
+  .withMaia .layers, .withMaia .bodies { display: none; }
+  .withMaia .wheelSwitch { justify-content: flex-start; padding: 2px 0 0; }
+  .withMaia .wheelSwitch .segment button { padding: 4px 10px; }
+  .withMaia .wheelHold { max-width: 34svh; margin: 0 auto; }
+  .withMaia .wheelHold p:not([role]) { display: none; }
+  .withMaia .wheelHold.wheelTucked { display: none; }
+  .withMaia .pinToggle {
+    display: flex; width: fit-content; align-items: center; gap: 5px; margin-left: auto;
+    font-size: .76rem; background: transparent; border: 1px solid var(--line-soft); border-radius: 6px;
+    padding: 4px 9px; color: var(--ink-soft);
+  }
+  .withMaia .pinToggle[aria-expanded="true"] { position: absolute; top: 6px; right: 10px; z-index: 1; background: #0c1119; }
+}
+/* A small phone: the way to tuck the wheel keeps its arrow and its name for screen readers, so it never covers the switch. */
+@media (max-width: 420px) {
+  .withMaia .pinToggle[aria-expanded="true"] span { display: none; }
+}
 @media (max-width: 600px) {
   /* A phone header gets to the wheel sooner. The preview badge stays: it is a claim, not decoration. */
   .statusBar { gap: 8px; padding: 8px 12px; }

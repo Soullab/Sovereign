@@ -93,6 +93,8 @@ interface SacredHouseWheelProps {
   // Optional: select a house (Pro's conversation with MAIA). Absent elsewhere, so other pages are unchanged.
   onHouseSelect?: (house: number) => void;
   selectedHouse?: number | null;
+  // Optional: size the wheel to its width, without the full-page minimum height (Pro's main wheel). Absent elsewhere.
+  fitToWidth?: boolean;
 }
 
 // Spiralogic Spiral Order - House 1 at 12 o'clock (top of wheel)
@@ -304,6 +306,7 @@ export function SacredHouseWheel({
   transitAspects = [],
   onHouseSelect,
   selectedHouse = null,
+  fitToWidth = false,
 }: SacredHouseWheelProps) {
   // Select house order based on layout mode
   const houseOrder = layoutMode === 'traditional' ? traditionalOrder : spiralogicOrder;
@@ -518,7 +521,7 @@ export function SacredHouseWheel({
   };
 
   return (
-    <div className={`relative ${className}`} style={{ minHeight: '1280px' }}>
+    <div className={`relative ${className}`} style={fitToWidth ? undefined : { minHeight: '1280px' }}>
       {/* Central holoflower overlay - Sacred geometry */}
       <img
         src="/holoflower.svg"

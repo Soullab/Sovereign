@@ -151,6 +151,8 @@ function Cockpit({ verifiedSessionMemberId, helpEnabled }: { verifiedSessionMemb
   // Width of the wheel column in px, set by dragging the divider; null = the default split.
   // Remembered in this browser only: it is a layout preference, nothing about a chart.
   const [stageWidth, setStageWidth] = useState<number | null>(null);
+  // Under 900px, with MAIA open, the wheel is pinned above the conversation (M4). The member may tuck it away.
+  const [wheelTucked, setWheelTucked] = useState(false);
   const bodyRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     try {
@@ -877,7 +879,7 @@ function Cockpit({ verifiedSessionMemberId, helpEnabled }: { verifiedSessionMemb
         </section>
       )}
 
-      <div className={cockpit.body} ref={bodyRef}
+      <div className={`${cockpit.body} ${dockOpen && privateChart ? cockpit.withMaia : ''}`} ref={bodyRef}
         style={stageWidth ? { gridTemplateColumns: `${RAIL_WIDTH}px ${stageWidth}px 9px minmax(0, 1fr)` } : undefined}>
         <nav className={cockpit.rail} aria-label="Tools">
           {tools.map((tool, index) => {
@@ -896,6 +898,14 @@ function Cockpit({ verifiedSessionMemberId, helpEnabled }: { verifiedSessionMemb
         <section id="the-chart" className={cockpit.stage} aria-labelledby="studio-title">
           {privateChart ? (
             <>
+              {dockOpen && (
+                <button type="button" className={cockpit.pinToggle} aria-expanded={!wheelTucked} aria-controls="the-chart-wheel"
+                  aria-label={wheelTucked ? 'Show the wheel' : 'Hide the wheel'}
+                  onClick={() => setWheelTucked((tucked) => !tucked)}>
+                  {wheelTucked ? <ChevronDown size={15} aria-hidden="true" /> : <ChevronUp size={15} aria-hidden="true" />}
+                  <span>{wheelTucked ? 'Show the wheel' : 'Hide the wheel'}</span>
+                </button>
+              )}
               <div className={cockpit.layers} aria-label="Chart layers">
                 <button aria-pressed={showAspects} onClick={() => setShowAspects((s) => !s)}>
                   {showAspects ? <Eye size={15} /> : <EyeOff size={15} />} Aspects
@@ -920,6 +930,7 @@ function Cockpit({ verifiedSessionMemberId, helpEnabled }: { verifiedSessionMemb
                 </label>
                 <ProOrbSettings settings={orbSettings} onChange={setOrbSettings} />
               </div>
+              <div id="the-chart-wheel" className={`${cockpit.wheelHold} ${wheelTucked ? cockpit.wheelTucked : ''}`}>
               <ProMainWheel chart={orbChart ?? privateChart}
                 selectedHouse={dock?.selection?.kind === 'house' ? dock.selection.house : null}
                 highlights={dock?.highlights ?? []} onSelectHouse={selectHouse}
@@ -931,6 +942,7 @@ function Cockpit({ verifiedSessionMemberId, helpEnabled }: { verifiedSessionMemb
                   outerBodies: rings[0]?.bodies, outerLabel: rings[0]?.label,
                   outerBodies2: rings[1]?.bodies, outerLabel2: rings[1]?.label,
                 }} />
+              </div>
               <div className={cockpit.bodies} aria-label="Planet selector">
                 {bodies.map((body) => (
                   <button key={body.name} className={body.name === focusedBody ? cockpit.bodyOn : undefined}
