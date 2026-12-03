@@ -76,6 +76,35 @@ function zodiac(longitude: number): { sign: string; degree: number } {
 }
 
 /**
+ * The chart ruler: the ruler of the rising sign, and where it is (M3, founder
+ * go-ahead 2026-12-03, #1893). Traditional first; the modern ruler too where one
+ * differs. Empty when the chart has no rising sign.
+ */
+export function chartRulerFact(chart: BirthChart): string {
+  const rising = chart.ascendant?.sign;
+  const traditional = rising ? TRADITIONAL_RULER[rising] : undefined;
+  if (!traditional) return '';
+  const bodies = new Map(chartBodies(chart).map((b) => [b.name as string, b]));
+  const where = (name: string) => {
+    const b = bodies.get(name);
+    return b ? `${name}, in ${b.position.sign} ${deg(b.position.degree)}, house ${b.position.house}${b.position.retrograde ? ', retrograde' : ''}` : name;
+  };
+  const modern = MODERN_RULER[rising];
+  return `  Chart ruler (ruler of the ${rising} Ascendant): ${where(traditional)}${modern ? `; in modern usage also ${where(modern)}` : ''}`;
+}
+
+/**
+ * The conventions behind these facts, stated so MAIA never has to assume them
+ * (M3): the zodiac, the frame, and the orbs the aspects were found with.
+ */
+export function chartConventionsFact(aspects: ReadonlyArray<{ type: string; orb: number }>, closeOrb: number): string {
+  const byOrb = new Map<number, string[]>();
+  for (const a of aspects) byOrb.set(a.orb, [...(byOrb.get(a.orb) ?? []), a.type]);
+  const orbs = [...byOrb.entries()].sort((x, y) => y[0] - x[0]).map(([orb, types]) => `${types.join(', ')} ${orb}°`).join('; ');
+  return `  Conventions: tropical zodiac, geocentric positions. Aspects are found with these orbs: ${orbs}. The aspects listed below are the major ones within ${closeOrb}°, plus any aspect that forms a named pattern. The astrologer's own orb settings on the page are not applied to these facts.`;
+}
+
+/**
  * The twelve house cusps with each cusp sign's ruler and where that ruler is,
  * and any sign that holds no cusp (intercepted). Empty if the chart carries no
  * twelve cusps.
