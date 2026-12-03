@@ -79,6 +79,7 @@ describe('standsInPlace: alignment first, then neighbours', () => {
 
   test.each([
     ['a typo fixed right after the passage', now.replace('and the salt', 'and then the salt')],
+    ['text typed right before it that begins with the passage’s own first letters', now.replace(WORDING, `Then ${WORDING}`)],
     ['a word changed right before the passage', now.replace('long time.', 'long while.')],
     ['a line added far above', `A new opening line. ${now}`],
     ['a line added far below', `${now} A new closing line.`],

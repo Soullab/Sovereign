@@ -75,8 +75,10 @@ export function slotIndexNow(snapshot: string, slotStart: number, slotLength: nu
   const limit = Math.min(snapshot.length, body.length);
   let prefix = 0;
   while (prefix < limit && snapshot.charCodeAt(prefix) === body.charCodeAt(prefix)) prefix += 1;
+  /* Measured on its own, not capped by the prefix: where the change begins or ends with the same characters as its
+     neighbour, prefix and suffix overlap and the stretch can be placed anywhere in the overlap (`passageMark.ts`). */
   let suffix = 0;
-  while (suffix < limit - prefix
+  while (suffix < limit
     && snapshot.charCodeAt(snapshot.length - 1 - suffix) === body.charCodeAt(body.length - 1 - suffix)) suffix += 1;
   if (slotStart + slotLength <= prefix) return slotStart;
   if (slotStart >= snapshot.length - suffix) return slotStart + (body.length - snapshot.length);
