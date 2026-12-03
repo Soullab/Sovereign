@@ -47,3 +47,9 @@
 
 .ask { font: inherit; font-size: .74rem; margin: 0 4px 2px 0; padding: 2px 8px; border-radius: 999px; border: 1px solid rgba(226, 196, 143, .5); background: transparent; color: #e2c48f; cursor: pointer; white-space: nowrap; }
 .ask:hover { background: rgba(226, 196, 143, .12); }
+
+/* M2: the astrologer's selection in gold and MAIA's highlights in her colour, as on the wheel. */
+.table tr.maia > * { background: rgba(127, 227, 210, .12); }
+.table tr.maia > :first-child { box-shadow: inset 3px 0 0 #7fe3d2; }
+.table tr.inHand > :first-child { box-shadow: inset 3px 0 0 #f6e3b5; }
+.table tr.maia.inHand > :first-child { box-shadow: inset 3px 0 0 #f6e3b5, inset 6px 0 0 #7fe3d2; }

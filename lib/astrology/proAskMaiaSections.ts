@@ -248,6 +248,10 @@ export function declinationFacts(declinations: readonly Declination[]): string {
 export const NATAL_SHOW_ONLY =
   '- The wheel you can point at is the natal chart. In this reading, name in the SHOW line only natal items: a natal body, an aspect from the natal chart\'s own facts, or a house. Never name a transiting or progressed position there.';
 
+/** A transit conversation spans moments: each question carries the moment of sky it was asked about (M2). */
+export const SKY_MOMENT_NOTE =
+  '- Each question in this conversation begins with the moment of sky it was asked about, as "[sky YYYY-MM-DDTHH:MMZ]" in UTC. The facts below are for the moment on the latest question. An earlier answer may be about another moment: never carry a transiting position from one moment into another, and say so when the astrologer compares them. Do not repeat the bracketed marker in your answer.';
+
 /** In a written reading: no one is there to answer, and the facts carry no Spiralogic view. */
 export const DEEP_READING_NOTE =
   '- This is a written reading, not a conversation: offer possibilities as questions the astrologer can bring to the person, and do not end by asking the astrologer to reply. These facts carry no Spiralogic view, so describe element or house emphasis through Spiralogic only from the placements listed.';
@@ -265,6 +269,8 @@ export function proAskSystemPrompt(section: ProAskSection, facts: string,
     canShow?: boolean;
     /** Earlier turns of this visit are in the conversation. */
     continuing?: boolean;
+    /** Transit questions carry the moment of sky they were asked about (proSkyStamp). */
+    skyMoment?: boolean;
     /** The astrologer's own chart, read with what they have kept with MAIA (may be empty). */
     personal?: { kept: string; field?: string };
     /** The (first) chart is the astrologer's own, whether or not `personal` is on (Kelly, phone witness 2026-11-24). */
@@ -312,7 +318,7 @@ ${manner}
 - The chart is symbolic: patterns to work with, never a fate. Offer possibilities and leave the meaning to them and the person whose chart it is.
 - Address the astrologer directly as "you". Never refer to them as "the astrologer" or in the third person.
 ${PRO_ASTROLOGY_KNOWLEDGE_RULE}
-${PRO_EPISTEMIC_LAW}${where.canShow ? `\n${PRO_SHOW_INSTRUCTION}` : ''}${where.canShow && (section === 'transits' || section === 'progressed') ? `\n${NATAL_SHOW_ONLY}` : ''}
+${PRO_EPISTEMIC_LAW}${where.canShow ? `\n${PRO_SHOW_INSTRUCTION}` : ''}${where.canShow && (section === 'transits' || section === 'progressed') ? `\n${NATAL_SHOW_ONLY}` : ''}${where.skyMoment ? `\n${SKY_MOMENT_NOTE}` : ''}
 - The people are "the first chart" and "the second chart"; you do not know their names, and do not ask for them or for birth details.
 - Do not predict events, deaths, illness, accidents, pregnancies, legal or money outcomes, or their timing. Do not give medical, psychological, legal or financial advice.
 - For the traditional Maya count, give the dates and explain how the count works, but do not assign meanings to its days: those belong to living daykeepers. The Dreamspell is a modern system: you may discuss its signature, tone and three-stage path of life, always naming it as Dreamspell and never as the traditional Maya count. Lead with the traditional day; never present a Dreamspell sign as the person's Mayan or Tzolk’in sign, and never treat the two as translations of one another.

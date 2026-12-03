@@ -26,7 +26,7 @@ import { apiFetch, apiUrl } from '@/lib/http/apiBase';
 import { chartBodies, hasValidChartGeometry, selectedRelationships, geometricHouseFromCusps, type WheelBody } from '@/lib/astrology/proChartGeometry';
 import ProMainWheel from './ProMainWheel';
 import { useMediaQuery } from './useMediaQuery';
-import { WIDE_MIN_PX } from './studioActions';
+import { WIDE_MIN_PX, highlightedHouses } from './studioActions';
 import ProResearchWorkbench from './ProResearchWorkbench';
 import ProStudyWorkbench from './ProStudyWorkbench';
 import ProRelationshipsWorkbench from './ProRelationshipsWorkbench';
@@ -151,6 +151,8 @@ function Cockpit({ verifiedSessionMemberId, helpEnabled }: { verifiedSessionMemb
   // Width of the wheel column in px, set by dragging the divider; null = the default split.
   // Remembered in this browser only: it is a layout preference, nothing about a chart.
   const [stageWidth, setStageWidth] = useState<number | null>(null);
+  // Under 900px, with MAIA open, the wheel is pinned above the conversation (M4). The member may tuck it away.
+  const [wheelTucked, setWheelTucked] = useState(false);
   const bodyRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     try {
@@ -525,6 +527,13 @@ function Cockpit({ verifiedSessionMemberId, helpEnabled }: { verifiedSessionMemb
     dock?.setSelection({ kind: 'house', house });
   }
 
+  /** A transit row: its natal body goes in hand and a question about the transit is offered in the transit reading (M2). */
+  function askTransit({ transit, natal, type }: { transit: string; natal: string; type: string }) {
+    dock?.setSelection({ kind: 'body', name: natal });
+    dock?.suggestQuestion(`What does transiting ${transit} ${type} natal ${natal} open up for this chart right now?`);
+    dock?.focus(askKey({ section: 'transits', subject: subjectId }));
+  }
+
   function selectBody(name: string) {
     pendingShareEpoch.current += 1;
     dock?.setSelection({ kind: 'body', name });
@@ -664,18 +673,21 @@ function Cockpit({ verifiedSessionMemberId, helpEnabled }: { verifiedSessionMemb
       { id: 'point', label: selected ? selected.name : 'Point', view: 'point', render: pointPanel },
       { id: 'aspects', label: 'Aspects', view: 'aspects',
         render: () => privateChart && <ProAspectGrid chart={orbChart ?? privateChart} declinations={declinations} onSelectBody={selectBody}
+          selection={dock?.selection ?? null} highlights={dock?.highlights ?? []}
           onSelectAspect={(a, b, type) => selectPair('aspect', a, b, type)}
           onSelectParallel={(a, b, type) => selectPair('parallel', a, b, type)} /> },
       { id: 'views', label: 'Views', view: 'chart-views',
         render: () => privateChart && <ProChartViews chart={privateChart} points={chartPoints} /> },
       { id: 'houses', label: 'Houses', view: 'house-wheel',
         render: () => privateChart && <ProHouseWheel chart={orbChart ?? privateChart} onSelectHouse={selectHouse}
-          selectedHouse={dock?.selection?.kind === 'house' ? dock.selection.house : null} /> },
+          selectedHouse={dock?.selection?.kind === 'house' ? dock.selection.house : null}
+          maiaHouses={highlightedHouses(dock?.highlights ?? [])} /> },
     ] },
     { id: 'timing', label: 'Timing', icon: Clock, tabs: [
       { id: 'transits', label: 'Transits', prefer: ['transits'],
         render: () => <ProTransitPanel natalBodies={bodies} transits={transits} showNowRequest={transitRequest}
           onTransits={(next) => setRing('transits', next, 'Transits')}
+          onAskAspect={privateChart ? askTransit : undefined}
           ask={{ subject: subjectId, houseSystem, readsWhose }} /> },
       { id: 'progress', label: 'Progressions', prefer: ['progressed'],
         render: () => <ProDerivedPanel subjectId={subjectId} chartLabel={chartLabel} houseSystem={houseSystem}
@@ -715,7 +727,8 @@ function Cockpit({ verifiedSessionMemberId, helpEnabled }: { verifiedSessionMemb
         render: () => privateChart && <ProTraditionReport chart={orbChart ?? privateChart} chartLabel={chartLabel} questions={INQUIRY} /> },
     ] },
     { id: 'research', label: 'Research', icon: FlaskConical, tabs: [
-      { id: 'research', label: 'Research', view: 'research', render: () => <ProResearchWorkbench chart={privateChart} subjectLabel={savedSubject?.label ?? null} onAsk={(item) => askAbout(item)} /> },
+      { id: 'research', label: 'Research', view: 'research', render: () => <ProResearchWorkbench chart={privateChart} subjectLabel={savedSubject?.label ?? null} onAsk={(item) => askAbout(item)}
+        selection={dock?.selection ?? null} highlights={dock?.highlights ?? []} /> },
     ] },
     { id: 'study', label: 'Study', icon: GraduationCap, tabs: [
       { id: 'study', label: 'Study', view: 'study', render: () => <ProStudyWorkbench chart={privateChart} /> },
@@ -877,7 +890,7 @@ function Cockpit({ verifiedSessionMemberId, helpEnabled }: { verifiedSessionMemb
         </section>
       )}
 
-      <div className={cockpit.body} ref={bodyRef}
+      <div className={`${cockpit.body} ${dockOpen && privateChart ? cockpit.withMaia : ''}`} ref={bodyRef}
         style={stageWidth ? { gridTemplateColumns: `${RAIL_WIDTH}px ${stageWidth}px 9px minmax(0, 1fr)` } : undefined}>
         <nav className={cockpit.rail} aria-label="Tools">
           {tools.map((tool, index) => {
@@ -896,6 +909,14 @@ function Cockpit({ verifiedSessionMemberId, helpEnabled }: { verifiedSessionMemb
         <section id="the-chart" className={cockpit.stage} aria-labelledby="studio-title">
           {privateChart ? (
             <>
+              {dockOpen && (
+                <button type="button" className={cockpit.pinToggle} aria-expanded={!wheelTucked} aria-controls="the-chart-wheel"
+                  aria-label={wheelTucked ? 'Show the wheel' : 'Hide the wheel'}
+                  onClick={() => setWheelTucked((tucked) => !tucked)}>
+                  {wheelTucked ? <ChevronDown size={15} aria-hidden="true" /> : <ChevronUp size={15} aria-hidden="true" />}
+                  <span>{wheelTucked ? 'Show the wheel' : 'Hide the wheel'}</span>
+                </button>
+              )}
               <div className={cockpit.layers} aria-label="Chart layers">
                 <button aria-pressed={showAspects} onClick={() => setShowAspects((s) => !s)}>
                   {showAspects ? <Eye size={15} /> : <EyeOff size={15} />} Aspects
@@ -920,17 +941,20 @@ function Cockpit({ verifiedSessionMemberId, helpEnabled }: { verifiedSessionMemb
                 </label>
                 <ProOrbSettings settings={orbSettings} onChange={setOrbSettings} />
               </div>
+              <div id="the-chart-wheel" className={`${cockpit.wheelHold} ${wheelTucked ? cockpit.wheelTucked : ''}`}>
               <ProMainWheel chart={orbChart ?? privateChart}
                 selectedHouse={dock?.selection?.kind === 'house' ? dock.selection.house : null}
                 highlights={dock?.highlights ?? []} onSelectHouse={selectHouse}
                 wheel={{
                   chart: orbChart ?? privateChart, focusedBody, onFocusBody: selectBody,
                   selection: dock?.selection ?? null, highlights: dock?.highlights,
+                  onSelectHouse: selectHouse, onSelectAspect: (a, b, type) => selectPair('aspect', a, b, type),
                   centreLabel: savedSubject ? savedSubject.label : 'Your chart',
                   showAspects, showHouseLines, maxAspectOrb,
                   outerBodies: rings[0]?.bodies, outerLabel: rings[0]?.label,
                   outerBodies2: rings[1]?.bodies, outerLabel2: rings[1]?.label,
                 }} />
+              </div>
               <div className={cockpit.bodies} aria-label="Planet selector">
                 {bodies.map((body) => (
                   <button key={body.name} className={body.name === focusedBody ? cockpit.bodyOn : undefined}

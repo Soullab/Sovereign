@@ -10,6 +10,8 @@ import { usePanelState } from './panelMemory';
 import type { BirthChart } from '@/lib/astrology/proEphemerisCalculator';
 import { chartBodies, ASPECT_COLOR, ANGLE_DEFINITIONS } from '@/lib/astrology/proChartGeometry';
 import { declinationPairs, type Declination } from '@/lib/astrology/proDeclinations';
+import type { ProShowItem } from '@/lib/astrology/proAskFocus';
+import { aspectHighlighted, buildHighlightModel, pairMatches, type InHand } from './inHand';
 import styles from './pro-aspect-grid.module.css';
 
 const ASPECT_GLYPH: Record<string, string> = {
@@ -26,7 +28,12 @@ function formatDeclination(value: number): string {
 
 export default function ProAspectGrid({
   chart, declinations, onSelectBody, onSelectAspect, onSelectParallel, showDeclinations = true,
+  selection = null, highlights = [],
 }: {
+  /** What the astrologer has in hand, marked in gold as on the wheel (M2). */
+  selection?: InHand | null;
+  /** What MAIA is showing, marked in her colour as on the wheel (M2). */
+  highlights?: readonly ProShowItem[];
   chart: BirthChart;
   /** False where declinations are never available, such as a shared client chart. */
   showDeclinations?: boolean;
@@ -52,6 +59,8 @@ export default function ProAspectGrid({
     return map;
   }, [chart]);
   const pairs = useMemo(() => declinations ? declinationPairs(declinations, 1) : [], [declinations]);
+  const model = useMemo(() => buildHighlightModel(highlights), [highlights]);
+  const mark = (maia: boolean, mine: boolean) => [maia ? styles.maia : '', mine ? styles.inHand : ''].filter(Boolean).join(' ') || undefined;
 
   return (
     <section className={styles.panel} aria-labelledby="pro-grid-title">
@@ -80,11 +89,15 @@ export default function ProAspectGrid({
                         <small>{aspect.orb.toFixed(0)}°</small>
                       </>
                     );
+                    const maia = !!aspect && aspectHighlighted(model, aspect.planet1, aspect.planet2, aspect.type);
+                    const mine = !!aspect && selection?.kind === 'aspect' && pairMatches(selection.a, selection.b, aspect.planet1, aspect.planet2);
                     return (
-                      <td key={col.name} title={title}>
+                      <td key={col.name} title={title} className={mark(maia, mine)}
+                        data-maia-highlight={maia || undefined} data-selected={mine || undefined}>
                         {aspect && (onSelectAspect ? (
                           <button type="button" className={styles.cell} style={{ color: ASPECT_COLOR[aspect.type] || '#cfd8db' }}
-                            aria-label={`${title}. Select and talk with MAIA about it`}
+                            aria-label={`${title}${maia ? '. MAIA is showing this' : ''}. Select and talk with MAIA about it`}
+                            aria-pressed={mine}
                             onClick={() => onSelectAspect(aspect.planet1, aspect.planet2, aspect.type)}>
                             {glyph}
                           </button>
@@ -94,7 +107,7 @@ export default function ProAspectGrid({
                       </td>
                     );
                   })}
-                  <th scope="row">
+                  <th scope="row" className={mark(model.bodies.has(row.name), selection?.kind === 'body' && selection.name === row.name)}>
                     {row.angle
                       ? <span className={styles.angle} title={row.name}>{row.glyph}</span>
                       : <button onClick={() => onSelectBody(row.name)} title={`Select ${row.name}`}>{row.glyph}</button>}
@@ -128,7 +141,7 @@ export default function ProAspectGrid({
             {pairs.length === 0 ? <p className={styles.note}>None.</p> : (
               <ul className={styles.pairs}>
                 {pairs.map((p) => (
-                  <li key={`${p.a}-${p.b}`}>
+                  <li key={`${p.a}-${p.b}`} className={mark(false, selection?.kind === 'parallel' && pairMatches(selection.a, selection.b, p.a, p.b))}>
                     {onSelectParallel ? (
                       <button type="button" className={styles.pairButton}
                         aria-label={`${p.a} ${p.type} ${p.b}, orb ${p.orb.toFixed(2)}°. Select and talk with MAIA about it`}
