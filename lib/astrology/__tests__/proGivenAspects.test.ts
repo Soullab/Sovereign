@@ -129,3 +129,18 @@ describe('a transit conversation across moments (M2)', () => {
     expect(proAskSystemPrompt('transits', 'x', {})).not.toContain(SKY_MOMENT_NOTE);
   });
 });
+
+describe('the chart\'s conventions and ruler (M3)', () => {
+  it('names the conventions and the ruler of the rising sign, with where it is', () => {
+    const facts = chartFacts(chart, 'Chart');
+    expect(facts).toContain('  Conventions: tropical zodiac, geocentric positions. Aspects are found with these orbs: conjunction, opposition, trine, square 8°; sextile 6°; quincunx 3°;');
+    expect(facts).toContain('The aspects listed below are the major ones within 5°');
+    // Aries rising: Mars, in Cancer, house 4.
+    expect(facts).toContain('  Chart ruler (ruler of the Aries Ascendant): Mars, in Cancer 12°00′, house 4');
+  });
+
+  it('adds the modern ruler where one differs', () => {
+    const scorpio = chartFacts({ ...chart, ascendant: { sign: 'Scorpio', degree: 3 } }, 'Chart');
+    expect(scorpio).toContain('Chart ruler (ruler of the Scorpio Ascendant): Mars, in Cancer 12°00′, house 4; in modern usage also Pluto, in Leo 3°00′, house 5');
+  });
+});
