@@ -119,8 +119,7 @@ test('both reads are scoped to the member in the statement', async () => {
 describe('standingWordingInPlace', () => {
   const withWording = (rows: unknown[], page: typeof PAGE | null = PAGE) => {
     fakeQuery.mockImplementation((sql: string) => Promise.resolve({
-      rows: sql.includes('r.after_body, r.before_body') ? (page ? [page] : [])
-        : sql.startsWith('SELECT v.formulation') ? [{ formulation: WORDING }] : rows,
+      rows: sql.includes('r.after_body, r.before_body') ? (page ? [page] : []) : rows,
     }));
   };
   test('the standing edit is on the page, in place: its wording, even when it can no longer be undone', async () => {
@@ -128,6 +127,8 @@ describe('standingWordingInPlace', () => {
     expect(await standingWordingInPlace('m1', 'th1')).toBe(WORDING);
     const last = fakeQuery.mock.calls.at(-1) as [string, unknown[]];
     expect(last[0]).toContain('a.member_id = $2'); expect(last[1]).toEqual(['a1', 'm1']);
+    /* Two statements, not three: the wording comes from the page read it already made. */
+    expect(fakeQuery).toHaveBeenCalledTimes(2);
   });
   test.each([
     ['nothing was accepted', [], PAGE],

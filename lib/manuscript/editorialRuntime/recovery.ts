@@ -43,7 +43,11 @@ export function undoBaseVersion(state: UndoVersionState): number | null {
  * a second edit is undone, the first is what stands and is offered for Undo in its turn. When nothing stands it returns
  * the newest application, undone, as before. With at most one accepted edit this is exactly the earlier behaviour.
  */
-export async function readApplicationRecovery(memberId: string, threadId: string): Promise<ApplicationRecovery | null> {
+export async function readApplicationRecovery(
+  memberId: string, threadId: string,
+  /** Internal: receives the standing wording when, and only when, it was read and found in place. */
+  wordingOut?: { wording: string | null },
+): Promise<ApplicationRecovery | null> {
   const result = await query<{
     id: string; proposal_version_id: string; resulting_version: number;
     undone_at: Date | null; undone_to_version: number | null; current_version: number; has_snapshot: boolean;
@@ -100,6 +104,7 @@ export async function readApplicationRecovery(memberId: string, threadId: string
     bodyStands = Boolean(base !== null && row && split && split.body === row.after_body);
     const placed = row ? placedAfter(row.before_body, row.replaced, row.formulation) : null;
     atItsPlace = Boolean(row && split && placed && standsInPlace(split.body, row.formulation, placed));
+    if (atItsPlace && row && wordingOut) wordingOut.wording = row.formulation;
   }
   return { authorizationId: standing.application.authorizationId, versionId: standing.application.versionId,
     resultingVersion: standing.application.resultingVersion, undone: false,
@@ -115,14 +120,10 @@ export async function readApplicationRecovery(memberId: string, threadId: string
  * ⛔ It names nothing and binds nothing. The surface still verifies the conversation through its own bound read.
  */
 export async function standingWordingInPlace(memberId: string, threadId: string): Promise<string | null> {
-  const recovery = await readApplicationRecovery(memberId, threadId);
+  const out: { wording: string | null } = { wording: null };
+  const recovery = await readApplicationRecovery(memberId, threadId, out);
   if (!recovery || recovery.undone || recovery.atItsPlace !== true) return null;
-  const v = await query<{ formulation: string }>(
-    `SELECT v.formulation FROM manuscript_revision_authorizations a
-       JOIN proposal_versions v ON v.id = a.proposal_version_id AND v.chain_id = a.proposal_chain_id
-      WHERE a.id = $1 AND a.member_id = $2`, [recovery.authorizationId, memberId]);
-  const wording = v.rows[0]?.formulation ?? '';
-  return wording.length > 0 ? wording : null;
+  return out.wording !== null && out.wording.length > 0 ? out.wording : null;
 }
 export type RecoveryOutcome =
   | { kind: 'undone'; resultingVersion: number }

@@ -1092,7 +1092,7 @@ describe('after Use it the conversation stays the conversation',()=>{
     let sectionsBefore,versionBefore,bodyBefore;
     beforeEach(()=>{sectionsBefore=savedSections();versionBefore=savedVersion();bodyBefore=mockWritingBody;});
     afterEach(()=>{mockContext.sections=sectionsBefore;mockContext.version=versionBefore;mockWritingBody=bodyBefore;});
-    async function returnToAcceptedWords(standingWording){
+    async function returnToAcceptedWords(standingWording,held){
       const collab=require('@/lib/writersStudio/rebuild/editorialCollaboration');
       for(const open of [collab.openBoundEditorialThread,collab.openBoundEditorialPassage]){
         open.mockReset();open.mockImplementation(async()=>({ok:true,thread:{...mockThread,threadId:'brand-new-thread',locusText:appliedPassage,versions:[]}}));
@@ -1101,13 +1101,16 @@ describe('after Use it the conversation stays the conversation',()=>{
       const earlier={...mockThread,versions:[...mockThread.versions],
         application:{authorizationId:'fiction-authorization',versionId:'fiction-version-a',resultingVersion:2,undone:false,canUndo:false,atItsPlace:true}};
       // The writer is back on the page; it reads the accepted edit; no conversation is on the stage.
-      mockWritingBody=appliedBody;mockContext.sections=[{...section,body:appliedBody}];
+      const pageBody=held?appliedBody+' Again: '+held.text+'.':appliedBody;
+      mockWritingBody=pageBody;mockContext.sections=[{...section,body:pageBody}];
       await mountB();
       collab.discoverEditorialRelationships.mockResolvedValue({ok:true,relationships:[{threadId:'fiction-thread',chainId:'fiction-chain',
         sectionId:'section-a',sectionLabel:null,locusText:heldPassage,openedAt:'2026-12-03T10:00:00.000Z',lastSpokeAt:null,turnCount:2,versionCount:1,
         legacyLocus:false,standingWording}]});
       collab.readBoundEditorialThread.mockResolvedValue({ok:true,thread:earlier});
-      await React.act(async()=>{mockViewProps.onHoldPassage({...section,body:appliedBody},appliedStart,appliedEnd,appliedPassage);await settle(10)});
+      const holdStart=held?[...pageBody.slice(0,pageBody.lastIndexOf(held.text))].length:appliedStart;
+      const holdText=held?held.text:appliedPassage;
+      await React.act(async()=>{mockViewProps.onHoldPassage({...section,body:pageBody},holdStart,holdStart+[...holdText].length,holdText);await settle(10)});
       mockSendBound.mockClear();
       mockSendBound.mockResolvedValue({ok:true,thread:earlier,producedVersionId:null,voice:null});
       await React.act(async()=>{mockViewProps.onSendEditorial('Where were we with this line?');await settle(120)});
@@ -1125,6 +1128,14 @@ describe('after Use it the conversation stays the conversation',()=>{
       expect(mockViewProps.held?.text).toBe(appliedPassage);
     });
 
+    // Review 2026-12-03: binding must not move the writer's own selection onto the accepted words.
+    it('A12 ⛔ the writer selected OTHER words (the original, typed again elsewhere): their selection is kept, not moved to the accepted words',async()=>{
+      await returnToAcceptedWords(appliedPassage,{text:heldPassage});
+      expect(mockViewProps.held?.text).toBe(heldPassage);
+      expect(mockViewProps.held?.text).not.toBe(appliedPassage);
+    });
+
+    // Pre-existing behaviour, kept: this case passes with or without the change.
     it('A11 ⛔ NEGATIVE: the server did not find that conversation’s edit standing in place: it is not offered, a new one opens',async()=>{
       const collab=await returnToAcceptedWords(null);
       expect(collab.readBoundEditorialThread).not.toHaveBeenCalled();

@@ -131,9 +131,16 @@ export async function editorialRelationshipsForSection(
       ORDER BY th.opened_at ASC`,
     [sectionId, identity.memberId]);
 
-  /* Only conversations that have an accepted edit are asked; the rest have nothing standing by definition. */
-  const standing = await Promise.all(r.rows.map((x) => (x.has_application === true
-    ? standingWordingInPlace(identity.memberId, x.thread_id).catch(() => null) : Promise.resolve(null))));
+  /* Only conversations that have an accepted edit are asked; the rest have nothing standing by definition.
+     ⚠️ This part is NOT the one statement above: it is read after it, one conversation at a time (two statements
+     each, never in parallel), so a section with many accepted edits cannot fan out across the pool.
+     ⛔ A failure here is NOT "nothing stands". It throws, and the route reports that the conversations could not be
+     checked; swallowing it would open a second conversation beside the one that should be offered back, silently
+     (review 2026-12-03). */
+  const standing: (string | null)[] = [];
+  for (const x of r.rows) {
+    standing.push(x.has_application === true ? await standingWordingInPlace(identity.memberId, x.thread_id) : null);
+  }
 
   return r.rows.map((x, i) => ({
     standingWording: standing[i] ?? null,

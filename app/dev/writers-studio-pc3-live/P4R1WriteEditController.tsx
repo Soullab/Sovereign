@@ -186,6 +186,8 @@ export default function FlagshipWriteEditController() {
   /* WS-DECISION-CONTINUITY: after "Keep mine", offer (never assume) to note the decision. */
   const [keepNoteFor, setKeepNoteFor] = useState<{ sectionId: string; label: string | null } | null>(null);
   const [selectedPassage, setSelectedPassage] = useState<Pc3HeldPassage | null>(null);
+  const selectedPassageRef = useRef<Pc3HeldPassage | null>(null);
+  selectedPassageRef.current = selectedPassage;
   const writingRef = useRef<SectionWriting | null>(null);
   const { phase: worksPhase, works, reload: reloadWorks } = useLivingWorks();
   // H1 · R2: the seam produces the arrival; the hook only supplies the admission fact.
@@ -1231,10 +1233,15 @@ export default function FlagshipWriteEditController() {
     const live = writingRef.current?.bodyOf(focusId) ?? focusSection?.body ?? '';
     /* ⭐ A conversation whose accepted edit stands on the page is bound to THAT wording (founder 2026-12-03). It is
        asked first: the original's characters usually survive inside the accepted edit, and binding to them would
-       hold half of the passage. `standingAppliedWording` is null unless the server found the wording in place; it
-       must also be on this page exactly once. The return rule below is unchanged for every other case. */
-    const standingNow = standingAppliedWording(thread);
-    const standingPlace = standingNow === null ? null
+       hold half of the passage. The return rule below is unchanged for every other case.
+       ⛔ Only when the SERVER found that wording in place (`atItsPlace === true`); a legacy edit with no snapshot
+       keeps the return rule. ⛔ And only when the writer is holding exactly that wording, or holding nothing in this
+       section: a writer who selected OTHER words (the original typed again elsewhere, or part of the passage) keeps
+       their own selection and the return rule decides, refusals included (review 2026-12-03). */
+    const heldHere = selectedPassageRef.current?.draftSectionId === focusId ? selectedPassageRef.current.text : null;
+    const standingNow = thread.application?.atItsPlace === true ? standingAppliedWording(thread) : null;
+    const standingWanted = standingNow !== null && (heldHere === null || heldHere === standingNow);
+    const standingPlace = !standingWanted || standingNow === null ? null
       : standingNow === live ? { start: 0, end: Array.from(live).length } : passagePlaceAfterUndo(live, standingNow);
     const returnBinding = standingNow !== null && standingPlace
       ? { source: 'active_application' as const, text: standingNow, start: standingPlace.start, end: standingPlace.end }
