@@ -96,6 +96,7 @@ import { studioPathById } from '@/lib/writersStudio/studioPaths';
 import { persistMaiaEditorialOutcome, type MaiaOutcomeRefusal, type MaiaOutcomeResult } from './maiaOutcome';
 import { detectNoopAdjustment, type NoopAdjustmentReason } from './noopProposal';
 import { evaluateUnchangedProposal } from './unchangedProposal';
+import { standingEditInstruction } from './appliedEditStands';
 
 /** ⭐ The capability owns its model pin. ⛔ Never chosen by HTTP. */
 export const EDITORIAL_MODEL = process.env.MAIA_EDITORIAL_MODEL || 'claude-opus-5';
@@ -430,6 +431,10 @@ export async function runEditorialTurn(
   /* Ambiguous, unreadable, or a stored id the registry no longer knows: the conservative common ground (review F3). */
   const workProgramUncertain = workProgram.kind === 'ambiguous' || workProgram.kind === 'unknown'
     || (workProgram.kind === 'one' && workPath === null);
+  /* An accepted edit of this conversation stands on the page (assembly established it, exactly once). The conversation
+     continues and MAIA may propose again: her proposal replaces the standing wording, which is what `assembly.locusText`
+     now is, so every edit law below measures against it. This changes no policy: it is an instruction, not a gate. */
+  const standing = input.opening ? undefined : assembly.standing;
   const proposalPolicy: ProposalPolicy = input.opening || workPaused
     ? 'reply_only' : (input.proposalPolicy ?? 'allow');
 
@@ -512,6 +517,8 @@ export async function runEditorialTurn(
       proposalPolicyInstruction(proposalPolicy),
       // Work-wide "MAIA asks, never rewrites": no wording in any channel (2026-11-15).
       workPaused ? workQuestionsOnlyInstruction() : '',
+      // The writer's own "Use it" stands on the page: stay in the conversation; a further edit replaces it (2026-12-02).
+      standing && !workPaused ? standingEditInstruction(standing.canUndo) : '',
       // The Work's Studio program, in its own posture (registry by id; never client-supplied text).
       workPath ? workPath.studioPosture : workProgramUncertain ? workProgramUncertainInstruction() : '',
       // Last, so the writer's own length choice outranks every default shape.

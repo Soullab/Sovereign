@@ -1,0 +1,96 @@
+/**
+ * What a passage conversation is about now (founder direction 2026-12-02: it continues across an accepted edit).
+ * ⛔ What must be ABSENT: any text other than the original passage or the conversation's own STANDING applied wording.
+ */
+import { cardBaseFor, conversationIsAbout, standingAppliedWording, type ConversationForPassage } from '../conversationPassage';
+
+const ORIGINAL = 'The harbour woke slowly,';
+const APPLIED = 'The harbour woke slowly, boat by boat,';
+const LATER = 'The harbour woke, boat by boat,';
+
+const thread = (application: ConversationForPassage['application']): ConversationForPassage => ({
+  locusText: ORIGINAL,
+  versions: [{ id: 'v1', wording: APPLIED }, { id: 'v2', wording: LATER }],
+  application,
+});
+const live = { versionId: 'v1', undone: false, canUndo: true };
+
+describe('conversationIsAbout', () => {
+  it('its original passage, always', () => {
+    expect(conversationIsAbout(thread(null), ORIGINAL)).toBe(true);
+    expect(conversationIsAbout(thread(live), ORIGINAL)).toBe(true);
+  });
+
+  it('the wording its own standing edit put on the page', () => {
+    expect(standingAppliedWording(thread(live))).toBe(APPLIED);
+    expect(conversationIsAbout(thread(live), APPLIED)).toBe(true);
+  });
+
+  it('⛔ not a proposal the writer never applied, even the latest one', () => {
+    expect(conversationIsAbout(thread(live), LATER)).toBe(false);
+    expect(conversationIsAbout(thread(null), APPLIED)).toBe(false);
+  });
+
+  it('⛔ not an edit that was undone', () => {
+    expect(standingAppliedWording(thread({ ...live, undone: true, canUndo: false }))).toBeNull();
+    expect(conversationIsAbout(thread({ ...live, undone: true, canUndo: false }), APPLIED)).toBe(false);
+  });
+
+  it('an accepted edit still stands when it can no longer be undone: the same record the server reads', () => {
+    expect(standingAppliedWording(thread({ ...live, canUndo: false }))).toBe(APPLIED);
+    expect(conversationIsAbout(thread({ ...live, canUndo: false }), APPLIED)).toBe(true);
+    expect(cardBaseFor(thread({ ...live, canUndo: false }), 'v2')).toBe(APPLIED);
+  });
+
+  it('⛔ not an application naming a version this conversation does not hold', () => {
+    expect(conversationIsAbout(thread({ ...live, versionId: 'elsewhere' }), APPLIED)).toBe(false);
+  });
+
+  it.each([
+    ['a near match', 'The harbour woke slowly, boat by boat'],
+    ['a case difference', APPLIED.toLowerCase()],
+    ['the whole sentence around it', `${APPLIED} and the salt on the rails caught the first light.`],
+    ['empty text', ''],
+  ])('⛔ not %s', (_name, text) => {
+    expect(conversationIsAbout(thread(live), text)).toBe(false);
+  });
+
+  it('no conversation is about nothing', () => {
+    expect(conversationIsAbout(null, ORIGINAL)).toBe(false);
+    expect(conversationIsAbout(undefined, ORIGINAL)).toBe(false);
+  });
+
+  it('a thread with no application field at all (the Studio’s own optional shape) is about its original only', () => {
+    const bare: ConversationForPassage = { locusText: ORIGINAL, versions: [{ id: 'v1', wording: APPLIED }] };
+    expect(conversationIsAbout(bare, ORIGINAL)).toBe(true);
+    expect(conversationIsAbout(bare, APPLIED)).toBe(false);
+  });
+});
+
+describe('cardBaseFor: what an edit card shows as changing', () => {
+  it('nothing stands: every card compares against the original passage', () => {
+    expect(cardBaseFor(thread(null), 'v1')).toBe(ORIGINAL);
+    expect(cardBaseFor(thread({ ...live, undone: true, canUndo: false }), 'v2')).toBe(ORIGINAL);
+  });
+
+  it('an edit stands: another version would replace the standing wording, so its card compares against that', () => {
+    expect(cardBaseFor(thread(live), 'v2')).toBe(APPLIED);
+  });
+
+  it('the standing version’s own card still compares against the original it replaced', () => {
+    expect(cardBaseFor(thread(live), 'v1')).toBe(ORIGINAL);
+  });
+
+  it('⛔ the section no longer reads the standing wording (changed by hand): the card compares against the original, as the server will', () => {
+    expect(cardBaseFor(thread(live), 'v2', `Morning. ${APPLIED} and on.`)).toBe(APPLIED);
+    expect(cardBaseFor(thread(live), 'v2', 'Morning. The harbour woke slowly, boat after boat, and on.')).toBe(ORIGINAL);
+  });
+
+  it('the standing wording is on the page twice: still the base, as on the server, where "Use it" is then refused as ambiguous', () => {
+    expect(cardBaseFor(thread(live), 'v2', `${APPLIED} and again ${APPLIED}`)).toBe(APPLIED);
+  });
+
+  it('no conversation, no base', () => {
+    expect(cardBaseFor(null, 'v1')).toBeNull();
+  });
+});
