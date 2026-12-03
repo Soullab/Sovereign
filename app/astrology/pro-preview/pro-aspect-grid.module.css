@@ -27,3 +27,7 @@
 .grid td .cell:focus-visible, .pairButton:focus-visible { outline: 2px solid #e0c495; outline-offset: 1px; }
 .pairButton { font: inherit; color: inherit; text-align: left; background: transparent; border: 1px solid transparent; border-radius: 6px; padding: 2px 6px; cursor: pointer; }
 .pairButton:hover { background: rgba(224, 196, 149, .12); border-color: rgba(224, 196, 149, .35); }
+
+/* M2: the astrologer's selection in gold and MAIA's highlights in her colour, as on the wheel. */
+.grid td.inHand, .grid th.inHand, .pairs li.inHand { outline: 2px dashed #f6e3b5; outline-offset: -2px; border-radius: 4px; }
+.grid td.maia, .grid th.maia { background: rgba(127, 227, 210, .18); box-shadow: inset 0 0 0 2px #7fe3d2; border-radius: 4px; }

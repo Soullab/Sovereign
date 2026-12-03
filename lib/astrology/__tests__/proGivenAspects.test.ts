@@ -8,7 +8,7 @@
 import type { BirthChart, PlanetPosition } from '../proEphemerisCalculator';
 import { closeAspects, givenAspects, patternPartAspects } from '../proGivenAspects';
 import { extractShow } from '../proAskFocus';
-import { DEEP_READING_NOTE, NATAL_SHOW_ONLY, chartFacts, proAskSystemPrompt, proDeepSystemPrompt } from '../proAskMaiaSections';
+import { DEEP_READING_NOTE, NATAL_SHOW_ONLY, SKY_MOMENT_NOTE, chartFacts, proAskSystemPrompt, proDeepSystemPrompt } from '../proAskMaiaSections';
 import { PRO_EPISTEMIC_LAW, spiralogicReference } from '../proAstrologyKnowledge';
 
 const at = (sign: string, degree: number, house: number): PlanetPosition => ({ sign, degree, house, retrograde: false });
@@ -120,5 +120,12 @@ describe('a selection in a transit or progression reading', () => {
     }
     expect(proAskSystemPrompt('natal', 'x', { canShow: true })).not.toContain(NATAL_SHOW_ONLY);
     expect(proAskSystemPrompt('transits', 'x', {})).not.toContain(NATAL_SHOW_ONLY);
+  });
+});
+
+describe('a transit conversation across moments (M2)', () => {
+  it('is told that each question carries its moment of sky, only when it does', () => {
+    expect(proAskSystemPrompt('transits', 'x', { skyMoment: true })).toContain(SKY_MOMENT_NOTE);
+    expect(proAskSystemPrompt('transits', 'x', {})).not.toContain(SKY_MOMENT_NOTE);
   });
 });

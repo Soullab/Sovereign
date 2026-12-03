@@ -14,7 +14,7 @@ import type { ProShowItem } from '@/lib/astrology/proAskFocus';
 import { CelestialChartWheel } from './CelestialChartWheel';
 import ProHouseWheel from './ProHouseWheel';
 import { usePanelState } from './panelMemory';
-import { hasUndrawableHighlights, singleHighlightedHouse } from './studioActions';
+import { hasNonHouseHighlights, highlightedHouses } from './studioActions';
 import cockpit from './pro-cockpit.module.css';
 
 export type MainWheelLayout = 'traditional' | 'elemental';
@@ -30,7 +30,6 @@ export default function ProMainWheel({ chart, wheel, selectedHouse, highlights, 
   onSelectHouse: (house: number) => void;
 }) {
   const [layout, setLayout] = usePanelState<MainWheelLayout>('mainwheel.layout', 'traditional');
-  const markedHouse = selectedHouse ?? singleHighlightedHouse(highlights);
   return (
     <>
       <div className={cockpit.wheelSwitch}>
@@ -42,10 +41,11 @@ export default function ProMainWheel({ chart, wheel, selectedHouse, highlights, 
       </div>
       {layout === 'elemental' ? (
         <>
-          <ProHouseWheel chart={chart} fixedLayout="spiralogic" selectedHouse={markedHouse} onSelectHouse={onSelectHouse} />
-          {hasUndrawableHighlights(highlights) && (
+          <ProHouseWheel chart={chart} fixedLayout="spiralogic" selectedHouse={selectedHouse} onSelectHouse={onSelectHouse}
+            maiaHouses={highlightedHouses(highlights)} />
+          {hasNonHouseHighlights(highlights) && (
             <p className={cockpit.wheelNote} role="note">
-              MAIA is showing more than one house, a point or an aspect. Those are drawn on the Traditional wheel.
+              MAIA is also showing a point or an aspect. Those are drawn on the Traditional wheel.
             </p>
           )}
         </>
