@@ -38,6 +38,7 @@ import { chapterSpanFor, type RebuildSection } from '@/lib/writersStudio/rebuild
 import { locationForSection, replacePlaceAddress, resolveInitialSection, SECTION_PARAM } from '@/lib/writersStudio/placeInWork';
 import { passagePlaceAfterUndo } from '@/lib/writersStudio/passageAfterUndo';
 import { conversationIsAbout, standingAppliedWording } from '@/lib/writersStudio/conversationPassage';
+import { nextHeldApplication } from '@/lib/writersStudio/heldApplication';
 import {
   adoptBoundEditorialVersion,
   discoverEditorialRelationships,
@@ -185,6 +186,8 @@ export default function FlagshipWriteEditController() {
   /* WS-DECISION-CONTINUITY: after "Keep mine", offer (never assume) to note the decision. */
   const [keepNoteFor, setKeepNoteFor] = useState<{ sectionId: string; label: string | null } | null>(null);
   const [selectedPassage, setSelectedPassage] = useState<Pc3HeldPassage | null>(null);
+  const selectedPassageRef = useRef<Pc3HeldPassage | null>(null);
+  selectedPassageRef.current = selectedPassage;
   const writingRef = useRef<SectionWriting | null>(null);
   const { phase: worksPhase, works, reload: reloadWorks } = useLivingWorks();
   // H1 · R2: the seam produces the arrival; the hook only supplies the admission fact.
@@ -1228,7 +1231,21 @@ export default function FlagshipWriteEditController() {
     }
 
     const live = writingRef.current?.bodyOf(focusId) ?? focusSection?.body ?? '';
-    const returnBinding = resolveEditorialReturnBinding(thread, live);
+    /* ⭐ A conversation whose accepted edit stands on the page is bound to THAT wording (founder 2026-12-03). It is
+       asked first: the original's characters usually survive inside the accepted edit, and binding to them would
+       hold half of the passage. The return rule below is unchanged for every other case.
+       ⛔ Only when the SERVER found that wording in place (`atItsPlace === true`); a legacy edit with no snapshot
+       keeps the return rule. ⛔ And only when the writer is holding exactly that wording, or holding nothing in this
+       section: a writer who selected OTHER words (the original typed again elsewhere, or part of the passage) keeps
+       their own selection and the return rule decides, refusals included (review 2026-12-03). */
+    const heldHere = selectedPassageRef.current?.draftSectionId === focusId ? selectedPassageRef.current.text : null;
+    const standingNow = thread.application?.atItsPlace === true ? standingAppliedWording(thread) : null;
+    const standingWanted = standingNow !== null && (heldHere === null || heldHere === standingNow);
+    const standingPlace = !standingWanted || standingNow === null ? null
+      : standingNow === live ? { start: 0, end: Array.from(live).length } : passagePlaceAfterUndo(live, standingNow);
+    const returnBinding = standingNow !== null && standingPlace
+      ? { source: 'active_application' as const, text: standingNow, start: standingPlace.start, end: standingPlace.end }
+      : resolveEditorialReturnBinding(thread, live);
     if (!returnBinding) {
       setEditorialFailure('This conversation’s original or actively applied passage is no longer uniquely present here. Nothing was changed.');
       return false;
@@ -1247,14 +1264,8 @@ export default function FlagshipWriteEditController() {
     // It is NOT server proof that this transcript belongs to LivingWork.id.
     setEditorialLivingWorkId(work.id);
     const previous = editorialThreadRef.current;
-    const previousApp = previous?.application;
-    if (previous && previous.threadId !== thread.threadId
-      && previous.targetSectionId === thread.targetSectionId
-      && previousApp && !previousApp.undone && previousApp.canUndo) {
-      setHeldApplicationThread(previous);
-    } else if (thread.application && !thread.application.undone) {
-      setHeldApplicationThread(null);
-    }
+    /* Which conversation's Undo stays reachable beside this one: `heldApplication.ts` (founder 2026-12-03). */
+    setHeldApplicationThread((held) => nextHeldApplication({ previous, incoming: thread, held }));
     setEditorialThread(thread);
     if (typeof window !== 'undefined') {
       window.history.replaceState(
@@ -1416,7 +1427,13 @@ export default function FlagshipWriteEditController() {
       return null;
     }
 
-    const matching = found.relationships.filter((relationship) => relationship.locusText === desired);
+    /* A conversation is offered back for its original passage, as always, AND for the wording its own standing
+       accepted edit put on the page (founder 2026-12-03: "Yes, offer it back"; live walk the same day: after one
+       hand-typed word, selecting the accepted words opened a new conversation and MAIA had lost the thread).
+       The server read the page for `standingWording`; the same rules as before then apply: one verified
+       conversation is continued, several are put to the writer, and "start a new conversation" still starts one. */
+    const matching = found.relationships.filter((relationship) => relationship.locusText === desired
+      || (typeof relationship.standingWording === 'string' && relationship.standingWording === desired));
     setRelationshipChoices([]);
     setConversationChoices([]);
     if (matching.length === 0) return startNewEditorial(stillCurrent);
@@ -2185,6 +2202,12 @@ export default function FlagshipWriteEditController() {
         setAppliedVersionId(null);
       } else {
         setUndoMessage('That application could not be undone just now. Nothing else was changed.');
+        /* The conversation held aside is a copy from when it was left; it is never re-read. If the server refuses its
+           Undo, offering the same control again would only fail again (review 2026-12-03). It is let go, and said. */
+        if (undoThread && undoThread === heldApplicationThread && response.ok && body?.kind === 'refused') {
+          setHeldApplicationThread(null);
+          setUndoMessage('That earlier edit can no longer be undone: the page has changed since. Nothing was changed.');
+        }
       }
 
       if (undoThread && undoThread === heldApplicationThread) {

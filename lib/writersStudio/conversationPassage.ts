@@ -24,13 +24,18 @@ export interface ConversationForPassage {
   readonly versions: readonly { readonly id: string; readonly wording: string }[];
   readonly application?: {
     readonly versionId: string; readonly undone: boolean; readonly canUndo: boolean;
+    /** Server-read: the standing wording is on the page once, where the edit put it. Absent = not known. */
+    readonly atItsPlace?: boolean;
   } | null;
 }
 
 /** The wording the conversation's own standing edit put on the page, or null when no such edit stands. */
 export function standingAppliedWording(thread: ConversationForPassage | null | undefined): string | null {
   const application = thread?.application;
-  if (!thread || !application || application.undone) return null;
+  /* ⛔ The server read the page and the wording is NOT where the edit put it (changed by hand, or identical words
+     elsewhere): it is not treated as the passage here. The server refuses "Use it" in that state; it does not fall
+     back to the original, so a card shown then describes a change that will be refused, with the reason given. */
+  if (!thread || !application || application.undone || application.atItsPlace === false) return null;
   const version = thread.versions.find((candidate) => candidate.id === application.versionId);
   return version && version.wording.length > 0 ? version.wording : null;
 }
@@ -49,9 +54,9 @@ export function conversationIsAbout(thread: ConversationForPassage | null | unde
  * ruling 2026-12-02), so that is what its card shows as changing. The standing version's own card, and every card when
  * nothing stands, compares against the conversation's original passage.
  *
- * ⛔ Only while the section READS the standing wording. If the writer changed it by hand, the server's "Use it" falls
- * back to the original passage, and so does the card: it must not strike through words that will not be removed
- * (review 2026-12-02). `sectionBody` absent means the page is not known here, and the record alone decides.
+ * ⛔ Only while the section READS the standing wording. If the writer changed it by hand, the card must not strike
+ * through that wording: it falls back to the original passage. The server refuses "Use it" in that state, and MAIA
+ * offers no new card there (review 2026-12-03); a card already on screen then describes a change that is refused. `sectionBody` absent means the page is not known here, and the record alone decides.
  */
 export function cardBaseFor(
   thread: ConversationForPassage | null | undefined, versionId: string, sectionBody?: string | null,

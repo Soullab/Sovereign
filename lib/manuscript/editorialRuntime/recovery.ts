@@ -1,11 +1,14 @@
 import { transaction, query } from '@/lib/db/postgres';
 import { saveSectionInTransaction } from '@/lib/manuscript/sections/saveSection';
 import { splitStoredSection } from '@/lib/manuscript/sections/sectionProjection';
+import { placedAfter, standsInPlace } from '@/lib/manuscript/placeAnchor';
 import { newestApplicationOf, standingApplicationOf, type AcceptedApplication } from './standingApplication';
 
 export interface ApplicationRecovery {
   authorizationId: string; versionId: string; resultingVersion: number;
   undone: boolean; canUndo: boolean;
+  /** The standing wording is on the page once, where this edit put it. Absent when there is no snapshot to know by. */
+  atItsPlace?: boolean;
 }
 
 export interface UndoVersionState {
@@ -40,7 +43,11 @@ export function undoBaseVersion(state: UndoVersionState): number | null {
  * a second edit is undone, the first is what stands and is offered for Undo in its turn. When nothing stands it returns
  * the newest application, undone, as before. With at most one accepted edit this is exactly the earlier behaviour.
  */
-export async function readApplicationRecovery(memberId: string, threadId: string): Promise<ApplicationRecovery | null> {
+export async function readApplicationRecovery(
+  memberId: string, threadId: string,
+  /** Internal: receives the standing wording when, and only when, it was read and found in place. */
+  wordingOut?: { wording: string | null },
+): Promise<ApplicationRecovery | null> {
   const result = await query<{
     id: string; proposal_version_id: string; resulting_version: number;
     undone_at: Date | null; undone_to_version: number | null; current_version: number; has_snapshot: boolean;
@@ -75,24 +82,48 @@ export async function readApplicationRecovery(memberId: string, threadId: string
     lastIdempotencyResponse: first.last_idempotency_response,
   });
   /* ⭐ Undo is offered only when Undo would be admitted (review 2026-12-02): `undoApplication` also requires the
-     section to read exactly what this edit left (`after_body`). After a hand edit followed by a later accepted edit
-     and its Undo, the version can be right and the body not. ⛔ A read, not a lock: Undo itself is still the judge. */
+     section to read exactly what this edit left (`after_body`). ⭐ And the standing wording counts as the passage only
+     where this edit put it (founder 2026-12-03; `placeAnchor.ts`): the same words standing once somewhere else in the
+     section are not the passage. ⛔ A read, not a lock: Undo and Apply themselves are still the judges.
+     ⛔ No snapshot (an application older than snapshots): the place is not known, and is reported as not known. */
   let bodyStands = false;
-  if (standing.application.hasSnapshot && base !== null) {
-    const page = await query<{ after_body: string; text: string; heading: string | null }>(
-      `SELECT r.after_body, s.text, ms.heading
+  let atItsPlace: boolean | undefined;
+  if (standing.application.hasSnapshot) {
+    const page = await query<{
+      after_body: string; before_body: string; replaced: string; formulation: string; text: string; heading: string | null;
+    }>(
+      `SELECT r.after_body, r.before_body, a.expected_text AS replaced, v.formulation, s.text, ms.heading
          FROM manuscript_revision_authorizations a
          JOIN manuscript_application_recovery r ON r.authorization_id = a.id
+         JOIN proposal_versions v ON v.id = a.proposal_version_id AND v.chain_id = a.proposal_chain_id
          JOIN manuscript_draft_sections s ON s.id = a.target_section_id AND s.draft_id = a.draft_id
          LEFT JOIN manuscript_sections ms ON ms.id = s.source_section_id
         WHERE a.id = $1 AND a.member_id = $2`, [standing.application.authorizationId, memberId]);
     const row = page.rows[0];
     const split = row ? splitStoredSection(row.text, row.heading) : null;
-    bodyStands = Boolean(row && split && split.body === row.after_body);
+    bodyStands = Boolean(base !== null && row && split && split.body === row.after_body);
+    const placed = row ? placedAfter(row.before_body, row.replaced, row.formulation) : null;
+    atItsPlace = Boolean(row && split && placed && standsInPlace(split.body, row.formulation, placed));
+    if (atItsPlace && row && wordingOut) wordingOut.wording = row.formulation;
   }
   return { authorizationId: standing.application.authorizationId, versionId: standing.application.versionId,
     resultingVersion: standing.application.resultingVersion, undone: false,
-    canUndo: bodyStands };
+    canUndo: bodyStands, ...(atItsPlace === undefined ? {} : { atItsPlace }) };
+}
+/**
+ * The wording a conversation's standing accepted edit put on the page, when the server has read the page and found it
+ * there, once, where the edit put it. Null in every other case, including "not known" (no snapshot).
+ *
+ * For OFFERING A CONVERSATION BACK (founder 2026-12-03: "Yes, offer it back"): after an accepted edit, the passage's
+ * words are no longer the ones the conversation opened on, so a writer who selects the passage as it now reads was
+ * matched to nothing and given a new conversation. This is what such a selection is compared with.
+ * ⛔ It names nothing and binds nothing. The surface still verifies the conversation through its own bound read.
+ */
+export async function standingWordingInPlace(memberId: string, threadId: string): Promise<string | null> {
+  const out: { wording: string | null } = { wording: null };
+  const recovery = await readApplicationRecovery(memberId, threadId, out);
+  if (!recovery || recovery.undone || recovery.atItsPlace !== true) return null;
+  return out.wording !== null && out.wording.length > 0 ? out.wording : null;
 }
 export type RecoveryOutcome =
   | { kind: 'undone'; resultingVersion: number }

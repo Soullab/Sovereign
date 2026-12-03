@@ -31,7 +31,7 @@ export interface RebuildEditorialVersion {
 }
 
 export interface RebuildEditorialThread {
-  application?: { authorizationId: string; versionId: string; resultingVersion: number; undone: boolean; canUndo: boolean } | null;
+  application?: { authorizationId: string; versionId: string; resultingVersion: number; undone: boolean; canUndo: boolean; atItsPlace?: boolean } | null;
   threadId: string;
   chainId: string;
   /** Verified server read includes the owning manuscript Work; older client fixtures may omit it. */
@@ -568,6 +568,8 @@ export interface RebuildEditorialRelationship {
   turnCount: number;
   versionCount: number;
   legacyLocus: boolean;
+  /** Server-read: the conversation's standing accepted wording, on the page now, in place. Absent or null otherwise. */
+  standingWording?: string | null;
 }
 
 export type RelationshipDiscovery =

@@ -146,7 +146,28 @@ async function main() {
   assert.deepEqual(twice.ok ? null : twice.reason, 'expected_text_ambiguous');
   pass('the accepted words appear twice: a further "Use it" is refused');
 
+  /* Founder 2026-12-03: identical words elsewhere are never mistaken for the passage. */
+  await setText(`${stands.replace(FIRST, 'The harbour stirred,')}\n\nMuch later she wrote it again: ${FIRST} and stopped.`);
+  const elsewhere = await authorizeVersion(f.member_id, chain.id, v2);
+  assert.deepEqual(elsewhere.ok ? null : elsewhere.reason, 'expected_text_ambiguous');
+  pass('the accepted words were rewritten by hand and stand once elsewhere: a further "Use it" is refused');
+
+  await setText(stands.replace(FIRST, 'The harbour woke slowly, boat after boat,'));
+  const inside = await authorizeVersion(f.member_id, chain.id, v2);
+  assert.deepEqual(inside.ok ? null : inside.reason, 'expected_text_absent');
+  assert.equal((await standing())?.atItsPlace, false);
+  pass('only the original words survive inside a hand-changed edit: refused, not half-replaced; the edit is reported as not at its place');
+
+  /* A typo fixed right beside the accepted edit does not disturb it: it is still at its place and can be replaced. */
+  await setText(stands.replace(`${FIRST} and the salt`, `${FIRST} and then the salt`));
+  assert.notEqual(await text(), stands);
+  assert.equal((await standing())?.atItsPlace, true);
+  const beside = await authorizeVersion(f.member_id, chain.id, v3);
+  assert.equal(beside.ok && beside.authorization.guard.expectedText, FIRST);
+  pass('a hand change right beside the accepted edit leaves it at its place: a further "Use it" is still against it');
+
   await setText(stands);
+  assert.equal((await standing())?.atItsPlace, true);
   const foreign = await authorizeVersion(randomUUID(), chain.id, v2);
   assert.equal(foreign.ok, false);
   pass('another member cannot authorize in this conversation');
