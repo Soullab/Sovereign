@@ -26,7 +26,7 @@ import { apiFetch, apiUrl } from '@/lib/http/apiBase';
 import { chartBodies, hasValidChartGeometry, selectedRelationships, geometricHouseFromCusps, type WheelBody } from '@/lib/astrology/proChartGeometry';
 import ProMainWheel from './ProMainWheel';
 import { useMediaQuery } from './useMediaQuery';
-import { WIDE_MIN_PX } from './studioActions';
+import { WIDE_MIN_PX, highlightedHouses } from './studioActions';
 import ProResearchWorkbench from './ProResearchWorkbench';
 import ProStudyWorkbench from './ProStudyWorkbench';
 import ProRelationshipsWorkbench from './ProRelationshipsWorkbench';
@@ -527,6 +527,13 @@ function Cockpit({ verifiedSessionMemberId, helpEnabled }: { verifiedSessionMemb
     dock?.setSelection({ kind: 'house', house });
   }
 
+  /** A transit row: its natal body goes in hand and a question about the transit is offered in the transit reading (M2). */
+  function askTransit({ transit, natal, type }: { transit: string; natal: string; type: string }) {
+    dock?.setSelection({ kind: 'body', name: natal });
+    dock?.suggestQuestion(`What does transiting ${transit} ${type} natal ${natal} open up for this chart right now?`);
+    dock?.focus(askKey({ section: 'transits', subject: subjectId }));
+  }
+
   function selectBody(name: string) {
     pendingShareEpoch.current += 1;
     dock?.setSelection({ kind: 'body', name });
@@ -666,18 +673,21 @@ function Cockpit({ verifiedSessionMemberId, helpEnabled }: { verifiedSessionMemb
       { id: 'point', label: selected ? selected.name : 'Point', view: 'point', render: pointPanel },
       { id: 'aspects', label: 'Aspects', view: 'aspects',
         render: () => privateChart && <ProAspectGrid chart={orbChart ?? privateChart} declinations={declinations} onSelectBody={selectBody}
+          selection={dock?.selection ?? null} highlights={dock?.highlights ?? []}
           onSelectAspect={(a, b, type) => selectPair('aspect', a, b, type)}
           onSelectParallel={(a, b, type) => selectPair('parallel', a, b, type)} /> },
       { id: 'views', label: 'Views', view: 'chart-views',
         render: () => privateChart && <ProChartViews chart={privateChart} points={chartPoints} /> },
       { id: 'houses', label: 'Houses', view: 'house-wheel',
         render: () => privateChart && <ProHouseWheel chart={orbChart ?? privateChart} onSelectHouse={selectHouse}
-          selectedHouse={dock?.selection?.kind === 'house' ? dock.selection.house : null} /> },
+          selectedHouse={dock?.selection?.kind === 'house' ? dock.selection.house : null}
+          maiaHouses={highlightedHouses(dock?.highlights ?? [])} /> },
     ] },
     { id: 'timing', label: 'Timing', icon: Clock, tabs: [
       { id: 'transits', label: 'Transits', prefer: ['transits'],
         render: () => <ProTransitPanel natalBodies={bodies} transits={transits} showNowRequest={transitRequest}
           onTransits={(next) => setRing('transits', next, 'Transits')}
+          onAskAspect={privateChart ? askTransit : undefined}
           ask={{ subject: subjectId, houseSystem, readsWhose }} /> },
       { id: 'progress', label: 'Progressions', prefer: ['progressed'],
         render: () => <ProDerivedPanel subjectId={subjectId} chartLabel={chartLabel} houseSystem={houseSystem}
@@ -717,7 +727,8 @@ function Cockpit({ verifiedSessionMemberId, helpEnabled }: { verifiedSessionMemb
         render: () => privateChart && <ProTraditionReport chart={orbChart ?? privateChart} chartLabel={chartLabel} questions={INQUIRY} /> },
     ] },
     { id: 'research', label: 'Research', icon: FlaskConical, tabs: [
-      { id: 'research', label: 'Research', view: 'research', render: () => <ProResearchWorkbench chart={privateChart} subjectLabel={savedSubject?.label ?? null} onAsk={(item) => askAbout(item)} /> },
+      { id: 'research', label: 'Research', view: 'research', render: () => <ProResearchWorkbench chart={privateChart} subjectLabel={savedSubject?.label ?? null} onAsk={(item) => askAbout(item)}
+        selection={dock?.selection ?? null} highlights={dock?.highlights ?? []} /> },
     ] },
     { id: 'study', label: 'Study', icon: GraduationCap, tabs: [
       { id: 'study', label: 'Study', view: 'study', render: () => <ProStudyWorkbench chart={privateChart} /> },
@@ -937,6 +948,7 @@ function Cockpit({ verifiedSessionMemberId, helpEnabled }: { verifiedSessionMemb
                 wheel={{
                   chart: orbChart ?? privateChart, focusedBody, onFocusBody: selectBody,
                   selection: dock?.selection ?? null, highlights: dock?.highlights,
+                  onSelectHouse: selectHouse, onSelectAspect: (a, b, type) => selectPair('aspect', a, b, type),
                   centreLabel: savedSubject ? savedSubject.label : 'Your chart',
                   showAspects, showHouseLines, maxAspectOrb,
                   outerBodies: rings[0]?.bodies, outerLabel: rings[0]?.label,

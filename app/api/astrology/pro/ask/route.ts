@@ -65,6 +65,7 @@ import { PROGRESSION_MAX_YEARS, progressedFacts, progressedMoment, progressionsO
 import type { HouseSystem } from '@/lib/astrology/proEphemerisCalculator';
 import { loadSubjectBirth } from '@/lib/astrology/proSubjectBirth';
 import { ASK_MAIA_MAX_QUESTION, plainAnswer } from '@/lib/astrology/proAskMaia';
+import { SKY_STAMP_LENGTH, splitSkyStamp, stampSkyMoment } from '@/lib/astrology/proSkyStamp';
 import {
   LIFE_CONTEXT_MAX, PRO_ASK_SAFETY_REPLY, PRO_DEEP_CONTEXT_NOTE, chartFacts, declinationFacts, isProAskView, mayaFacts, proDeepSystemPrompt, contactFacts, fourPillarsFacts, isProAskSection, mayanFacts, proAskSystemPrompt, vedicFacts, PRO_ASK_HISTORY_MAX, PRO_ASK_HISTORY_TURN_MAX, thirdPersonConcern,
   transitFacts,
@@ -154,7 +155,9 @@ export async function POST(request: NextRequest) {
       const q = (turn as { q?: unknown })?.q;
       const a = (turn as { a?: unknown })?.a;
       if (typeof q !== 'string' || typeof a !== 'string' || !q.trim() || !a.trim() ||
-          q.length > ASK_MAIA_MAX_QUESTION || a.length > PRO_ASK_HISTORY_TURN_MAX) return proError(400, 'history_unsupported');
+          // A transit turn carries its moment in front; only the member's words count toward the limit.
+          splitSkyStamp(q).text.length > ASK_MAIA_MAX_QUESTION || q.length > ASK_MAIA_MAX_QUESTION + SKY_STAMP_LENGTH ||
+          a.length > PRO_ASK_HISTORY_TURN_MAX) return proError(400, 'history_unsupported');
       history.push({ q: q.trim(), a: a.trim() });
     }
   }
@@ -329,12 +332,15 @@ export async function POST(request: NextRequest) {
     }
 
     const deep = section === 'deep';
+    // A transit question is about one moment of sky: it carries that moment, to MAIA and into the kept thread (M2).
+    const skyMoment = section === 'transits' && input.at !== undefined;
+    const asked = skyMoment ? stampSkyMoment(question, at) : question;
     const llm = await getLLMProvider().generateSimple({
       tier: deep ? 'deep' : 'core',
-      systemPrompt: deep ? proDeepSystemPrompt(facts, lifeContext || null) : proAskSystemPrompt(section, facts, { mode, view, point, focus, canShow, depth, continuing: history.length > 0, personal: personal ? { field, kept } : undefined, ownChart: input.subject === 'own', keeping: Boolean(keep && subjectKey), recalled }),
+      systemPrompt: deep ? proDeepSystemPrompt(facts, lifeContext || null) : proAskSystemPrompt(section, facts, { mode, view, point, focus, canShow, depth, continuing: history.length > 0, skyMoment, personal: personal ? { field, kept } : undefined, ownChart: input.subject === 'own', keeping: Boolean(keep && subjectKey), recalled }),
       messages: [
         ...history.flatMap((turn) => [{ role: 'user' as const, content: turn.q }, { role: 'assistant' as const, content: turn.a }]),
-        { role: 'user', content: question },
+        { role: 'user', content: asked },
       ],
       maxTokens: deep ? 2400 : depth === 'deep' ? 1600 : mode === 'mentor' ? 750 : 600,
       temperature: 0.6,
@@ -375,7 +381,7 @@ export async function POST(request: NextRequest) {
           threadId = (await ownsKeptThread(input.threadId, owner.memberId, subjectKey)) ? input.threadId : null;
         }
         if (!threadId) threadId = await openThread(owner.memberId, subjectKey);
-        const turnIndex = await appendExchange(threadId, owner.memberId, question, finalAnswer);
+        const turnIndex = await appendExchange(threadId, owner.memberId, asked, finalAnswer);
         keptFields = turnIndex !== false ? { threadId, kept: true, turnIndex } : { kept: false };
       } catch {
         console.log('[astrology/pro/ask] keep failed');

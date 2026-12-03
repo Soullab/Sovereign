@@ -92,6 +92,11 @@
    Re-enable only this verified interactive chart; do not widen the global rule. */
 .wheelSvg { display: block; width: 100%; height: auto; overflow: visible; pointer-events: auto; }
 .wheelBody { cursor: pointer; outline: none; pointer-events: all; }
+/* M2: houses and aspect lines on the Traditional wheel can be selected. */
+.wheelHouse { cursor: pointer; outline: none; pointer-events: all; }
+.wheelHouse:hover, .wheelHouse:focus-visible { fill: rgba(246, 227, 181, .07); stroke: #f6e3b5; stroke-width: 1.2; stroke-dasharray: 4 4; }
+.wheelAspect { cursor: pointer; pointer-events: stroke; }
+.wheelAspect:hover { stroke: rgba(246, 227, 181, .35); }
 .wheelBody:hover, .wheelBody:focus-visible { stroke: #fff2d2; stroke-width: 4; }
 .wheelCaption { margin: 8px auto 18px; max-width: 520px; text-align: center; color: #a6b7bf; font-size: .79rem; }
 .planetIndex { display: flex; flex-wrap: wrap; gap: 7px; padding-top: 22px; border-top: 1px solid rgba(177, 196, 205, .18); }
