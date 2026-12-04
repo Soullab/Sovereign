@@ -31,6 +31,7 @@ import {
   type ExplanationDepth,
   type WorkingPace,
 } from '@/lib/writersStudio/workingStyle';
+import { EDIT_STRENGTH_LABEL } from '@/lib/writersStudio/editStrength';
 
 type Props = {
   appearance: Appearance;
@@ -70,13 +71,6 @@ const MAX_LEFT = 68;
 const clamp = (value: number) => Math.max(MIN_LEFT, Math.min(MAX_LEFT, value));
 
 const SESSION_PREF_KEY = 'writers-studio:p4r1:focus-view';
-const EDIT_STRENGTH_LABEL: Record<EditorialLatitude, string> = {
-  1: 'Light',
-  2: 'Careful',
-  3: 'Moderate',
-  4: 'Substantial',
-  5: 'Heavy',
-};
 
 type FocusLayout = 'balanced' | 'passage' | 'maia' | 'stacked' | 'custom';
 type ReadingSize = StudioReadingSize;
@@ -527,7 +521,7 @@ export default function IsolatedEditorialRoom({
                       disabled={busy}
                       onChange={(event) => onMayProposeImmediately(event.target.checked)}
                     />
-                    <span><b>Suggest wording straight away</b><small>Otherwise MAIA discusses the passage first at Touch.</small></span>
+                    <span><b>Suggest wording straight away</b><small>Otherwise, when Edit strength is Light, MAIA talks the passage through before she offers wording.</small></span>
                   </label>
                 ) : null}
               </section>
