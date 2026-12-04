@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { editorialSegments, type Segment } from '@/lib/writersStudio/editorialDiff';
+import { revisionMarkerPlacements } from '@/lib/writersStudio/revisionMarkerPlacement';
 
 type Rect = { left: number; top: number; width: number; height: number };
 
@@ -152,6 +153,8 @@ export default function RevisionManuscriptLayer({
   const edits = useMemo(() => changes(original, proposed), [original, proposed]);
   const [rectMap, setRectMap] = useState<Map<number, Rect[]>>(new Map());
   const [openId, setOpenId] = useState<number | null>(null);
+  /* The left edge of the page's text, so markers sit in the margin beside it and never on the words. */
+  const [pageLeft, setPageLeft] = useState<number | null>(null);
 
   useEffect(() => {
     let frame = 0;
@@ -163,8 +166,10 @@ export default function RevisionManuscriptLayer({
         );
         if (!editor) {
           setRectMap(new Map());
+          setPageLeft(null);
           return;
         }
+        setPageLeft(editor.getBoundingClientRect().left);
         const next = new Map<number, Rect[]>();
         for (const edit of edits) {
           const rects = rectsForEdit(editor, edit, passageStart);
@@ -195,6 +200,13 @@ export default function RevisionManuscriptLayer({
   const open = openId === null ? null : edits.find((edit) => edit.id === openId) ?? null;
   const openRects = open ? rectMap.get(open.id) ?? [] : [];
   const firstOpenRect = openRects[0] ?? null;
+  const markerPlaces = pageLeft === null ? new Map<number, { left: number; top: number }>() : revisionMarkerPlacements(
+    edits.flatMap((edit) => {
+      const first = (rectMap.get(edit.id) ?? [])[0];
+      return first ? [{ id: edit.id, left: first.left, top: first.top }] : [];
+    }),
+    pageLeft,
+  );
 
   return (
     <>
@@ -211,8 +223,8 @@ export default function RevisionManuscriptLayer({
       </div>
 
       {edits.map((edit) => {
-        const first = (rectMap.get(edit.id) ?? [])[0];
-        if (!first) return null;
+        const place = markerPlaces.get(edit.id);
+        if (!place) return null;
         const taken = selected.has(edit.id);
         return (
           <button
@@ -222,7 +234,7 @@ export default function RevisionManuscriptLayer({
             data-selected={taken ? 'true' : undefined}
             aria-pressed={taken}
             aria-label={`Proposed edit ${edit.id}`}
-            style={{ left: Math.max(10, first.left - 34), top: first.top - 1 }}
+            style={{ left: place.left, top: place.top }}
             onClick={() => setOpenId((current) => current === edit.id ? null : edit.id)}
           >
             Δ{edit.id}
