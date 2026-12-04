@@ -956,6 +956,12 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
                   ? <del key={i}>{part.text}</del>
                   : part.kind === 'add' ? <ins key={i}>{part.text}</ins> : <span key={i}>{part.text}</span>)}
               </p>
+              {/* Walk 2026-12-03: this was offered on an edit the writer then undid, so what it would change has moved. */}
+              {!applied && version.offeredOnUndoneEdit ? (
+                <p className="ws-stage-option-moved" data-stage-offered-on-undone role="note">
+                  I offered this on the edit you undid. Against your wording as it reads now, it would make the changes shown above.
+                </p>
+              ) : null}
               {applied ? (
                 <div className="ws-stage-option-actions">
                   <span>You used this.</span>

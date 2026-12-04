@@ -99,6 +99,33 @@ describe('cardBaseFor: what an edit card shows as changing', () => {
     expect(cardBaseFor(thread(live), 'v2', `${APPLIED} and again ${APPLIED}`)).toBe(APPLIED);
   });
 
+  /* Walk 2026-12-03, item 4: "Use it" applies the writer's own COPY of MAIA's version, so the card on screen is not the
+     applied id. It read "No change to your words". */
+  describe('the card of the wording that was used, when the applied version is a copy of it', () => {
+    const copied: ConversationForPassage = {
+      locusText: ORIGINAL,
+      versions: [{ id: 'maia-1', wording: APPLIED }, { id: 'copy-1', wording: APPLIED }, { id: 'maia-2', wording: LATER }],
+      application: { versionId: 'copy-1', undone: false, canUndo: true, atItsPlace: true },
+    };
+    it('compares against what the edit replaced, not against the page it produced', () => {
+      expect(cardBaseFor(copied, 'maia-1', `Morning. ${APPLIED} and on.`)).toBe(ORIGINAL);
+      expect(cardBaseFor(copied, 'copy-1', `Morning. ${APPLIED} and on.`)).toBe(ORIGINAL);
+    });
+    it('a second accepted edit replaced the first: the server names the words it replaced', () => {
+      const second: ConversationForPassage = {
+        ...copied,
+        versions: [...copied.versions, { id: 'copy-2', wording: LATER }],
+        application: { versionId: 'copy-2', undone: false, canUndo: true, atItsPlace: true, replacedText: APPLIED },
+      };
+      expect(cardBaseFor(second, 'maia-2', `Morning. ${LATER} and on.`)).toBe(APPLIED);
+      /* ...and the earlier card now shows what using it again would change. */
+      expect(cardBaseFor(second, 'maia-1', `Morning. ${LATER} and on.`)).toBe(LATER);
+    });
+    it('⛔ another version is still measured against the wording that stands', () => {
+      expect(cardBaseFor(copied, 'maia-2', `Morning. ${APPLIED} and on.`)).toBe(APPLIED);
+    });
+  });
+
   it('no conversation, no base', () => {
     expect(cardBaseFor(null, 'v1')).toBeNull();
   });

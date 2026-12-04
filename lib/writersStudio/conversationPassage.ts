@@ -26,6 +26,8 @@ export interface ConversationForPassage {
     readonly versionId: string; readonly undone: boolean; readonly canUndo: boolean;
     /** Server-read: the standing wording is on the page once, where the edit put it. Absent = not known. */
     readonly atItsPlace?: boolean;
+    /** Server-read: the exact words the standing edit replaced, from its own permission record. */
+    readonly replacedText?: string;
   } | null;
 }
 
@@ -64,6 +66,14 @@ export function cardBaseFor(
   if (!thread) return null;
   const standing = standingAppliedWording(thread);
   const onPage = typeof sectionBody !== 'string' || (standing !== null && sectionBody.includes(standing));
-  if (standing !== null && onPage && thread.application?.versionId !== versionId) return standing;
+  /* ⭐ The card of the wording that stands is identified by its WORDING, not its id (walk 2026-12-03): "Use it" saves
+     the writer's own copy of MAIA's version and applies the copy, so the card on screen (MAIA's version) never has the
+     applied id. Compared by id it was "another version", measured against the page it had itself produced, and read
+     "No change to your words". What it changed is the text its application replaced: the server's own record when it
+     sent one (a second accepted edit replaces the first, not the original), otherwise the original passage. */
+  const wording = thread.versions.find((candidate) => candidate.id === versionId)?.wording ?? null;
+  const isStanding = thread.application?.versionId === versionId || (standing !== null && wording === standing);
+  if (standing !== null && isStanding) return thread.application?.replacedText ?? thread.locusText;
+  if (standing !== null && onPage) return standing;
   return thread.locusText;
 }

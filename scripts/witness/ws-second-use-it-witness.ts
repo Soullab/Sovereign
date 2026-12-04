@@ -86,7 +86,8 @@ async function main() {
   const a1 = await apply(v1);
   assert.equal(a1.against, ORIGINAL);
   assert.equal(count(await text(), FIRST), 1);
-  pass('first "Use it" replaces the original wording');
+  assert.equal((await standing())?.replacedText, ORIGINAL);
+  pass('first "Use it" replaces the original wording, and the record names the words it replaced');
 
   /* 2 · second Use it, no Undo: against the STANDING wording, which still contains the original's characters. */
   const a2 = await apply(v2);
@@ -94,6 +95,7 @@ async function main() {
   assert.equal(await text(), atStart.replace(ORIGINAL, SECOND));
   assert.equal(count(await text(), 'boat by boat'), 1);
   assert.deepEqual(await standing().then((s) => s && [s.versionId, s.undone, s.canUndo]), [v2, false, true]);
+  assert.equal((await standing())?.replacedText, FIRST);
   pass('second "Use it" replaces the accepted edit whole (not the original words inside it); it is what stands');
 
   /* 3 · Undo is most recent first: the older edit cannot be undone while the newer stands. */
