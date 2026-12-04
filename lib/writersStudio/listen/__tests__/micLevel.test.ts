@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from '@jest/globals';
 import { amplitudeToDbfs, measureMicLevels, meterPercentage, QUIET_MIC_LEVELS, voiceLevelGuidance } from '../micLevel';
 
 describe('Listen · live microphone indicators', () => {
