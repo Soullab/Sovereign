@@ -121,6 +121,14 @@ describe('cardBaseFor: what an edit card shows as changing', () => {
       /* ...and the earlier card now shows what using it again would change. */
       expect(cardBaseFor(second, 'maia-1', `Morning. ${LATER} and on.`)).toBe(LATER);
     });
+    it('the used wording was changed by hand afterwards: its card still shows what using it changed', () => {
+      const moved: ConversationForPassage = {
+        ...copied,
+        versions: [...copied.versions, { id: 'copy-2', wording: LATER }],
+        application: { versionId: 'copy-2', undone: false, canUndo: false, atItsPlace: false, replacedText: APPLIED },
+      };
+      expect(cardBaseFor(moved, 'maia-2', 'Morning. Something else entirely.')).toBe(APPLIED);
+    });
     it('⛔ another version is still measured against the wording that stands', () => {
       expect(cardBaseFor(copied, 'maia-2', `Morning. ${APPLIED} and on.`)).toBe(APPLIED);
     });

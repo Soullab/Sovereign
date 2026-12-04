@@ -71,9 +71,15 @@ export function cardBaseFor(
      applied id. Compared by id it was "another version", measured against the page it had itself produced, and read
      "No change to your words". What it changed is the text its application replaced: the server's own record when it
      sent one (a second accepted edit replaces the first, not the original), otherwise the original passage. */
+  /* ⭐ By the RECORD, whether or not the page still reads it (review 2026-12-03): the panel shows "You used this" from
+     the same record, so the card must show what that use changed even after a hand change or for a deletion. */
+  const application = thread.application && !thread.application.undone ? thread.application : null;
+  const usedWording = application
+    ? thread.versions.find((candidate) => candidate.id === application.versionId)?.wording ?? null : null;
   const wording = thread.versions.find((candidate) => candidate.id === versionId)?.wording ?? null;
-  const isStanding = thread.application?.versionId === versionId || (standing !== null && wording === standing);
-  if (standing !== null && isStanding) return thread.application?.replacedText ?? thread.locusText;
+  const isUsed = application !== null
+    && (application.versionId === versionId || (usedWording !== null && wording === usedWording));
+  if (isUsed) return application.replacedText ?? thread.locusText;
   if (standing !== null && onPage) return standing;
   return thread.locusText;
 }

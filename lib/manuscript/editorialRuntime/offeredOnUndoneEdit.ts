@@ -12,14 +12,22 @@
  * are the database's own `now()`.
  *
  * THE RULE. The edit a proposal was offered on is the accepted edit that stood when it was authored: accepted before
- * it, not yet undone then, the most recently accepted of those. The proposal is marked when that edit has since been
+ * it, not yet undone then, and of those the one that produced the newest draft version (the order every other reader
+ * of accepted edits uses, `standingApplication.ts`; two Applies queued on the draft lock can carry times in the other
+ * order). The proposal is marked when that edit has since been
  * undone AND the wording that stands now is not that edit's wording (the writer may have used the same wording again,
  * in which case the proposal means what it meant).
  *
  * ⛔ A MARK, NOT A REFUSAL. "Use it" stays the writer's act and the card still shows exactly what it would change. The
  * mark makes the change of meaning visible. Withholding "Use it" here would be a further rule, not made in this change.
  * ⛔ Not marked: a proposal offered on the original wording, whatever was accepted later. That mirror case is open.
- * ⛔ Times order a proposal against Apply and Undo only. They never order versions; succession does (`supersedes`).
+ * ⛔ Times place a proposal before or after an Apply or an Undo, and nothing else. They never order proposal versions
+ *    (succession does) and never order accepted edits among themselves (the draft version does).
+ * ⚠️ KNOWN LIMIT (review 2026-12-03). `authored_at` is when the proposal was SAVED, after MAIA composed it; what she
+ *    composed against was read earlier in the same turn. An Apply or Undo that lands in between (a second tab or
+ *    device; this screen is busy meanwhile) can leave a proposal wrongly marked or wrongly unmarked. Closing that
+ *    needs the proposal to record what it was offered against, which is a schema change and not made here. So the
+ *    card's words are a caution to look, and assert nothing about the page.
  *
  * Pure: no database, no clock of its own.
  */
@@ -27,6 +35,8 @@ export interface AcceptedEditAt {
   readonly wording: string;
   readonly acceptedAt: number;
   readonly undoneAt: number | null;
+  /** The draft version this edit produced. */
+  readonly resultingVersion: number;
 }
 
 /** The accepted edit that stood at `at`, or null when the writer's original wording did. */
@@ -35,7 +45,7 @@ export function acceptedEditStandingAt(edits: readonly AcceptedEditAt[], at: num
   for (const edit of edits) {
     if (!Number.isFinite(edit.acceptedAt) || edit.acceptedAt >= at) continue;
     if (edit.undoneAt !== null && edit.undoneAt <= at) continue;
-    if (found === null || edit.acceptedAt > found.acceptedAt) found = edit;
+    if (found === null || edit.resultingVersion > found.resultingVersion) found = edit;
   }
   return found;
 }

@@ -22,6 +22,7 @@ export interface AcceptedEditEvent {
   readonly wording: string;
   readonly acceptedAt: number;
   readonly undoneAt: number | null;
+  readonly resultingVersion: number;
 }
 
 /**
@@ -29,8 +30,8 @@ export interface AcceptedEditEvent {
  * database's own `now()` at Apply and at Undo, the same clock that stamps a proposal's `authored_at`.
  */
 export async function readAcceptedEdits(memberId: string, threadId: string): Promise<AcceptedEditEvent[]> {
-  const r = await query<{ formulation: string; accepted_at: Date; undone_at: Date | null }>(
-    `SELECT v.formulation, a.accepted_at, r.undone_at
+  const r = await query<{ formulation: string; accepted_at: Date; undone_at: Date | null; resulting_version: number | string }>(
+    `SELECT v.formulation, a.accepted_at, r.undone_at, a.resulting_version
        FROM ask_threads t
        JOIN manuscript_revision_authorizations a
          ON a.proposal_chain_id = t.proposal_chain_id AND a.member_id = t.member_id
@@ -41,6 +42,7 @@ export async function readAcceptedEdits(memberId: string, threadId: string): Pro
     wording: row.formulation,
     acceptedAt: new Date(row.accepted_at).getTime(),
     undoneAt: row.undone_at === null ? null : new Date(row.undone_at).getTime(),
+    resultingVersion: Number(row.resulting_version),
   }));
 }
 

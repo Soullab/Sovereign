@@ -15,7 +15,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { query, transaction, closePool } from '@/lib/db/postgres';
 import { appendAuthoredVersion } from '@/lib/manuscript/proposalChain/store';
-import { openEditorialRelationshipAtSelection } from '@/lib/manuscript/editorialRuntime/thread';
+import { openEditorialRelationshipAtSelection, readEditorialThread } from '@/lib/manuscript/editorialRuntime/thread';
 import { createEditorialRelationshipCustody } from '@/lib/writers-studio/relationshipCustody';
 import { splitStoredSection } from '@/lib/manuscript/sections/sectionProjection';
 import { TurnPosture } from '@/lib/sanctuary/turnPosture';
@@ -125,6 +125,32 @@ async function main() {
   assert.equal((await undoApplication(f.member_id, a4.id)).kind, 'undone');
   assert.equal(await text(), atStart);
   pass('after every edit is undone, "Use it" is against the original wording again');
+
+  /* 6b · a proposal MAIA offers on an accepted edit is marked once that edit is undone (walk 2026-12-03, item 3).
+     Through the real thread read: `readAcceptedEdits`, the standing wording and the maia-only filter. */
+  const pause = () => new Promise((resolve) => setTimeout(resolve, 25));
+  const marked = async (versionId: string) => {
+    const view = await readEditorialThread({ status: 'verified', memberId: f.member_id }, thread);
+    assert.equal(view.ok, true); if (!view.ok) throw Error(view.reason);
+    return view.view.versions.find((v) => v.id === versionId)?.offeredOnUndoneEdit === true;
+  };
+  const a6 = await apply(v1);
+  await pause();
+  const offered = await appendAuthoredVersion(f.member_id, chain.id,
+    { supersedes: v3, author: 'maia', replacementText: 'The harbour stirred, boat by boat,' });
+  assert.equal(offered.outcome, 'appended'); if (offered.outcome !== 'appended') throw Error(offered.reason);
+  const vM = offered.version.id;
+  assert.equal(await marked(vM), false);
+  await pause();
+  assert.equal((await undoApplication(f.member_id, a6.id)).kind, 'undone');
+  assert.equal(await marked(vM), true);
+  await pause();
+  const a6b = await apply(v1);
+  assert.equal(await marked(vM), false);
+  assert.equal((await undoApplication(f.member_id, a6b.id)).kind, 'undone');
+  assert.equal(await marked(vM), true);
+  assert.equal(await text(), atStart);
+  pass('a proposal offered on an accepted edit is marked after that edit is undone, and not while the same wording stands');
 
   /* 7 · refusals while an accepted edit stands. Hand changes are made as raw writes to the fictional section. */
   const a5 = await apply(v1);

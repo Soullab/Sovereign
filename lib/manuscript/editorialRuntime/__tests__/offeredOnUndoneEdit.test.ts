@@ -6,7 +6,8 @@ import { acceptedEditStandingAt, offeredOnUndoneEdit, type AcceptedEditAt } from
 
 const A = 'The harbour stirred.';
 const C = 'The harbour rose.';
-const edit = (wording: string, acceptedAt: number, undoneAt: number | null): AcceptedEditAt => ({ wording, acceptedAt, undoneAt });
+const edit = (wording: string, acceptedAt: number, undoneAt: number | null, resultingVersion = acceptedAt): AcceptedEditAt =>
+  ({ wording, acceptedAt, undoneAt, resultingVersion });
 
 describe('acceptedEditStandingAt', () => {
   it('nothing accepted yet: the original stood', () => {
@@ -18,6 +19,9 @@ describe('acceptedEditStandingAt', () => {
   });
   it('an edit already undone by then did not stand', () => {
     expect(acceptedEditStandingAt([edit(A, 100, 150)], 200)).toBeNull();
+  });
+  it('⛔ of several, the newest by DRAFT VERSION, even when the times are in the other order', () => {
+    expect(acceptedEditStandingAt([edit(A, 150, null, 7), edit(C, 100, null, 8)], 200)?.wording).toBe(C);
   });
   it('of several, the most recently accepted that still stood', () => {
     expect(acceptedEditStandingAt([edit(A, 100, null), edit(C, 150, null)], 200)?.wording).toBe(C);

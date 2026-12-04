@@ -959,7 +959,7 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
               {/* Walk 2026-12-03: this was offered on an edit the writer then undid, so what it would change has moved. */}
               {!applied && version.offeredOnUndoneEdit ? (
                 <p className="ws-stage-option-moved" data-stage-offered-on-undone role="note">
-                  I offered this on the edit you undid. Against your wording as it reads now, it would make the changes shown above.
+                  I offered this on an edit you have since undone, so it may change more than I meant. Look at the changes shown above before you use it.
                 </p>
               ) : null}
               {applied ? (
