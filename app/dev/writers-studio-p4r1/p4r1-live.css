@@ -5258,6 +5258,7 @@
 .p4r1-root .ws-stage-why-full{ margin-top:8px !important; font-size:14px; color:var(--fr-ink2); }
 .p4r1-root .ws-stage-option{ margin-top:12px; padding:12px 14px; border:1px solid var(--fr-action-line); border-radius:10px; background:var(--fr-panel-soft, var(--fr-field)); }
 .p4r1-root .ws-stage-option-words{ margin:0 0 10px; font:400 16px/1.65 var(--fr-serif-stack); white-space:pre-wrap; }
+.p4r1-root .ws-stage-option-moved{ margin:0 0 10px; padding:6px 10px; font:400 13px/1.5 var(--fr-sans-stack, system-ui); color:var(--fr-ink, inherit); border-left:2px solid #d9a441; background:rgba(217,164,65,.10); border-radius:3px; }
 .p4r1-root .ws-stage-option-words del{ color:#f0b8ae; background:rgba(192,103,91,.22); text-decoration:line-through; text-decoration-color:#e07a6c; text-decoration-thickness:2px; border-radius:3px; padding:0 2px; }
 .p4r1-root .ws-stage-option-words ins{ color:#d8f2e6; text-decoration:none; background:rgba(110,190,155,.28); border-radius:3px; padding:0 2px; box-shadow:inset 0 -2px 0 rgba(110,190,155,.75); }
 .p4r1-root .ws-stage-option-count{ margin:0 0 6px; font:600 11px/1.4 var(--fr-sans-stack, system-ui); letter-spacing:.06em; text-transform:uppercase; color:var(--fr-muted); }
