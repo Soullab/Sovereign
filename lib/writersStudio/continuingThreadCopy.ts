@@ -5,20 +5,18 @@
  * across this Work", "Editorial acts can carry this relationship without merging distinct passages or Review findings" and
  * "2 carried acts". Those are the system's names for its own records. The writer is told the same facts in their words.
  *
- * What the number counts (lib/writers-studio/relationshipCustody.ts): every record kept in the thread, which is each time a
- * passage conversation was opened in it, each reply from MAIA in it, and each Review discussion. So it is not a count of
- * conversations and not a count of messages, and the words claim neither.
+ * ⛔ NO COUNT (review 2026-12-04). The number the card showed is every record in the thread: each time a passage
+ * conversation was opened in it, each reply from MAIA, each Review question (lib/writers-studio/relationshipCustody.ts).
+ * One passage conversation with six replies reads 7. Those records hold no words and are not removed when a conversation
+ * is deleted, so "kept" would be untrue as well. No plain wording makes that number mean something to a writer, so the
+ * card does not show it. The date the thread started is a fact the writer can use, and stays.
+ * ⛔ A Review finding does not keep one conversation: each question about one is answered on its own, with no memory of
+ * the last (app/api/writers-studio/review-discuss). The words say that and no more.
  *
  * Pure: no state, no reads.
  */
-/* Short: the card's heading is one line and is cut off with an ellipsis beyond the panel's width (walk 2026-12-04). */
+/* Short: the card's heading is a sentence and wraps, but a short one reads at a glance (walk 2026-12-04). */
 export const CONTINUING_THREAD_HEADLINE = 'One continuing thread across this Work';
 
 export const CONTINUING_THREAD_EXPLAINER =
-  'Your work with MAIA here can join that thread. Each passage and each Review finding still keeps its own conversation.';
-
-export function continuingThreadKept(count: number): string {
-  const n = Number.isFinite(count) && count > 0 ? Math.floor(count) : 0;
-  if (n === 0) return 'nothing kept in it yet';
-  return n === 1 ? '1 piece of work with MAIA kept in it' : `${n} pieces of work with MAIA kept in it`;
-}
+  'Your work with MAIA here can join that thread. Each passage keeps its own conversation, and each question about a Review finding is answered on its own.';
