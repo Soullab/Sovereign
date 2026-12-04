@@ -116,8 +116,29 @@ export function cardBaseFor(
 /**
  * The Studio's own words on the used card while the passage's place is unconfirmed. The Studio says it, not MAIA:
  * it is a fact about the page and what the Studio can do, in the Studio's voice.
- * ⛔ It does not say the writer changed the passage; it says what did change (the text around it).
+ * ⛔ It does not say the writer changed the passage, and does not say what they did: it says what the Studio found
+ * (the text around these words is not as it was) and what follows (review 2026-12-04).
  */
 export const PLACE_UNCONFIRMED_NOTE =
-  'The text around this passage has changed since you used this edit, so the Studio can no longer be sure of its place and cannot apply another edit here. '
-  + 'This conversation is still yours to read and continue. For a new edit, choose “Start a new conversation” with the passage selected as it reads now.';
+  'The text around these words is not as it was when you used this edit, so the Studio can no longer be sure this is the same place and cannot apply another edit here. '
+  + 'This conversation is still yours to read and continue. For a new edit, select the passage as it reads now and choose “Start a new conversation” under More.';
+
+/**
+ * Where a conversation whose place is unconfirmed is bound when it is given back, or null when it is not given back.
+ *
+ * ⛔ Only when the writer is holding EXACTLY the unconfirmed wording: they chose those words, the Studio did not. With
+ * nothing held, or other words held, this returns null and the ordinary return rule decides, refusals included.
+ * ⛔ Only when the section reads that wording exactly once. The place returned is where the writer's own selection
+ * already is; it gives the hold current offsets and chooses nothing.
+ * Offsets are code points, as the Studio's holds are.
+ */
+export function placeUnconfirmedBinding(
+  thread: ConversationForPassage | null | undefined, heldText: string | null, sectionBody: string,
+): { text: string; start: number; end: number } | null {
+  const wording = placeUnconfirmedWording(thread);
+  if (wording === null || heldText !== wording) return null;
+  const first = sectionBody.indexOf(wording);
+  if (first < 0 || sectionBody.indexOf(wording, first + 1) >= 0) return null;
+  const start = Array.from(sectionBody.slice(0, first)).length;
+  return { text: wording, start, end: start + Array.from(wording).length };
+}

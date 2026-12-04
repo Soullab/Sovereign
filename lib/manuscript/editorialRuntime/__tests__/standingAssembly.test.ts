@@ -175,8 +175,10 @@ describe('the place is unconfirmed because the text AROUND the passage changed',
     expect(r.standing).toBeUndefined();
     expect(r.acceptedEditChangedByHand).toBe(true);
     expect(r.acceptedEditPlaceUnconfirmed).toBe(true);
-    expect(r.text).toContain('the text around the passage was changed after an accepted edit, and the Studio cannot confirm the place');
+    expect(r.text).toContain('the Studio can no longer confirm the passage\'s place on the page');
     expect(r.text).toContain('do not say the writer changed the passage');
+    /* ⛔ It does not assert what the writer did: the same reading results from a rewrite (review 2026-12-04). */
+    expect(r.text).not.toMatch(/has since changed the text around/);
     expect(r.text).not.toContain('has since changed the passage by hand');
     expect(r.text).not.toContain('it now reads version');
   });
@@ -188,7 +190,7 @@ describe('the place is unconfirmed because the text AROUND the passage changed',
     expect(r.acceptedEditChangedByHand).toBe(true);
     expect(r.acceptedEditPlaceUnconfirmed).toBeUndefined();
     expect(r.text).toContain('has since changed the passage by hand');
-    expect(r.text).not.toContain('cannot confirm the place');
+    expect(r.text).not.toContain('can no longer confirm the passage');
   });
 
   test('⛔ in place: neither account', async () => {

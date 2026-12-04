@@ -862,6 +862,9 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
     const turns = props.thread?.turns ?? [];
     const versionById = new Map(versions.map((v) => [v.id, v] as const));
     const application = props.thread?.application;
+    /* The standing edit's wording is on the page once but its place is unconfirmed (`recovery.placeUnconfirmed`). */
+    const placeUnconfirmedNow = Boolean(application && !application.undone
+      && application.placeUnconfirmed === true && application.atItsPlace !== true);
     const appliedWording = application && !application.undone
       ? versionById.get(application.versionId)?.wording ?? null : null;
     const earlier = props.earlierThread ?? null;
@@ -966,7 +969,7 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
               ) : null}
               {/* Walk 2026-12-04: the text AROUND the passage changed, so the place cannot be confirmed and nothing can be
                   applied here. Said by the Studio, with the true reason and the way on; the conversation stays. */}
-              {applied && application?.placeUnconfirmed === true && application.atItsPlace !== true ? (
+              {applied && placeUnconfirmedNow ? (
                 <p className="ws-stage-option-moved" data-stage-place-unconfirmed role="note">
                   {PLACE_UNCONFIRMED_NOTE}
                 </p>
@@ -979,7 +982,10 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
               ) : (
                 <div className="ws-stage-option-actions">
                   <button type="button" className="is-primary" data-stage-use
-                    disabled={props.busy || Boolean(stageUsing) || !props.onUseVersion || postureBlocksEditorial}
+                    /* ⛔ Place unconfirmed: the server refuses "Use it" here, and the note on the used card says so. A live
+                       button beside that note would offer what cannot be done (review 2026-12-04). */
+                    disabled={props.busy || Boolean(stageUsing) || !props.onUseVersion || postureBlocksEditorial || placeUnconfirmedNow}
+                    title={placeUnconfirmedNow ? PLACE_UNCONFIRMED_NOTE : undefined}
                     onClick={() => void useVersion(version)}>{stageUsing === version.id ? 'Using…' : 'Use it'}</button>
                   <button type="button" data-stage-change disabled={props.busy || props.revisionsPaused}
                     title={props.revisionsPaused ? PAUSED_NOTE : undefined}

@@ -174,6 +174,14 @@ describe('the text AROUND the passage changed: its place is unconfirmed, and tha
     expect(await readApplicationRecovery('m1', 'th1')).not.toHaveProperty('placeUnconfirmed');
   });
 
+  test('⛔ the snapshot cannot place the passage (the replaced text is not once in it): not this state', async () => {
+    /* Nothing to compare the surroundings with, so nothing is said about them (review 2026-12-04). */
+    db([app('a1', 'v1', 6)], { ...PAGE, before_body: `${BEFORE} ${ORIGINAL}`, text: `Dawn. ${AFTER} And on.` });
+    const out = await readApplicationRecovery('m1', 'th1');
+    expect(out).toMatchObject({ atItsPlace: false });
+    expect(out).not.toHaveProperty('placeUnconfirmed');
+  });
+
   test('⚠️ the guarded case reads the same: passage rewritten, identical words once elsewhere (disclosed, not hidden)', async () => {
     db([app('a1', 'v1', 6)], { ...PAGE,
       text: `Morning came. The harbour stirred, and the salt caught the light. Later: ${WORDING} again.` });

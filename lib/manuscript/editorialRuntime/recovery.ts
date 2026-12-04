@@ -152,7 +152,9 @@ export async function readApplicationRecovery(
     bodyStands = Boolean(base !== null && row && split && split.body === row.after_body);
     const placed = row ? placedAfter(row.before_body, row.replaced, row.formulation) : null;
     atItsPlace = Boolean(row && split && placed && standsInPlace(split.body, row.formulation, placed));
-    placeUnconfirmed = Boolean(!atItsPlace && row && split && row.formulation.length > 0
+    /* ⛔ Only when the snapshot could place the passage (`placed`): with no known place there is nothing to compare,
+       and "the text around it is not as it was" would be a claim with nothing behind it (review 2026-12-04). */
+    placeUnconfirmed = Boolean(!atItsPlace && row && split && placed && row.formulation.length > 0
       && uniqueIndex(split.body, row.formulation) !== null);
     if ((atItsPlace || placeUnconfirmed) && row && wordingOut) wordingOut.wording = row.formulation;
   }

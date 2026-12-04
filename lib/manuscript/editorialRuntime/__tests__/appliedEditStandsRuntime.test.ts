@@ -170,6 +170,10 @@ describe('the text around an accepted edit was changed, so its place is unconfir
     expect(kinds()).toEqual(['reply_only']);
     expect(system()).toContain(acceptedEditPlaceUnconfirmedInstruction());
     expect(system()).toContain('Do not say they changed the passage');
+    expect(system()).toContain('That is all that is established');
+    expect(system()).toContain('take their word for it');
+    /* ⛔ Not asserted as fact: the same reading results when the passage was rewritten (review 2026-12-04). */
+    expect(system()).not.toMatch(/HAS SINCE CHANGED THE TEXT AROUND/);
     expect(system()).toContain('start a new conversation on the passage as it reads now');
     expect(system()).not.toContain(acceptedEditChangedInstruction());
     expect(system()).not.toContain('HAS SINCE CHANGED THE PASSAGE BY HAND');

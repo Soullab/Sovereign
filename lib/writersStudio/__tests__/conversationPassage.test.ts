@@ -2,7 +2,7 @@
  * What a passage conversation is about now (founder direction 2026-12-02: it continues across an accepted edit).
  * ⛔ What must be ABSENT: any text other than the original passage or the conversation's own STANDING applied wording.
  */
-import { cardBaseFor, conversationIsAbout, PLACE_UNCONFIRMED_NOTE, placeUnconfirmedWording, standingAppliedWording, type ConversationForPassage } from '../conversationPassage';
+import { cardBaseFor, conversationIsAbout, PLACE_UNCONFIRMED_NOTE, placeUnconfirmedBinding, placeUnconfirmedWording, standingAppliedWording, type ConversationForPassage } from '../conversationPassage';
 
 const ORIGINAL = 'The harbour woke slowly,';
 const APPLIED = 'The harbour woke slowly, boat by boat,';
@@ -171,10 +171,56 @@ describe('the place is unconfirmed because the text around the passage changed',
     expect(placeUnconfirmedWording(thread({ ...unconfirmed, atItsPlace: true }))).toBeNull();
   });
 
-  it('the Studio\'s note says what changed, does not blame the passage, and names the way on', () => {
-    expect(PLACE_UNCONFIRMED_NOTE).toContain('The text around this passage has changed');
-    expect(PLACE_UNCONFIRMED_NOTE).not.toMatch(/you changed|changed the passage|changed this passage/i);
-    expect(PLACE_UNCONFIRMED_NOTE).toContain('Start a new conversation');
+  it('the Studio\'s note says what the Studio found, blames nothing, and names the way on where it is', () => {
+    expect(PLACE_UNCONFIRMED_NOTE).toContain('The text around these words is not as it was');
+    expect(PLACE_UNCONFIRMED_NOTE).not.toMatch(/you changed|changed the passage|changed this passage|you have changed/i);
+    expect(PLACE_UNCONFIRMED_NOTE).toContain('“Start a new conversation” under More');
     expect(PLACE_UNCONFIRMED_NOTE).toContain('still yours');
+  });
+
+  describe('giving the conversation back (the bind decision)', () => {
+    const body = `Dawn. ${APPLIED} and then on.`;
+    it('the writer holds exactly the wording, once on the page: bound where their selection is', () => {
+      expect(placeUnconfirmedBinding(thread(unconfirmed), APPLIED, body)).toEqual({
+        text: APPLIED, start: 'Dawn. '.length, end: 'Dawn. '.length + APPLIED.length });
+    });
+    it('offsets are code points, not code units', () => {
+      const out = placeUnconfirmedBinding(thread(unconfirmed), APPLIED, `😀 ${APPLIED}`);
+      expect(out).toMatchObject({ start: 2, end: 2 + Array.from(APPLIED).length });
+    });
+    it('⛔ nothing held: not bound; nothing is selected for the writer', () => {
+      expect(placeUnconfirmedBinding(thread(unconfirmed), null, body)).toBeNull();
+    });
+    it('⛔ other words held, even part of the wording or the original: not bound', () => {
+      expect(placeUnconfirmedBinding(thread(unconfirmed), APPLIED.slice(4), body)).toBeNull();
+      expect(placeUnconfirmedBinding(thread(unconfirmed), ORIGINAL, body)).toBeNull();
+      expect(placeUnconfirmedBinding(thread(unconfirmed), LATER, body)).toBeNull();
+    });
+    it('⛔ the wording is on the page twice, or gone: not bound', () => {
+      expect(placeUnconfirmedBinding(thread(unconfirmed), APPLIED, `${APPLIED} ${APPLIED}`)).toBeNull();
+      expect(placeUnconfirmedBinding(thread(unconfirmed), APPLIED, 'Something else entirely.')).toBeNull();
+    });
+    it('⛔ a conversation that is not in this state is never bound this way', () => {
+      expect(placeUnconfirmedBinding(thread(live), APPLIED, body)).toBeNull();
+      expect(placeUnconfirmedBinding(thread({ ...unconfirmed, undone: true }), APPLIED, body)).toBeNull();
+      expect(placeUnconfirmedBinding(null, APPLIED, body)).toBeNull();
+    });
+  });
+
+  describe('the surfaces use it as written (source pins)', () => {
+    const fs = require('fs') as typeof import('fs');
+    const read = (p: string) => fs.readFileSync(require('path').join(process.cwd(), p), 'utf8') as string;
+    it('the controller binds by the pure rule, with what the writer holds in this section', () => {
+      const src = read('app/dev/writers-studio-pc3-live/P4R1WriteEditController.tsx');
+      expect(src).toContain('placeUnconfirmedBinding(thread, heldHere, live)');
+      expect(src).toContain("{ source: 'place_unconfirmed' as const, ...unconfirmedPlace }");
+    });
+    it('the panel shows the note on the used card and disables "Use it" on every other card in this state', () => {
+      const src = read('app/dev/writers-studio-pc3-live/EditorialDancePanel.tsx');
+      expect(src).toContain('{applied && placeUnconfirmedNow ? (');
+      expect(src).toContain('data-stage-place-unconfirmed');
+      expect(src).toMatch(/disabled=\{props\.busy \|\| Boolean\(stageUsing\) \|\| !props\.onUseVersion \|\| postureBlocksEditorial \|\| placeUnconfirmedNow\}/);
+      expect(src).toContain("application.placeUnconfirmed === true && application.atItsPlace !== true");
+    });
   });
 });
