@@ -58,7 +58,6 @@ import { useEditingLatitude } from '@/app/writers-studio/insight/EditingLatitude
 import { DEFAULT_EDITORIAL_DEPTH, type EditorialDepth } from '@/lib/writersStudio/editorialDepth';
 import type { ProposalPolicy } from '@/lib/manuscript/editorialScope/sequence';
 import {
-  LATITUDE_BANDS,
   isEditorialLatitude,
 } from '@/lib/manuscript/editorialScope/contract';
 import { appendEditorialNote } from '@/lib/writersStudio/editorialApproaches';
@@ -100,6 +99,8 @@ import { decideHandoff, HANDOFF_REFUSAL_COPY, PLAN_HANDOFF_KEY, PLAN_HANDOFF_EVE
 import { decidePassageHandoff, decodePassageHandoff, PASSAGE_HANDOFF_EVENT, PASSAGE_HANDOFF_KEY, PASSAGE_HANDOFF_REFUSAL_COPY } from '@/lib/writersStudio/passageHandoff';
 import { P4R1Pc3WriteEditView, UNDO_RESTORED_MESSAGES, type Pc3HeldPassage } from './P4R1Pc3WriteEditView';
 import StudioSignedOut from './StudioSignedOut';
+import { editTooStrongMessage, editTooStrongNoFitMessage } from '@/lib/writersStudio/editStrength';
+import { wordsHeldInThread } from '@/lib/writersStudio/wordsHeldInThread';
 
 interface ContextReady {
   state: 'section_aware';
@@ -1743,6 +1744,10 @@ export default function FlagshipWriteEditController() {
         setEditorialFailure(delivery === 'held' ? PASSAGE_HELD_AFTER_DROP : PASSAGE_UNCONFIRMED_AFTER_DROP);
         return false;
       }
+      /* Walk 2026-12-03 (item 2): when the server kept the writer's turn and the screen now shows it in the conversation,
+         the same words must not also stay in the box they were typed in (it read as unsent, and invited sending twice).
+         True only when the adopted thread itself holds that turn as the writer's. */
+      let wordsShownInConversation = false;
       if (!outcome.ok && typeof outcome.memberTurnIndex === 'number') {
         /* P0-A (#1800, E0 walk 2026-11-23): the server KEPT the writer's turn and refused only
            MAIA's reply. The screen must show what the server holds. Left stale, the thread
@@ -1761,6 +1766,9 @@ export default function FlagshipWriteEditController() {
           posture: readCurrentSanctuaryPosture(),
         }, reread.thread)) {
           setEditorialThread(reread.thread);
+          /* ⛔ Only for an edit that was too big (review 2026-12-03): sending the same words again gets the same
+             answer. After a passing failure ("please try again") the words stay in the box to send again. */
+          wordsShownInConversation = outcome.reason === 'scope_refused' && wordsHeldInThread(reread.thread, outcome.memberTurnIndex);
         }
       }
       if (!outcome.ok) {
@@ -1770,15 +1778,11 @@ export default function FlagshipWriteEditController() {
               `This revision would remove ${outcome.scope.wholeParagraphsRemoved} whole paragraph${outcome.scope.wholeParagraphsRemoved === 1 ? '' : 's'}. Paragraph-removal proposals are a separate permission in Preferences. Nothing was changed.`,
             );
           } else if (isEditorialLatitude(outcome.scope?.wouldPassAtLatitude)) {
-            const current = LATITUDE_BANDS[editLatitude].label;
-            const needed = LATITUDE_BANDS[outcome.scope.wouldPassAtLatitude].label;
-            setEditorialFailure(
-              `This revision goes beyond your current “${current}” latitude. It would fit at “${needed}.” Nothing was changed. You can change Revision latitude in Preferences, then choose Show revision options again.`,
-            );
+            setEditorialFailure(editTooStrongMessage(editLatitude, outcome.scope.wouldPassAtLatitude));
           } else {
             setEditorialFailure(outcome.voice?.note
               ?? outcome.detail
-              ?? `This revision goes beyond your current “${LATITUDE_BANDS[editLatitude].label}” latitude. Nothing was changed. Review Revision latitude in Preferences before trying again.`);
+              ?? editTooStrongNoFitMessage(editLatitude));
           }
         } else if (outcome.reason === 'sanctuary_unavailable') {
           setEditorialFailure('Editorial revision is unavailable in Sanctuary. Nothing was changed.');
@@ -1794,7 +1798,9 @@ export default function FlagshipWriteEditController() {
           if (outcome.detail) console.warn('[editorial/turn] refused:', outcome.detail);
           setEditorialFailure('MAIA couldn’t answer that just now. Nothing was changed. Please try again.');
         }
-        return false;
+        /* The return value tells the composer whether the writer's words landed (`clearWhenSent`), not whether MAIA
+           answered: the refusal is said by the message set above. */
+        return wordsShownInConversation;
       }
 
       if (!mayPublishEditorialResponse({
