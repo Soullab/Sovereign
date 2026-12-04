@@ -105,9 +105,12 @@ for i, (h, b) in enumerate(chapters):
     sql.append(f"WITH src AS (INSERT INTO manuscript_sections(manuscript_id,position,heading,body,heading_depth,heading_signal) VALUES ('{ms}',{i+1},'{q(h)}','{q(b)}',{depth(raw[i])}) RETURNING id) "
                f"INSERT INTO manuscript_draft_sections(draft_id,position,text,source_section_id) SELECT '{dr}',{i+1},'{q(h + chr(10) + chr(10) + b)}',id FROM src;")
 content = "".join(h + "\n\n" + b for h, b in chapters)
-sql.append(f"UPDATE manuscript_working_drafts SET content='{q(content)}', section_addressable_at=NOW() WHERE id='{dr}';")
-# Every real way a draft is born writes its first revision in the same transaction (manuscripts/blank/route.ts,
-# sections/convertDraft.ts). This seed did not, so the Studio could not establish the draft and MAIA's column opened with
+sql.append(f"UPDATE manuscript_working_drafts SET content='{q(content)}', section_addressable_at=NOW(), revision_count=1 WHERE id='{dr}';")
+# Every real way a draft is born writes its first revision in the same transaction and counts it (revision_count = 1):
+# manuscripts/blank/route.ts, manuscripts/[id]/draft/route.ts (import), living-works/[id]/start-writing/route.ts.
+# ⚠️ revision_count must be 1 with it: every later save writes revision_number = revision_count + 1, and with the count
+# left at 0 the first checkpointed save in a walk would write revision 1 again and be rolled back (review 2026-12-04).
+# This seed did neither, so the Studio could not establish the draft and MAIA's column opened with
 # "I can't establish your current draft" twice, which no writer with a real draft is shown (walks 2026-12-03, 2026-12-04).
 # The partition is the sections in order, in code points, exactly as partitionFromSections writes it.
 sql.append(f"""INSERT INTO working_draft_revisions(draft_id, revision_number, content, saved_by, note, section_partition)
