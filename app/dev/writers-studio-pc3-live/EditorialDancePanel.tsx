@@ -29,7 +29,7 @@ import FocusConversation from './FocusConversation';
 import { CORRECTION_OFFER_ACCEPT, CORRECTION_OFFER_COPY, CORRECTION_OFFER_DECLINE, correctionOfferFor } from '@/lib/writersStudio/correctionOffer';
 import { createWriterCorrection } from '@/lib/writersStudio/writerCorrectionsClient';
 import P4R1VoiceCapture from './P4R1VoiceCapture';
-import { cardBaseFor } from '@/lib/writersStudio/conversationPassage';
+import { cardBaseFor, PLACE_UNCONFIRMED_NOTE } from '@/lib/writersStudio/conversationPassage';
 import { TURN_SHOWN_IN_FULL_LIMIT } from '@/lib/writersStudio/wordsHeldInThread';
 
 /** A passage act the writer chose: plain data, so a held act runs with the
@@ -962,6 +962,13 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
               {!applied && version.offeredOnUndoneEdit ? (
                 <p className="ws-stage-option-moved" data-stage-offered-on-undone role="note">
                   I offered this on an edit you have since undone, so it may change more than I meant. Look at the changes shown above before you use it.
+                </p>
+              ) : null}
+              {/* Walk 2026-12-04: the text AROUND the passage changed, so the place cannot be confirmed and nothing can be
+                  applied here. Said by the Studio, with the true reason and the way on; the conversation stays. */}
+              {applied && application?.placeUnconfirmed === true && application.atItsPlace !== true ? (
+                <p className="ws-stage-option-moved" data-stage-place-unconfirmed role="note">
+                  {PLACE_UNCONFIRMED_NOTE}
                 </p>
               ) : null}
               {applied ? (

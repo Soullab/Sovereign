@@ -2,7 +2,7 @@
  * What a passage conversation is about now (founder direction 2026-12-02: it continues across an accepted edit).
  * ⛔ What must be ABSENT: any text other than the original passage or the conversation's own STANDING applied wording.
  */
-import { cardBaseFor, conversationIsAbout, standingAppliedWording, type ConversationForPassage } from '../conversationPassage';
+import { cardBaseFor, conversationIsAbout, PLACE_UNCONFIRMED_NOTE, placeUnconfirmedWording, standingAppliedWording, type ConversationForPassage } from '../conversationPassage';
 
 const ORIGINAL = 'The harbour woke slowly,';
 const APPLIED = 'The harbour woke slowly, boat by boat,';
@@ -136,5 +136,45 @@ describe('cardBaseFor: what an edit card shows as changing', () => {
 
   it('no conversation, no base', () => {
     expect(cardBaseFor(null, 'v1')).toBeNull();
+  });
+});
+
+/* Walk 2026-12-04 (#1800 comment 7426112830): the text around an untouched passage changed; the conversation was lost. */
+describe('the place is unconfirmed because the text around the passage changed', () => {
+  const unconfirmed = { versionId: 'v1', undone: false, canUndo: false, atItsPlace: false, placeUnconfirmed: true };
+
+  it('the conversation is still about that wording: it is given back, to read and to talk in', () => {
+    expect(placeUnconfirmedWording(thread(unconfirmed))).toBe(APPLIED);
+    expect(conversationIsAbout(thread(unconfirmed), APPLIED)).toBe(true);
+    expect(conversationIsAbout(thread(unconfirmed), ORIGINAL)).toBe(true);
+  });
+
+  it('⛔ it is not the passage for any act: nothing stands, and no card is drawn against it', () => {
+    expect(standingAppliedWording(thread(unconfirmed))).toBeNull();
+    /* Another version's card falls back to the original passage, as it does for every place the page is not known. */
+    expect(cardBaseFor(thread(unconfirmed), 'v2', `Dawn. ${APPLIED} and on.`)).toBe(ORIGINAL);
+  });
+
+  it('⛔ not when the passage really changed (the server did not say the wording is there once)', () => {
+    const changed = { versionId: 'v1', undone: false, canUndo: false, atItsPlace: false };
+    expect(placeUnconfirmedWording(thread(changed))).toBeNull();
+    expect(conversationIsAbout(thread(changed), APPLIED)).toBe(false);
+  });
+
+  it('⛔ not an undone edit, not another version, not a version the conversation does not hold', () => {
+    expect(placeUnconfirmedWording(thread({ ...unconfirmed, undone: true }))).toBeNull();
+    expect(conversationIsAbout(thread(unconfirmed), LATER)).toBe(false);
+    expect(placeUnconfirmedWording(thread({ ...unconfirmed, versionId: 'nope' }))).toBeNull();
+  });
+
+  it('⛔ "at its place" wins if a record ever carried both', () => {
+    expect(placeUnconfirmedWording(thread({ ...unconfirmed, atItsPlace: true }))).toBeNull();
+  });
+
+  it('the Studio\'s note says what changed, does not blame the passage, and names the way on', () => {
+    expect(PLACE_UNCONFIRMED_NOTE).toContain('The text around this passage has changed');
+    expect(PLACE_UNCONFIRMED_NOTE).not.toMatch(/you changed|changed the passage|changed this passage/i);
+    expect(PLACE_UNCONFIRMED_NOTE).toContain('Start a new conversation');
+    expect(PLACE_UNCONFIRMED_NOTE).toContain('still yours');
   });
 });

@@ -1,7 +1,7 @@
 import { transaction, query } from '@/lib/db/postgres';
 import { saveSectionInTransaction } from '@/lib/manuscript/sections/saveSection';
 import { splitStoredSection } from '@/lib/manuscript/sections/sectionProjection';
-import { placedAfter, standsInPlace } from '@/lib/manuscript/placeAnchor';
+import { placedAfter, standsInPlace, uniqueIndex } from '@/lib/manuscript/placeAnchor';
 import { newestApplicationOf, standingApplicationOf, type AcceptedApplication } from './standingApplication';
 
 export interface ApplicationRecovery {
@@ -9,6 +9,17 @@ export interface ApplicationRecovery {
   undone: boolean; canUndo: boolean;
   /** The standing wording is on the page once, where this edit put it. Absent when there is no snapshot to know by. */
   atItsPlace?: boolean;
+  /**
+   * `atItsPlace` is false for two different facts, and only this one is about the text AROUND the passage: the
+   * standing wording is on the page exactly once, and the place check could not confirm it is where the edit put it
+   * (the writer changed text on both sides of it; `placeAnchor.ts`). The passage itself may be untouched.
+   * Absent when the wording is gone or appears more than once: then the passage, or the page, did change.
+   *
+   * Walk 2026-12-04 (#1800 comment 7426112830): with this state folded into "changed by hand", MAIA was told the
+   * writer changed the passage (untrue) and the Studio opened a new conversation in place of the earlier one.
+   * ⛔ It confirms nothing. "Use it" and Undo are judged exactly as before, and are refused here exactly as before.
+   */
+  placeUnconfirmed?: true;
   /**
    * The exact words this accepted edit replaced, from its own permission record (`expected_text`). Present only for an
    * edit that stands. For the card of the wording the writer used: what it changed is these words, not the page as it
@@ -124,6 +135,7 @@ export async function readApplicationRecovery(
   const replaced = result.rows.find((row) => row.id === standing.application.authorizationId)?.expected_text;
   let bodyStands = false;
   let atItsPlace: boolean | undefined;
+  let placeUnconfirmed = false;
   if (standing.application.hasSnapshot) {
     const page = await query<{
       after_body: string; before_body: string; replaced: string; formulation: string; text: string; heading: string | null;
@@ -140,11 +152,14 @@ export async function readApplicationRecovery(
     bodyStands = Boolean(base !== null && row && split && split.body === row.after_body);
     const placed = row ? placedAfter(row.before_body, row.replaced, row.formulation) : null;
     atItsPlace = Boolean(row && split && placed && standsInPlace(split.body, row.formulation, placed));
-    if (atItsPlace && row && wordingOut) wordingOut.wording = row.formulation;
+    placeUnconfirmed = Boolean(!atItsPlace && row && split && row.formulation.length > 0
+      && uniqueIndex(split.body, row.formulation) !== null);
+    if ((atItsPlace || placeUnconfirmed) && row && wordingOut) wordingOut.wording = row.formulation;
   }
   return { authorizationId: standing.application.authorizationId, versionId: standing.application.versionId,
     resultingVersion: standing.application.resultingVersion, undone: false,
     canUndo: bodyStands, ...(atItsPlace === undefined ? {} : { atItsPlace }),
+    ...(placeUnconfirmed ? { placeUnconfirmed: true as const } : {}),
     ...(typeof replaced === 'string' ? { replacedText: replaced } : {}) };
 }
 /**
@@ -160,6 +175,23 @@ export async function standingWordingInPlace(memberId: string, threadId: string)
   const out: { wording: string | null } = { wording: null };
   const recovery = await readApplicationRecovery(memberId, threadId, out);
   if (!recovery || recovery.undone || recovery.atItsPlace !== true) return null;
+  return out.wording !== null && out.wording.length > 0 ? out.wording : null;
+}
+/**
+ * The wording a conversation is OFFERED BACK for, beside its original passage: its standing accepted edit's wording
+ * when the page reads it exactly once, whether the server confirmed its place (`atItsPlace`) or could not because the
+ * text around it changed (`placeUnconfirmed`). Null in every other case.
+ *
+ * ⛔ Offering back only. A conversation offered back with its place unconfirmed can be read and talked in; the server
+ * still applies nothing there. ⛔ It names nothing and binds nothing: the surface verifies through its own bound read.
+ * ⚠️ In the case the place check guards against (the passage rewritten and identical words typed elsewhere), this
+ * offers the conversation on those other words. Nothing can be applied there, so no text can change.
+ */
+export async function standingWordingForOfferingBack(memberId: string, threadId: string): Promise<string | null> {
+  const out: { wording: string | null } = { wording: null };
+  const recovery = await readApplicationRecovery(memberId, threadId, out);
+  if (!recovery || recovery.undone) return null;
+  if (recovery.atItsPlace !== true && recovery.placeUnconfirmed !== true) return null;
   return out.wording !== null && out.wording.length > 0 ? out.wording : null;
 }
 export type RecoveryOutcome =

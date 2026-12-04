@@ -165,3 +165,37 @@ test.each([
   expect(r.locusText).toBe(ORIGINAL);
   expect(r.text).toContain('The manuscript reads exactly this wording now.');
 });
+
+/* Walk 2026-12-04: the text around the passage changed. Same gate; a true account of why. */
+describe('the place is unconfirmed because the text AROUND the passage changed', () => {
+  test('nothing stands and nothing can be applied, and MAIA is not told the passage was changed', async () => {
+    fakeProjected.mockResolvedValue({ body: page(SECOND) });
+    fakeRecovery.mockResolvedValue(recovery('v2', { atItsPlace: false, placeUnconfirmed: true, canUndo: false }));
+    const r = await assemble();
+    expect(r.standing).toBeUndefined();
+    expect(r.acceptedEditChangedByHand).toBe(true);
+    expect(r.acceptedEditPlaceUnconfirmed).toBe(true);
+    expect(r.text).toContain('the text around the passage was changed after an accepted edit, and the Studio cannot confirm the place');
+    expect(r.text).toContain('do not say the writer changed the passage');
+    expect(r.text).not.toContain('has since changed the passage by hand');
+    expect(r.text).not.toContain('it now reads version');
+  });
+
+  test('⛔ the passage really was changed: the other account stands, and this one is absent', async () => {
+    fakeProjected.mockResolvedValue({ body: page('The harbour stirred,') });
+    fakeRecovery.mockResolvedValue(recovery('v1', { atItsPlace: false }));
+    const r = await assemble();
+    expect(r.acceptedEditChangedByHand).toBe(true);
+    expect(r.acceptedEditPlaceUnconfirmed).toBeUndefined();
+    expect(r.text).toContain('has since changed the passage by hand');
+    expect(r.text).not.toContain('cannot confirm the place');
+  });
+
+  test('⛔ in place: neither account', async () => {
+    fakeProjected.mockResolvedValue({ body: page(FIRST) });
+    fakeRecovery.mockResolvedValue(recovery('v1', { atItsPlace: true }));
+    const r = await assemble();
+    expect(r.acceptedEditChangedByHand).toBeUndefined();
+    expect(r.acceptedEditPlaceUnconfirmed).toBeUndefined();
+  });
+});

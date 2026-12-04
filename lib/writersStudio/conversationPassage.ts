@@ -26,6 +26,11 @@ export interface ConversationForPassage {
     readonly versionId: string; readonly undone: boolean; readonly canUndo: boolean;
     /** Server-read: the standing wording is on the page once, where the edit put it. Absent = not known. */
     readonly atItsPlace?: boolean;
+    /**
+     * Server-read: the standing wording is on the page exactly once, but the text around it changed and its place
+     * could not be confirmed. The passage itself may be untouched. Never true together with `atItsPlace`.
+     */
+    readonly placeUnconfirmed?: boolean;
     /** Server-read: the exact words the standing edit replaced, from its own permission record. */
     readonly replacedText?: string;
   } | null;
@@ -42,11 +47,35 @@ export function standingAppliedWording(thread: ConversationForPassage | null | u
   return version && version.wording.length > 0 ? version.wording : null;
 }
 
-/** Is this exact text what the conversation is about now: its original passage, or its own standing applied wording? */
+/**
+ * The wording of the conversation's standing edit when the server found it on the page exactly once but could NOT
+ * confirm its place, because the writer changed the text around it (walk 2026-12-04, #1800 comment 7426112830).
+ *
+ * ⭐ For KEEPING THE CONVERSATION: a writer who selects exactly these words is given this conversation back, with its
+ * history, and may go on talking in it. Before, the Studio opened a new conversation and the earlier one was not
+ * offered.
+ * ⛔ Not the passage for any ACT. `standingAppliedWording` stays null here, so no card is drawn against this wording
+ * and nothing is held or applied by it; the server refuses "Use it" in this state and offers no proposal.
+ * ⚠️ Where the passage was rewritten and identical words typed elsewhere, this is those other words. The writer then
+ * sees a conversation whose place it no longer is; nothing in it can change their text.
+ */
+export function placeUnconfirmedWording(thread: ConversationForPassage | null | undefined): string | null {
+  const application = thread?.application;
+  if (!thread || !application || application.undone || application.placeUnconfirmed !== true
+    || application.atItsPlace === true) return null;
+  const version = thread.versions.find((candidate) => candidate.id === application.versionId);
+  return version && version.wording.length > 0 ? version.wording : null;
+}
+
+/**
+ * Is this exact text what the conversation is about now: its original passage, its own standing applied wording, or
+ * that wording with only its place unconfirmed (see `placeUnconfirmedWording`: to talk, never to apply)?
+ */
 export function conversationIsAbout(thread: ConversationForPassage | null | undefined, text: string): boolean {
   if (!thread || !text) return false;
   if (thread.locusText === text) return true;
-  return standingAppliedWording(thread) === text;
+  if (standingAppliedWording(thread) === text) return true;
+  return placeUnconfirmedWording(thread) === text;
 }
 
 /**
@@ -83,3 +112,12 @@ export function cardBaseFor(
   if (standing !== null && onPage) return standing;
   return thread.locusText;
 }
+
+/**
+ * The Studio's own words on the used card while the passage's place is unconfirmed. The Studio says it, not MAIA:
+ * it is a fact about the page and what the Studio can do, in the Studio's voice.
+ * ⛔ It does not say the writer changed the passage; it says what did change (the text around it).
+ */
+export const PLACE_UNCONFIRMED_NOTE =
+  'The text around this passage has changed since you used this edit, so the Studio can no longer be sure of its place and cannot apply another edit here. '
+  + 'This conversation is still yours to read and continue. For a new edit, choose “Start a new conversation” with the passage selected as it reads now.';

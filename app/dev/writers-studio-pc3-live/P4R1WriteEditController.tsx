@@ -37,7 +37,7 @@ import type { SectionWriting } from '@/lib/writersStudio/useSectionWriting';
 import { chapterSpanFor, type RebuildSection } from '@/lib/writersStudio/rebuild/model';
 import { locationForSection, replacePlaceAddress, resolveInitialSection, SECTION_PARAM } from '@/lib/writersStudio/placeInWork';
 import { passagePlaceAfterUndo } from '@/lib/writersStudio/passageAfterUndo';
-import { conversationIsAbout, standingAppliedWording } from '@/lib/writersStudio/conversationPassage';
+import { conversationIsAbout, standingAppliedWording, placeUnconfirmedWording } from '@/lib/writersStudio/conversationPassage';
 import { nextHeldApplication } from '@/lib/writersStudio/heldApplication';
 import {
   adoptBoundEditorialVersion,
@@ -1244,9 +1244,18 @@ export default function FlagshipWriteEditController() {
     const standingWanted = standingNow !== null && (heldHere === null || heldHere === standingNow);
     const standingPlace = !standingWanted || standingNow === null ? null
       : standingNow === live ? { start: 0, end: Array.from(live).length } : passagePlaceAfterUndo(live, standingNow);
+    /* ⭐ The text AROUND the passage changed, so the server could not confirm its place, but the wording is on the
+       page exactly once (walk 2026-12-04). The conversation is given back so its history is not lost.
+       ⛔ Only when the writer is holding EXACTLY those words: they chose the place, the Studio did not. Nothing is
+       selected for them here, and nothing can be applied in this conversation while the place is unconfirmed. */
+    const unconfirmedNow = placeUnconfirmedWording(thread);
+    const unconfirmedPlace = unconfirmedNow === null || heldHere !== unconfirmedNow ? null
+      : unconfirmedNow === live ? { start: 0, end: Array.from(live).length } : passagePlaceAfterUndo(live, unconfirmedNow);
     const returnBinding = standingNow !== null && standingPlace
       ? { source: 'active_application' as const, text: standingNow, start: standingPlace.start, end: standingPlace.end }
-      : resolveEditorialReturnBinding(thread, live);
+      : unconfirmedNow !== null && unconfirmedPlace
+        ? { source: 'place_unconfirmed' as const, text: unconfirmedNow, start: unconfirmedPlace.start, end: unconfirmedPlace.end }
+        : resolveEditorialReturnBinding(thread, live);
     if (!returnBinding) {
       setEditorialFailure('This conversation’s original or actively applied passage is no longer uniquely present here. Nothing was changed.');
       return false;

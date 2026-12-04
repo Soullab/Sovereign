@@ -35,3 +35,19 @@ export function acceptedEditChangedInstruction(): string {
     'Do not say what the page reads now. Use quotation marks only around words that are in the text you were given.',
   ].join('\n');
 }
+
+/**
+ * What MAIA is told when the writer changed the text AROUND a passage whose accepted edit stands, so the Studio can no
+ * longer confirm the passage's place (`recovery.placeUnconfirmed`). The same gate as above: nothing is applied, so no
+ * proposal is offered. ⛔ What differs is the account: nothing establishes that the writer changed the passage, and
+ * MAIA is told not to say so (walk 2026-12-04, #1800 comment 7426112830).
+ */
+export function acceptedEditPlaceUnconfirmedInstruction(): string {
+  return [
+    'THE WRITER ACCEPTED AN EDIT HERE AND HAS SINCE CHANGED THE TEXT AROUND THE PASSAGE.',
+    'Do not say they changed the passage: nothing establishes that, and its wording may be exactly as the accepted edit left it.',
+    'Stay in the conversation and answer what they ask. You cannot offer a replacement in this reply: with the surrounding text changed, the Studio cannot confirm which place on the page this conversation is about, so it could not apply one.',
+    'If they want an edit, say so plainly and once: this conversation stays theirs to return to, and for a new edit they can start a new conversation on the passage as it reads now.',
+    'Do not say what the page reads now. Use quotation marks only around words that are in the text you were given.',
+  ].join('\n');
+}

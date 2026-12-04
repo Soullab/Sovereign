@@ -15,7 +15,7 @@ jest.mock('@/lib/db/postgres', () => ({
   transaction: () => { throw new Error('not used'); },
 }));
 
-import { readApplicationRecovery, standingWordingInPlace } from '../recovery';
+import { readApplicationRecovery, standingWordingForOfferingBack, standingWordingInPlace } from '../recovery';
 
 const ORIGINAL = 'The harbour woke slowly,';
 const WORDING = 'The harbour woke, boat by boat,';
@@ -139,5 +139,67 @@ describe('standingWordingInPlace', () => {
   ])('⛔ %s: null', async (_n, rows, page) => {
     withWording(rows, page);
     expect(await standingWordingInPlace('m1', 'th1')).toBeNull();
+  });
+});
+
+/* Walk 2026-12-04 (#1800 comment 7426112830): the writer changed text on BOTH sides of an untouched passage, one of
+   them within the anchor's reach. The place check refuses; that is not "the passage was changed". */
+describe('the text AROUND the passage changed: its place is unconfirmed, and that is said as itself', () => {
+  const BOTH_SIDES = `Dawn. Morning came. ${WORDING} and then the salt caught the light.`;
+  const NEAR_BEFORE_FAR_AFTER = `Morning broke. ${WORDING} and the salt caught the light. Nobody spoke.`;
+
+  test.each([
+    ['before (anywhere) and after within the anchor', BOTH_SIDES],
+    ['before within the anchor and after (anywhere)', NEAR_BEFORE_FAR_AFTER],
+  ])('%s: not at its place, the wording once on the page, place unconfirmed', async (_n, text) => {
+    db([app('a1', 'v1', 6)], { ...PAGE, text });
+    expect(await readApplicationRecovery('m1', 'th1')).toMatchObject({
+      canUndo: false, atItsPlace: false, placeUnconfirmed: true });
+  });
+
+  test.each([
+    ['the wording is gone', 'Morning came. The harbour stirred, and the salt caught the light.'],
+    ['the wording is on the page twice', `${AFTER} ${WORDING}`],
+  ])('⛔ %s: that is not this state', async (_n, text) => {
+    db([app('a1', 'v1', 6)], { ...PAGE, text });
+    const out = await readApplicationRecovery('m1', 'th1');
+    expect(out).toMatchObject({ atItsPlace: false });
+    expect(out).not.toHaveProperty('placeUnconfirmed');
+  });
+
+  test('⛔ never together with "at its place", and never without a snapshot', async () => {
+    db([app('a1', 'v1', 6)]);
+    expect(await readApplicationRecovery('m1', 'th1')).not.toHaveProperty('placeUnconfirmed');
+    db([app('a1', 'v1', 6, { has_snapshot: false })]);
+    expect(await readApplicationRecovery('m1', 'th1')).not.toHaveProperty('placeUnconfirmed');
+  });
+
+  test('⚠️ the guarded case reads the same: passage rewritten, identical words once elsewhere (disclosed, not hidden)', async () => {
+    db([app('a1', 'v1', 6)], { ...PAGE,
+      text: `Morning came. The harbour stirred, and the salt caught the light. Later: ${WORDING} again.` });
+    expect(await readApplicationRecovery('m1', 'th1')).toMatchObject({ atItsPlace: false, placeUnconfirmed: true });
+  });
+
+  describe('standingWordingForOfferingBack', () => {
+    test('in place: the wording', async () => {
+      db([app('a1', 'v1', 6)]);
+      expect(await standingWordingForOfferingBack('m1', 'th1')).toBe(WORDING);
+    });
+    test('place unconfirmed: the wording, so the earlier conversation can be offered back', async () => {
+      db([app('a1', 'v1', 6)], { ...PAGE, text: BOTH_SIDES });
+      expect(await standingWordingForOfferingBack('m1', 'th1')).toBe(WORDING);
+      /* ...while the stricter reader, used where a place must be known, still says nothing. */
+      expect(await standingWordingInPlace('m1', 'th1')).toBeNull();
+    });
+    test.each([
+      ['nothing was accepted', [], PAGE],
+      ['the edit was undone', [app('a1', 'v1', 6, { undone_at: new Date(), undone_to_version: 7, current_version: 7 })], PAGE],
+      ['the wording is gone', [app('a1', 'v1', 6)], { ...PAGE, text: 'Morning came. The harbour stirred, and the salt caught the light.' }],
+      ['the wording is on the page twice', [app('a1', 'v1', 6)], { ...PAGE, text: `${AFTER} ${WORDING}` }],
+      ['there is no snapshot', [app('a1', 'v1', 6, { has_snapshot: false })], PAGE],
+    ])('⛔ %s: null', async (_n, rows, page) => {
+      db(rows as unknown[], page as typeof PAGE);
+      expect(await standingWordingForOfferingBack('m1', 'th1')).toBeNull();
+    });
   });
 });
