@@ -1766,7 +1766,9 @@ export default function FlagshipWriteEditController() {
           posture: readCurrentSanctuaryPosture(),
         }, reread.thread)) {
           setEditorialThread(reread.thread);
-          wordsShownInConversation = wordsHeldInThread(reread.thread, outcome.memberTurnIndex);
+          /* ⛔ Only for an edit that was too big (review 2026-12-03): sending the same words again gets the same
+             answer. After a passing failure ("please try again") the words stay in the box to send again. */
+          wordsShownInConversation = outcome.reason === 'scope_refused' && wordsHeldInThread(reread.thread, outcome.memberTurnIndex);
         }
       }
       if (!outcome.ok) {
@@ -1798,7 +1800,6 @@ export default function FlagshipWriteEditController() {
         }
         /* The return value tells the composer whether the writer's words landed (`clearWhenSent`), not whether MAIA
            answered: the refusal is said by the message set above. */
-        if (wordsShownInConversation && !requestText) setEditorialDraft('');
         return wordsShownInConversation;
       }
 
