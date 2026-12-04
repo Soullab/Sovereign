@@ -27,8 +27,13 @@ export const READ_SCOPE_STOPPED_COPY = 'Stopped. MAIA now reads only the passage
 export const READ_SCOPE_STATUS_LABEL = 'Saved Work reading:';
 export const READ_SCOPE_OFFER_COPY = 'Talking about the whole book? You can let MAIA read your saved work for it. Nothing is read until you ask a question.';
 
-export default function ReadScopeControl({ manuscriptId, compact = false, status = false, offerNow = false }: {
-  manuscriptId: string; compact?: boolean; status?: boolean; offerNow?: boolean;
+/**
+ * `brief` (founder go-ahead 2026-12-03, Develop conversation squeeze): only with `compact`, and only once a conversation has turns.
+ * The active permission is said in the status line's own words on ONE line, with its one-action Stop still in plain sight, so the
+ * conversation keeps its room. Nothing else yields: the posture note and the Ordinary / Sanctuary question are shown in full, as before.
+ */
+export default function ReadScopeControl({ manuscriptId, compact = false, status = false, offerNow = false, brief = false }: {
+  manuscriptId: string; compact?: boolean; status?: boolean; offerNow?: boolean; brief?: boolean;
 }) {
   const [, setPostureTick] = useState(0); // re-read the posture after the writer chooses it
   const [scope, setScope] = useState<ReadScope | undefined>(undefined);
@@ -114,6 +119,24 @@ export default function ReadScopeControl({ manuscriptId, compact = false, status
             {offering ? <button type="button" disabled={busy} style={btn} onClick={() => setOfferDeclined(true)}>Not now</button> : null}
           </div>
         ) : null}
+        {note ? <span data-read-scope-change-note="true" role="status">{note}</span> : null}
+      </div>
+    );
+  }
+
+  if (compact && brief && scope) {
+    return (
+      <div data-read-scope-control="brief" data-read-scope-state={scope.level}
+        style={{ flex: '0 0 auto', fontSize: 12, display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 6 }}>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          <span title={scope.level === 'work' ? 'MAIA may read your saved work when your question needs it. You can stop this any time.' : 'MAIA may read the saved version of the passage you are in. You can stop this any time.'}>
+            {READ_SCOPE_STATUS_LABEL} <strong data-read-scope-status="true">{scope.level === 'work' ? 'Allowed' : 'This passage’s saved version'}</strong>
+          </span>
+          {/* ⭐ An active permission always carries its one-action Stop in plain sight. */}
+          <button type="button" disabled={busy} style={btn} data-read-scope-stop="true" onClick={() => change({ action: 'revoke' })}>Stop</button>
+        </div>
+        {postureNote ? <span data-read-scope-posture-note="true" role="status">{postureNote}</span> : null}
+        {!posture.resolved ? <SessionPostureChoice compact onChosen={() => { setNote(null); setPostureTick((t) => t + 1); }} /> : null}
         {note ? <span data-read-scope-change-note="true" role="status">{note}</span> : null}
       </div>
     );
