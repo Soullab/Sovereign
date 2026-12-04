@@ -6,14 +6,14 @@
 import { byScale, inBookOrder } from '@/lib/writersStudio/studio/editorialPassRunner';
 
 const order = ['s1', 's2', 's3'];
-const it = (id: string, scale: string, band: string, sectionId: string) => ({ id, scale, band, sectionIds: [sectionId] });
+const item = (id: string, scale: string, band: string, sectionId: string) => ({ id, scale, band, sectionIds: [sectionId] });
 const ITEMS = [
-  it('p3', 'passage', 'begin-here', 's1'),
-  it('c2', 'chapter', 'watch', 's2'),
-  it('w1', 'whole-work', 'later', 's3'),
-  it('c1', 'chapter', 'later', 's1'),
-  it('p1', 'passage', 'next', 's3'),
-  it('x', 'section', 'next', 's2'),
+  item('p3', 'passage', 'begin-here', 's1'),
+  item('c2', 'chapter', 'watch', 's2'),
+  item('w1', 'whole-work', 'later', 's3'),
+  item('c1', 'chapter', 'later', 's1'),
+  item('p1', 'passage', 'next', 's3'),
+  item('x', 'section', 'next', 's2'),
 ];
 
 describe('macro-to-micro by scale alone', () => {
@@ -32,7 +32,7 @@ describe('macro-to-micro by scale alone', () => {
     expect(byScale(ITEMS, order).map((x) => x.id).sort()).toEqual(ITEMS.map((x) => x.id).sort());
   });
   it('an unknown scale goes last, in book order, never dropped', () => {
-    const odd = [...ITEMS, it('u', 'cosmic', 'begin-here', 's1')];
+    const odd = [...ITEMS, item('u', 'cosmic', 'begin-here', 's1')];
     expect(byScale(odd, order).at(-1)!.id).toBe('u');
   });
   it('book order is unchanged and still the default order function', () => {
