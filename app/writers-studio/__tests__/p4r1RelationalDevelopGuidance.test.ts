@@ -47,7 +47,8 @@ describe('Writer Studio relational Develop guidance', () => {
   });
 
   it('lets chapter-root rail selections reveal the chapter review rather than cover it', () => {
-    expect(develop).toContain("import { chapterSpanFor, type RebuildSection }");
+    // The import gained `isConfirmedChapterRoot` on 2026-11-11 (03399abe2). What matters is that chapterSpanFor comes from the rebuild model.
+    expect(develop).toMatch(/import \{[^}]*\bchapterSpanFor\b[^}]*\} from '@\/lib\/writersStudio\/rebuild\/model'/);
     expect(develop).toContain('const selectsChapterRoot = chapter?.root.draftSectionId === sectionId');
     expect(develop).toContain('setRailSelectionId(selectsChapterRoot ? null : sectionId)');
     expect(develop).toContain('ChapterReviewPanel own it');
