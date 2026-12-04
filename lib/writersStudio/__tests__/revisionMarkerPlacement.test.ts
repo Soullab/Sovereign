@@ -6,52 +6,73 @@ import { join } from 'path';
 import { MARKER_STEP, MIN_LEFT, revisionMarkerPlacements } from '../revisionMarkerPlacement';
 
 const PAGE_LEFT = 396;
+/* The walk at 1440x900 with the default panels: the page's region starts at 360, its text at 396. Room for one marker. */
+const MARGIN_LEFT = 360;
 
 describe('where a change marker sits', () => {
   test('the walk case: a change in the middle of a line is marked in the margin, not on the word before it', () => {
     /* "The harbour woke slowly": "woke" began at x=517; the old marker was drawn at 483, over "harbour". */
-    const places = revisionMarkerPlacements([{ id: 1, left: 517, top: 264 }], PAGE_LEFT);
-    expect(places.get(1)).toEqual({ left: PAGE_LEFT - MARKER_STEP, top: 263 });
+    const places = revisionMarkerPlacements([{ id: 1, left: 517, top: 264 }], PAGE_LEFT, MARGIN_LEFT);
+    expect(places.get(1)).toEqual({ left: PAGE_LEFT - MARKER_STEP, top: 263, inMargin: true });
   });
 
-  test('⛔ no marker starts at or right of the page text, wherever its change is', () => {
+  test('changes on different lines each sit in the margin', () => {
+    const places = revisionMarkerPlacements(
+      [{ id: 1, left: 517, top: 264 }, { id: 2, left: 800, top: 300 }], PAGE_LEFT, MARGIN_LEFT);
+    expect(places.get(1)).toEqual({ left: PAGE_LEFT - MARKER_STEP, top: 263, inMargin: true });
+    expect(places.get(2)).toEqual({ left: PAGE_LEFT - MARKER_STEP, top: 299, inMargin: true });
+  });
+
+  test('⛔ a marker in the margin never reaches the text, and never leaves the page\'s own region', () => {
     const anchors = [
       { id: 1, left: 396, top: 264 }, { id: 2, left: 700, top: 264 }, { id: 3, left: 1000, top: 300 },
       { id: 4, left: 396, top: 336 }, { id: 5, left: 398, top: 337 }, { id: 6, left: 900, top: 338 },
     ];
-    for (const place of revisionMarkerPlacements(anchors, PAGE_LEFT).values()) {
-      expect(place.left + MARKER_STEP).toBeLessThanOrEqual(PAGE_LEFT);
+    for (const marginLeft of [360, 300, 200, 0]) {
+      for (const place of revisionMarkerPlacements(anchors, PAGE_LEFT, marginLeft).values()) {
+        if (!place.inMargin) continue;
+        expect(place.left + MARKER_STEP).toBeLessThanOrEqual(PAGE_LEFT);
+        expect(place.left).toBeGreaterThanOrEqual(Math.max(marginLeft, MIN_LEFT));
+      }
     }
   });
 
-  test('changes on the same line each get their own place, the leftmost nearest the text', () => {
+  test('a second change on one line, with room for one marker, keeps its old place beside its word (review 2026-12-04)', () => {
+    /* Stepping it further out put it over the panel left of the page, where it took that panel\'s clicks. */
     const places = revisionMarkerPlacements(
-      [{ id: 2, left: 700, top: 266 }, { id: 1, left: 517, top: 264 }], PAGE_LEFT);
-    expect(places.get(1)!.left).toBe(PAGE_LEFT - MARKER_STEP);
-    expect(places.get(2)!.left).toBe(PAGE_LEFT - 2 * MARKER_STEP);
+      [{ id: 2, left: 700, top: 266.4 }, { id: 1, left: 517, top: 266.6 }], PAGE_LEFT, MARGIN_LEFT);
+    expect(places.get(1)).toEqual({ left: PAGE_LEFT - MARKER_STEP, top: 265.6, inMargin: true });
+    expect(places.get(2)).toEqual({ left: 700 - MARKER_STEP, top: 265.4, inMargin: false });
   });
 
-  test('changes on different lines both sit beside the text', () => {
+  test('with a wider margin, changes on one line step outward, the leftmost nearest the text', () => {
     const places = revisionMarkerPlacements(
-      [{ id: 1, left: 517, top: 264 }, { id: 2, left: 800, top: 300 }], PAGE_LEFT);
-    expect(places.get(1)!.left).toBe(PAGE_LEFT - MARKER_STEP);
-    expect(places.get(2)!.left).toBe(PAGE_LEFT - MARKER_STEP);
-    expect(places.get(2)!.top).toBe(299);
+      [{ id: 2, left: 700, top: 266 }, { id: 1, left: 517, top: 264 }], PAGE_LEFT, 300);
+    expect(places.get(1)).toMatchObject({ left: PAGE_LEFT - MARKER_STEP, inMargin: true });
+    expect(places.get(2)).toMatchObject({ left: PAGE_LEFT - 2 * MARKER_STEP, inMargin: true });
+  });
+
+  test('⛔ phone width, no margin: every marker keeps its own old place; no two share a spot (review 2026-12-04)', () => {
+    const places = revisionMarkerPlacements(
+      [{ id: 1, left: 120, top: 264 }, { id: 2, left: 260, top: 264 }], 16, 0);
+    expect(places.get(1)).toEqual({ left: 120 - MARKER_STEP, top: 263, inMargin: false });
+    expect(places.get(2)).toEqual({ left: 260 - MARKER_STEP, top: 263, inMargin: false });
+  });
+
+  test('an unmeasured margin claims no room: markers keep their old place; an unmeasured change gets none', () => {
+    const places = revisionMarkerPlacements([{ id: 1, left: 517, top: 264 }], Number.NaN, Number.NaN);
+    expect(places.get(1)).toEqual({ left: 517 - MARKER_STEP, top: 263, inMargin: false });
+    expect(revisionMarkerPlacements([{ id: 1, left: Number.NaN, top: 264 }], PAGE_LEFT, MARGIN_LEFT).size).toBe(0);
   });
 
   test('a marker never leaves the left of the window', () => {
-    const places = revisionMarkerPlacements([{ id: 1, left: 40, top: 100 }], 20);
-    expect(places.get(1)!.left).toBe(MIN_LEFT);
+    expect(revisionMarkerPlacements([{ id: 1, left: 20, top: 100 }], 16, 0).get(1)!.left).toBe(MIN_LEFT);
   });
 
-  test('an unmeasured page or change places nothing', () => {
-    expect(revisionMarkerPlacements([{ id: 1, left: 517, top: 264 }], Number.NaN).size).toBe(0);
-    expect(revisionMarkerPlacements([{ id: 1, left: Number.NaN, top: 264 }], PAGE_LEFT).size).toBe(0);
-  });
-
-  test('the layer places its markers by this rule and no longer beside the changed word', () => {
+  test('the layer places its markers by this rule, with the margin it measured', () => {
     const layer = readFileSync(join(process.cwd(), 'app/dev/writers-studio-pc3-live/RevisionManuscriptLayer.tsx'), 'utf8');
     expect(layer).toContain('revisionMarkerPlacements(');
+    expect(layer).toContain("editor.closest('main')");
     expect(layer).not.toContain('first.left - 34');
   });
 });

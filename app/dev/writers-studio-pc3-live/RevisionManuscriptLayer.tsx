@@ -153,8 +153,9 @@ export default function RevisionManuscriptLayer({
   const edits = useMemo(() => changes(original, proposed), [original, proposed]);
   const [rectMap, setRectMap] = useState<Map<number, Rect[]>>(new Map());
   const [openId, setOpenId] = useState<number | null>(null);
-  /* The left edge of the page's text, so markers sit in the margin beside it and never on the words. */
-  const [pageLeft, setPageLeft] = useState<number | null>(null);
+  /* The page's left margin: from the edge of the page's own region to where its text starts. Markers sit there
+     while it has room, off the words (`revisionMarkerPlacement.ts`). */
+  const [margin, setMargin] = useState<{ pageLeft: number; marginLeft: number } | null>(null);
 
   useEffect(() => {
     let frame = 0;
@@ -166,10 +167,13 @@ export default function RevisionManuscriptLayer({
         );
         if (!editor) {
           setRectMap(new Map());
-          setPageLeft(null);
+          setMargin(null);
           return;
         }
-        setPageLeft(editor.getBoundingClientRect().left);
+        const pageLeft = editor.getBoundingClientRect().left;
+        const marginLeft = editor.closest('main')?.getBoundingClientRect().left ?? pageLeft;
+        setMargin((current) => (current && current.pageLeft === pageLeft && current.marginLeft === marginLeft
+          ? current : { pageLeft, marginLeft }));
         const next = new Map<number, Rect[]>();
         for (const edit of edits) {
           const rects = rectsForEdit(editor, edit, passageStart);
@@ -200,12 +204,13 @@ export default function RevisionManuscriptLayer({
   const open = openId === null ? null : edits.find((edit) => edit.id === openId) ?? null;
   const openRects = open ? rectMap.get(open.id) ?? [] : [];
   const firstOpenRect = openRects[0] ?? null;
-  const markerPlaces = pageLeft === null ? new Map<number, { left: number; top: number }>() : revisionMarkerPlacements(
+  /* No measured margin (the region could not be found): no room is claimed, and every marker keeps its old place. */
+  const markerPlaces = revisionMarkerPlacements(
     edits.flatMap((edit) => {
       const first = (rectMap.get(edit.id) ?? [])[0];
       return first ? [{ id: edit.id, left: first.left, top: first.top }] : [];
     }),
-    pageLeft,
+    margin?.pageLeft ?? Number.NaN, margin?.marginLeft ?? Number.NaN,
   );
 
   return (
@@ -234,6 +239,7 @@ export default function RevisionManuscriptLayer({
             data-selected={taken ? 'true' : undefined}
             aria-pressed={taken}
             aria-label={`Proposed edit ${edit.id}`}
+            data-in-margin={place.inMargin ? 'true' : undefined}
             style={{ left: place.left, top: place.top }}
             onClick={() => setOpenId((current) => current === edit.id ? null : edit.id)}
           >
