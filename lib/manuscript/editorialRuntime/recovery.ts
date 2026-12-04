@@ -9,6 +9,41 @@ export interface ApplicationRecovery {
   undone: boolean; canUndo: boolean;
   /** The standing wording is on the page once, where this edit put it. Absent when there is no snapshot to know by. */
   atItsPlace?: boolean;
+  /**
+   * The exact words this accepted edit replaced, from its own permission record (`expected_text`). Present only for an
+   * edit that stands. For the card of the wording the writer used: what it changed is these words, not the page as it
+   * reads now (which is the wording itself, so the card read "No change to your words"; walk 2026-12-03).
+   */
+  replacedText?: string;
+}
+
+/** One accepted edit of a conversation, with when it was accepted and, if it was, when it was undone. */
+export interface AcceptedEditEvent {
+  readonly wording: string;
+  readonly acceptedAt: number;
+  readonly undoneAt: number | null;
+  readonly resultingVersion: number;
+}
+
+/**
+ * A conversation's accepted edits, for `offeredOnUndoneEdit.ts`. Member-scoped in the statement. The times are the
+ * database's own `now()` at Apply and at Undo, the same clock that stamps a proposal's `authored_at`.
+ */
+export async function readAcceptedEdits(memberId: string, threadId: string): Promise<AcceptedEditEvent[]> {
+  const r = await query<{ formulation: string; accepted_at: Date; undone_at: Date | null; resulting_version: number | string }>(
+    `SELECT v.formulation, a.accepted_at, r.undone_at, a.resulting_version
+       FROM ask_threads t
+       JOIN manuscript_revision_authorizations a
+         ON a.proposal_chain_id = t.proposal_chain_id AND a.member_id = t.member_id
+       JOIN proposal_versions v ON v.id = a.proposal_version_id AND v.chain_id = a.proposal_chain_id
+       LEFT JOIN manuscript_application_recovery r ON r.authorization_id = a.id
+      WHERE t.id = $1 AND t.member_id = $2 AND a.accepted_at IS NOT NULL`, [threadId, memberId]);
+  return r.rows.map((row) => ({
+    wording: row.formulation,
+    acceptedAt: new Date(row.accepted_at).getTime(),
+    undoneAt: row.undone_at === null ? null : new Date(row.undone_at).getTime(),
+    resultingVersion: Number(row.resulting_version),
+  }));
 }
 
 export interface UndoVersionState {
@@ -49,10 +84,10 @@ export async function readApplicationRecovery(
   wordingOut?: { wording: string | null },
 ): Promise<ApplicationRecovery | null> {
   const result = await query<{
-    id: string; proposal_version_id: string; resulting_version: number;
+    id: string; proposal_version_id: string; resulting_version: number; expected_text: string;
     undone_at: Date | null; undone_to_version: number | null; current_version: number; has_snapshot: boolean;
     last_idempotency_op: string | null; last_idempotency_response: unknown;
-  }>(`SELECT a.id, a.proposal_version_id, a.resulting_version, r.undone_at, r.resulting_version AS undone_to_version,
+  }>(`SELECT a.id, a.proposal_version_id, a.resulting_version, a.expected_text, r.undone_at, r.resulting_version AS undone_to_version,
       d.version AS current_version, d.last_idempotency_op, d.last_idempotency_response,
       (r.authorization_id IS NOT NULL) AS has_snapshot
     FROM ask_threads t JOIN manuscript_revision_authorizations a
@@ -86,6 +121,7 @@ export async function readApplicationRecovery(
      where this edit put it (founder 2026-12-03; `placeAnchor.ts`): the same words standing once somewhere else in the
      section are not the passage. ⛔ A read, not a lock: Undo and Apply themselves are still the judges.
      ⛔ No snapshot (an application older than snapshots): the place is not known, and is reported as not known. */
+  const replaced = result.rows.find((row) => row.id === standing.application.authorizationId)?.expected_text;
   let bodyStands = false;
   let atItsPlace: boolean | undefined;
   if (standing.application.hasSnapshot) {
@@ -108,7 +144,8 @@ export async function readApplicationRecovery(
   }
   return { authorizationId: standing.application.authorizationId, versionId: standing.application.versionId,
     resultingVersion: standing.application.resultingVersion, undone: false,
-    canUndo: bodyStands, ...(atItsPlace === undefined ? {} : { atItsPlace }) };
+    canUndo: bodyStands, ...(atItsPlace === undefined ? {} : { atItsPlace }),
+    ...(typeof replaced === 'string' ? { replacedText: replaced } : {}) };
 }
 /**
  * The wording a conversation's standing accepted edit put on the page, when the server has read the page and found it
