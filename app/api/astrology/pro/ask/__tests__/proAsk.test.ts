@@ -10,6 +10,7 @@ import { loadSubjectBirth } from '@/lib/astrology/proSubjectBirth';
 import { PRO_ASK_SAFETY_REPLY } from '@/lib/astrology/proAskMaiaSections';
 import { loadMemberMemoryAtomsForPrompt } from '@/lib/maia/memoryAtomsLoader';
 import { appendExchange, openThread, ownsKeptThread, recallSubjectExchanges } from '@/lib/astrology/proConversationStore';
+import { ASK_MAIA_MAX_QUESTION } from '@/lib/astrology/proAskMaia';
 import { POST } from '../route';
 
 jest.mock('@/lib/astrology/proConversationStore', () => ({
@@ -139,6 +140,43 @@ describe('Ask MAIA inside Pro', () => {
     expect(single).not.toContain('from 2024-06');
     expect(period).toContain('from 2024-06 to 2026-06');
   }, 30_000);
+
+  describe('M3 knowledge', () => {
+    it('states the conventions and the chart ruler with every chart', async () => {
+      await ask({ section: 'natal', subject: 'first', question: 'What stands out?' });
+      const prompt = generateSimple.mock.calls[0][0].systemPrompt as string;
+      expect(prompt).toContain('Conventions: tropical zodiac, geocentric positions');
+      expect(prompt).toContain('conjunction, opposition, trine, square 8°');
+      expect(prompt).toMatch(/Chart ruler \(ruler of the \w+ Ascendant\): \w+, in \w+ \d+°\d{2}′, house \d+/);
+    });
+
+    it('gives transiting positions in natal houses, and each transit\'s phase', async () => {
+      await ask({ section: 'transits', subject: 'first', at: '2026-06-21T12:00:00Z', question: 'What is active?' });
+      const prompt = generateSimple.mock.calls[0][0].systemPrompt as string;
+      expect(prompt).toContain('Transits on 2026-06-21 (tropical, geocentric; exact dates are estimates');
+      expect(prompt).toMatch(/Transiting positions: Sun Cancer 0°\d{2}′, in natal house \d+/);
+      expect(prompt).toMatch(/\((\d+\.\d)°, (applying|separating)/);
+    }, 30_000);
+
+    it('reads a return chosen in Progressions with the progressions', async () => {
+      await ask({ section: 'progressed', subject: 'first', at: '2026-06-21T12:00:00', returnBody: 'Sun', question: 'And the solar return?' });
+      const prompt = generateSimple.mock.calls[0][0].systemPrompt as string;
+      expect(prompt).toContain('Secondary progressions for 2026-06-21');
+      expect(prompt).toMatch(/Solar return on 2027-03-\d{2} \d{2}:\d{2} UTC, cast for the birth place: Ascendant/);
+    }, 30_000);
+
+    it('refuses a return outside Progressions, or one it does not cast', async () => {
+      for (const body of [
+        { section: 'natal', subject: 'first', returnBody: 'Sun', question: 'Q?' },
+        { section: 'progressed', subject: 'first', at: '2026-06-21T12:00:00', returnBody: 'Uranus', question: 'Q?' },
+      ]) {
+        const res = await ask(body);
+        expect(res.status).toBe(400);
+        expect((await res.json()).error).toBe('return_body_invalid');
+      }
+      expect(generateSimple).not.toHaveBeenCalled();
+    });
+  });
 
   it('refuses a period that runs backwards or longer than ten years', async () => {
     expect((await ask({ section: 'progressed', subject: 'first', at: '2026-01-01', from: '2027-01-01', question: 'x' })).status).toBe(400);
@@ -399,6 +437,34 @@ describe('Ask MAIA inside Pro', () => {
       expect(body.safety).toBe(true);
       expect(appendExchange).not.toHaveBeenCalled();
       expect(openThread).not.toHaveBeenCalled();
+    });
+
+    it('keeps a transit question with the moment of sky it read, and tells MAIA so (M2)', async () => {
+      const body = await (await ask({ section: 'transits', subject: 'own', at: '2026-12-02T19:00:30.000Z',
+        question: 'What stands out?', subjectKey: 'ask.transits.own.' })).json();
+      const call = generateSimple.mock.calls[0][0];
+      expect(call.messages.at(-1).content).toBe('[sky 2026-12-02T19:00Z] What stands out?');
+      expect(call.systemPrompt).toContain('moment of sky it was asked about');
+      expect(appendExchange).toHaveBeenCalledWith(body.threadId, `member-${testMember}`, '[sky 2026-12-02T19:00Z] What stands out?', 'The composite Sun…');
+    });
+
+    it('stamps nothing outside a dated transit question', async () => {
+      await ask(base);
+      await ask({ section: 'transits', subject: 'own', question: 'What stands out?', subjectKey: 'ask.transits.own.' });
+      for (const [call] of generateSimple.mock.calls) {
+        expect(call.messages.at(-1).content).toBe('What stands out?');
+        expect(call.systemPrompt).not.toContain('moment of sky it was asked about');
+      }
+    });
+
+    it('accepts a stamped earlier turn as history, counting only the member\'s words toward the limit', async () => {
+      const long = 'x'.repeat(ASK_MAIA_MAX_QUESTION);
+      const ok = await ask({ section: 'transits', subject: 'own', at: '2026-12-02T19:00:00Z', question: 'And now?', subjectKey: 'ask.transits.own.',
+        history: [{ q: `[sky 2026-11-01T10:00Z] ${long}`, a: 'Then.' }] });
+      expect(ok.status).toBe(200);
+      const tooLong = await ask({ section: 'transits', subject: 'own', at: '2026-12-02T19:00:00Z', question: 'And now?', subjectKey: 'ask.transits.own.',
+        history: [{ q: `${long}x`, a: 'Then.' }] });
+      expect(tooLong.status).toBe(400);
     });
   });
   describe('per-chart recall (ASTRO-PRO-KEEP Phase 2)', () => {

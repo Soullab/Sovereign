@@ -30,9 +30,10 @@ import type { ProAskDepth, ProAskMode, ProAskSection, ProAskView } from '@/lib/a
 import { usePanelState } from './panelMemory';
 import { useMaiaDock, useMaiaSubject } from './maiaDock';
 import type { ProAskFocus, ProShowItem } from '@/lib/astrology/proAskFocus';
-import { describeShowItem, inHandStarters, mergeSuggestion, mergeTranscript, parseShowItems, plainForSpeech, type InHand } from './inHand';
+import { describeShowItem, inHandStarters, mergeSuggestion, mergeTranscript, parseShowItems, plainForSpeech, requestFieldsFor, usesNatalSelection, type InHand } from './inHand';
 import { ProVoiceBar, useReadAloud } from './ProVoiceControls';
 import { keptNote } from './studioActions';
+import { splitSkyStamp, stampSkyMoment } from '@/lib/astrology/proSkyStamp';
 import styles from './pro-ask-maia.module.css';
 
 export interface ProAskRequest {
@@ -50,6 +51,8 @@ export interface ProAskRequest {
   point?: string;
   /** An aspect, declination pair or house of this chart the astrologer has selected. Does not change the conversation key. */
   focus?: ProAskFocus;
+  /** A return shown in Progressions, so MAIA reads it too (M3). Progressions only. Does not change the conversation key. */
+  returnBody?: 'Sun' | 'Moon' | 'Mercury' | 'Venus' | 'Mars' | 'Jupiter' | 'Saturn';
 }
 
 const ERRORS: Record<string, string> = {
@@ -181,12 +184,13 @@ export function ProAskMaiaConversation({ request, readsWhose, mode = 'ask', stag
   const suggested = dock?.suggested;
   const clearSuggested = dock?.clearSuggested;
   useEffect(() => {
-    if (!stage || !natal || !suggested) return;
+    // A transit row's question reaches the transit reading; any other suggestion is about the natal chart.
+    if (!stage || !suggested || !(natal || usesNatalSelection(request.section))) return;
     // Merge, never overwrite what the member has typed.
     setQuestion((current) => mergeSuggestion(current, suggested.text));
     clearSuggested?.();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [suggested?.id, stage, natal]);
+  }, [suggested?.id, stage, natal, request.section]);
 
   // Resume: when the log is empty, bring back the latest kept conversation for this subject.
   useEffect(() => {
@@ -201,7 +205,8 @@ export function ProAskMaiaConversation({ request, readsWhose, mode = 'ask', stag
         const turns = (body.turns as Array<{ q?: unknown; a?: unknown; turnIndex?: unknown; carried?: unknown }>)
           .filter((t) => typeof t.q === 'string' && typeof t.a === 'string')
           .map((t) => ({
-            q: t.q as string, a: t.a as string,
+            // A resumed turn came back from the kept thread, so it is kept by definition.
+            q: t.q as string, a: t.a as string, kept: true,
             ...(typeof t.turnIndex === 'number' ? { turnIndex: t.turnIndex } : {}),
             ...(t.carried === true ? { carried: true } : {}),
           }));
@@ -259,6 +264,8 @@ export function ProAskMaiaConversation({ request, readsWhose, mode = 'ask', stag
         method: 'POST', headers: { 'Content-Type': 'application/json' }, cache: 'no-store',
         body: JSON.stringify({
           ...request,
+          // Transits and progressions are read against the natal chart: what is in hand there goes too.
+          ...(stage && !natal && usesNatalSelection(request.section) ? requestFieldsFor(dock?.selection ?? null) : {}),
           ...(natal && onDate ? { at: `${onDate}T12:00:00` } : {}),
           ...(request.section === 'progressed' && since ? { from: `${since}T12:00:00` } : {}),
           ...(mentor ? { mode: 'mentor' } : {}),
@@ -280,13 +287,14 @@ export function ProAskMaiaConversation({ request, readsWhose, mode = 'ask', stag
         return;
       }
       if (keep && typeof body.threadId === 'string') setThreadId(body.threadId);
-      // MAIA may point at the natal wheel; only natal answers carry items of that wheel.
-      const show = natal && stage ? parseShowItems(body.show) : [];
+      // MAIA may point at the natal wheel: natal, transit and progression answers carry items of that wheel.
+      const show = stage && usesNatalSelection(request.section) ? parseShowItems(body.show) : [];
       const current = mountedRef.current && keyRef.current === askedKey;
       if (current && show.length > 0) setHighlights?.(show);
       if (current && readAloud) speech.speak(plainForSpeech(body.answer));
       setExchanges((list) => [...list, {
-        q, a: body.answer, safety: body.safety === true, mentor,
+        // A transit question keeps the moment it read, exactly as the server stamps it (proSkyStamp).
+        q: request.section === 'transits' && request.at ? stampSkyMoment(q, new Date(request.at)) : q, a: body.answer, safety: body.safety === true, mentor,
         ...(typeof body.keptUsed === 'number' ? { keptUsed: body.keptUsed } : {}),
         ...(typeof body.turnIndex === 'number' ? { turnIndex: body.turnIndex } : {}),
         ...(typeof body.recalledUsed === 'number' ? { recalledUsed: body.recalledUsed } : {}),
@@ -366,7 +374,12 @@ export function ProAskMaiaConversation({ request, readsWhose, mode = 'ask', stag
       <div className={stage ? styles.thread : undefined} aria-live="polite">
         {exchanges.map((e, i) => (
           <div key={i} className={styles.exchange}>
-            <p className={styles.q}>{e.mentor ? 'Mentor · ' : ''}{e.q}</p>
+            <p className={styles.q}>{e.mentor ? 'Mentor · ' : ''}{splitSkyStamp(e.q).text}</p>
+            {splitSkyStamp(e.q).at && (
+              <p className={styles.skyMoment}>
+                Sky on {new Date(splitSkyStamp(e.q).at as string).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}
+              </p>
+            )}
             <p className={e.safety ? `${styles.a} ${styles.safety}` : styles.a}>{e.a}</p>
             {typeof e.recalledUsed === 'number' && e.recalledUsed > 0 && (
               <p className={styles.provenance}>

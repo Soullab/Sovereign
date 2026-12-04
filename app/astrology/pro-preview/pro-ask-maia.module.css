@@ -7,6 +7,8 @@
 .note { margin: 0; font-size: .8rem; color: #b9b0a0; line-height: 1.45; }
 .exchange { display: grid; gap: 6px; padding-top: 8px; border-top: 1px solid rgba(223, 189, 132, .15); }
 .q { margin: 0; color: #dfbd84; font-style: italic; }
+/* The moment of sky a transit question read (M2). */
+.skyMoment { margin: -2px 0 0; font-size: .74rem; color: #9fb0b8; letter-spacing: .02em; }
 .a { margin: 0; white-space: pre-wrap; line-height: 1.55; }
 .safety { color: #f4daac; }
 .panel textarea { font: inherit; width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid rgba(223, 189, 132, .35); border-radius: 8px; color: #f3e6cd; background: #121a24; resize: vertical; }

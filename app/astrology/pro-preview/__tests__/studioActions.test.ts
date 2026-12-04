@@ -1,6 +1,6 @@
 import {
   deepSubjectKey, keptNote, latestKeptReading, researchBodyTarget, researchHouseTarget, researchAspectTarget,
-  singleHighlightedHouse, hasUndrawableHighlights,
+  highlightedHouses, hasNonHouseHighlights,
 } from '../studioActions';
 import { requestFieldsFor } from '../inHand';
 
@@ -53,15 +53,14 @@ describe('research row targets', () => {
 });
 
 describe('Elemental wheel highlights', () => {
-  it('marks a house only when exactly one is shown', () => {
-    expect(singleHighlightedHouse([{ kind: 'house', house: 7 }])).toBe(7);
-    expect(singleHighlightedHouse([{ kind: 'house', house: 7 }, { kind: 'house', house: 8 }])).toBeNull();
-    expect(singleHighlightedHouse([{ kind: 'body' }])).toBeNull();
+  it('marks every house MAIA shows, once each', () => {
+    expect(highlightedHouses([{ kind: 'house', house: 7 }])).toEqual([7]);
+    expect(highlightedHouses([{ kind: 'house', house: 7 }, { kind: 'house', house: 8 }, { kind: 'house', house: 7 }])).toEqual([7, 8]);
+    expect(highlightedHouses([{ kind: 'body' }])).toEqual([]);
   });
-  it('knows when something cannot be drawn there', () => {
-    expect(hasUndrawableHighlights([])).toBe(false);
-    expect(hasUndrawableHighlights([{ kind: 'house', house: 1 }])).toBe(false);
-    expect(hasUndrawableHighlights([{ kind: 'house', house: 1 }, { kind: 'body' }])).toBe(true);
-    expect(hasUndrawableHighlights([{ kind: 'house', house: 1 }, { kind: 'house', house: 2 }])).toBe(true);
+  it('says when MAIA shows something a house wheel cannot draw', () => {
+    expect(hasNonHouseHighlights([])).toBe(false);
+    expect(hasNonHouseHighlights([{ kind: 'house', house: 1 }, { kind: 'house', house: 2 }])).toBe(false);
+    expect(hasNonHouseHighlights([{ kind: 'house', house: 1 }, { kind: 'body' }])).toBe(true);
   });
 });

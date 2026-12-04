@@ -23,13 +23,15 @@ const SacredHouseWheel = dynamic(
 /** The width the wheel with its house card needs to show whole. */
 const WHEEL_DESIGN_WIDTH = 900;
 
-export default function ProHouseWheel({ chart, selectedHouse = null, onSelectHouse, fixedLayout }: {
+export default function ProHouseWheel({ chart, selectedHouse = null, onSelectHouse, fixedLayout, maiaHouses = [] }: {
   /** The main wheel's Elemental view: this order is used and the panel's own order buttons are not shown. */
   fixedLayout?: 'traditional' | 'spiralogic';
   chart: BirthChart;
   /** The house the astrologer has in hand, and the way to select one (talks with MAIA about it). */
   selectedHouse?: number | null;
   onSelectHouse?: (house: number) => void;
+  /** The houses MAIA is showing, drawn in her colour. */
+  maiaHouses?: readonly number[];
 }) {
   const [ownLayout, setLayout] = usePanelState<'traditional' | 'spiralogic'>('housewheel.layout', 'traditional');
   const titleId = `pro-housewheel-title-${useId()}`;
@@ -62,7 +64,7 @@ export default function ProHouseWheel({ chart, selectedHouse = null, onSelectHou
       <div ref={frame} style={{ width: '100%', overflow: 'hidden' }}>
         <div style={{ width: WHEEL_DESIGN_WIDTH, zoom: scale }}>
           <SacredHouseWheel planets={planets} aspects={aspects} isDayMode={false} layoutMode={layout} showAspects
-            onHouseSelect={onSelectHouse} selectedHouse={selectedHouse} />
+            onHouseSelect={onSelectHouse} selectedHouse={selectedHouse} maiaHouses={maiaHouses} fitToWidth />
         </div>
       </div>
       <p className={styles.note}>

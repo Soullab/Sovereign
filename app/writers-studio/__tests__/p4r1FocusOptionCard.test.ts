@@ -76,12 +76,23 @@ test('a failed Use this says the manuscript is unchanged', async () => {
   expect(card().textContent).toContain('Your manuscript is unchanged.');
 });
 
+const appliedThread = (canUndo: boolean) => ({ ...thread,
+  application: { authorizationId: 'a1', versionId: 'm1', resultingVersion: 2, undone: false, canUndo } });
+
 test('once applied, the card offers Undo in place of the actions', () => {
-  const p = render({ appliedVersionId: 'm1' });
+  const p = render({ appliedVersionId: 'm1', thread: appliedThread(true) });
   expect(container.querySelector('[data-option-use]')).toBeNull();
   const undo = Array.from(card().querySelectorAll('button')).find((b) => b.textContent === 'Undo this change')!;
   act(() => undo.click());
   expect(p.onUndo).toHaveBeenCalled();
+});
+
+/* Founder 2026-12-03: an Undo control that does nothing must not be shown. */
+test('⛔ applied but Undo is no longer available: the card says it is applied and offers no Undo', () => {
+  render({ appliedVersionId: 'm1', thread: appliedThread(false) });
+  expect(container.querySelector('[data-option-use]')).toBeNull();
+  expect(card().textContent).toContain('Applied to the manuscript.');
+  expect(Array.from(card().querySelectorAll('button')).some((b) => b.textContent === 'Undo this change')).toBe(false);
 });
 
 test('Adjust opens More with the writer’s own working version; Another asks MAIA for another option', () => {

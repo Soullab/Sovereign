@@ -45,14 +45,12 @@ export function researchAspectTarget(a: unknown, b: unknown, type: unknown): InH
   return { kind: 'aspect', a, b, type };
 }
 
-/** The house MAIA is showing, only when it is exactly one: the Elemental wheel can mark a single house. */
-export function singleHighlightedHouse(items: ReadonlyArray<{ kind: string; house?: number }>): number | null {
-  const houses = items.filter((i) => i.kind === 'house' && typeof i.house === 'number').map((i) => i.house as number);
-  return houses.length === 1 ? houses[0] : null;
+/** Every house MAIA is showing (M2: the house wheels mark them all, in MAIA's colour). */
+export function highlightedHouses(items: ReadonlyArray<{ kind: string; house?: number }>): number[] {
+  return [...new Set(items.filter((i) => i.kind === 'house' && typeof i.house === 'number').map((i) => i.house as number))];
 }
 
-/** Something MAIA is showing that the Elemental wheel cannot draw (bodies, aspects, several houses). */
-export function hasUndrawableHighlights(items: ReadonlyArray<{ kind: string }>): boolean {
-  const houses = items.filter((i) => i.kind === 'house').length;
-  return items.some((i) => i.kind !== 'house') || houses > 1;
+/** Something MAIA is showing that a house wheel cannot draw: a body or an aspect. */
+export function hasNonHouseHighlights(items: ReadonlyArray<{ kind: string }>): boolean {
+  return items.some((i) => i.kind !== 'house');
 }

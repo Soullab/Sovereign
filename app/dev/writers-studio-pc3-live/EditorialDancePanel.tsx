@@ -2,6 +2,7 @@
 
 import type { ExampleOriginRef } from '@/lib/writersStudio/exampleOrigin';
 import { MaiaRelationshipPromise } from './MaiaQuestionsOnlyCopy';
+import { relationshipGateCopy } from '@/lib/writersStudio/relationshipGateCopy';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { chooseReplyLength } from '@/lib/writersStudio/replyLengthPreference';
 import { parseAnswerChoices } from '@/lib/writersStudio/answerChoices';
@@ -28,6 +29,8 @@ import FocusConversation from './FocusConversation';
 import { CORRECTION_OFFER_ACCEPT, CORRECTION_OFFER_COPY, CORRECTION_OFFER_DECLINE, correctionOfferFor } from '@/lib/writersStudio/correctionOffer';
 import { createWriterCorrection } from '@/lib/writersStudio/writerCorrectionsClient';
 import P4R1VoiceCapture from './P4R1VoiceCapture';
+import { cardBaseFor } from '@/lib/writersStudio/conversationPassage';
+import { TURN_SHOWN_IN_FULL_LIMIT } from '@/lib/writersStudio/wordsHeldInThread';
 
 /** A passage act the writer chose: plain data, so a held act runs with the
  *  panel's current props rather than those from before the gates were met. */
@@ -154,7 +157,8 @@ const PAUSED_NOTE = 'You paused MAIA’s revisions for this passage. She keeps t
 /**
  * Clear a composer only after the send is shown to have landed, and only if the writer
  * has not typed more since. A host that returns nothing (older callers, tests) clears
- * at once, as before. A failed or refused send leaves the writer's words in the box.
+ * at once, as before. A failed send leaves the writer's words in the box. So does a refused one, except an edit
+ * refused as too big whose words the conversation shows in full (the host then reports them as landed).
  */
 function clearWhenSent(
   sent: void | Promise<boolean>,
@@ -377,6 +381,10 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
   const conversation = props.thread?.turns ?? [];
   // Step 3: MAIA's latest turn is shown as the option card, not repeated above it.
   const optionApplied = Boolean(props.appliedVersionId && props.onUndo);
+  /* ⛔ Undo is shown only when the server offers it for this conversation's edit. This is the NON-stage card, which
+     the product does not currently mount; the control the product shows is gated in CraftsmansTableR1.tsx. */
+  const optionUndoable = optionApplied && props.thread?.application?.undone === false
+    && props.thread.application.canUndo === true;
   /* Step 3: "Use this" is one act. The writer's version is MAIA's wording, saved by
      this press, then applied; the controller keeps every gate and read-back. */
   const useThis = async () => {
@@ -631,15 +639,27 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
     void Promise.resolve(props.onOpenWithMaia?.()).then((sent) => { if (sent === false) setOpeningDeclined(true); });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [conversationKey, openingWanted, postureBlocksEditorial, relationshipBlocks, choiceBlocks, props.busy, threadIsEmpty, props.openingFailure, heldAct, props.requestedAct, props.pendingQuestion]);
-  const heldNotice = heldAct ? (
+  /* A request held only because the panel is busy (every gate already answered): MAIA mid-reply, or an Apply or save in flight,
+     hence "as soon as I'm free" rather than "when I've finished replying". The gate notice below is not shown on most of
+     this path and its words ("When you've answered…") would be wrong for it, so without this the writer saw only "MAIA is
+     reading…" and then their request went by itself, with no way to call it back (independent review 2026-12-01). Each layout
+     shows exactly one of the two notices. */
+  const heldWhileBusy = heldAct && props.busy && !postureBlocksEditorial && !relationshipBlocks && !choiceBlocks ? (
+    <p className="p4r1-dance-held" role="status" data-held-while-busy>
+      As soon as I’m free, I’ll continue with “{heldAct.label}”.{' '}
+      <button type="button" data-held-while-busy-cancel onClick={() => setHeldAct(null)}>Don’t continue</button>
+    </p>
+  ) : null;
+  const heldNotice = heldWhileBusy ?? (heldAct ? (
     <p className="p4r1-dance-held" role="status" data-held-act>
       When you’ve answered, I’ll continue with “{heldAct.label}”.{' '}
       <button type="button" onClick={() => setHeldAct(null)}>Don’t continue</button>
     </p>
-  ) : null;
+  ) : null);
   const keepWriting = props.onBackToPage ? (
     <button type="button" data-gate-keep-writing onClick={() => { setHeldAct(null); props.onBackToPage?.(); }}>Just keep writing</button>
   ) : null;
+  const gateCopy = relationshipGateCopy(props.maiaRelationship?.choices ?? []);
   const relationshipGate = relationshipBlocks && !postureBlocksEditorial && props.maiaRelationship ? (
     <div
       ref={relationshipRef}
@@ -649,25 +669,32 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
       data-relationship-gate
     >
       <div>
-        <b>{props.notYetCopy ?? 'I haven’t read this Work with you yet.'}</b>
+        {/* F1: the gate is about a kept conversation, not about reading; it never claims what MAIA has or hasn't read. */}
+        <b>{props.notYetCopy ?? gateCopy.heading}</b>
         <MaiaRelationshipPromise paused={Boolean(props.revisionsPaused)} />
         {relationshipNudge ? (
-          <span role="status" data-relationship-nudge>Start with me first, and I’ll pick this up. I haven’t sent anything.</span>
+          <span role="status" data-relationship-nudge>{gateCopy.nudge}</span>
         ) : null}
         {props.maiaRelationship.message ? <span role="status">{props.maiaRelationship.message}</span> : null}
       </div>
       <div className="p4r1-dance-posture-actions">
+        {gateCopy.primary.kind === 'continue' ? (
+          <button type="button" data-relationship-continue disabled={props.maiaRelationship.busy}
+            onClick={() => props.maiaRelationship!.onChoose((gateCopy.primary as { id: string }).id)}>
+            {gateCopy.primary.label}
+          </button>
+        ) : null}
         <button type="button" disabled={props.maiaRelationship.busy} onClick={props.maiaRelationship.onBegin}>
-          {props.maiaRelationship.busy ? 'Starting…' : 'Start with MAIA'}
+          {props.maiaRelationship.busy ? 'Starting…' : gateCopy.beginInstead ?? gateCopy.primary.label}
         </button>
-        {props.maiaRelationship.choices.map((choice) => (
+        {gateCopy.older.map((choice) => (
           <button
             key={choice.id}
             type="button"
             disabled={props.maiaRelationship!.busy}
             onClick={() => props.maiaRelationship!.onChoose(choice.id)}
           >
-            Continue · {new Date(choice.createdAt).toLocaleDateString()}
+            {choice.label}
           </button>
         ))}
         {/* Conversation-stage step 1 (founder decision 2026-11-04): Keep this private turns Sanctuary on and drops any held act;
@@ -840,6 +867,14 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
     const earlier = props.earlierThread ?? null;
     const earlierApp = earlier?.application;
     const earlierUndoable = Boolean(earlierApp && !earlierApp.undone && earlierApp.canUndo && props.onUndo);
+    // An option row offers Undo only when its wording is the applied wording.
+    const appliedShownOnOption = appliedWording !== null && turns.some((t) => {
+      const adj = (t as { adjunct?: { kind: string; id: string } | null }).adjunct;
+      return t.speaker === 'maia' && adj?.kind === 'version'
+        && versionById.get(adj.id)?.wording === appliedWording;
+    });
+    const appliedUndoUnshown = Boolean(application && !application.undone && application.canUndo
+      && props.onUndo && !appliedShownOnOption);
     const lastAuthor = [...turns].reverse().find((t) => t.speaker === 'author')?.body ?? null;
     const pending = props.pendingQuestion && props.pendingQuestion !== lastAuthor ? props.pendingQuestion : null;
     const gatesOpen = Boolean(postureGate || relationshipGate || conversationGate);
@@ -889,7 +924,7 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
       if (t.speaker === 'author') {
         return (
           <li key={keyPrefix + t.turnIndex} className="ws-stage-turn is-writer" data-turn-speaker="author">
-            <p>{t.body.length > 400 ? t.body.slice(0, 160).trimEnd() + '…' : t.body}</p>
+            <p>{t.body.length > TURN_SHOWN_IN_FULL_LIMIT ? t.body.slice(0, 160).trimEnd() + '…' : t.body}</p>
           </li>
         );
       }
@@ -916,13 +951,19 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
           {version && !keyPrefix ? (
             <div className="ws-stage-option" data-stage-option={version.id}>
               <p className="ws-stage-option-count" data-stage-change-count>
-                {changeCount(wordDiff(props.thread?.locusText ?? props.currentText, version.wording))} to your words
+                {changeCount(wordDiff(cardBaseFor(props.thread, version.id, props.sectionBody) ?? props.currentText, version.wording))} to your words
               </p>
               <p className="ws-stage-option-words">
-                {wordDiff(props.thread?.locusText ?? props.currentText, version.wording).map((part, i) => part.kind === 'remove'
+                {wordDiff(cardBaseFor(props.thread, version.id, props.sectionBody) ?? props.currentText, version.wording).map((part, i) => part.kind === 'remove'
                   ? <del key={i}>{part.text}</del>
                   : part.kind === 'add' ? <ins key={i}>{part.text}</ins> : <span key={i}>{part.text}</span>)}
               </p>
+              {/* Walk 2026-12-03: this was offered on an edit the writer then undid, so what it would change has moved. */}
+              {!applied && version.offeredOnUndoneEdit ? (
+                <p className="ws-stage-option-moved" data-stage-offered-on-undone role="note">
+                  I offered this on an edit you have since undone, so it may change more than I meant. Look at the changes shown above before you use it.
+                </p>
+              ) : null}
               {applied ? (
                 <div className="ws-stage-option-actions">
                   <span>You used this.</span>
@@ -1101,6 +1142,14 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
             <li className="ws-stage-turn is-writer is-pending" data-turn-speaker="author" data-pending-turn><p>{pending}</p></li>
           ) : null}
           {props.busy && !choiceBlocks ? <li className="ws-stage-turn is-maia is-thinking" aria-live="polite">MAIA is reading…</li> : null}
+          {heldWhileBusy ? <li className="ws-stage-turn is-maia">{heldWhileBusy}</li> : null}
+          {appliedUndoUnshown ? (
+            // The writer's own applied wording appears on no MAIA option, so no
+            // option row can carry its Undo (#1800, production re-walk 2026-12-01).
+            <li className="ws-stage-turn is-maia is-status" data-stage-applied-undo>
+              <p>Your version is on the page. <button type="button" disabled={props.busy} onClick={props.onUndo}>Undo</button></p>
+            </li>
+          ) : null}
           {(localMessage || props.message || props.undoMessage) ? (
             <li className="ws-stage-turn is-maia is-status" role="status">
               <p>{localMessage ?? props.message}{props.undoMessage ? ' ' + props.undoMessage : ''}</p>
@@ -1157,6 +1206,7 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
               <span className="p4r1-eyebrow">Your conversation</span>
               <FocusConversation turns={conversation} pending={props.pendingQuestion} latestAction={props.busy || props.message ? null : replyAction} />
               {props.busy ? <p className="p4r1-dance-status" role="status">MAIA is with the passage…</p> : null}
+              {heldWhileBusy}
               {props.message ? <p className="p4r1-dance-status" role="status">{props.message}</p> : null}
             </>
           ) : (
@@ -1167,6 +1217,7 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
                 : props.message
                   ? 'That turn could not be completed.'
                   : 'Here’s what I’m seeing.'}</h3>
+              {heldWhileBusy}
               {props.message ? (
                 <p className="p4r1-dance-status" role="status">{props.message}</p>
               ) : reply ? (
@@ -1201,6 +1252,7 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
   return (
     <section className="p4r1-dance" data-editorial-dance>
       {noticeLine}
+      {heldWhileBusy}
       {props.showOriginal !== false ? (
         <div className="p4r1-dance-original">
           <div>
@@ -1236,7 +1288,9 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
           {optionApplied ? (
             <>
               <span>Applied to the manuscript.</span>
-              <button type="button" disabled={props.busy} onClick={props.onUndo}>Undo this change</button>
+              {optionUndoable
+                ? <button type="button" disabled={props.busy} onClick={props.onUndo}>Undo this change</button>
+                : null}
             </>
           ) : (
             <>

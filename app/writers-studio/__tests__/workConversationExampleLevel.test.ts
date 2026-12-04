@@ -168,6 +168,87 @@ test('#2402 review Low 2: "Try this on my page" is offered only for a reply the 
   expect(host.querySelector('[data-example-try-on-page]')).not.toBeNull();
 });
 
+/* WS re-walk 2026-12-01 (#1800, comment 7321903496): the writer asked a follow-up and the example's controls vanished, so
+   "go back to your suggestion" could not be honoured. The founder directive of 2026-12-01 (recorded on #1800, comment
+   7326127161): editorial proposals remain available across later turns. The server already resolves any MAIA turn of the
+   writer's own Work conversation (exampleOriginServer.ts). Under an OLDER reply the example keeps only the two choices that name
+   that reply. Lighter and Deeper ask for a new example in the current conversation and carry no turn, so they and the level
+   line stay under the latest reply only (independent review 2026-12-01: under an older example they acted on something else). */
+test('an earlier example keeps "Try this on my page" and "Not this one", naming that reply; Lighter, Deeper and the level line do not follow it', async () => {
+  const onTry = jest.fn();
+  mockAsk.mockResolvedValue({ ...thread(WITH_EXAMPLE), thread: { ...thread(WITH_EXAMPLE).thread, turns: [
+    { index: 0, speaker: 'author', body: 'Can you make this sound more like a book?', staleness: 'current' },
+    { index: 1, speaker: 'maia', body: WITH_EXAMPLE, staleness: 'current' },
+    { index: 2, speaker: 'author', body: 'Why the cold?', staleness: 'current' },
+    { index: 3, speaker: 'maia', body: 'Because the creek is the first thing she feels.', staleness: 'current' },
+  ] } });
+  await mount({ onTryExampleOnPage: onTry });
+  await say('Why the cold?');
+  const earlier = host.querySelector('[data-example-earlier="1"]')!;
+  expect(earlier).not.toBeNull();
+  expect(earlier.querySelector('[data-example-set-aside-button]')).not.toBeNull();
+  /* Nothing here may pretend to act on the old example while acting on the latest context. */
+  expect(host.querySelector('[data-example-level]')).toBeNull();
+  expect(host.querySelector('[data-example-lighter]')).toBeNull();
+  expect(host.querySelector('[data-example-deeper]')).toBeNull();
+  expect(earlier.textContent).not.toContain('How much this example may change your words');
+  await act(async () => { earlier.querySelector<HTMLButtonElement>('[data-example-try-on-page]')!.click(); });
+  expect(onTry).toHaveBeenCalledWith({ askThreadId: 'thread-a', turnIndex: 1 });
+  mockAsk.mockClear();
+  await act(async () => { earlier.querySelector<HTMLButtonElement>('[data-example-set-aside-button]')!.click(); });
+  expect(host.querySelector('[data-example-earlier="1"]')).toBeNull();
+  expect(host.querySelector('[data-example-set-aside="1"]')).not.toBeNull();
+  expect(mockAsk).not.toHaveBeenCalled();
+});
+
+/* Second independent review 2026-12-02, finding 7, and founder 2026-12-02 ("persistence of declined suggestions"; "correct
+   association between older examples and their original manuscript context"). */
+test('an earlier example says which passage it was written for, from that answer’s own receipt; with no receipt it claims nothing', async () => {
+  const turns = (receipt?: unknown) => [
+    { index: 0, speaker: 'author', body: 'Can you make this sound more like a book?', staleness: 'current' },
+    { index: 1, speaker: 'maia', body: WITH_EXAMPLE, staleness: 'current', ...(receipt ? { receipt } : {}) },
+    { index: 2, speaker: 'author', body: 'Why the cold?', staleness: 'current' },
+    { index: 3, speaker: 'maia', body: 'Because the creek is the first thing she feels.', staleness: 'current' },
+  ];
+  const receipt = { evidence: 'recorded', reading: 'none_supplied', current: { name: 'Chapter Two', textChangedSince: false }, supplied: [], notSupplied: [] };
+  mockAsk.mockResolvedValue({ ...thread(WITH_EXAMPLE), thread: { ...thread(WITH_EXAMPLE).thread, turns: turns(receipt) } });
+  await mount({ onTryExampleOnPage: jest.fn() });
+  await say('Why the cold?');
+  expect(host.querySelector('[data-example-earlier="1"] [data-example-written-for]')?.textContent).toBe('This example was written for Chapter Two.');
+});
+
+test('with no receipt for that answer, an earlier example names no passage', async () => {
+  mockAsk.mockResolvedValue({ ...thread(WITH_EXAMPLE), thread: { ...thread(WITH_EXAMPLE).thread, turns: [
+    { index: 0, speaker: 'author', body: 'Can you make this sound more like a book?', staleness: 'current' },
+    { index: 1, speaker: 'maia', body: WITH_EXAMPLE, staleness: 'current' },
+    { index: 2, speaker: 'author', body: 'Why the cold?', staleness: 'current' },
+    { index: 3, speaker: 'maia', body: 'Because the creek is the first thing she feels.', staleness: 'current' },
+  ] } });
+  await mount({ onTryExampleOnPage: jest.fn() });
+  await say('Why the cold?');
+  expect(host.querySelector('[data-example-earlier="1"]')).not.toBeNull();
+  expect(host.querySelector('[data-example-written-for]')).toBeNull();
+});
+
+test('a declined example can be brought back; declining keeps nothing on the device', async () => {
+  window.localStorage.clear();
+  mockAsk.mockResolvedValue({ ...thread(WITH_EXAMPLE), thread: { ...thread(WITH_EXAMPLE).thread, turns: [
+    { index: 0, speaker: 'author', body: 'Can you make this sound more like a book?', staleness: 'current' },
+    { index: 1, speaker: 'maia', body: WITH_EXAMPLE, staleness: 'current' },
+    { index: 2, speaker: 'author', body: 'Why the cold?', staleness: 'current' },
+    { index: 3, speaker: 'maia', body: 'Because the creek is the first thing she feels.', staleness: 'current' },
+  ] } });
+  await mount({ onTryExampleOnPage: jest.fn() });
+  await say('Why the cold?');
+  await act(async () => { host.querySelector<HTMLButtonElement>('[data-example-earlier="1"] [data-example-set-aside-button]')!.click(); });
+  expect(host.querySelector('[data-example-earlier="1"]')).toBeNull();
+  /* This surface reads and writes no browser storage (workConversation.test.ts); a decline must not become an exception. */
+  expect(Object.keys(window.localStorage).filter((k) => /set-aside|example/i.test(k))).toEqual([]);
+  await act(async () => { host.querySelector<HTMLButtonElement>('[data-example-bring-back]')!.click(); });
+  expect(host.querySelector('[data-example-set-aside="1"]')).toBeNull();
+  expect(host.querySelector('[data-example-earlier="1"] [data-example-try-on-page]')).not.toBeNull();
+});
+
 test('the example is found only by its own line, and levels never step past either end', () => {
   expect(containsExample(WITH_EXAMPLE)).toBe(true);
   expect(containsExample(`She wrote "${WORK_EXAMPLE_LINE}" once.`)).toBe(false);

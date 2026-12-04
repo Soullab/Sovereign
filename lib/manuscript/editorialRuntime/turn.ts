@@ -95,6 +95,8 @@ import { workPausesRevisions, workQuestionsOnlyInstruction, workStudioProgram, w
 import { studioPathById } from '@/lib/writersStudio/studioPaths';
 import { persistMaiaEditorialOutcome, type MaiaOutcomeRefusal, type MaiaOutcomeResult } from './maiaOutcome';
 import { detectNoopAdjustment, type NoopAdjustmentReason } from './noopProposal';
+import { evaluateUnchangedProposal } from './unchangedProposal';
+import { acceptedEditChangedInstruction, standingEditInstruction } from './appliedEditStands';
 
 /** ⭐ The capability owns its model pin. ⛔ Never chosen by HTTP. */
 export const EDITORIAL_MODEL = process.env.MAIA_EDITORIAL_MODEL || 'claude-opus-5';
@@ -429,7 +431,14 @@ export async function runEditorialTurn(
   /* Ambiguous, unreadable, or a stored id the registry no longer knows: the conservative common ground (review F3). */
   const workProgramUncertain = workProgram.kind === 'ambiguous' || workProgram.kind === 'unknown'
     || (workProgram.kind === 'one' && workPath === null);
-  const proposalPolicy: ProposalPolicy = input.opening || workPaused
+  /* An accepted edit of this conversation stands on the page (assembly established it, exactly once). The conversation
+     continues and MAIA may propose again: her proposal replaces the standing wording, which is what `assembly.locusText`
+     now is, so every edit law below measures against it. This changes no policy: it is an instruction, not a gate. */
+  const standing = input.opening ? undefined : assembly.standing;
+  /* An accepted edit was changed by hand since: the server applies nothing here, so no proposal is offered (a card
+     would describe a change "Use it" refuses). This one IS a gate, and a client cannot send 'allow' past it. */
+  const editChangedByHand = !input.opening && assembly.acceptedEditChangedByHand === true;
+  const proposalPolicy: ProposalPolicy = input.opening || workPaused || editChangedByHand
     ? 'reply_only' : (input.proposalPolicy ?? 'allow');
 
   /* ⭐⭐ THE SEQUENCE GATE (founder ruling, 2026-09-20): at latitude 1, and only
@@ -511,6 +520,9 @@ export async function runEditorialTurn(
       proposalPolicyInstruction(proposalPolicy),
       // Work-wide "MAIA asks, never rewrites": no wording in any channel (2026-11-15).
       workPaused ? workQuestionsOnlyInstruction() : '',
+      // The writer's own "Use it" stands on the page: stay in the conversation; a further edit replaces it (2026-12-02).
+      standing && !workPaused ? standingEditInstruction(standing.canUndo) : '',
+      editChangedByHand && !workPaused ? acceptedEditChangedInstruction() : '',
       // The Work's Studio program, in its own posture (registry by id; never client-supplied text).
       workPath ? workPath.studioPosture : workProgramUncertain ? workProgramUncertainInstruction() : '',
       // Last, so the writer's own length choice outranks every default shape.
@@ -639,7 +651,43 @@ export async function runEditorialTurn(
     note: string; unfamiliar: readonly string[]; sampleWords: number;
   } | null = null;
 
+  /* What is persisted. It is `admission.outcome` unless the unchanged-proposal law below
+     withholds the proposal and keeps the reply. */
+  let outcome: typeof admission.outcome = admission.outcome;
+  let withheld = false;
+
   if (admission.outcome.kind === 'reply_with_proposal') {
+    /* 6a1 ⭐⭐ THE UNCHANGED-PROPOSAL LAW (founder rulings 2026-12-01 and 2026-12-02).
+     *
+     * A candidate byte-identical to the passage this conversation is about is not an
+     * edit. ⛔ Measured against `invocation.locusText`, so it holds for a FIRST proposal,
+     * where the no-op law below has no predecessor and stays silent.
+     *
+     * ⭐ THE EDIT IS WITHHELD; THE CONVERSATION IS KEPT. The proposal is not persisted, so
+     * no "No change to your words" card can stand under a reply that describes a change.
+     * MAIA's reply IS persisted, as a reply, with a Studio note appended to the stored
+     * turn itself saying no edit was added. The note is IN the turn, not beside it, so it
+     * is there after a reload, on every surface that shows the conversation, and in the
+     * history MAIA is given next time (third independent review: a note held only on
+     * screen left the stored reply claiming an edit that did not exist). Founder, 2026-12-02: "reject the invalid editorial
+     * operation while preserving any valid and useful conversation… distinguish the
+     * integrity of an editorial action from the continuity of a relationship."
+     *
+     * ⛔ THIS IS THE ONLY LAW HERE THAT KEEPS THE REPLY. The no-op, scope and voice laws
+     * below still refuse the whole turn, by their own rulings; nothing about them changes.
+     * It applies whether or not the page still reads the passage: the card diffs the same
+     * frozen text, so a "restoration" would render as no change too.
+     * Pure: no read, no model.
+     */
+    const unchanged = evaluateUnchangedProposal(
+      invocation.locusText, admission.outcome.proposal.replacementText);
+    if (unchanged.isUnchanged) {
+      outcome = { kind: 'reply_only', reply: `${admission.outcome.reply}\n\n${unchanged.note}` };
+      withheld = true;
+    }
+  }
+
+  if (admission.outcome.kind === 'reply_with_proposal' && !withheld) {
     /* 6a2 ⭐⭐ THE NO-OP LAW — EA-NOOP-ADJUSTMENT-01.
      *
      * ⛔ Measured against the EXACT frozen predecessor this turn was invoked
@@ -705,7 +753,7 @@ export async function runEditorialTurn(
   /* 7 · persist, with the provenance of the answer that ACTUALLY came back */
   const persisted = await persistMaiaEditorialOutcome({
     keep: KeepWitness.fromDeclaration(input.sanctuary),
-    memberId, invocation, outcome: admission.outcome,
+    memberId, invocation, outcome,
     ...(input.opening ? {} : { answersMemberTurnIndex: input.currentTurnIndex }),
     ...(input.relationshipId !== undefined
       ? { relationshipAdmission: input.opening

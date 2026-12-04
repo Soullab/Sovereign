@@ -28,10 +28,12 @@ export interface RebuildEditorialVersion {
   wording: string;
   supersedes: string | null;
   rationale: string | null;
+  /** Server-read: offered on an accepted edit the writer has since undone. Present only when true. */
+  offeredOnUndoneEdit?: true;
 }
 
 export interface RebuildEditorialThread {
-  application?: { authorizationId: string; versionId: string; resultingVersion: number; undone: boolean; canUndo: boolean } | null;
+  application?: { authorizationId: string; versionId: string; resultingVersion: number; undone: boolean; canUndo: boolean; atItsPlace?: boolean; replacedText?: string } | null;
   threadId: string;
   chainId: string;
   /** Verified server read includes the owning manuscript Work; older client fixtures may omit it. */
@@ -568,6 +570,8 @@ export interface RebuildEditorialRelationship {
   turnCount: number;
   versionCount: number;
   legacyLocus: boolean;
+  /** Server-read: the conversation's standing accepted wording, on the page now, in place. Absent or null otherwise. */
+  standingWording?: string | null;
 }
 
 export type RelationshipDiscovery =

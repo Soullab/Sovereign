@@ -1,5 +1,6 @@
 'use client';
 
+import { conversationIsAbout } from '@/lib/writersStudio/conversationPassage';
 import { TRY_EXAMPLE_WORDS } from '@/lib/writersStudio/exampleOrigin';
 import type { ExampleOriginRef } from '@/lib/writersStudio/exampleOrigin';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
@@ -16,7 +17,14 @@ import { CoverageLine, sessionReadFor, type PageReadReceipt, type SessionRead } 
 
 export const UNDO_RESTORED_MESSAGES = {
   complete: 'Undone. Your own wording is back.',
-  historyPending: 'Undone. Your own wording is back, but I couldn’t refresh our conversation just now.',
+  /* ⛔ Says only what Undo guarantees. The conversation could not be re-read, so whether an earlier accepted edit or the
+     writer's own wording is what came back is not known here (review 2026-12-02). */
+  historyPending: 'Undone. The page reads as it did before that edit, but I couldn’t refresh our conversation just now.',
+  /* An earlier accepted edit is involved but is not what can be claimed: said plainly, with no promise of a further Undo. */
+  steppedBack: 'Undone. The page reads as it did before that edit.',
+  /* Undo steps back one accepted edit at a time (founder ruling 2026-12-02). When an earlier accepted edit is what
+     came back, the page does not yet read the writer's own wording, and is not said to. */
+  earlierEdit: 'Undone. The edit you accepted before this one is back. Undo again to step back further.',
 } as const;
 
 export function undoMessageForVisibleDraft(
@@ -26,7 +34,9 @@ export function undoMessageForVisibleDraft(
   body: string,
 ): string | null {
   const claimsRestoration = message === UNDO_RESTORED_MESSAGES.complete
-    || message === UNDO_RESTORED_MESSAGES.historyPending;
+    || message === UNDO_RESTORED_MESSAGES.historyPending
+    || message === UNDO_RESTORED_MESSAGES.earlierEdit
+    || message === UNDO_RESTORED_MESSAGES.steppedBack;
   return claimsRestoration && !isWriteRoomReadbackCurrent(readback, sectionId, body)
     ? 'The words on this page have not been confirmed against the saved draft. Your current writing remains visible.'
     : message;
@@ -916,13 +926,19 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
   // One path for every MAIA-backed passage act. If a gate (privacy posture, MAIA
   // relationship) is still open the act is HELD and continues once the writer has
   // answered it, never sent early and never dropped. Under Sanctuary it never runs.
+  // MAIA mid-reply (`editorialBusy`) is one more thing to wait for. The controller refuses a send
+  // while it is busy and says nothing (it returns false), so sending then dropped the writer's request
+  // in silence: the passage desk opened and only MAIA's opening arrived (re-walk 2026-12-01,
+  // "Show me an edit" answered by a greeting). Held, the act continues when she is free, and the
+  // panel says so with a way to call it back. Only `editorialBusy` holds: that is the one state
+  // the controller refuses on; an Apply or a save in flight is left exactly as it was.
   const runPassageAct = (requested: PassageAct, isolate = false) => {
     // While the Work is "MAIA asks, never rewrites", every passage act, sent now or held
     // behind a gate, asks for a reply only (the server enforces this regardless).
     const act: PassageAct = { ...requested, options: pausedSendOptions(requested.options, workRevisionsPaused) };
     if (!requireWork()) return;
     setSelectionMenuOpen(false);
-    if (passageGatesOpen()) {
+    if (passageGatesOpen() && !props.editorialBusy) {
       if (act.depth) props.onDepth(act.depth);
       props.onOpenWorkspace();
       if (isolate) setIsolatedEditorial(true);
@@ -1211,7 +1227,7 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
   } : null;
   const craftThread = craftTarget && props.editorialThread
     && props.editorialThread.targetSectionId === craftTarget.sectionId
-    && props.editorialThread.locusText === craftTarget.text
+    && conversationIsAbout(props.editorialThread, craftTarget.text)
     ? props.editorialThread : null;
   const craftVersion = craftThread && props.suggestedVersion
     && craftThread.versions.some(version => version.id === props.suggestedVersion?.id)
@@ -1372,7 +1388,11 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
           response={props.lastMaiaEditorialTurn?.body ?? null}
           onKeep={props.onKeep}
           appliedVersionId={props.appliedVersionId}
-          onUndo={props.onUndo}
+          /* ⛔ "Undo this change" / "Undo that application" here name THIS conversation's applied version. They are
+             offered only when the server offers Undo for it (founder 2026-12-03; review found these two ungated).
+             Otherwise the press did nothing, or reached another conversation's edit. */
+          onUndo={props.editorialThread?.application && !props.editorialThread.application.undone
+            && props.editorialThread.application.canUndo ? props.onUndo : undefined}
           undoMessage={visibleUndoMessage}
           latitude={props.editLatitude}
           onLatitude={props.onLatitude}
