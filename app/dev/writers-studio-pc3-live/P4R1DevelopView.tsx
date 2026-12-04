@@ -2258,6 +2258,8 @@ export default function P4R1DevelopView(props: P4R1DevelopViewProps) {
     navigateMode('write');
   };
   const [lastRead, setLastRead] = useState<readonly { sectionId: string; label: string | null }[] | null>(null);
+  /* The stage conversation has turns on screen: the notices above it go to one line each so MAIA's words have the room (2026-12-03). */
+  const [stageTalking, setStageTalking] = useState(false);
   const [stageOpenAt, setStageOpenAt] = useState<{ place: string; n: number } | null>(null);
   const [railSelectionId, setRailSelectionId] = useState<string | null>(null);
   const [stubDismissedFor, setStubDismissedFor] = useState<string | null>(null);
@@ -3543,6 +3545,7 @@ export default function P4R1DevelopView(props: P4R1DevelopViewProps) {
         </div>
         <DevelopCompanion
           lastRead={lastRead}
+          brief={stageTalking}
           coverage={<CoverageLine manuscriptId={props.manuscriptId}
             refreshKey={`${props.chapterReview?.commissionedAt ?? ''}:${props.attentionMap?.commissionedAt ?? ''}`}
             labelOf={(id) => { const sec = props.sections.find((x) => x.draftSectionId === id); return sec ? (sec.heading?.trim() || `Section ${sec.position + 1}`) : 'a section'; }} />}
@@ -3551,7 +3554,7 @@ export default function P4R1DevelopView(props: P4R1DevelopViewProps) {
               onWorkTowardRevision={() => makePlan(`Help me work toward a revision of ${stageChapterLabel}, starting from what you noticed when you read it.`)} />
           ) : (
             <StageReadingInvitation key={`${stageReading.status}:${stageReading.chapterLabel}`} reading={stageReading}
-              needsCheckpoint={props.chapterNeedsCheckpoint}
+              needsCheckpoint={props.chapterNeedsCheckpoint} brief={stageTalking}
               onRead={props.onReadChapter} onCheckpointAndRead={props.onCheckpointAndReadChapter} />
           )}
           conversation={(
@@ -3566,6 +3569,7 @@ export default function P4R1DevelopView(props: P4R1DevelopViewProps) {
               hideHoldings
               quiet
               onRead={setLastRead}
+              onHasTurns={setStageTalking}
               onReadChapter={props.onCommissionChapterReading}
               onStudioAct={studioAct}
               chapterLabel={(id) => { const sec = props.sections.find((x) => x.draftSectionId === id); return sec ? (sec.heading?.trim() || `Section ${sec.position + 1}`) : null; }}

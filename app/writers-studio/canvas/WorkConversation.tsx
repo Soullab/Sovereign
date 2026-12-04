@@ -233,6 +233,9 @@ export interface WorkConversationProps {
   quiet?: boolean;
   /** Which saved sections MAIA was handed for the answer just received (ids + headings only). */
   onRead?: (read: readonly { sectionId: string; label: string | null }[]) => void;
+  /** Whether this conversation has any turn on screen (a count's truth only, never content). The Develop stage uses it to give the
+   *  conversation room: its notices go to one line each once there is something to read (founder go-ahead 2026-12-03). */
+  onHasTurns?: (has: boolean) => void;
   /** G4: MAIA offered "Read this chapter" and the writer clicked it. Absent → no such button. Only the click starts a reading. */
   onReadChapter?: (lens: DevelopmentalLens) => Promise<{ ok: true; label: string } | { ok: false; message: string }>;
   /** Design 1B amendment 2: the acting controls MAIA may offer (grant reading, make a plan, note a decision, open the desk). Absent →
@@ -284,7 +287,7 @@ export default function WorkConversation(props: WorkConversationProps) {
 }
 
 function ScopedWorkConversation({
-  work, manuscriptId, sectionId, initialDraft = '', startIntent, placeDraft, onClose, onStudioPlace, hideHoldings = false, quiet = false, onRead, onReadChapter, onStudioAct, chapterLabel, identity, startFresh: freshForNewTopic = false, onKeepWords, onTryExampleOnPage,
+  work, manuscriptId, sectionId, initialDraft = '', startIntent, placeDraft, onClose, onStudioPlace, hideHoldings = false, quiet = false, onRead, onHasTurns, onReadChapter, onStudioAct, chapterLabel, identity, startFresh: freshForNewTopic = false, onKeepWords, onTryExampleOnPage,
 }: WorkConversationProps & { identity: ReturnType<typeof useMemberIdentity> }) {
   /* A program Work (e.g. a college essay) names its whole-Work scope in its own words; an ordinary Work keeps "the whole book". */
   const wholeScope = studioPathById(work.studioPath ?? null)?.studioCopy.wholeScope ?? 'the whole book';
@@ -300,6 +303,9 @@ function ScopedWorkConversation({
   /* Sanctuary exchanges: shown for this moment only, held in this component's memory, never stored anywhere. */
   /* `after` = how many kept turns the conversation had when this exchange happened, so it is shown in its place in time. */
   const [sanctuaryTurns, setSanctuaryTurns] = useState<{ question: string; answer: string; after: number }[]>([]);
+  /* Is there anything on screen to read? Kept turns or this moment's Sanctuary exchanges. Only the yes/no leaves this component. */
+  const hasTurns = (thread?.turns.length ?? 0) > 0 || sanctuaryTurns.length > 0;
+  useEffect(() => { onHasTurns?.(hasTurns); }, [hasTurns, onHasTurns]);
   /* D3: which saved sections the server handed MAIA for her latest answer (ids + headings, never text), tied to the conversation
      generation and the turn count it arrived with, so it is never shown under a different answer or conversation. */
   const [answerRead, setAnswerRead] = useState<{ gen: number; turns: number; read: readonly { sectionId: string; label: string | null }[] } | null>(null);
@@ -728,7 +734,7 @@ function ScopedWorkConversation({
           and Stop always visible when active), not a choice put to the writer before they have said anything. The choice is offered
           when they turn to the whole book, where a reading permission could serve the question. */}
       {manuscriptId ? (hideHoldings
-        ? <ReadScopeControl manuscriptId={manuscriptId} compact />
+        ? <ReadScopeControl manuscriptId={manuscriptId} compact brief={hasTurns} />
         : <ReadScopeControl manuscriptId={manuscriptId} status offerNow={carryScope === 'whole_book'} />) : null}
       {!hideHoldings ? <SettledDecisions workId={work.id} /> : null}
       {/* ── The Work this exchange is in, where the member can see it. ── */}
