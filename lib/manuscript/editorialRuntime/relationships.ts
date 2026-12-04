@@ -36,6 +36,7 @@
  * module supplies the DECISION.
  */
 
+import { standingWordingInPlace } from './recovery';
 import { query } from '@/lib/db/postgres';
 import { locusIsAdoptable } from '../proposalChain/legacyLocus';
 import { orphanedOriginSql } from '@/lib/writers-studio/orphanedEditorialOrigin';
@@ -70,6 +71,13 @@ export interface EditorialRelationship {
    * disappear.
    */
   readonly legacyLocus: boolean;
+  /**
+   * The wording this conversation's own standing accepted edit put on the page, when it is there now, once, in place
+   * (`standingWordingInPlace`). Null otherwise. ⭐ So a writer who selects the passage AS IT NOW READS can be offered
+   * the conversation that made it read that way (founder 2026-12-03). ⛔ Not a ranking and not a choice: every
+   * relationship is still returned whole, and none is marked as the one to resume.
+   */
+  readonly standingWording: string | null;
 }
 
 /**
@@ -92,7 +100,7 @@ export async function editorialRelationshipsForSection(
   const r = await query<{
     thread_id: string; chain_id: string; section_id: string; heading: string | null;
     expected_text: string; opened_at: Date; last_spoke_at: Date | null;
-    turn_count: string; version_count: string;
+    turn_count: string; version_count: string; has_application?: boolean;
   }>(
     /* ⭐ ONE STATEMENT. Counts and the last spoken moment are aggregates over
        the same snapshot the row came from — two round trips could report a turn
@@ -108,7 +116,11 @@ export async function editorialRelationshipsForSection(
             (SELECT COUNT(*) FROM ask_turns u WHERE u.thread_id = th.id)
                              AS turn_count,
             (SELECT COUNT(*) FROM proposal_versions v WHERE v.chain_id = c.id)
-                             AS version_count
+                             AS version_count,
+            EXISTS (SELECT 1 FROM manuscript_revision_authorizations a
+                     WHERE a.proposal_chain_id = c.id AND a.member_id = th.member_id
+                       AND a.accepted_at IS NOT NULL)
+                             AS has_application
        FROM ask_threads th
        JOIN proposal_chains c ON c.id = th.proposal_chain_id
        LEFT JOIN manuscript_draft_sections ds ON ds.id = c.target_section_id
@@ -119,7 +131,19 @@ export async function editorialRelationshipsForSection(
       ORDER BY th.opened_at ASC`,
     [sectionId, identity.memberId]);
 
-  return r.rows.map((x) => ({
+  /* Only conversations that have an accepted edit are asked; the rest have nothing standing by definition.
+     ⚠️ This part is NOT the one statement above: it is read after it, one conversation at a time (two statements
+     each, never in parallel), so a section with many accepted edits cannot fan out across the pool.
+     ⛔ A failure here is NOT "nothing stands". It throws, and the route reports that the conversations could not be
+     checked; swallowing it would open a second conversation beside the one that should be offered back, silently
+     (review 2026-12-03). */
+  const standing: (string | null)[] = [];
+  for (const x of r.rows) {
+    standing.push(x.has_application === true ? await standingWordingInPlace(identity.memberId, x.thread_id) : null);
+  }
+
+  return r.rows.map((x, i) => ({
+    standingWording: standing[i] ?? null,
     threadId: x.thread_id,
     chainId: x.chain_id,
     sectionId: x.section_id,

@@ -15,7 +15,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { query, transaction, closePool } from '@/lib/db/postgres';
 import { appendAuthoredVersion } from '@/lib/manuscript/proposalChain/store';
-import { openEditorialRelationshipAtSelection } from '@/lib/manuscript/editorialRuntime/thread';
+import { openEditorialRelationshipAtSelection, readEditorialThread } from '@/lib/manuscript/editorialRuntime/thread';
 import { createEditorialRelationshipCustody } from '@/lib/writers-studio/relationshipCustody';
 import { splitStoredSection } from '@/lib/manuscript/sections/sectionProjection';
 import { TurnPosture } from '@/lib/sanctuary/turnPosture';
@@ -86,7 +86,8 @@ async function main() {
   const a1 = await apply(v1);
   assert.equal(a1.against, ORIGINAL);
   assert.equal(count(await text(), FIRST), 1);
-  pass('first "Use it" replaces the original wording');
+  assert.equal((await standing())?.replacedText, ORIGINAL);
+  pass('first "Use it" replaces the original wording, and the record names the words it replaced');
 
   /* 2 · second Use it, no Undo: against the STANDING wording, which still contains the original's characters. */
   const a2 = await apply(v2);
@@ -94,6 +95,7 @@ async function main() {
   assert.equal(await text(), atStart.replace(ORIGINAL, SECOND));
   assert.equal(count(await text(), 'boat by boat'), 1);
   assert.deepEqual(await standing().then((s) => s && [s.versionId, s.undone, s.canUndo]), [v2, false, true]);
+  assert.equal((await standing())?.replacedText, FIRST);
   pass('second "Use it" replaces the accepted edit whole (not the original words inside it); it is what stands');
 
   /* 3 · Undo is most recent first: the older edit cannot be undone while the newer stands. */
@@ -124,6 +126,32 @@ async function main() {
   assert.equal(await text(), atStart);
   pass('after every edit is undone, "Use it" is against the original wording again');
 
+  /* 6b · a proposal MAIA offers on an accepted edit is marked once that edit is undone (walk 2026-12-03, item 3).
+     Through the real thread read: `readAcceptedEdits`, the standing wording and the maia-only filter. */
+  const pause = () => new Promise((resolve) => setTimeout(resolve, 25));
+  const marked = async (versionId: string) => {
+    const view = await readEditorialThread({ status: 'verified', memberId: f.member_id }, thread);
+    assert.equal(view.ok, true); if (!view.ok) throw Error(view.reason);
+    return view.view.versions.find((v) => v.id === versionId)?.offeredOnUndoneEdit === true;
+  };
+  const a6 = await apply(v1);
+  await pause();
+  const offered = await appendAuthoredVersion(f.member_id, chain.id,
+    { supersedes: v3, author: 'maia', replacementText: 'The harbour stirred, boat by boat,' });
+  assert.equal(offered.outcome, 'appended'); if (offered.outcome !== 'appended') throw Error(offered.reason);
+  const vM = offered.version.id;
+  assert.equal(await marked(vM), false);
+  await pause();
+  assert.equal((await undoApplication(f.member_id, a6.id)).kind, 'undone');
+  assert.equal(await marked(vM), true);
+  await pause();
+  const a6b = await apply(v1);
+  assert.equal(await marked(vM), false);
+  assert.equal((await undoApplication(f.member_id, a6b.id)).kind, 'undone');
+  assert.equal(await marked(vM), true);
+  assert.equal(await text(), atStart);
+  pass('a proposal offered on an accepted edit is marked after that edit is undone, and not while the same wording stands');
+
   /* 7 · refusals while an accepted edit stands. Hand changes are made as raw writes to the fictional section. */
   const a5 = await apply(v1);
   const stands = await text();
@@ -146,7 +174,28 @@ async function main() {
   assert.deepEqual(twice.ok ? null : twice.reason, 'expected_text_ambiguous');
   pass('the accepted words appear twice: a further "Use it" is refused');
 
+  /* Founder 2026-12-03: identical words elsewhere are never mistaken for the passage. */
+  await setText(`${stands.replace(FIRST, 'The harbour stirred,')}\n\nMuch later she wrote it again: ${FIRST} and stopped.`);
+  const elsewhere = await authorizeVersion(f.member_id, chain.id, v2);
+  assert.deepEqual(elsewhere.ok ? null : elsewhere.reason, 'expected_text_ambiguous');
+  pass('the accepted words were rewritten by hand and stand once elsewhere: a further "Use it" is refused');
+
+  await setText(stands.replace(FIRST, 'The harbour woke slowly, boat after boat,'));
+  const inside = await authorizeVersion(f.member_id, chain.id, v2);
+  assert.deepEqual(inside.ok ? null : inside.reason, 'expected_text_absent');
+  assert.equal((await standing())?.atItsPlace, false);
+  pass('only the original words survive inside a hand-changed edit: refused, not half-replaced; the edit is reported as not at its place');
+
+  /* A typo fixed right beside the accepted edit does not disturb it: it is still at its place and can be replaced. */
+  await setText(stands.replace(`${FIRST} and the salt`, `${FIRST} and then the salt`));
+  assert.notEqual(await text(), stands);
+  assert.equal((await standing())?.atItsPlace, true);
+  const beside = await authorizeVersion(f.member_id, chain.id, v3);
+  assert.equal(beside.ok && beside.authorization.guard.expectedText, FIRST);
+  pass('a hand change right beside the accepted edit leaves it at its place: a further "Use it" is still against it');
+
   await setText(stands);
+  assert.equal((await standing())?.atItsPlace, true);
   const foreign = await authorizeVersion(randomUUID(), chain.id, v2);
   assert.equal(foreign.ok, false);
   pass('another member cannot authorize in this conversation');

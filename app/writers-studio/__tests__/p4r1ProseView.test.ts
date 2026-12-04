@@ -54,8 +54,11 @@ describe('Writer Studio Prose View', () => {
   });
 
   it('shows a plain Light-to-Heavy edit preference while preserving the five-level law', () => {
-    expect(focus).toContain("1: 'Light'");
-    expect(focus).toContain("5: 'Heavy'");
+    /* The names live in one shared module, so refusals say the same words as the slider (walk 2026-12-03). */
+    const strength = read('lib/writersStudio/editStrength.ts');
+    expect(strength).toContain("1: 'Light'");
+    expect(strength).toContain("5: 'Heavy'");
+    expect(focus).toContain("import { EDIT_STRENGTH_LABEL } from '@/lib/writersStudio/editStrength';");
     expect(focus).toContain('<span>Edit strength</span>');
     expect(focus).toContain('Your voice remains the reference');
   });

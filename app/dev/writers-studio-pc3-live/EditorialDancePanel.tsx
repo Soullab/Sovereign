@@ -30,6 +30,7 @@ import { CORRECTION_OFFER_ACCEPT, CORRECTION_OFFER_COPY, CORRECTION_OFFER_DECLIN
 import { createWriterCorrection } from '@/lib/writersStudio/writerCorrectionsClient';
 import P4R1VoiceCapture from './P4R1VoiceCapture';
 import { cardBaseFor } from '@/lib/writersStudio/conversationPassage';
+import { TURN_SHOWN_IN_FULL_LIMIT } from '@/lib/writersStudio/wordsHeldInThread';
 
 /** A passage act the writer chose: plain data, so a held act runs with the
  *  panel's current props rather than those from before the gates were met. */
@@ -156,7 +157,8 @@ const PAUSED_NOTE = 'You paused MAIA’s revisions for this passage. She keeps t
 /**
  * Clear a composer only after the send is shown to have landed, and only if the writer
  * has not typed more since. A host that returns nothing (older callers, tests) clears
- * at once, as before. A failed or refused send leaves the writer's words in the box.
+ * at once, as before. A failed send leaves the writer's words in the box. So does a refused one, except an edit
+ * refused as too big whose words the conversation shows in full (the host then reports them as landed).
  */
 function clearWhenSent(
   sent: void | Promise<boolean>,
@@ -379,6 +381,10 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
   const conversation = props.thread?.turns ?? [];
   // Step 3: MAIA's latest turn is shown as the option card, not repeated above it.
   const optionApplied = Boolean(props.appliedVersionId && props.onUndo);
+  /* ⛔ Undo is shown only when the server offers it for this conversation's edit. This is the NON-stage card, which
+     the product does not currently mount; the control the product shows is gated in CraftsmansTableR1.tsx. */
+  const optionUndoable = optionApplied && props.thread?.application?.undone === false
+    && props.thread.application.canUndo === true;
   /* Step 3: "Use this" is one act. The writer's version is MAIA's wording, saved by
      this press, then applied; the controller keeps every gate and read-back. */
   const useThis = async () => {
@@ -918,7 +924,7 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
       if (t.speaker === 'author') {
         return (
           <li key={keyPrefix + t.turnIndex} className="ws-stage-turn is-writer" data-turn-speaker="author">
-            <p>{t.body.length > 400 ? t.body.slice(0, 160).trimEnd() + '…' : t.body}</p>
+            <p>{t.body.length > TURN_SHOWN_IN_FULL_LIMIT ? t.body.slice(0, 160).trimEnd() + '…' : t.body}</p>
           </li>
         );
       }
@@ -952,6 +958,12 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
                   ? <del key={i}>{part.text}</del>
                   : part.kind === 'add' ? <ins key={i}>{part.text}</ins> : <span key={i}>{part.text}</span>)}
               </p>
+              {/* Walk 2026-12-03: this was offered on an edit the writer then undid, so what it would change has moved. */}
+              {!applied && version.offeredOnUndoneEdit ? (
+                <p className="ws-stage-option-moved" data-stage-offered-on-undone role="note">
+                  I offered this on an edit you have since undone, so it may change more than I meant. Look at the changes shown above before you use it.
+                </p>
+              ) : null}
               {applied ? (
                 <div className="ws-stage-option-actions">
                   <span>You used this.</span>
@@ -1276,7 +1288,9 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
           {optionApplied ? (
             <>
               <span>Applied to the manuscript.</span>
-              <button type="button" disabled={props.busy} onClick={props.onUndo}>Undo this change</button>
+              {optionUndoable
+                ? <button type="button" disabled={props.busy} onClick={props.onUndo}>Undo this change</button>
+                : null}
             </>
           ) : (
             <>

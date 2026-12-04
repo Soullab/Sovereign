@@ -11,8 +11,11 @@ describe('Writer Studio editorial latitude experience', () => {
   const scope = read('lib/manuscript/editorialScope/contract.ts');
 
   it('makes light-to-heavy edit authority visible in writer language', () => {
-    expect(room).toContain("1: 'Light'");
-    expect(room).toContain("5: 'Heavy'");
+    /* The names moved to one shared module so refusals use the same words as the slider (walk 2026-12-03). */
+    const strength = read('lib/writersStudio/editStrength.ts');
+    expect(strength).toContain("1: 'Light'");
+    expect(strength).toContain("5: 'Heavy'");
+    expect(room).toContain("import { EDIT_STRENGTH_LABEL } from '@/lib/writersStudio/editStrength';");
     expect(room).toContain('Light stays close to your wording. Heavy allows a larger recast.');
     expect(room).toContain('Your voice remains the reference');
   });
@@ -65,7 +68,7 @@ describe('Writer Studio editorial latitude experience', () => {
   });
 
   it('fails closed when MAIA proposes beyond the chosen latitude', () => {
-    expect(controller).toContain('This revision goes beyond your current');
+    expect(controller).toContain('editTooStrongMessage(editLatitude, outcome.scope.wouldPassAtLatitude)');
     expect(controller).toContain('Nothing was changed.');
     expect(scope).toContain('proposal beyond the latitude is refused');
   });

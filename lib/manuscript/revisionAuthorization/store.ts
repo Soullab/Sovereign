@@ -45,6 +45,7 @@ import {
   type RevisionAuthorization, type WorkStateReading,
 } from './contract';
 import { standingApplicationOf } from '@/lib/manuscript/editorialRuntime/standingApplication';
+import { placedAfter, placedBefore, standsInPlace, uniqueIndex, type PlacedPassage } from '@/lib/manuscript/placeAnchor';
 import type { ProposalChain, ProposalVersion } from '@/lib/manuscript/proposalChain/contract';
 
 /* ══════════════════════════════════════════════════════════════════════════
@@ -241,10 +242,29 @@ export async function authorizeVersion(
            ⛔ A version with no wording (a deletion) leaves nothing to find, so it never decides: the original law does.
            ⛔ Read here, under the draft lock already held, from this chain's own receipts. The caller supplied
            none of it. ⛔ A standing edit whose wording the Work does not read (the member changed it by hand)
-           grants nothing of its own: the original law decides. */
-    const recorded = await readStandingWording(tx, memberId, chain.id);
-    const standingWording = recorded !== null && occurrences(reading.reading.textAtTarget, recorded) > 0
-      ? recorded : null;
+           is refused below; it is NOT sought as the original instead. */
+    const record = await readChainPlace(tx, memberId, chain.id, chain.locus.expectedText);
+    const pageText = reading.reading.textAtTarget;
+    let standingWording: string | null = null;
+    if (record.standingWording !== null) {
+      /* ⭐ An accepted edit stands in the record: the permission is against ITS wording or against nothing.
+         ⛔ Gone from the page (the member changed it by hand): refused. It is no longer sought as the original
+         instead, because the original's characters usually survive inside a hand-changed edit, and replacing them
+         there would rewrite half of what the member wrote (review 2026-12-03).
+         ⛔ On the page once but not where the edit put it (`placeAnchor.ts`): identical words elsewhere; refused.
+         Twice is `resolveGuard`'s refusal, as always. No snapshot: the place is not known and exact-once decides. */
+      if (occurrences(pageText, record.standingWording) === 0) return no('expected_text_absent');
+      if (record.standingPlace !== null && uniqueIndex(pageText, record.standingWording) !== null
+          && !standsInPlace(pageText, record.standingWording, record.standingPlace)) {
+        return no('expected_text_ambiguous');
+      }
+      standingWording = record.standingWording;
+    } else if (record.originalPlace !== null && uniqueIndex(pageText, chain.locus.expectedText) !== null
+        && !standsInPlace(pageText, chain.locus.expectedText, record.originalPlace)) {
+      /* Nothing stands and the original is sought, but an earlier edit of this conversation recorded where the
+         original sat, and the words found are not there. */
+      return no('expected_text_ambiguous');
+    }
 
     /* 5 · The proof is minted from that reading and from nothing else. */
     const guard = resolveGuard(chain, reading.reading, standingWording ?? undefined);
@@ -410,25 +430,30 @@ type ReadResult =
  * that substitution.
  */
 /**
- * The wording of the accepted edit that stands in this chain, or null.
+ * What this chain's own receipts say about its passage: the wording of the accepted edit that stands (or null), and
+ * where the passage sat, from the recovery snapshots.
  *
  * ⭐ The standing edit is decided by the one rule every reader uses (`standingApplicationOf`): the newest accepted
  * application that has not been undone. Its wording is the exact formulation of the version it applied.
- * ⛔ This reports the RECORD. Whether the page reads that wording, exactly once, is `resolveGuard`'s question, asked of
- * the coherent reading the caller already holds; a record is never promoted to a fact about the manuscript here.
+ * ⭐ `standingPlace`: the section as the standing edit left it, with its wording in its slot. `originalPlace`: the
+ * section just before the newest application that replaced the chain's ORIGINAL wording, for when nothing stands.
+ * Either is null when no snapshot can say.
+ * ⛔ This reports the RECORD. Whether the page reads that wording, once and in that slot, is asked of the coherent
+ * reading the caller already holds; a record is never promoted to a fact about the manuscript here.
  * ⛔ Member-scoped in the statement, like every read in this seam.
  */
-async function readStandingWording(
-  tx: TransactionClient, memberId: string, chainId: string,
-): Promise<string | null> {
+async function readChainPlace(
+  tx: TransactionClient, memberId: string, chainId: string, originalText: string,
+): Promise<{ standingWording: string | null; standingPlace: PlacedPassage | null; originalPlace: PlacedPassage | null }> {
   const r = await tx.query<{
     id: string; proposal_version_id: string; resulting_version: number | string;
     has_snapshot: boolean; undone_at: Date | null; undone_to_version: number | string | null;
-    formulation: string;
+    formulation: string; replaced: string; before_body: string | null;
   }>(
     `SELECT a.id, a.proposal_version_id, a.resulting_version,
             (r.authorization_id IS NOT NULL) AS has_snapshot, r.undone_at,
-            r.resulting_version AS undone_to_version, v.formulation
+            r.resulting_version AS undone_to_version, v.formulation,
+            a.expected_text AS replaced, r.before_body
        FROM manuscript_revision_authorizations a
        JOIN proposal_versions v ON v.id = a.proposal_version_id AND v.chain_id = a.proposal_chain_id
        LEFT JOIN manuscript_application_recovery r ON r.authorization_id = a.id
@@ -440,9 +465,17 @@ async function readStandingWording(
     undone: row.undone_at !== null,
     undoneToVersion: row.undone_to_version === null ? null : Number(row.undone_to_version),
   })));
-  if (!standing) return null;
-  const wording = r.rows.find((row) => row.id === standing.application.authorizationId)?.formulation ?? null;
-  return wording !== null && wording.length > 0 ? wording : null;
+  const standingRow = standing ? r.rows.find((row) => row.id === standing.application.authorizationId) : undefined;
+  const wording = standingRow && standingRow.formulation.length > 0 ? standingRow.formulation : null;
+  const fromOriginal = r.rows
+    .filter((row) => typeof row.before_body === 'string' && row.replaced === originalText)
+    .sort((a, b) => Number(b.resulting_version) - Number(a.resulting_version))[0];
+  return {
+    standingWording: wording,
+    standingPlace: standingRow && wording !== null && typeof standingRow.before_body === 'string'
+      ? placedAfter(standingRow.before_body, standingRow.replaced, wording) : null,
+    originalPlace: fromOriginal ? placedBefore(fromOriginal.before_body!, fromOriginal.replaced) : null,
+  };
 }
 
 async function readWorkAtTarget(

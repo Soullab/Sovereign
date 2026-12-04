@@ -272,10 +272,50 @@ const METADATA_BLOCK_SCOPED = new Set(["app/layout.tsx"]);
 // zoom — a WCAG 1.4.4 accessibility behaviour a member directly experiences.
 const METADATA_EXPORT = /^export\s+const\s+metadata\b/;
 
-/** 1-based inclusive [start, end] of the `export const metadata` declaration. */
-function metadataExportRange(source: string): [number, number] | null {
+// ── Block-scoped exemption: route-level generateMetadata ────────────────────
+// Founder ruling 2026-12-03 (Kelly), applying the 2026-08-31 distinction above
+// to the same class of content where a route computes it per request.
+//
+// THE CASE: every Soul Portrait link unfurled in a messaging app as the
+// site-wide Soullab card, because the routes set a tab title but no link-preview
+// tags. The repair lives entirely inside `generateMetadata` — it changes what a
+// crawler reads in the document head and nothing a person meets on the page.
+//
+// THE BOUNDARY IS STILL THE SYMBOL, NOT THE FILE, and it is narrower here than
+// for app/layout.tsx on three counts:
+//
+//   1. NAMED FILES ONLY. This is a list, not a pattern. A route joins it by
+//      ruling, one at a time; `generateMetadata` elsewhere is gated as before.
+//   2. A touched line outside the function must be a single-line NAMED import
+//      (the helper the function calls). A side-effect import, a default import,
+//      or a stylesheet is not that, and gates the change.
+//   3. `generateMetadata` can END the request: notFound() and redirect() are
+//      legal inside it and are experiential, not head content. A change that
+//      adds or removes one is gated normally.
+//
+// As above: not in OUT_OF_SCOPE, so `--all` still reports these pages as
+// uncovered. None of them has an Experience Contract; that debt stays visible.
+const GENERATE_METADATA_BLOCK_SCOPED = new Set([
+  "app/soul-portrait/[slug]/page.tsx",
+  "app/soul-portrait/[slug]/welcome/page.tsx",
+  "app/soul-portrait/view/[slug]/page.tsx",
+]);
+
+const GENERATE_METADATA_EXPORT = /^export\s+(async\s+)?function\s+generateMetadata\b/;
+const NAMED_IMPORT = /^import\s+(type\s+)?\{[^{}]*\}\s+from\s+["'][^"']+["'];?\s*$/;
+const STYLESHEET_IMPORT = /\.(css|scss|sass|less)["'];?\s*$/;
+const ENDS_THE_REQUEST = /\b(notFound|redirect|permanentRedirect)\s*\(/;
+
+/** Single-quote a path for /bin/sh — route folders are named `[slug]`. */
+const sh = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
+
+/** 1-based inclusive [start, end] of a top-level declaration opened by `opener`. */
+function metadataExportRange(
+  source: string,
+  opener: RegExp = METADATA_EXPORT,
+): [number, number] | null {
   const lines = source.split("\n");
-  const start = lines.findIndex((l) => METADATA_EXPORT.test(l));
+  const start = lines.findIndex((l) => opener.test(l));
   if (start === -1) return null;
   // Terminates at the first column-0 close (`};` or `}`). The declaration is
   // top-level, so any nested close is indented.
@@ -315,27 +355,71 @@ const within = (r: [number, number][], box: [number, number]) =>
  * new-side lines and must not slip through.
  */
 function isDocumentMetadataOnlyChange(file: string, scope: ChangeScope): boolean {
-  const diff = git(`git diff -U0 ${scope.diffSelector} -- ${file}`);
-  if (!diff.trim()) return false;
-  if (/^(new|deleted) file mode/m.test(diff)) return false;
+  const sides = changeSides(file, scope);
+  if (!sides) return false;
+
+  const newRange = metadataExportRange(sides.newSource);
+  const oldRange = metadataExportRange(sides.oldSource);
+  if (!newRange || !oldRange) return false;
+
+  return within(sides.ranges.new, newRange) && within(sides.ranges.old, oldRange);
+}
+
+/** Both sides of one file's change: touched line ranges and full sources. */
+function changeSides(
+  file: string,
+  scope: ChangeScope,
+): { ranges: { old: [number, number][]; new: [number, number][] }; newSource: string; oldSource: string } | null {
+  const diff = git(`git diff -U0 ${scope.diffSelector} -- ${sh(file)}`);
+  if (!diff.trim()) return null;
+  if (/^(new|deleted) file mode/m.test(diff)) return null;
 
   const ranges = touchedRanges(diff);
-  if (!ranges) return false;
+  if (!ranges) return null;
 
   const newSource =
     scope.diffSelector === "--cached"
-      ? git(`git show :${file}`) // the staged blob, not the working tree
+      ? git(`git show ${sh(`:${file}`)}`) // the staged blob, not the working tree
       : fs.existsSync(path.join(REPO, file))
         ? fs.readFileSync(path.join(REPO, file), "utf8")
         : "";
-  const oldSource = git(`git show ${scope.baseRev}:${file}`);
-  if (!newSource.trim() || !oldSource.trim()) return false;
+  const oldSource = git(`git show ${sh(`${scope.baseRev}:${file}`)}`);
+  if (!newSource.trim() || !oldSource.trim()) return null;
 
-  const newRange = metadataExportRange(newSource);
-  const oldRange = metadataExportRange(oldSource);
-  if (!newRange || !oldRange) return false;
+  return { ranges, newSource, oldSource };
+}
 
-  return within(ranges.new, newRange) && within(ranges.old, oldRange);
+/**
+ * True only if EVERY line this change touches — on both sides of the diff — is
+ * either inside the `generateMetadata` function or is a single-line named
+ * import, and no touched line inside the function can end the request.
+ * Same fail-closed posture as `isDocumentMetadataOnlyChange`.
+ */
+function isGenerateMetadataOnlyChange(file: string, scope: ChangeScope): boolean {
+  const sides = changeSides(file, scope);
+  if (!sides) return false;
+
+  const sideIsConfined = (source: string, touched: [number, number][]): boolean => {
+    const box = metadataExportRange(source, GENERATE_METADATA_EXPORT);
+    if (!box) return false;
+    const lines = source.split("\n");
+    for (const [a, b] of touched) {
+      for (let n = a; n <= b; n++) {
+        const line = lines[n - 1] ?? "";
+        if (n >= box[0] && n <= box[1]) {
+          if (ENDS_THE_REQUEST.test(line)) return false;
+        } else if (!NAMED_IMPORT.test(line) || STYLESHEET_IMPORT.test(line)) {
+          return false;
+        }
+      }
+    }
+    return true;
+  };
+
+  return (
+    sideIsConfined(sides.newSource, sides.ranges.new) &&
+    sideIsConfined(sides.oldSource, sides.ranges.old)
+  );
 }
 
 // ── Contract scaffold ───────────────────────────────────────────────────────
@@ -401,6 +485,18 @@ function main(): void {
     console.log(`   Document-head metadata is not an Experience Contract surface (founder ruling 2026-08-31).`);
     console.log(`   The file is NOT exempt — any layout, provider, composition or navigation change still requires its Contract.`);
   }
+
+  const exemptGenerated = scope
+    ? inScopeFiles.filter(
+        (f) => GENERATE_METADATA_BLOCK_SCOPED.has(f) && isGenerateMetadataOnlyChange(f, scope),
+      )
+    : [];
+  for (const f of exemptGenerated) {
+    console.log(`🏷  ${f}: change is confined to \`generateMetadata\` and its named imports.`);
+    console.log(`   Document-head metadata is not an Experience Contract surface (founder rulings 2026-08-31, 2026-12-03).`);
+    console.log(`   The file is NOT exempt — any change to what the page renders still requires its Contract.`);
+  }
+  exempt.push(...exemptGenerated);
 
   const targets = inScopeFiles.filter((f) => !exempt.includes(f));
 

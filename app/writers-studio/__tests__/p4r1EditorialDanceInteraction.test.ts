@@ -137,7 +137,8 @@ test('writer shapes MAIA wording, discusses it, reviews exact text, saves member
   act(() => button('Apply my version').click());
   expect(onApply).toHaveBeenCalledTimes(1);
 
-  props = { ...props, appliedVersionId: 'v2' };
+  props = { ...props, appliedVersionId: 'v2', thread: { ...props.thread,
+    application: { authorizationId: 'a1', versionId: 'v2', resultingVersion: 2, undone: false, canUndo: true } } };
   draw();
   expect(button('Undo this change')).toBeTruthy();
   act(() => button('Undo this change').click());

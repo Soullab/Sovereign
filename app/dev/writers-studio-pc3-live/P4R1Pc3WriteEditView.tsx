@@ -1388,7 +1388,11 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
           response={props.lastMaiaEditorialTurn?.body ?? null}
           onKeep={props.onKeep}
           appliedVersionId={props.appliedVersionId}
-          onUndo={props.onUndo}
+          /* ⛔ "Undo this change" / "Undo that application" here name THIS conversation's applied version. They are
+             offered only when the server offers Undo for it (founder 2026-12-03; review found these two ungated).
+             Otherwise the press did nothing, or reached another conversation's edit. */
+          onUndo={props.editorialThread?.application && !props.editorialThread.application.undone
+            && props.editorialThread.application.canUndo ? props.onUndo : undefined}
           undoMessage={visibleUndoMessage}
           latitude={props.editLatitude}
           onLatitude={props.onLatitude}

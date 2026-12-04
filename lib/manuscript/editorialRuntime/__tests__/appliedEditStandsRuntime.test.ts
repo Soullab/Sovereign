@@ -38,7 +38,7 @@ jest.mock('../maiaOutcome', () => ({ persistMaiaEditorialOutcome: (...a: unknown
 
 import { runEditorialTurn } from '../turn';
 import { WORK_REVISION_PAUSE_SQL } from '../workRevisionPause';
-import { standingEditInstruction } from '../appliedEditStands';
+import { acceptedEditChangedInstruction, standingEditInstruction } from '../appliedEditStands';
 
 const ORIGINAL = 'The harbour woke slowly,';
 const STANDING = 'The harbour woke slowly, boat by boat,';
@@ -133,6 +133,28 @@ describe('an accepted edit stands on the page', () => {
     expect(system()).toContain('THE WRITER HAS CHOSEN "MAIA ASKS, NEVER REWRITES"');
     expect(system()).not.toContain('THE WRITER HAS TAKEN AN EDIT FROM THIS CONVERSATION ONTO THE PAGE');
     expect(kinds()).toEqual(['reply_only']);
+  });
+});
+
+/* Review 2026-12-03: after a hand change the server applies nothing, so MAIA offers nothing that would be refused. */
+describe('an accepted edit was changed by hand afterwards', () => {
+  beforeEach(() => fakeAssemble.mockResolvedValue(assembled({ acceptedEditChangedByHand: true })));
+
+  test('the conversation continues, reply-only whatever the client declares, and MAIA is told why', async () => {
+    fakeStructured.mockResolvedValue(reply({ kind: 'reply_only', reply: 'Select the line as it reads now and I will work on that.' }));
+    const r = await runEditorialTurn({ ...TURN, proposalPolicy: 'allow' });
+    expect(r).toMatchObject({ ok: true });
+    expect(kinds()).toEqual(['reply_only']);
+    expect(system()).toContain(acceptedEditChangedInstruction());
+    expect(system()).toContain('ask them to select the passage as it reads now');
+    expect(system()).not.toContain('THE WRITER HAS TAKEN AN EDIT FROM THIS CONVERSATION ONTO THE PAGE');
+  });
+
+  test('⛔ a proposal that comes back anyway is refused and never persisted', async () => {
+    fakeStructured.mockResolvedValue(proposing('The harbour woke, boat by boat,'));
+    const r = await runEditorialTurn(TURN);
+    expect(r).toMatchObject({ ok: false, reason: 'proposal_policy_reply_only' });
+    expect(fakePersist).not.toHaveBeenCalled();
   });
 });
 
