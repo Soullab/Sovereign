@@ -24,6 +24,7 @@ import { isIP } from 'node:net';
 import { NextRequest, NextResponse } from 'next/server';
 import type { TransactionClient } from '@/lib/db/postgres';
 import { checkAdminAuth, ALL_ADMIN_ROLES, AdminRole } from '@/lib/admin/adminAuth';
+import { founderGrantRefusal } from '@/lib/admin/founderGrant';
 
 export const OWNER_ROLES: AdminRole[] = ['founder', 'cto'];
 
@@ -129,7 +130,7 @@ export function parseChange(body: unknown): { ok: true; change: PermissionChange
 
 export type ApplyOutcome =
   | { status: 200; before: unknown; after: unknown }
-  | { status: 404 | 409; error: string };
+  | { status: 403 | 404 | 409; error: string };
 
 type TargetRow = {
   id: string;
@@ -146,6 +147,11 @@ export async function applyChange(
   actorId: string,
   targetId: string,
   change: PermissionChange,
+  /**
+   * The actor's admin role. Required for an admin-level change that touches
+   * 'founder' (lib/admin/founderGrant.ts); when absent, such a change is refused.
+   */
+  actorRole?: AdminRole,
 ): Promise<ApplyOutcome> {
   const cur = await tx.query<TargetRow>(
     `SELECT id, name, username, email, tier, roles, admin_role
@@ -176,6 +182,10 @@ export async function applyChange(
       const newRole = change.value;
       const losesOwner = oldRole !== null && OWNER_ROLES.includes(oldRole) && (newRole === null || !OWNER_ROLES.includes(newRole));
       const losesFounder = oldRole === 'founder' && newRole !== 'founder';
+
+      // Only a signed-in founder makes or unmakes a founder (a CTO owner cannot).
+      const refusal = founderGrantRefusal(actorRole, oldRole, newRole);
+      if (refusal) return { status: 403, error: refusal };
 
       // Owners cannot remove their own owner standing through this view.
       if (targetId === actorId && (losesFounder || losesOwner)) {
