@@ -7,6 +7,8 @@
  * DO NOT add per-route auth checks. Use this config instead.
  */
 
+import { MARKETING_WORKSPACE_ROLES } from '@/lib/admin/marketingWorkspaceRoles';
+
 export type Tier = 'free' | 'personal' | 'pro';
 export type Role = 'admin' | 'steward' | 'curator' | 'practitioner' | 'partner' | 'member';
 
@@ -27,6 +29,13 @@ export interface AccessRule {
   minTier?: Tier;
   /** User must have at least one of these roles */
   rolesAnyOf?: Role[];
+  /**
+   * Admin standing instead of tier and roles: the verified members.admin_role must be one of
+   * these. When set, minTier and rolesAnyOf are NOT consulted. Used only for the marketing
+   * workspace pages (founder ruling 2026-12-05, Soullab/Sovereign#2422); each page's API
+   * still enforces the same list itself.
+   */
+  adminRolesAnyOf?: readonly string[];
 
   /** Human-readable note for documentation */
   notes?: string;
@@ -565,6 +574,13 @@ export const ACCESS_RULES: AccessRule[] = [
   // 5) ADMIN / STEWARD - Role-gated (not tier)
   // -------------------------------------------------------------------------
 
+  // Marketing workspace pages: admitted by verified admin_role, not members.roles, so the
+  // "admin support" team role (founder ruling 2026-12-05, #2422) can open exactly these three
+  // without the broad `admin` role. Exact matches win over the '/admin' prefix below.
+  // Never work around this by adding `admin` to a person's members.roles.
+  { exact: '/admin/marketing-roadmap', minTier: 'free', adminRolesAnyOf: MARKETING_WORKSPACE_ROLES, notes: 'Marketing roadmap + growth panel — marketing workspace by admin_role; API enforces the same list' },
+  { exact: '/admin/income-model', minTier: 'free', adminRolesAnyOf: MARKETING_WORKSPACE_ROLES, notes: 'Income model — marketing workspace by admin_role; API enforces the same list' },
+  { exact: '/admin/creative-field', minTier: 'free', adminRolesAnyOf: MARKETING_WORKSPACE_ROLES, notes: 'Creative Field — marketing workspace by admin_role; API enforces the same list' },
   { prefix: '/admin', minTier: 'pro', rolesAnyOf: ['admin'], notes: 'Admin panel - admin only' },
   { prefix: '/founder', minTier: 'free', rolesAnyOf: ['admin'], notes: 'Founder ops console - admin only' },
   { prefix: '/api/founder', minTier: 'free', rolesAnyOf: ['admin'], notes: 'Founder ops API - admin only' },
@@ -1006,7 +1022,9 @@ export function checkAccess(
   pathname: string,
   userTier: Tier,
   userRoles: Role[],
-  isAuthenticated: boolean
+  isAuthenticated: boolean,
+  /** Verified members.admin_role. Callers that omit it fail closed on adminRolesAnyOf rules. */
+  adminRole: string | null = null,
 ): { allowed: boolean; reason?: string; rule?: AccessRule; unmapped?: boolean } {
   const rule = matchRule(pathname);
   const mode = getAccessMode();
@@ -1036,6 +1054,13 @@ export function checkAccess(
   // Non-public requires auth
   if (!isAuthenticated) {
     return { allowed: false, reason: 'unauthenticated', rule };
+  }
+
+  // Admin-standing rules decide on the verified admin_role alone.
+  if (rule.adminRolesAnyOf) {
+    return adminRole !== null && rule.adminRolesAnyOf.includes(adminRole)
+      ? { allowed: true, rule }
+      : { allowed: false, reason: 'missing-role', rule };
   }
 
   // Check tier
