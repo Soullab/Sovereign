@@ -40,6 +40,7 @@ import { openAttempt, settleAttempt, stateForFailure } from './ledger';
 import { memberRef } from '@/lib/privacy/memberRef';
 import { redactEmails } from '@/lib/privacy/redactEmails';
 import { reserveManagedAuthSend } from './senderCapacity';
+import { isPractitionerPurpose, reservePractitionerSend } from './practitionerMailCapacity';
 import { notifyMailTransportDown } from '@/lib/ops/mailTransportAlert.server';
 
 // ============================================================================
@@ -126,6 +127,13 @@ export interface SendEmailOptions {
   campaignRef?: string;
   /** Member id, when the recipient is a known member. Stored as memberRef(). */
   memberId?: string;
+  /**
+   * `practitioners.id` of the sender. REQUIRED for any `practitioner:*` purpose: admission
+   * (lib/email/practitionerMailCapacity.ts) is per practitioner and fails closed without it.
+   */
+  practitionerId?: string;
+  /** Opaque origin reference for a practitioner send (scheduled_sends id, portrait slug). Never content. */
+  sourceRef?: string;
 }
 
 export interface SendEmailResult {
@@ -175,6 +183,13 @@ export interface SendEmailResult {
    * Unknown attribution is OURS by construction — see classifyProviderError.
    */
   ourFault?: boolean;
+  /**
+   * True ONLY when a practitioner send was refused because the founder has not approved
+   * that practitioner (providerCode 'practitioner_not_approved'). This is "wait", not
+   * "failed": nothing was sent, nothing is wrong, callers should leave the work pending
+   * and tell the practitioner "awaiting Soullab approval".
+   */
+  awaitingApproval?: boolean;
 }
 
 /**
@@ -435,12 +450,23 @@ export async function sendEmail(opts: SendEmailOptions): Promise<SendEmailResult
   }
 
   if (provider.name === 'smtp') {
-    const admission = await reserveManagedAuthSend({
-      purpose: opts.purpose, from, to: opts.to,
-      correlationId: opts.correlationId, idempotencyKey: opts.idempotencyKey,
-    });
+    // Practitioner mail has its own admission (grant + daily limit + global ceiling) and
+    // its own budget; it can never draw on the sign-in-code budget below. Everything that
+    // is not a practitioner:* purpose takes the unchanged auth path.
+    const admission = isPractitionerPurpose(opts.purpose)
+      ? await reservePractitionerSend({
+          practitionerId: opts.practitionerId, purpose: opts.purpose, from, to: opts.to,
+          sourceRef: opts.sourceRef,
+        })
+      : await reserveManagedAuthSend({
+          purpose: opts.purpose, from, to: opts.to,
+          correlationId: opts.correlationId, idempotencyKey: opts.idempotencyKey,
+        });
     if (!admission.admitted) {
       const result = failure(admission.kind, admission.detail, admission.code, ctx);
+      if ('awaitingApproval' in admission && admission.awaitingApproval) {
+        result.awaitingApproval = true;
+      }
       logSend(opts.purpose, from, toLog, domain, result, trace);
       return result;
     }

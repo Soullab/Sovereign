@@ -3,8 +3,9 @@ export const dynamic = 'force-dynamic';
 /**
  * SCHEDULED SENDS — due-send worker (Linux cron / systemd-timer compatible).
  *
- * Poll consent-confirmed, due, pending rows and send each via EmailRouter, then
- * record the delivery audit. Security: CRON_SECRET bearer (mirrors session-reminders).
+ * Poll consent-confirmed, due, pending rows and send each via EmailRouter (Soullab SMTP,
+ * founder-approved practitioners only), then record the delivery audit. Rows of a practitioner
+ * the founder has not approved are not selected at all: they stay pending, attempts untouched. Security: CRON_SECRET bearer (mirrors session-reminders).
  *
  * Constitutional guardrails (also enforced in the SQL):
  *   - sends ONLY what a human authored and explicitly permitted (consent_confirmed = true)
@@ -22,7 +23,6 @@ import { EmailRouter } from '@/lib/comms/emailRouter';
 
 const BATCH = 25;
 const MAX_ATTEMPTS = 3;
-const FROM_EMAIL = 'updates@soullab.life';
 
 function verifyCronSecret(request: NextRequest): boolean {
   const cronSecret = process.env.CRON_SECRET;
@@ -42,6 +42,7 @@ async function processDue() {
             p.name AS practitioner_name, p.email AS practitioner_email
        FROM scheduled_sends s
        JOIN practitioners p ON p.id = s.practitioner_id
+       JOIN practitioner_mail_grants g ON g.practitioner_id = s.practitioner_id AND g.status = 'approved'
       WHERE s.status = 'pending' AND s.consent_confirmed = true AND s.scheduled_for <= now()
       ORDER BY s.scheduled_for ASC
       LIMIT $1`,
@@ -50,6 +51,7 @@ async function processDue() {
 
   let sent = 0;
   let failed = 0;
+  let awaiting = 0;
 
   for (const row of due.rows) {
     try {
@@ -61,9 +63,20 @@ async function processDue() {
           subject: row.subject,
           bodyText: row.body, // plain text, human-authored — no HTML injection surface
           replyTo: row.practitioner_email || 'support@soullab.life',
+          purpose: 'practitioner:scheduled-send',
+          sourceRef: String(row.id),
+          triggerType: 'cron',
+          triggerRef: 'scheduled-sends',
         },
-        { fromEmail: FROM_EMAIL, fromName: `${row.practitioner_name} via SoulLab` },
+        { fromName: row.practitioner_name },
       );
+
+      if (result.status === 'awaiting_approval') {
+        // Approval was revoked between the SELECT and the send. Not a failure: leave the row
+        // pending, do not count an attempt, record nothing as failed.
+        awaiting++;
+        continue;
+      }
 
       if (result.success) {
         await db.query(
@@ -97,7 +110,7 @@ async function processDue() {
     }
   }
 
-  return { processed: due.rows.length, sent, failed };
+  return { processed: due.rows.length, sent, failed, awaiting };
 }
 
 export async function GET(request: NextRequest) {

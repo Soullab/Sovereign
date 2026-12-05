@@ -10,7 +10,8 @@ export const dynamic = 'force-dynamic';
  *   2. Appends the consent event to the soul_portrait_consents ledger and
  *      publishes the row (write-once from then on).
  *   3. Returns the recipient link; optionally emails it via the
- *      practitioner's EmailRouter (Soullab-as-courier).
+ *      practitioner's EmailRouter (Soullab SMTP, founder-approved practitioners only;
+ *      `emailStatus` reports sent | awaiting_approval | failed).
  *
  * Refusals: minors (guardian flow is a separate crossing — fails closed);
  * missing attestation; non-owner (store scoping → 404).
@@ -22,6 +23,8 @@ import { getOwnedPortraitBySlug, publishOwnedPortrait } from '@/lib/soulPortrait
 import { recordPortraitConsent } from '@/lib/soulPortrait/consentRecord';
 import { isPortraitConsentLive } from '@/lib/soulPortrait/consentAccess';
 import { EmailRouter } from '@/lib/comms/emailRouter';
+import { query } from '@/lib/db/postgres';
+import { getCurrentPractitioner } from '@/lib/auth/getCurrentPractitioner';
 
 const BASE_URL = process.env.NEXT_PUBLIC_APP_URL || 'https://soullab.life';
 
@@ -81,6 +84,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   const subjectName: string = (published.immutableText as any)?.person?.name || 'Soul Portrait';
 
   let emailed = false;
+  let emailStatus: 'sent' | 'awaiting_approval' | 'failed' | undefined;
   let emailError: string | undefined;
   const recipientEmail = typeof body.recipientEmail === 'string' ? body.recipientEmail.trim() : '';
   if (recipientEmail) {
@@ -88,11 +92,22 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       return NextResponse.json({ error: 'invalid_recipient_email' }, { status: 400 });
     }
     const personalNote = typeof body.message === 'string' ? body.message.trim().slice(0, 2000) : '';
-    const router = new EmailRouter(memberId);
-    const result = await router.send(
+    // The grant is keyed by practitioners.id, not members.id.
+    const practitioner = await getCurrentPractitioner(request);
+    // Replies go to the practitioner's own address (the sender is always Soullab's mailbox).
+    const replyTo: string | undefined = practitioner
+      ? (await query(`SELECT email FROM practitioners WHERE id = $1`, [practitioner.practitionerId])
+          .catch(() => ({ rows: [] as Array<{ email?: string }> }))).rows[0]?.email || undefined
+      : undefined;
+    const router = new EmailRouter(practitioner?.practitionerId ?? '');
+    const result = practitioner ? await router.send(
       {
         to: recipientEmail,
         toName: typeof body.recipientName === 'string' ? body.recipientName.trim() || undefined : undefined,
+        purpose: 'practitioner:soul-portrait',
+        sourceRef: published.slug,
+        triggerType: 'route',
+        triggerRef: 'soul-portrait/send',
         subject: `A Soul Portrait for ${subjectName}`,
         bodyText: [
           `A Soul Portrait has been prepared for ${subjectName}.`,
@@ -112,9 +127,10 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
             <p style="font-size: 13px; color: #777;">This link is private and unlisted — it was made for you.</p>
           </div>`,
       },
-      { fromEmail: 'noreply@soullab.life', fromName: 'Soullab' },
-    );
+      { fromName: practitioner.practitionerName, replyTo },
+    ) : { success: false as const, status: 'failed' as const, provider: 'soullab' as const, id: undefined, error: 'Only a practitioner account can email a portrait link.' };
     emailed = result.success;
+    emailStatus = result.status;
     if (!result.success) emailError = result.error;
     // Provider evidence trail: "accepted" = Resend returned a message id; delivery
     // status lives in Resend's event log, retrievable by this id.
@@ -133,6 +149,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     slug: published.slug,
     publishedAt: published.publishedAt,
     emailed,
+    ...(emailStatus ? { emailStatus } : {}),
     ...(emailError ? { emailError } : {}),
   });
 }

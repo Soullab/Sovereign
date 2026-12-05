@@ -1,0 +1,7 @@
+-- Rollback for 20261205000002_practitioner_mail_grants.sql (PRACTITIONER-MAIL-01).
+-- Dropping the grants returns every practitioner to "not approved": their sends wait.
+BEGIN;
+SET LOCAL lock_timeout = '5s';
+DROP TABLE IF EXISTS practitioner_mail_reservations;
+DROP TABLE IF EXISTS practitioner_mail_grants;
+COMMIT;
