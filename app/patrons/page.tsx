@@ -544,8 +544,23 @@ function PatronsContent() {
               {loading === 'founding-circle' ? 'Loading...' : `Join as ${currentTier.name}`}
             </button>
 
-            <p className="mt-4 text-center text-xs text-stone-500 dark:text-stone-400">
-              Secure payment via Stripe · Cancel anytime
+            {/* Renewal terms sit beside the button: what is charged, how often, until when,
+                and the real way to stop it (patron contributions are not yet linked to an
+                account, so cancellation is by request). */}
+            <p className="mt-4 text-center text-xs text-stone-600 dark:text-stone-300" data-renewal-terms>
+              {billingCycle === 'annual'
+                ? `Renews automatically at $${sliderAmount * 10} every year until you cancel.`
+                : `Renews automatically at $${sliderAmount} every month until you cancel.`}
+            </p>
+            <p className="mt-1 text-center text-xs text-stone-500 dark:text-stone-400">
+              Secure payment via Stripe · To cancel, write to{' '}
+              <a href="mailto:hello@soullab.life" className="underline underline-offset-2">
+                hello@soullab.life
+              </a>{' '}
+              and we&apos;ll stop it before the next charge ·{' '}
+              <a href="/terms#billing" className="underline underline-offset-2">
+                Billing terms
+              </a>
             </p>
 
             {/* Stewardship Link */}

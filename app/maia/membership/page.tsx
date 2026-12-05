@@ -103,6 +103,9 @@ const TIERS: TierCard[] = [
   },
 ];
 
+/** Where a member writes about billing when the online portal can't help. */
+const BILLING_CONTACT = 'hello@soullab.life';
+
 type Notice =
   | { kind: 'success'; tier: string | null }
   | { kind: 'canceled' }
@@ -115,6 +118,9 @@ export default function MembershipPage() {
   const [loadingTier, setLoadingTier] = useState<PaidTier | null>(null);
   const [currentTier, setCurrentTier] = useState<string | null>(null);
   const [notice, setNotice] = useState<Notice>(null);
+  const [portalLoading, setPortalLoading] = useState(false);
+  // Shown right under the manage control, so the answer appears where the member clicked.
+  const [manageMessage, setManageMessage] = useState<string | null>(null);
 
   // Read current tier + Stripe return params on mount (no useSearchParams →
   // keeps the route static-export safe for the Capacitor build).
@@ -186,6 +192,44 @@ export default function MembershipPage() {
       });
       setLoadingTier(null);
     }
+  };
+
+  // Opens the Stripe customer portal for the signed-in member's own membership
+  // (cancel, change plan, card, invoices). The server picks the customer from the
+  // session; nothing here names an account.
+  const handleManage = async () => {
+    if (!getValidMemberId()) {
+      router.push('/signin?returnTo=/maia/membership');
+      return;
+    }
+    setPortalLoading(true);
+    setManageMessage(null);
+    const show = (message: string) => {
+      setManageMessage(message);
+      document
+        .querySelector('[data-manage-subscription]')
+        ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    };
+    try {
+      const res = await apiFetch('/api/stripe/portal', { method: 'POST' });
+      if (res.status === 401) {
+        router.push('/signin?returnTo=/maia/membership');
+        return;
+      }
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.url) {
+        window.location.href = data.url as string;
+        return;
+      }
+      show(
+        res.status === 404
+          ? `No membership subscription is linked to this account. To change or stop a patron contribution, write to ${BILLING_CONTACT}.`
+          : `Managing your subscription online isn't available right now. Write to ${BILLING_CONTACT} and we'll cancel or change it for you before the next charge.`
+      );
+    } catch {
+      show(`Something went wrong opening your subscription. Write to ${BILLING_CONTACT} and we'll help.`);
+    }
+    setPortalLoading(false);
   };
 
   const priceLabel = (t: TierCard): string => {
@@ -349,12 +393,21 @@ export default function MembershipPage() {
                       {isCurrent ? 'Your current tier' : 'Always available'}
                     </div>
                   ) : isCurrent ? (
-                    <div
-                      className="text-center py-2.5 text-[13px] font-medium rounded-lg border"
-                      style={{ color: tier.accent, borderColor: `${tier.accent}55` }}
-                    >
-                      Your current membership
-                    </div>
+                    <>
+                      <div
+                        className="text-center py-2.5 text-[13px] font-medium rounded-lg border"
+                        style={{ color: tier.accent, borderColor: `${tier.accent}55` }}
+                      >
+                        Your current membership
+                      </div>
+                      <button
+                        onClick={handleManage}
+                        disabled={portalLoading}
+                        className="mt-2 w-full text-center text-[12px] text-stone-500 underline underline-offset-2 hover:text-stone-700 disabled:opacity-60"
+                      >
+                        {portalLoading ? 'Opening…' : 'Manage or cancel subscription'}
+                      </button>
+                    </>
                   ) : (
                     <button
                       onClick={() => handleSelect(tier.id as PaidTier)}
@@ -381,6 +434,13 @@ export default function MembershipPage() {
                       )}
                     </button>
                   )}
+                  {/* Renewal terms sit beside the button: what is charged, how often, until when. */}
+                  {isPaid && !isCurrent && (
+                    <p className="mt-2 text-center text-[12px] text-stone-500 leading-snug" data-renewal-terms>
+                      Renews automatically at {priceLabel(tier)} every {interval === 'year' ? 'year' : 'month'} until you cancel.
+                      Cancel anytime from this page.
+                    </p>
+                  )}
                 </div>
 
                 {/* Features */}
@@ -404,6 +464,36 @@ export default function MembershipPage() {
               </motion.div>
             );
           })}
+        </div>
+
+        {/* Manage or cancel — always reachable, not only from the current-tier card
+            (the tier shown above comes from this device's cache and can be stale). */}
+        <div className="max-w-2xl mx-auto mb-10 text-center" data-manage-subscription>
+          <p className="text-[13px] text-stone-500 mb-2">
+            Already a member? Cancel, change plan, update your card or see invoices.
+          </p>
+          <button
+            onClick={handleManage}
+            disabled={portalLoading}
+            className="px-5 py-2 rounded-full border border-stone-300/70 bg-white/60 text-[13px] font-medium text-stone-700 hover:bg-white transition-colors disabled:opacity-60 disabled:cursor-wait"
+          >
+            {portalLoading ? 'Opening…' : 'Manage or cancel subscription'}
+          </button>
+          {manageMessage && (
+            <p
+              role="status"
+              className="max-w-md mx-auto mt-3 p-3 rounded-lg border border-amber-300/40 bg-amber-50/60 text-[13px] text-amber-800"
+            >
+              {manageMessage}
+            </p>
+          )}
+          <p className="mt-2 text-[12px] text-stone-400">
+            Cancelling stops future charges. See{' '}
+            <a href="/terms#billing" className="underline underline-offset-2 hover:text-stone-600">
+              billing terms
+            </a>
+            .
+          </p>
         </div>
 
         {/* Reassurance — local is complete */}
