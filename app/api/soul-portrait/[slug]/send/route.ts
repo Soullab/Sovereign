@@ -14,7 +14,9 @@ export const dynamic = 'force-dynamic';
  *      `emailStatus` reports sent | awaiting_approval | failed).
  *
  * Refusals: minors (guardian flow is a separate crossing — fails closed);
- * missing attestation; non-owner (store scoping → 404).
+ * missing attestation; non-owner (store scoping → 404); an email to an address
+ * other than the one that first received the portrait, without a fresh
+ * attestation (recipient lock → 409; lib/soulPortrait/recipientLock.ts).
  */
 
 import { NextRequest, NextResponse } from 'next/server';
@@ -26,6 +28,7 @@ import { EmailRouter } from '@/lib/comms/emailRouter';
 import { redactEmails } from '@/lib/privacy/redactEmails';
 import { query } from '@/lib/db/postgres';
 import { getCurrentPractitioner } from '@/lib/auth/getCurrentPractitioner';
+import { checkPortraitRecipient, type RecipientLockDecision } from '@/lib/soulPortrait/recipientLock';
 
 const BASE_URL = process.env.NEXT_PUBLIC_APP_URL || 'https://soullab.life';
 
@@ -77,6 +80,34 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     }
   }
 
+  // Recipient lock (founder ruling 2026-12-05): an email may go only to the address that first
+  // received this portrait, unless the practitioner attests consent for a new address now.
+  const recipientEmail = typeof body.recipientEmail === 'string' ? body.recipientEmail.trim() : '';
+  let recipientLock: RecipientLockDecision | undefined;
+  if (recipientEmail) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipientEmail)) {
+      return NextResponse.json({ error: 'invalid_recipient_email' }, { status: 400 });
+    }
+    recipientLock = await checkPortraitRecipient({
+      portraitId: portrait.id,
+      recipientEmail,
+      // First send: the consent attestation checked above covers this address. Re-send: only an
+      // explicit per-address flag counts — the panel sends consentAttested=true on every re-send,
+      // so trusting it would let the lock follow any address.
+      attested: !alreadyLive ? true : body.recipientConsentAttested === true,
+      memberId,
+    });
+    if (recipientLock === 'attestation_required') {
+      return NextResponse.json(
+        {
+          error: 'recipient_attestation_required',
+          message: 'This portrait can only be emailed to the person who received it. To send it to this address, confirm this recipient has consented.',
+        },
+        { status: 409 },
+      );
+    }
+  }
+
   const published = await publishOwnedPortrait(portrait.id, memberId);
   if (!published) return NextResponse.json({ error: 'publish_failed' }, { status: 500 });
 
@@ -87,11 +118,11 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   let emailed = false;
   let emailStatus: 'sent' | 'awaiting_approval' | 'deferred' | 'failed' | undefined;
   let emailError: string | undefined;
-  const recipientEmail = typeof body.recipientEmail === 'string' ? body.recipientEmail.trim() : '';
-  if (recipientEmail) {
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipientEmail)) {
-      return NextResponse.json({ error: 'invalid_recipient_email' }, { status: 400 });
-    }
+  if (recipientEmail && recipientLock === 'unavailable') {
+    // Fail closed: without a working recipient check, no email goes out. The link still works.
+    emailStatus = 'failed';
+    emailError = 'The email was not sent because the recipient check is unavailable. Share the link directly.';
+  } else if (recipientEmail) {
     const personalNote = typeof body.message === 'string' ? body.message.trim().slice(0, 2000) : '';
     // The grant is keyed by practitioners.id, not members.id.
     const practitioner = await getCurrentPractitioner(request);
