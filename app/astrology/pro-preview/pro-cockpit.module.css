@@ -184,8 +184,9 @@
 /* MAIA open on a chart under 900px (M4): the wheel stays pinned above the conversation, so a
    highlight and the answer that explains it are on screen together. Only the wheel is pinned;
    its layer controls and planet buttons step aside (a planet can still be tapped on the wheel).
-   The Traditional | Elemental switch stays, beside the way to tuck the wheel away. */
-.pinToggle { display: none; }
+   The Traditional | Elemental switch stays, beside the way to tuck the wheel away and the way
+   back to the tools (the tools row itself scrolls away under the conversation). */
+.pinBar { display: none; }
 @media (max-width: 900px) {
   .withMaia .rail { position: static; }
   .withMaia .stage {
@@ -201,12 +202,13 @@
   .withMaia .wheelHold { max-width: 34svh; margin: 0 auto; }
   .withMaia .wheelHold p:not([role]) { display: none; }
   .withMaia .wheelHold.wheelTucked { display: none; }
+  .withMaia .pinBar { display: flex; justify-content: flex-end; gap: 6px; }
+  .withMaia .pinBarOver { position: absolute; top: 6px; right: 10px; z-index: 1; }
   .withMaia .pinToggle {
-    display: flex; width: fit-content; align-items: center; gap: 5px; margin-left: auto;
-    font-size: .76rem; background: transparent; border: 1px solid var(--line-soft); border-radius: 6px;
+    display: flex; width: fit-content; align-items: center; gap: 5px;
+    font-size: .76rem; background: #0c1119; border: 1px solid var(--line-soft); border-radius: 6px;
     padding: 4px 9px; color: var(--ink-soft);
   }
-  .withMaia .pinToggle[aria-expanded="true"] { position: absolute; top: 6px; right: 10px; z-index: 1; background: #0c1119; }
 }
 /* A small phone: the way to tuck the wheel keeps its arrow and its name for screen readers, so it never covers the switch. */
 @media (max-width: 420px) {
