@@ -13,7 +13,7 @@ interface Row {
 
 export default function PractitionerMailPage() {
   const [rows, setRows] = useState<Row[] | null>(null);
-  const [defaultLimit, setDefaultLimit] = useState(50);
+  const [defaultLimit, setDefaultLimit] = useState(20);
   const [limits, setLimits] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -24,7 +24,7 @@ export default function PractitionerMailPage() {
       if (!res.ok) { setError('Could not load.'); return; }
       const d = await res.json();
       setRows(d.practitioners ?? []);
-      setDefaultLimit(d.defaultDailyLimit ?? 50);
+      setDefaultLimit(d.defaultDailyLimit ?? 20);
     } catch { setError('Could not load.'); }
   }, []);
   useEffect(() => { load(); }, [load]);

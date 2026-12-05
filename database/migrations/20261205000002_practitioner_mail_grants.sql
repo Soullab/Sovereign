@@ -20,7 +20,7 @@ END $$;
 CREATE TABLE IF NOT EXISTS practitioner_mail_grants (
   practitioner_id uuid PRIMARY KEY REFERENCES practitioners(id) ON DELETE CASCADE,
   status          text NOT NULL CHECK (status IN ('approved', 'revoked')),
-  daily_limit     integer NOT NULL DEFAULT 50 CHECK (daily_limit BETWEEN 1 AND 500),
+  daily_limit     integer NOT NULL DEFAULT 20 CHECK (daily_limit BETWEEN 1 AND 500),
   approved_by     text,
   approved_at     timestamptz,
   revoked_at      timestamptz,

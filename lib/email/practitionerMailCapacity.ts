@@ -19,8 +19,8 @@ import { MANAGED_AUTH_MAILBOX, extractMailbox, senderMatchesMailbox } from './se
 // Global practitioner ceiling across ALL practitioners. Conservative: with the 500/day auth budget
 // the managed mailbox stays inside a modest daily envelope. Local limits, not a claim about the
 // provider's account quota.
-export const PRACTITIONER_MAIL_GLOBAL_CAPACITY = { perMinute: 20, perDay: 300 } as const;
-export const PRACTITIONER_MAIL_DEFAULT_DAILY_LIMIT = 50;
+export const PRACTITIONER_MAIL_GLOBAL_CAPACITY = { perMinute: 10, perDay: 100 } as const;
+export const PRACTITIONER_MAIL_DEFAULT_DAILY_LIMIT = 20;
 export const PRACTITIONER_MAIL_PURPOSE_PREFIX = 'practitioner:' as const;
 
 // Distinct from the auth budget's (1179796564, 1).

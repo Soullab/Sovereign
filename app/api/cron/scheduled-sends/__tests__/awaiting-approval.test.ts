@@ -6,6 +6,7 @@ jest.mock('@/lib/db/postgres', () => ({ __esModule: true, default: { query: (s: 
 jest.mock('@/lib/comms/emailRouter', () => ({ EmailRouter: class { send() { return mockRouterSend(); } } }));
 
 import { GET } from '../route';
+import { PRACTITIONER_MAIL_GLOBAL_CAPACITY } from '@/lib/email/practitionerMailCapacity';
 
 const row = { id: 'r1', practitioner_id: 'p1', recipient_email: 'c@example.invalid', recipient_name: null, subject: 's', body: 'b', attempts: 0, practitioner_name: 'Ada', practitioner_email: 'ada@example.invalid' };
 const req = () => new Request('http://x', { headers: { authorization: 'Bearer secret' } }) as never;
@@ -24,7 +25,7 @@ describe('cron scheduled-sends and approval', () => {
     const [sql, params] = mockDbQuery.mock.calls[0];
     expect(sql).toMatch(/practitioner_mail_grants[\s\S]*status = 'approved'/);
     expect(sql).toMatch(/FOR UPDATE OF s SKIP LOCKED/);
-    expect((params as number[])[0]).toBeLessThanOrEqual(20);
+    expect((params as number[])[0]).toBeLessThanOrEqual(PRACTITIONER_MAIL_GLOBAL_CAPACITY.perMinute);
   });
   it.each(['practitioner_capacity', 'practitioner_capacity_unavailable'])('global %s stops the run; attempts unchanged', async (code) => {
     const row2 = { ...row, id: 'r2' };
