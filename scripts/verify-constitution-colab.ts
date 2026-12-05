@@ -332,6 +332,38 @@ async function main() {
   info('Channel decisions with no capturer on record (NOT asserted — account removed)',
     String(await n(`SELECT COUNT(*)::int AS n FROM studio_decisions d WHERE d.source_channel_id IS NOT NULL AND d.captured_by_member_id IS NULL`)));
 
+  // ── 8. Encounters, and reactions in a channel ──
+  // Added 2026-12-05 (#1895 fix lane, unit F5). An encounter belongs to a Co-Lab (encounters.team_id, NOT NULL); it
+  // follows the same rule as a session: its practitioner is a member of that Co-Lab. Encounters on legacy anchors are
+  // retained history and reported, not asserted, exactly as sessions are. A reaction is a write into a channel (F6
+  // made the route require write access): whoever reacted is a member of the channel's Co-Lab, under the same
+  // departure semantics as decisions and tasks. Encounter PARTICIPANTS are not asserted: a client need not be a
+  // member of the practitioner's Co-Lab.
+  section('8. Encounters, and reactions in a channel');
+  const encLeak = await n(
+    `SELECT COUNT(*)::int AS n FROM encounters e JOIN practitioners pr ON pr.id = e.practitioner_id JOIN studio_teams t ON t.id = e.team_id
+     WHERE ${ACTIVE} AND NOT EXISTS (SELECT 1 FROM studio_team_members x WHERE x.team_id = e.team_id AND x.member_id = pr.member_id)`);
+  if (encLeak === 0) pass('Encounters on active Co-Labs all belong to a practitioner who is a member of that Co-Lab');
+  else fail(`${encLeak} encounter(s) sit on an active Co-Lab their practitioner does not belong to`);
+  // No separate orphan check: encounters.practitioner_id is NOT NULL with ON DELETE CASCADE, and a practitioner with
+  // no member account already fails the membership check above (NOT EXISTS over a NULL member id is true).
+  info('Encounters retained on legacy anchors — retained; reachability is NOT tested by this gate',
+    String(await n(`SELECT COUNT(*)::int AS n FROM encounters e JOIN studio_teams t ON t.id = e.team_id WHERE ${LEGACY}`)));
+
+  // Reactions on soft-deleted messages are counted on purpose: a deleted message is still stored, and section 7 applies
+  // the same conservatism to decisions and tasks.
+  const reactionLeak = await n(
+    `SELECT COUNT(*)::int AS n FROM team_reactions r JOIN team_messages rm ON rm.id = r.message_id JOIN team_channels rc ON rc.id = rm.channel_id
+     WHERE NOT EXISTS (SELECT 1 FROM studio_team_members x WHERE x.team_id = rc.team_id AND x.member_id = r.member_id)`);
+  if (reactionLeak === 0) pass('Reactions in a channel were all made by a member of that channel’s Co-Lab');
+  else fail(`${reactionLeak} reaction(s) were made by someone outside the channel's Co-Lab`);
+  // Private channels: reported, not asserted. Removal from a private channel leaves reactions behind; whether that
+  // should block a deploy is the same held departure decision, and is not widened here without a ruling.
+  info('Reactions in a private channel by someone no longer in that channel (NOT asserted — departure decision held)',
+    String(await n(
+      `SELECT COUNT(*)::int AS n FROM team_reactions r JOIN team_messages rm ON rm.id = r.message_id JOIN team_channels rc ON rc.id = rm.channel_id
+       WHERE rc.is_private AND NOT EXISTS (SELECT 1 FROM team_channel_members cm WHERE cm.channel_id = rc.id AND cm.member_id = r.member_id)`)));
+
   const total = passed + failed + warned;
   console.log('\n╔══════════════════════════════════════════════════════════════╗');
   console.log(`║  Results: ${passed} passed · ${failed} failed · ${warned} warned (${total} total)`);
