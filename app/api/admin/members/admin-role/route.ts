@@ -22,7 +22,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { transaction } from '@/lib/db/postgres';
-import { checkAdminAuth, adminUnauthorized, AdminRole, ALL_ADMIN_ROLES } from '@/lib/admin/adminAuth';
+import { checkAdminAuth, adminUnauthorized, AdminRole, GRANTABLE_ADMIN_ROLES } from '@/lib/admin/adminAuth';
 
 export const dynamic = 'force-dynamic';
 
@@ -45,9 +45,9 @@ export async function POST(req: NextRequest) {
   if (!memberId || typeof memberId !== 'string') {
     return NextResponse.json({ error: 'memberId is required' }, { status: 400 });
   }
-  if (role !== null && role !== undefined && !ALL_ADMIN_ROLES.includes(role)) {
+  if (role !== null && role !== undefined && !GRANTABLE_ADMIN_ROLES.includes(role)) {
     return NextResponse.json(
-      { error: `role must be null or one of: ${ALL_ADMIN_ROLES.join(', ')}` },
+      { error: `role must be null or one of: ${GRANTABLE_ADMIN_ROLES.join(', ')}` },
       { status: 400 },
     );
   }
