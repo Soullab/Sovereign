@@ -187,6 +187,28 @@ describe('PATCH encounter — participant list is diffed, never replaced', () =>
     expect(upd[0].params).toEqual(['Ada L.', 'client', P1, ENC]);
   });
 
+  it('an id-only entry keeps the row exactly as it is (no reset to Unknown/client)', async () => {
+    existing = [row(P1, { display_name: 'Dr. Ada', role: 'supervisor' })];
+    heldIds = [P1];
+    const res = await patch({ participants: [{ id: P1 }] });
+    expect(res.status).toBe(200);
+    expect(committed).toEqual([]);
+  });
+
+  it('an id from another encounter never matches: it is treated as a new participant', async () => {
+    existing = [row(P1)];
+    await patch({
+      participants: [
+        { display_name: 'Ada', role: 'client', member_id: MEMBER },
+        { id: P2, display_name: 'Ben', role: 'client' },
+      ],
+    });
+    expect(writesMatching(/DELETE|UPDATE/)).toHaveLength(0);
+    const ins = writesMatching(/INSERT INTO encounter_participants/);
+    expect(ins).toHaveLength(1);
+    expect(ins[0].params[0]).not.toBe(P2);
+  });
+
   it('renaming WITHOUT an id is a removal plus an addition, so it is refused when a record exists', async () => {
     existing = [row(P1)];
     heldIds = [P1];

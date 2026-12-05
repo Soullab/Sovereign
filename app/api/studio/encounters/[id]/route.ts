@@ -95,8 +95,13 @@ async function applyParticipantDiff(
     if (typeof p.id === 'string' && unmatched.has(p.id)) {
       const row = unmatched.get(p.id)!;
       unmatched.delete(p.id);
-      if (row.display_name !== want.display_name || row.role !== want.role) {
-        toUpdate.push({ id: row.id, display_name: want.display_name, role: want.role });
+      // For a row matched by id, a field the caller left out means "keep it":
+      // the defaults above are for NEW participants only. Otherwise `{ id }`
+      // alone would rename the row to 'Unknown' and reset its role to 'client'.
+      const display_name = typeof p.display_name === 'string' ? p.display_name : row.display_name;
+      const role = typeof p.role === 'string' ? p.role : row.role;
+      if (row.display_name !== display_name || row.role !== role) {
+        toUpdate.push({ id: row.id, display_name, role });
       }
       continue;
     }
