@@ -38,7 +38,7 @@ import { chapterSpanFor, type RebuildSection } from '@/lib/writersStudio/rebuild
 import { locationForSection, replacePlaceAddress, resolveInitialSection, SECTION_PARAM } from '@/lib/writersStudio/placeInWork';
 import { passagePlaceAfterUndo } from '@/lib/writersStudio/passageAfterUndo';
 import { conversationIsAbout, standingAppliedWording } from '@/lib/writersStudio/conversationPassage';
-import { earlierConversationsOffPage, reopenedEarlierAllows, type EarlierConversation } from '@/lib/writersStudio/earlierConversations';
+import { EARLIER_CONVERSATION_NOTE, earlierConversationsOffPage, reopenedEarlierAllows, type EarlierConversation } from '@/lib/writersStudio/earlierConversations';
 import { nextHeldApplication } from '@/lib/writersStudio/heldApplication';
 import {
   adoptBoundEditorialVersion,
@@ -324,6 +324,8 @@ export default function FlagshipWriteEditController() {
     thread: RebuildEditorialThread | null;
     versionId: string | null;
     livingWorkScope: string | null;
+    /** The thread above was a reopened earlier conversation: it returns as one, never as an ordinary conversation. */
+    reopenedEarlierId: string | null;
   } | null>(null);
   const load = useCallback(async () => {
     setPhase('loading');
@@ -469,6 +471,8 @@ export default function FlagshipWriteEditController() {
   // presentation state. The legitimate old Work's saved history is preserved.
   useEffect(() => {
     if (!workReentryRequired.current) return;
+    reopenedEarlierRef.current = null;
+    setReopenedEarlierId(null);
     setEditorialThread(null);
     setHeldApplicationThread(null);
     setEditorialLivingWorkId(null);
@@ -765,6 +769,8 @@ export default function FlagshipWriteEditController() {
   const admitFreshA2Relationship = (relationship: A2RelationshipSummary) => {
     if (workReentryRequired.current) {
       // Clear all former Work context before lifting the presentation fence.
+      reopenedEarlierRef.current = null;
+      setReopenedEarlierId(null);
       setEditorialThread(null);
       setHeldApplicationThread(null);
       setEditorialLivingWorkId(null);
@@ -1281,7 +1287,11 @@ export default function FlagshipWriteEditController() {
     setEditorialLivingWorkId(work.id);
     const previous = editorialThreadRef.current;
     /* Which conversation's Undo stays reachable beside this one: `heldApplication.ts` (founder 2026-12-03). */
-    setHeldApplicationThread((held) => nextHeldApplication({ previous, incoming: thread, held }));
+    /* ⛔ Not beside a reopened earlier conversation (review 2026-12-05): another conversation's turns would be shown
+       there as "about the previous wording" with a live Undo, which is untrue of it and can change the page. That
+       conversation's Undo is reached from its own passage, as always. */
+    if (reopened) setHeldApplicationThread(null);
+    else setHeldApplicationThread((held) => nextHeldApplication({ previous, incoming: thread, held }));
     setEditorialThread(thread);
     if (typeof window !== 'undefined') {
       window.history.replaceState(
@@ -2003,6 +2013,12 @@ export default function FlagshipWriteEditController() {
   const applyVersionById = useCallback(async (versionId: string) => {
     if (!focusId || !scopedEditorialThread || !scopedA2Relationship || !versionId || adoptionBusy
       || workReentryRequired.current || !currentWorkGesture()) return;
+    /* ⛔ The controller's own refusal, whatever surface asked (review 2026-12-05): a reopened earlier conversation has
+       no passage on the page, so nothing of it is applied. The buttons being off is not the guard; this is. */
+    if (reopenedEarlierRef.current !== null && reopenedEarlierRef.current === scopedEditorialThread.threadId) {
+      setEditorialFailure(EARLIER_CONVERSATION_NOTE);
+      return;
+    }
     // Client defense in depth ONLY. The adoption endpoint still needs a
     // separately authorized server-side current-posture/consent enforcement.
     const gesturePosture = readCurrentSanctuaryPosture();
@@ -2389,6 +2405,11 @@ export default function FlagshipWriteEditController() {
   const saveMemberRevisionForId = useCallback(async (draft: MemberRevisionDraft): Promise<string | null> => {
     if (memberVersionBusy || !scopedEditorialThread || !scopedA2Relationship || !focusId || !context || !work
       || workReentryRequired.current || !currentWorkGesture()) return null;
+    /* ⛔ No new version is saved into a reopened earlier conversation: it could be applied nowhere (review 2026-12-05). */
+    if (reopenedEarlierRef.current !== null && reopenedEarlierRef.current === scopedEditorialThread.threadId) {
+      setEditorialFailure(EARLIER_CONVERSATION_NOTE);
+      return null;
+    }
     if (draft.threadId !== scopedEditorialThread.threadId || draft.sectionId !== focusId
       || scopedEditorialThread.workId !== context.manuscriptId) {
       setEditorialFailure('The current Work or revision conversation could not be verified. Your words remain here; nothing was applied.');
@@ -2491,6 +2512,7 @@ export default function FlagshipWriteEditController() {
         thread: scopedEditorialThread,
         versionId: suggestedVersionId,
         livingWorkScope: currentLivingWorkScope,
+        reopenedEarlierId: reopenedEarlierRef.current,
       };
     }
     if (insight) setWorkspaceInsight(insight);
@@ -2529,6 +2551,12 @@ export default function FlagshipWriteEditController() {
     if (previous) {
       setFocusId(previous.focusId);
       setSelectedPassage(previous.selectedPassage);
+      /* ⛔ A reopened earlier conversation comes back AS one (review 2026-12-05): restored as an ordinary
+         conversation its "Use it" would be live over a passage that is not on the page. */
+      const returnsReopened = previous.thread !== null && previous.reopenedEarlierId === previous.thread.threadId
+        ? previous.thread.threadId : null;
+      reopenedEarlierRef.current = returnsReopened;
+      setReopenedEarlierId(returnsReopened);
       setEditorialThread(previous.thread);
       setSuggestedVersionId(previous.versionId);
       // Only return to a history scoped to the very same Living Work.
@@ -2590,7 +2618,7 @@ export default function FlagshipWriteEditController() {
     if (editorialActScopeRef.current !== scopeAtRequest || a2RelationshipIdRef.current !== relationshipId
       || workReentryRequired.current || !currentWorkGesture()) return;
     if (!out.ok) {
-      setEditorialFailure('That earlier conversation could not be opened just now. Nothing was changed.');
+      setEditorialFailure('That earlier conversation could not be opened here. Nothing was changed.');
       return;
     }
     bindEditorialThread(out.thread, { reopenedEarlier: true });

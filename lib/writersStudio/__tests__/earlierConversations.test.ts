@@ -90,6 +90,28 @@ describe('the surfaces use it as written (source pins)', () => {
     expect(panel).toContain('props.revisionsPaused || props.reopenedEarlier === true}');
     expect(EARLIER_CONVERSATION_NOTE).toContain('nothing here can be applied');
   });
+  it('⛔ the controller itself refuses to apply or save a version there, whatever surface asks', () => {
+    const guard = 'if (reopenedEarlierRef.current !== null && reopenedEarlierRef.current === scopedEditorialThread.threadId) {';
+    expect(controller.split(guard)).toHaveLength(3);
+    const apply = controller.slice(controller.indexOf('const applyVersionById'), controller.indexOf('const applyVersionById') + 900);
+    const save = controller.slice(controller.indexOf('const saveMemberRevisionForId'), controller.indexOf('const saveMemberRevisionForId') + 800);
+    expect(apply).toContain(guard);
+    expect(save).toContain(guard);
+  });
+  it('⛔ no other conversation\'s Undo is shown beside it', () => {
+    expect(controller).toContain('if (reopened) setHeldApplicationThread(null);');
+    expect(panel).toContain('const earlier = props.reopenedEarlier ? null : props.earlierThread ?? null;');
+  });
+  it('it comes back as a reopened conversation after the workspace is left and returned to, and a Work switch ends it', () => {
+    expect(controller).toContain('reopenedEarlierId: reopenedEarlierRef.current,');
+    expect(controller).toContain('previous.reopenedEarlierId === previous.thread.threadId');
+    expect(controller.match(/reopenedEarlierRef\.current = null;/g)!.length).toBeGreaterThanOrEqual(3);
+  });
+  it('both places the view mounts the conversation are told it is reopened, and show what it WAS about', () => {
+    const view = read('app/dev/writers-studio-pc3-live/P4R1Pc3WriteEditView.tsx');
+    expect(view.match(/reopenedEarlier=\{props\.reopenedEarlier === true\}/g)).toHaveLength(2);
+    expect(view.match(/currentText=\{props\.reopenedEarlier && props\.editorialThread \? props\.editorialThread\.locusText : currentText\}/g)).toHaveLength(2);
+  });
   it('the list is the writer\'s to open: a button per conversation, under More', () => {
     expect(room).toContain('data-earlier-conversation={c.threadId}');
     expect(room).toContain('onClick={() => onReopenEarlier(c.threadId)}');

@@ -867,7 +867,8 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
     const application = props.thread?.application;
     const appliedWording = application && !application.undone
       ? versionById.get(application.versionId)?.wording ?? null : null;
-    const earlier = props.earlierThread ?? null;
+    /* ⛔ Never beside a reopened earlier conversation: it is not "the previous wording" of this one. */
+    const earlier = props.reopenedEarlier ? null : props.earlierThread ?? null;
     const earlierApp = earlier?.application;
     const earlierUndoable = Boolean(earlierApp && !earlierApp.undone && earlierApp.canUndo && props.onUndo);
     // An option row offers Undo only when its wording is the applied wording.
