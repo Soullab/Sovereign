@@ -15,9 +15,11 @@ jest.mock('@/lib/db/postgres', () => ({ __esModule: true, query: (...a: unknown[
 
 import { ACCESS_RULES, checkAccess, type Role, type Tier } from '@/config/accessMatrix';
 import { MARKETING_WORKSPACE_ROLES } from '@/lib/admin/marketingWorkspaceRoles';
+import { TEAM_LIBRARY_READERS } from '@/lib/teamLibrary/readers';
 import { resolveSessionCredentialAuthority } from '@/lib/auth/sessionCredentialAuthority';
 
 const PAGES = ['/admin/creative-field', '/admin/income-model', '/admin/marketing-roadmap'];
+const LIBRARY = '/admin/team-library';
 const MEMBER: Role[] = ['member'];
 const FREE: Tier = 'free';
 
@@ -25,15 +27,34 @@ const at = (p: string, adminRole: string | null, roles: Role[] = MEMBER, authed 
   checkAccess(p, FREE, roles, authed, adminRole);
 
 describe('which rules use admin standing', () => {
-  it('exactly the three marketing pages, with the marketing workspace audience', () => {
+  it('exactly the three marketing pages and the Team Library page, each with its own audience', () => {
     const rules = ACCESS_RULES.filter((r) => r.adminRolesAnyOf);
-    expect(rules.map((r) => r.exact).sort()).toEqual(PAGES);
+    expect(rules.map((r) => r.exact).sort()).toEqual([...PAGES, LIBRARY].sort());
     for (const r of rules) {
       expect(r.prefix).toBeUndefined();
       expect(r.regex).toBeUndefined();
       expect(r.public).toBeFalsy();
-      expect(r.adminRolesAnyOf).toBe(MARKETING_WORKSPACE_ROLES);
+      expect(r.adminRolesAnyOf).toBe(r.exact === LIBRARY ? TEAM_LIBRARY_READERS : MARKETING_WORKSPACE_ROLES);
     }
+  });
+});
+
+describe('/admin/team-library (founder ruling 2026-12-05, "Yes, read-only")', () => {
+  it.each(['admin_support', 'founder'])('admits verified admin_role %s', (role) => {
+    expect(at(LIBRARY, role).allowed).toBe(true);
+  });
+
+  it.each(['cto', 'operations', 'tester', 'practitioner_admin'])('refuses admin_role %s', (role) => {
+    expect(at(LIBRARY, role)).toMatchObject({ allowed: false, reason: 'missing-role' });
+  });
+
+  it('refuses no admin role, and an unauthenticated request', () => {
+    expect(checkAccess(LIBRARY, 'pro', ['admin'], true, null).allowed).toBe(false);
+    expect(at(LIBRARY, 'founder', MEMBER, false)).toMatchObject({ allowed: false, reason: 'unauthenticated' });
+  });
+
+  it('does not open anything beneath it', () => {
+    expect(at('/admin/team-library/import', 'admin_support').allowed).toBe(false);
   });
 });
 
