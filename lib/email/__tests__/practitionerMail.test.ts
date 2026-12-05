@@ -4,7 +4,7 @@
 import { describe, it, expect, jest, beforeEach } from '@jest/globals';
 
 type Q = (sql: string, params?: unknown[]) => Promise<{ rows: unknown[]; rowCount: number }>;
-const mockQuery = jest.fn<Q>();
+const mockQuery = jest.fn<(sql: string, params?: unknown[]) => void>();
 const mockTransaction = jest.fn<(fn: (c: { query: Q }) => Promise<unknown>) => Promise<unknown>>();
 jest.mock('@/lib/db/postgres', () => ({
   transaction: (fn: (c: { query: Q }) => Promise<unknown>) => mockTransaction(fn),
@@ -33,8 +33,8 @@ function db(opts: { grant?: { status: string; daily_limit: number } | null; own?
   mockTransaction.mockImplementation(async (fn) => {
     if (opts.fail) throw new Error('db down');
     return fn({
-      query: async (sql: string) => {
-        mockQuery(sql);
+      query: async (sql: string, params?: unknown[]) => {
+        mockQuery(sql, params);
         if (sql.includes('pg_advisory_xact_lock')) return { rows: [], rowCount: 0 };
         if (sql.includes('practitioner_mail_grants')) {
           return { rows: opts.grant ? [opts.grant] : [], rowCount: opts.grant ? 1 : 0 };
@@ -76,8 +76,10 @@ describe('reservePractitionerSend', () => {
   it('takes the practitioner advisory lock, not the auth one', async () => {
     db({ grant: approved });
     await reservePractitionerSend(base);
-    const lock = mockTransaction.mock.calls.length && mockQuery.mock.calls.find((c) => String(c[0]).includes('pg_advisory'));
-    expect(lock).toBeTruthy();
+    const locks = mockQuery.mock.calls.filter((c) => String(c[0]).includes('pg_advisory'));
+    expect(locks).toHaveLength(1);
+    expect(locks[0][1]).toEqual([1179796564, 2]);
+    expect(mockQuery.mock.calls.some((c) => JSON.stringify(c[1] ?? []) === '[1179796564,1]')).toBe(false);
   });
   it('enforces the per-practitioner daily limit', async () => {
     db({ grant: { status: 'approved', daily_limit: 5 }, own: 5 });
@@ -146,6 +148,22 @@ describe('sendEmail routing', () => {
     const r = await go({ practitionerId: undefined });
     expect(r.success).toBe(false);
     expect(mockSend).not.toHaveBeenCalled();
+  });
+  it('a non-smtp provider is still gated for practitioner purposes, and refused without practitionerId', async () => {
+    const memory = { name: 'memory', isConfigured: () => true, send: (m: unknown) => mockSend(m) } as unknown as EmailProvider;
+    db({ grant: null });
+    const r = await go({ provider: memory });
+    expect(r).toMatchObject({ success: false, awaitingApproval: true });
+    const r2 = await go({ provider: memory, practitionerId: undefined });
+    expect(r2.success).toBe(false);
+    expect(mockSend).not.toHaveBeenCalled();
+  });
+  it('a practitioner send never touches auth_email_challenges', async () => {
+    db({ grant: approved });
+    mockSend.mockResolvedValue({ accepted: true, providerMessageId: 'id-2' });
+    await go();
+    expect(mockQuery.mock.calls.some((c) => String(c[0]).includes('auth_email_challenges'))).toBe(false);
+    expect(mockQuery.mock.calls.some((c) => JSON.stringify(c[1] ?? []) === '[1179796564,1]')).toBe(false);
   });
   it('the auth purpose still takes the auth admission and never the practitioner one', async () => {
     // Auth admission needs a challenge row; with none it refuses with its own code.

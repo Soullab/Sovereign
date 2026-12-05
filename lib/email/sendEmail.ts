@@ -140,7 +140,7 @@ export interface SendEmailResult {
   success: boolean;
   /** Provider-issued message id on success. */
   id?: string;
-  /** Which provider handled this attempt: 'resend' | 'memory' | ... */
+  /** Which provider handled this attempt: 'smtp' | 'memory' | ... */
   provider?: string;
   /** The lane this send was classified into. Present on success and failure. */
   priority?: EmailPriority;
@@ -418,7 +418,7 @@ function logSend(
 // ============================================================================
 
 /**
- * Send one transactional email through the managed Resend client.
+ * Send one transactional email through the configured provider (managed SMTP in production).
  * Always checks `result.error`, always logs, never throws.
  */
 export async function sendEmail(opts: SendEmailOptions): Promise<SendEmailResult> {
@@ -449,10 +449,11 @@ export async function sendEmail(opts: SendEmailOptions): Promise<SendEmailResult
     return result;
   }
 
-  if (provider.name === 'smtp') {
-    // Practitioner mail has its own admission (grant + daily limit + global ceiling) and
-    // its own budget; it can never draw on the sign-in-code budget below. Everything that
-    // is not a practitioner:* purpose takes the unchanged auth path.
+  // Practitioner mail has its own admission (grant + daily limit + global ceiling) and its own
+  // budget; it never draws on the sign-in-code budget. It runs for EVERY provider (so dev/test
+  // with the memory provider exercises the same gate) and refuses a practitioner:* send with no
+  // practitionerId. Everything else on smtp takes the unchanged auth path.
+  if (isPractitionerPurpose(opts.purpose) || provider.name === 'smtp') {
     const admission = isPractitionerPurpose(opts.purpose)
       ? await reservePractitionerSend({
           practitionerId: opts.practitionerId, purpose: opts.purpose, from, to: opts.to,

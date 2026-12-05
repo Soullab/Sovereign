@@ -24,6 +24,7 @@ CREATE TABLE IF NOT EXISTS practitioner_mail_grants (
   approved_by     text,
   approved_at     timestamptz,
   revoked_at      timestamptz,
+  revoked_by      text,
   updated_at      timestamptz NOT NULL DEFAULT now()
 );
 
@@ -39,6 +40,25 @@ CREATE INDEX IF NOT EXISTS idx_practitioner_mail_reservations_pract_time
   ON practitioner_mail_reservations (practitioner_id, reserved_at);
 CREATE INDEX IF NOT EXISTS idx_practitioner_mail_reservations_time
   ON practitioner_mail_reservations (reserved_at);
+
+DO $$
+BEGIN
+  IF (SELECT COUNT(*) FROM information_schema.columns
+       WHERE table_schema = 'public' AND table_name = 'practitioner_mail_grants'
+         AND column_name IN ('practitioner_id','status','daily_limit','approved_by','approved_at','revoked_at','revoked_by','updated_at')) <> 8 THEN
+    RAISE EXCEPTION 'practitioner_mail_grants: unexpected column shape';
+  END IF;
+  IF (SELECT COUNT(*) FROM information_schema.columns
+       WHERE table_schema = 'public' AND table_name = 'practitioner_mail_reservations'
+         AND column_name IN ('id','practitioner_id','purpose','source_ref','reserved_at')) <> 5 THEN
+    RAISE EXCEPTION 'practitioner_mail_reservations: unexpected column shape';
+  END IF;
+  IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public'
+              AND table_name = 'practitioner_mail_reservations'
+              AND column_name IN ('recipient','recipient_email','subject','body')) THEN
+    RAISE EXCEPTION 'practitioner_mail_reservations must not hold recipient or content columns';
+  END IF;
+END $$;
 
 COMMENT ON TABLE practitioner_mail_reservations IS
   'Capacity counter only. One row per admitted practitioner send. No recipient, subject or body.';

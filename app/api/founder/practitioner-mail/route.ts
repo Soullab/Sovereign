@@ -65,6 +65,11 @@ export async function POST(request: NextRequest) {
   }
 
   try {
+    const exists = await query(`SELECT 1 FROM practitioners WHERE id = $1`, [practitionerId]);
+    if (exists.rows.length === 0) {
+      return NextResponse.json({ error: 'Practitioner not found' }, { status: 404 });
+    }
+    let loggedLimit: number | null = null;
     if (action === 'approve') {
       const limit = body?.dailyLimit === undefined ? PRACTITIONER_MAIL_DEFAULT_DAILY_LIMIT : Number(body.dailyLimit);
       if (!Number.isInteger(limit) || limit < 1 || limit > 500) {
@@ -75,16 +80,19 @@ export async function POST(request: NextRequest) {
          VALUES ($1, 'approved', $2, $3, now(), NULL, now())
          ON CONFLICT (practitioner_id) DO UPDATE
            SET status = 'approved', daily_limit = EXCLUDED.daily_limit, approved_by = EXCLUDED.approved_by,
-               approved_at = now(), revoked_at = NULL, updated_at = now()`,
+               approved_at = now(), revoked_at = NULL, revoked_by = NULL, updated_at = now()`,
         [practitionerId, limit, auth.memberId],
       );
+      loggedLimit = limit;
     } else {
       await query(
-        `UPDATE practitioner_mail_grants SET status = 'revoked', revoked_at = now(), updated_at = now()
+        `UPDATE practitioner_mail_grants SET status = 'revoked', revoked_at = now(), revoked_by = $2, updated_at = now()
           WHERE practitioner_id = $1`,
-        [practitionerId],
+        [practitionerId, auth.memberId],
       );
     }
+    // One audit line: ids and action only, never content.
+    console.log(`[MAIA/practitioner-mail] grant ${action} practitioner=${practitionerId} limit=${loggedLimit ?? 'n/a'} actor=${auth.memberId}`);
     return NextResponse.json({ ok: true });
   } catch (error) {
     console.error('[founder/practitioner-mail] POST error:', error instanceof Error ? error.message : error);

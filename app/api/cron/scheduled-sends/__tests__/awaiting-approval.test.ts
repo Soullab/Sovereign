@@ -18,10 +18,34 @@ beforeEach(() => {
 });
 
 describe('cron scheduled-sends and approval', () => {
-  it('only selects rows of approved practitioners', async () => {
+  it('claims atomically (SKIP LOCKED + lease), only for approved practitioners, within the global per-minute cap', async () => {
     mockDbQuery.mockResolvedValue({ rows: [] });
     await GET(req());
-    expect(mockDbQuery.mock.calls[0][0]).toMatch(/practitioner_mail_grants[\s\S]*status = 'approved'/);
+    const [sql, params] = mockDbQuery.mock.calls[0];
+    expect(sql).toMatch(/practitioner_mail_grants[\s\S]*status = 'approved'/);
+    expect(sql).toMatch(/FOR UPDATE OF s SKIP LOCKED/);
+    expect((params as number[])[0]).toBeLessThanOrEqual(20);
+  });
+  it.each(['practitioner_capacity', 'practitioner_capacity_unavailable'])('global %s stops the run; attempts unchanged', async (code) => {
+    const row2 = { ...row, id: 'r2' };
+    mockDbQuery.mockResolvedValueOnce({ rows: [row, row2] });
+    mockRouterSend.mockResolvedValue({ success: false, status: 'deferred', code, provider: 'soullab' });
+    const res = await GET(req());
+    expect(await res.json()).toMatchObject({ failed: 0, sent: 0, deferred: 1 });
+    expect(mockRouterSend).toHaveBeenCalledTimes(1);
+    expect(mockDbQuery).toHaveBeenCalledTimes(1); // claim only; no attempts UPDATE
+  });
+  it('practitioner_daily_limit skips that practitioner\'s remaining rows but continues with others', async () => {
+    const other = { ...row, id: 'r3', practitioner_id: 'p2' };
+    mockDbQuery.mockResolvedValue({ rows: [row, { ...row, id: 'r2' }, other] });
+    mockRouterSend
+      .mockResolvedValueOnce({ success: false, status: 'deferred', code: 'practitioner_daily_limit', provider: 'soullab' })
+      .mockResolvedValueOnce({ success: true, id: 'm', status: 'sent', provider: 'soullab' });
+    const res = await GET(req());
+    expect(await res.json()).toMatchObject({ sent: 1, failed: 0, deferred: 2 });
+    expect(mockRouterSend).toHaveBeenCalledTimes(2);
+    const updates = mockDbQuery.mock.calls.slice(1).map((c) => c[0] as string);
+    expect(updates.every((u) => /status = 'sent'/.test(u))).toBe(true);
   });
   it('leaves a row pending without attempts or failure when approval is withdrawn mid-run', async () => {
     mockDbQuery.mockResolvedValueOnce({ rows: [row] });

@@ -40,11 +40,19 @@ describe('EmailRouter', () => {
   });
 });
 
+describe('deferred capacity refusals', () => {
+  it.each(['practitioner_daily_limit', 'practitioner_capacity', 'practitioner_capacity_unavailable'])('%s -> deferred', async (code) => {
+    mockSendEmail.mockResolvedValue({ success: false, providerCode: code, error: 'x' });
+    expect(await new EmailRouter('pid').send(payload, { fromName: 'Ada' })).toMatchObject({ status: 'deferred', code, success: false });
+  });
+});
+
 describe('display name sanitising', () => {
   it('strips CR/LF, angle brackets, quotes and @, and caps length', () => {
-    const evil = 'Ada"\r\nBcc: x@y.z <evil@x.y>' + 'a'.repeat(200);
+    const evil = 'Ada"\r\nBcc: x@y.z <evil@x.y> (c) [d] \\e' + 'a'.repeat(200);
     const out = sanitizeDisplayName(evil);
-    expect(out).not.toMatch(/[\r\n<>"@]/);
+    expect(out).not.toMatch(/[\r\n<>"@:()\[\]\\]/);
+    expect(out).not.toMatch(/Bcc:/i);
     expect(out.length).toBeLessThanOrEqual(60);
     expect(buildPractitionerFrom(evil)).toMatch(/ via Soullab <noreply@soullab\.life>$/);
   });

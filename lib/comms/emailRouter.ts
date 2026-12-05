@@ -41,7 +41,10 @@ export interface EmailResult {
   success: boolean;
   id?: string;
   error?: string;
-  status: 'sent' | 'awaiting_approval' | 'failed';
+  /** 'deferred' = a capacity refusal (daily limit / shared ceiling): not sent, not failed, retry later. */
+  status: 'sent' | 'awaiting_approval' | 'deferred' | 'failed';
+  /** Admission/provider code when the send was refused (e.g. 'practitioner_daily_limit'). */
+  code?: string;
   provider: 'soullab';
 }
 
@@ -59,7 +62,7 @@ const MAX_NAME_LENGTH = 60;
 export function sanitizeDisplayName(name: string): string {
   const cleaned = String(name ?? '')
     .replace(/[\r\n\t]+/g, ' ')
-    .replace(/[<>"'`@\;,]/g, '')
+    .replace(/[<>"'`@\\;,:()\[\]]/g, '')
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, MAX_NAME_LENGTH)
@@ -105,6 +108,13 @@ export class EmailRouter {
           status: 'awaiting_approval',
           provider: 'soullab',
         };
+      }
+      if (
+        result.providerCode === 'practitioner_daily_limit' ||
+        result.providerCode === 'practitioner_capacity' ||
+        result.providerCode === 'practitioner_capacity_unavailable'
+      ) {
+        return { success: false, error: result.error, status: 'deferred', code: result.providerCode, provider: 'soullab' };
       }
       return { success: false, error: result.error ?? 'send failed', status: 'failed', provider: 'soullab' };
     } catch (err) {

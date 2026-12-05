@@ -135,7 +135,13 @@ export async function reservePractitionerSend(
       );
       return { admitted: true };
     });
-  } catch {
+  } catch (err) {
+    // Class/code only: no recipient, no content.
+    const e = err as { name?: unknown; code?: unknown } | null;
+    console.error('[MAIA/practitioner-mail] capacity unavailable', {
+      errorClass: typeof e?.name === 'string' ? e.name : 'unknown',
+      code: typeof e?.code === 'string' ? e.code : undefined,
+    });
     return {
       admitted: false, kind: 'provider_config', code: 'practitioner_capacity_unavailable',
       detail: 'Practitioner mail capacity could not be reserved. No provider call was made.',

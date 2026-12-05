@@ -1,7 +1,20 @@
 -- Rollback for 20261205000002_practitioner_mail_grants.sql (PRACTITIONER-MAIL-01).
--- Dropping the grants returns every practitioner to "not approved": their sends wait.
+--
+-- Refuses if any grant row exists, revoked or not: each row records who approved or revoked a
+-- practitioner's mail and when. Export it deliberately first. With the tables gone every
+-- practitioner returns to "not approved": their sends wait.
 BEGIN;
 SET LOCAL lock_timeout = '5s';
+
+DO $$
+BEGIN
+  IF to_regclass('public.practitioner_mail_grants') IS NOT NULL
+     AND EXISTS (SELECT 1 FROM practitioner_mail_grants) THEN
+    RAISE EXCEPTION 'Refusing rollback: practitioner_mail_grants holds approval records. Export them deliberately first.';
+  END IF;
+END $$;
+
 DROP TABLE IF EXISTS practitioner_mail_reservations;
 DROP TABLE IF EXISTS practitioner_mail_grants;
+
 COMMIT;

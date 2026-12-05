@@ -23,6 +23,7 @@ import { getOwnedPortraitBySlug, publishOwnedPortrait } from '@/lib/soulPortrait
 import { recordPortraitConsent } from '@/lib/soulPortrait/consentRecord';
 import { isPortraitConsentLive } from '@/lib/soulPortrait/consentAccess';
 import { EmailRouter } from '@/lib/comms/emailRouter';
+import { redactEmails } from '@/lib/privacy/redactEmails';
 import { query } from '@/lib/db/postgres';
 import { getCurrentPractitioner } from '@/lib/auth/getCurrentPractitioner';
 
@@ -84,7 +85,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   const subjectName: string = (published.immutableText as any)?.person?.name || 'Soul Portrait';
 
   let emailed = false;
-  let emailStatus: 'sent' | 'awaiting_approval' | 'failed' | undefined;
+  let emailStatus: 'sent' | 'awaiting_approval' | 'deferred' | 'failed' | undefined;
   let emailError: string | undefined;
   const recipientEmail = typeof body.recipientEmail === 'string' ? body.recipientEmail.trim() : '';
   if (recipientEmail) {
@@ -132,13 +133,12 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     emailed = result.success;
     emailStatus = result.status;
     if (!result.success) emailError = result.error;
-    // Provider evidence trail: "accepted" = Resend returned a message id; delivery
-    // status lives in Resend's event log, retrievable by this id.
+    // Evidence trail: "accepted" = the SMTP server took the message and issued an id.
     console.log('[soul-portrait/send] email', {
       accepted: result.success,
       id: result.id ?? null,
       provider: result.provider,
-      ...(result.error ? { error: result.error } : {}),
+      ...(result.error ? { error: redactEmails(result.error) } : {}),
     });
   }
 

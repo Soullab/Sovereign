@@ -31,7 +31,7 @@ describe('founder practitioner-mail route', () => {
   });
   it('approve upserts with the founder identity and validates the limit', async () => {
     mockRequireFounder.mockResolvedValue({ ok: true, memberId: 'founder-1' });
-    mockQuery.mockResolvedValue({ rows: [] });
+    mockQuery.mockResolvedValue({ rows: [{ x: 1 }] });
     expect((await post({ practitionerId: PID, action: 'approve', dailyLimit: 9999 })).status).toBe(400);
     expect((await post({ practitionerId: 'nope', action: 'approve' })).status).toBe(400);
     expect((await post({ practitionerId: PID, action: 'approve', dailyLimit: 20 })).status).toBe(200);
@@ -39,8 +39,15 @@ describe('founder practitioner-mail route', () => {
   });
   it('revoke updates the grant', async () => {
     mockRequireFounder.mockResolvedValue({ ok: true, memberId: 'founder-1' });
-    mockQuery.mockResolvedValue({ rows: [] });
+    mockQuery.mockResolvedValue({ rows: [{ x: 1 }] });
     expect((await post({ practitionerId: PID, action: 'revoke' })).status).toBe(200);
     expect(mockQuery.mock.calls.at(-1)![0]).toMatch(/status = 'revoked'/);
+    expect(mockQuery.mock.calls.at(-1)![1]).toEqual([PID, 'founder-1']);
+  });
+  it('returns 404 for a non-existent practitioner and writes nothing', async () => {
+    mockRequireFounder.mockResolvedValue({ ok: true, memberId: 'founder-1' });
+    mockQuery.mockResolvedValue({ rows: [] });
+    expect((await post({ practitionerId: PID, action: 'approve' })).status).toBe(404);
+    expect(mockQuery).toHaveBeenCalledTimes(1);
   });
 });

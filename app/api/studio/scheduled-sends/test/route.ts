@@ -62,7 +62,7 @@ export async function POST(request: NextRequest) {
       // misleading 'failed' audit entry, and tell the practitioner the truth.
       await db.query(`DELETE FROM scheduled_sends WHERE id = $1`, [id]);
       return NextResponse.json(
-        { status: 'awaiting_approval', message: 'Your email sending is awaiting Soullab approval.' },
+        { status: 'awaiting_approval', error: 'Your email sending is awaiting Soullab approval.', message: 'Your email sending is awaiting Soullab approval.' },
         { status: 409 },
       );
     }
