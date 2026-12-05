@@ -106,6 +106,8 @@ const TRIAGE: Record<string, 'guarded' | 'pending-inventory'> = {
   '/api/admin/beta-testers': 'pending-inventory',
   '/api/ain/': 'pending-inventory',
   '/api/admin/writers-studio': 'pending-inventory',
+  // ASTRO-PRO-04 (2026-11-30): handler enforces checkAdminAuth on GET (admin) and POST (founder only).
+  '/api/admin/astrology-studio': 'guarded',
   '/api/steward/opus-pulse': 'guarded',
   '/api/admin/partners/prelude/': 'guarded',
 };
