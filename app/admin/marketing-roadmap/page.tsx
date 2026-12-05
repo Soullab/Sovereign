@@ -20,6 +20,7 @@ import { ArrowLeft, BookOpen, Calculator, ClipboardCopy, Map as MapIcon, Palette
 import { adminFetch } from '@/lib/admin/adminFetch';
 import type { PlanningStatus, StrategicRoadmap } from '@/lib/marketing/strategicRoadmap2027';
 import WritersGrowthPanel from '@/components/admin/marketing/WritersGrowthPanel';
+import TeamRolesPanel from '@/components/admin/marketing/TeamRolesPanel';
 
 type Entry = { version: string; changedAt: string; changedByRole: string | null };
 type TaskEntry = Entry & { done: boolean };
@@ -45,7 +46,7 @@ const LEGACY_STATUS_KEY = 'soullab_admin_marketing_studio_status';
 /** Remembers that this browser's old notes were imported or set aside, so the offer isn't repeated. */
 const LEGACY_HANDLED_KEY = 'soullab_admin_marketing_legacy_handled';
 
-const ROLE_LABEL: Record<string, string> = { founder: 'Founder', cto: 'CTO', operations: 'Operations' };
+const ROLE_LABEL: Record<string, string> = { founder: 'Founder', cto: 'CTO', operations: 'Operations', admin_support: 'Admin support' };
 
 function who(entry: Entry | undefined): string {
   if (!entry) return '';
@@ -426,6 +427,14 @@ export default function MarketingRoadmapAdminPage() {
                 </div>
               )}
             </div>
+
+            <Section
+              num="Team"
+              title="Our roles this season"
+              note="Each of us writes our own role, in our own words. Everyone here sees every answer, so we can shape our work together."
+            >
+              <TeamRolesPanel />
+            </Section>
 
             <Section
               num="Writer's Studio"
