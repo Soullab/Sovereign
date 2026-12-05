@@ -58,10 +58,10 @@ HEX40 = re.compile(r"^[0-9a-f]{40}$")
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
 FPR_RE = re.compile(r"^[0-9A-F]{40}$")
 
-# Production constants. PROD_RECIPIENT is deliberately EMPTY: the founder has
-# not authorized a production backup recipient (#1791 item 3). Setting it is a
-# reviewed source change, never an environment variable.
-PROD_RECIPIENT = ""
+# Production recipient: authorized by the founder 2026-12-05 ET, in session
+# ("Back it up now"), together with a bounded, disclosed #1791 retention window.
+# Changing it is a reviewed source change, never an environment variable.
+PROD_RECIPIENT = "7ADD6F1AB22516325DEFA11DCF168AFB05582362"
 LEGACY_REFUSED_RECIPIENTS = {"CF8F15836A03DC444E521B600A8285A96F374F2D"}
 PROD_VAULT_VOLUME = "maia-sovereign_vault_data"
 PROD_APP_CONTAINER = "maia-sovereign"

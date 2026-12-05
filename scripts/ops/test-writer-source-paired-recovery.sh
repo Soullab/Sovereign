@@ -174,15 +174,15 @@ if out="$(capture 2>&1)"; then
 else bad "post-delete capture: $out"; fi
 
 # ── 5. production path refuses on this machine; fixture is bounded ──────────
-expect_refused "production execute refuses before touching anything" RECIPIENT_NOT_AUTHORIZED \
-  env WSRP_EXECUTE_CONFIRMATION=CAPTURE_PAIRED_WRITER_SOURCE_RECOVERY_POINT python3 -I "$TOOL" capture --execute
+expect_refused "production execute refuses without the recipient key, before any docker call" COMMAND_FAILED:gpg \
+  env GNUPGHOME="$ROOT/gpg-pub" WSRP_EXECUTE_CONFIRMATION=CAPTURE_PAIRED_WRITER_SOURCE_RECOVERY_POINT python3 -I "$TOOL" capture --execute
 expect_refused "fixture root outside /tmp/wsrp-fixture-*" FIXTURE_ROOT_NOT_BOUNDED \
   env WSRP_FIXTURE_ROOT="$REPO/scripts" WSRP_FIXTURE_PG_CONTAINER="$PG" python3 -I "$TOOL" capture --fixture
 expect_refused "fixture pointed at the production database container" FIXTURE_CONTAINER_NOT_BOUNDED \
   env WSRP_FIXTURE_ROOT="$ROOT" WSRP_FIXTURE_PG_CONTAINER=maia-postgres python3 -I "$TOOL" capture --fixture
 expect_refused "legacy recipient" LEGACY_RECIPIENT_REFUSED \
   env WSRP_FIXTURE_ROOT="$ROOT" WSRP_FIXTURE_PG_CONTAINER="$PG" WSRP_FIXTURE_RECIPIENT=CF8F15836A03DC444E521B600A8285A96F374F2D python3 -I "$TOOL" capture --fixture
-grep -q '^PROD_RECIPIENT = ""$' "$TOOL" && ok "production recipient is unset in source (default off)" || bad "production recipient is set"
+grep -q '^PROD_RECIPIENT = "7ADD6F1AB22516325DEFA11DCF168AFB05582362"$' "$TOOL" && ok "production recipient is the founder-authorized key" || bad "unexpected production recipient"
 
 printf '\n%s passed · %s failed\n' "$PASS" "$FAILED"
 [ "$FAILED" = 0 ]

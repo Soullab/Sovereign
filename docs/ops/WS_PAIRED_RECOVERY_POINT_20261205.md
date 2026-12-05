@@ -1,9 +1,9 @@
 # WS-PAIRED-RECOVERY-01 — paired Writer Source recovery point (draft, default off)
 
-**Standing:** DRAFT engineering candidate (proposal P-C1). Not scheduled, not installed, never run against
-production. The production path refuses before touching anything while `PROD_RECIPIENT` is empty, and
-setting it is a reviewed source change that needs the founder's authorization of the backup recipient key.
-Governed by #1791 (WS-BACKUP-ERASURE-01), which this draft does **not** satisfy on its own (see the gap below).
+**Standing:** DRAFT engineering candidate (proposal P-C1). Not scheduled, not installed. On 2026-12-05 the
+founder authorized `PROD_RECIPIENT` (the independently held backup key) and one manual preflight and capture,
+together with a bounded, disclosed retention window under #1791 (window length still to be set). Independent
+Class A review is still owed. Governed by #1791 (WS-BACKUP-ERASURE-01); see the gap below.
 
 ## What it does
 
