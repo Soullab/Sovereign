@@ -35,3 +35,22 @@ export function acceptedEditChangedInstruction(): string {
     'Do not say what the page reads now. Use quotation marks only around words that are in the text you were given.',
   ].join('\n');
 }
+
+/**
+ * What MAIA is told when an accepted edit's wording is on the page exactly once but the Studio can no longer confirm
+ * it is the same PLACE, because the text around those words is not as it was (`recovery.placeUnconfirmed`). The same
+ * gate as above: nothing is applied, so no proposal is offered.
+ * ⛔ What differs is the account, and it asserts only what is established (walk and review 2026-12-04, #1800 comment
+ * 7426112830): the usual cause is that the writer edited around an untouched passage, but the same reading results
+ * when they rewrote the passage and the same words stand elsewhere. MAIA is told neither happened; she is told the
+ * place is unconfirmed, and not to say the writer changed the passage.
+ */
+export function acceptedEditPlaceUnconfirmedInstruction(): string {
+  return [
+    'THE WRITER ACCEPTED AN EDIT HERE, AND THE STUDIO CAN NO LONGER CONFIRM THE PASSAGE\'S PLACE ON THE PAGE.',
+    'The text around those words is not as it was when the edit was accepted. That is all that is established. Do not say they changed the passage: its wording may be exactly as the accepted edit left it. If they tell you what they changed, take their word for it.',
+    'Stay in the conversation and answer what they ask. You cannot offer a replacement in this reply: without a confirmed place, the Studio could not apply one.',
+    'If they want an edit, say so plainly and once: this conversation stays theirs to return to, and for a new edit they can start a new conversation on the passage as it reads now.',
+    'Do not say what the page reads now. Use quotation marks only around words that are in the text you were given.',
+  ].join('\n');
+}

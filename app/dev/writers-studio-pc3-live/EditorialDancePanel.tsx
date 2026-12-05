@@ -29,7 +29,7 @@ import FocusConversation from './FocusConversation';
 import { CORRECTION_OFFER_ACCEPT, CORRECTION_OFFER_COPY, CORRECTION_OFFER_DECLINE, correctionOfferFor } from '@/lib/writersStudio/correctionOffer';
 import { createWriterCorrection } from '@/lib/writersStudio/writerCorrectionsClient';
 import P4R1VoiceCapture from './P4R1VoiceCapture';
-import { cardBaseFor } from '@/lib/writersStudio/conversationPassage';
+import { cardBaseFor, PLACE_UNCONFIRMED_NOTE } from '@/lib/writersStudio/conversationPassage';
 import { TURN_SHOWN_IN_FULL_LIMIT } from '@/lib/writersStudio/wordsHeldInThread';
 
 /** A passage act the writer chose: plain data, so a held act runs with the
@@ -862,6 +862,9 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
     const turns = props.thread?.turns ?? [];
     const versionById = new Map(versions.map((v) => [v.id, v] as const));
     const application = props.thread?.application;
+    /* The standing edit's wording is on the page once but its place is unconfirmed (`recovery.placeUnconfirmed`). */
+    const placeUnconfirmedNow = Boolean(application && !application.undone
+      && application.placeUnconfirmed === true && application.atItsPlace !== true);
     const appliedWording = application && !application.undone
       ? versionById.get(application.versionId)?.wording ?? null : null;
     const earlier = props.earlierThread ?? null;
@@ -964,6 +967,13 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
                   I offered this on an edit you have since undone, so it may change more than I meant. Look at the changes shown above before you use it.
                 </p>
               ) : null}
+              {/* Walk 2026-12-04: the text AROUND the passage changed, so the place cannot be confirmed and nothing can be
+                  applied here. Said by the Studio, with the true reason and the way on; the conversation stays. */}
+              {applied && placeUnconfirmedNow ? (
+                <p className="ws-stage-option-moved" data-stage-place-unconfirmed role="note">
+                  {PLACE_UNCONFIRMED_NOTE}
+                </p>
+              ) : null}
               {applied ? (
                 <div className="ws-stage-option-actions">
                   <span>You used this.</span>
@@ -972,10 +982,15 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
               ) : (
                 <div className="ws-stage-option-actions">
                   <button type="button" className="is-primary" data-stage-use
-                    disabled={props.busy || Boolean(stageUsing) || !props.onUseVersion || postureBlocksEditorial}
+                    /* ⛔ Place unconfirmed: the server refuses "Use it" here, and the note on the used card says so. A live
+                       button beside that note would offer what cannot be done (review 2026-12-04). */
+                    disabled={props.busy || Boolean(stageUsing) || !props.onUseVersion || postureBlocksEditorial || placeUnconfirmedNow}
+                    title={placeUnconfirmedNow ? PLACE_UNCONFIRMED_NOTE : undefined}
                     onClick={() => void useVersion(version)}>{stageUsing === version.id ? 'Using…' : 'Use it'}</button>
-                  <button type="button" data-stage-change disabled={props.busy || props.revisionsPaused}
-                    title={props.revisionsPaused ? PAUSED_NOTE : undefined}
+                  {/* ⛔ Place unconfirmed: "Change it" asks MAIA for another version, and none can be offered here; the
+                      request ended in "MAIA couldn't answer that just now" (review 2026-12-05). Talking stays open. */}
+                  <button type="button" data-stage-change disabled={props.busy || props.revisionsPaused || placeUnconfirmedNow}
+                    title={props.revisionsPaused ? PAUSED_NOTE : placeUnconfirmedNow ? PLACE_UNCONFIRMED_NOTE : undefined}
                     onClick={() => setStageChangeFor(stageChangeFor === version.id ? null : version.id)}>Change it</button>
                   <button type="button" data-stage-talk disabled={props.busy} onClick={talkAbout}>Talk about it</button>
                   {/* WS-DECISION-CONTINUITY: a way to say no. Records nothing by itself; the controller offers (never assumes) to note it. */}
