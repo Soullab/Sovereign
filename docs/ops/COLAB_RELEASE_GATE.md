@@ -88,6 +88,36 @@ precondition abort (with or without the marker), an unparseable run, and a non-z
 synthetic schema; the production run is the only contact with real data. Three read-only reviews by a separate process of the
 same model family informed the design; none is an independent human or tool review.
 
+### Section 7 — open invitations; decisions and tasks captured from a channel (added 2026-12-05, #1896 step 2)
+
+Six checks, closing gaps #1896 step 2 named and v2 did not cover.
+
+- **Open invitations** (not accepted, not expired) are a standing right to join, so they are asserted: each names a Co-Lab;
+  none leads into a legacy anchor; each carries the role `member` (the only non-owner role section 1 allows, so any other
+  role would fail the gate the moment it was accepted); each was issued by someone who is still `owner` or `admin` of that
+  Co-Lab (the rule `canInviteToTeam` applies when an invitation is created). Spent and expired invitations are history and
+  are not asserted.
+- **Channel decisions and tasks.** A decision captured from a channel was captured by a member of that channel's Co-Lab;
+  a task made from a channel belongs to a member of that channel's Co-Lab. The departure semantics above apply: a decision
+  or task left behind by someone who has left the Co-Lab fails until reviewed.
+- **Not asserted:** a channel decision whose capturer is NULL (the foreign key sets it NULL when an account is removed).
+  It is reported as information. Failing on it would make erasing an account block every deploy.
+
+**Counts.** The verifier now runs 6 more checks: 35 on the harness's synthetic schema, 38 in production while the beta
+journey table is present. **The deploy floor is unchanged at 29.** Raising it is a founder ruling and is not made here; until
+it is raised, up to 9 checks could disappear without tripping the floor.
+
+**Proof.** `harness.py`: baseline `35 passed · 0 failed · 0 warned`; 45 defeat fixtures (D38–D45 are new), 3 positive
+fixtures, 14 gate mutants (M10–M14 are new). The baseline carries an expired invitation that is wrong in every way and a
+spent one with no Co-Lab, so a gate that stops filtering on "open" fails the baseline (M10). Run 2026-12-05 against a
+throwaway local PostgreSQL 14 standing in for the `ws-local-pg` container: 0 not as expected. **Read-only production
+counts, 2026-12-05, runtime `2cb949c82`:** every new check's query returned 0 (3 invitations, all expired; no channel
+decisions; no channel tasks). That is a count of the queries, not a run of this verifier in production. Not independently
+reviewed.
+
+**Still not covered:** `studio_people`, `encounters`, channel message senders, `studio_team_invites` (a second invitation
+table, read by `app/api/studio/teams/[teamId]/members/route.ts`), `members.admin_role`, and reads through runtime paths.
+
 ---
 
 ## Surfaces that trigger this gate

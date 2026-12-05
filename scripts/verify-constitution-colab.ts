@@ -292,6 +292,46 @@ async function main() {
     else fail(`${withdrawnLive} withdrawn journey answer(s) are still visible in Co-Lab`);
   }
 
+  // ── 7. Invitations, and decisions and tasks captured from a channel ──
+  // Added 2026-12-05 (#1896 step 2). An OPEN invitation is a standing right to join: it is checked for where it leads,
+  // what role it would create, and whether whoever issued it may still invite. Spent and expired invitations are history
+  // and are not asserted. Decisions and tasks captured from a channel follow the same rule as other scoped rows: the
+  // person they belong to is a member of that channel's Co-Lab (so the departure semantics above apply to them too).
+  section('7. Open invitations, and decisions and tasks captured from a channel');
+  const OPEN_INVITE = `(i.accepted_at IS NULL AND i.expires_at > NOW())`;
+  const inviteNoTeam = await n(`SELECT COUNT(*)::int AS n FROM team_invites i WHERE ${OPEN_INVITE} AND i.team_id IS NULL`);
+  if (inviteNoTeam === 0) pass('Every open invitation names the Co-Lab it is for');
+  else fail(`${inviteNoTeam} open invitation(s) name no Co-Lab`, 'on acceptance the destination would be inferred');
+  const inviteLegacy = await n(
+    `SELECT COUNT(*)::int AS n FROM team_invites i JOIN studio_teams t ON t.id = i.team_id WHERE ${OPEN_INVITE} AND ${LEGACY}`);
+  if (inviteLegacy === 0) pass('No open invitation leads into a legacy anchor');
+  else fail(`${inviteLegacy} open invitation(s) lead into a legacy anchor`, 'acceptance would put a live member in a retired Co-Lab');
+  const inviteRole = await q<{ role: string | null }>(
+    `SELECT DISTINCT i.role FROM team_invites i WHERE ${OPEN_INVITE} AND COALESCE(i.role, '') <> 'member'`);
+  if (inviteRole.length === 0) pass("Every open invitation carries the role 'member'");
+  else fail("Open invitation(s) carry a role other than 'member'", inviteRole.map(r => String(r.role)).join(', '));
+  const inviteIssuer = await n(
+    `SELECT COUNT(*)::int AS n FROM team_invites i WHERE ${OPEN_INVITE} AND i.team_id IS NOT NULL
+       AND NOT EXISTS (SELECT 1 FROM studio_team_members x WHERE x.team_id = i.team_id AND x.member_id = i.invited_by AND x.role IN ('owner','admin'))`);
+  if (inviteIssuer === 0) pass('Every open invitation was issued by someone who may still invite into that Co-Lab');
+  else fail(`${inviteIssuer} open invitation(s) were issued by someone who may not invite into that Co-Lab`);
+
+  const decisionLeak = await n(
+    `SELECT COUNT(*)::int AS n FROM studio_decisions d JOIN team_channels dc ON dc.id = d.source_channel_id
+     WHERE d.captured_by_member_id IS NOT NULL
+       AND NOT EXISTS (SELECT 1 FROM studio_team_members x WHERE x.team_id = dc.team_id AND x.member_id = d.captured_by_member_id)`);
+  if (decisionLeak === 0) pass('Decisions captured from a channel were all captured by a member of that channel’s Co-Lab');
+  else fail(`${decisionLeak} channel decision(s) were captured by someone outside the channel's Co-Lab`);
+  const taskLeak = await n(
+    `SELECT COUNT(*)::int AS n FROM studio_tasks k JOIN team_channels kc ON kc.id = k.source_channel_id
+     WHERE NOT EXISTS (SELECT 1 FROM studio_team_members x WHERE x.team_id = kc.team_id AND x.member_id = k.member_id)`);
+  if (taskLeak === 0) pass('Tasks made from a channel all belong to a member of that channel’s Co-Lab');
+  else fail(`${taskLeak} channel task(s) belong to someone outside the channel's Co-Lab`);
+  // A capturer is set to NULL when their account is removed. That is not asserted: failing here would make
+  // erasing an account block every deploy.
+  info('Channel decisions with no capturer on record (NOT asserted — account removed)',
+    String(await n(`SELECT COUNT(*)::int AS n FROM studio_decisions d WHERE d.source_channel_id IS NOT NULL AND d.captured_by_member_id IS NULL`)));
+
   const total = passed + failed + warned;
   console.log('\n╔══════════════════════════════════════════════════════════════╗');
   console.log(`║  Results: ${passed} passed · ${failed} failed · ${warned} warned (${total} total)`);
