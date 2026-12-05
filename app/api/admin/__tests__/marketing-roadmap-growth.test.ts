@@ -66,9 +66,15 @@ describe('GET /api/admin/marketing-roadmap/growth', () => {
     expect(body.canEdit).toBe(true);
   });
 
-  it('lets the shared password read but not edit', async () => {
+  it('refuses the shared password even for reading, like the roadmap it sits on (LCC-1)', async () => {
     mockCheck.mockResolvedValue(PASSWORD);
-    expect(((await (await GET(req())).json()) as { canEdit: boolean }).canEdit).toBe(false);
+    const res = await GET(req());
+    expect(res.status).toBe(403);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+    expect(mockRead).not.toHaveBeenCalled();
+    const body = (await res.json()) as Record<string, unknown>;
+    expect(body.state).toBeUndefined();
+    expect(body.metrics).toBeUndefined();
   });
 
   it('says so when state cannot be read, instead of showing an empty board', async () => {
