@@ -11,7 +11,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'fs';
 import path from 'path';
 
 const ROOT = path.resolve(__dirname, '../../..');
-const ENTRY_DIRS = ['lib/teamLibrary', 'app/api/admin/team-library'];
+const ENTRY_DIRS = ['lib/teamLibrary', 'app/api/admin/team-library', 'scripts/team-library'];
 
 const FORBIDDEN: Array<[RegExp, string]> = [
   [/^openai(\/|$)/, 'OpenAI SDK'],
