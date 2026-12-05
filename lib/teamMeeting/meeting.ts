@@ -322,7 +322,8 @@ async function apply(state: MeetingState, e: MeetingEvent, cognition: MeetingCog
       if (!isParticipant(state, e.actorId)) return refuse('unknown_participant');
       if (!state.ended) return refuse('meeting_not_ended');
       // Stop still holds after the meeting: no one gets MAIA privately while she is stopped.
-      // (Witness mode does not bar a private follow-up: flagged for the founder in the PR.)
+      // Witness mode does not bar a private follow-up after the meeting (founder ruling
+      // 2026-12-05, PR #2551): Witness governs speech in the room; Stop governs MAIA at all.
       if (state.stopped) return refuse('stopped');
       if (excludedFromMaia(state).has(e.actorId)) return refuse('consent_required');
       if (typeof e.entryId !== 'string' || !SAFE_ID.test(e.entryId)) return refuse('duplicate_id');
