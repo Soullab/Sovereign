@@ -521,7 +521,7 @@ export default function IsolatedEditorialRoom({
                       disabled={busy}
                       onChange={(event) => onMayProposeImmediately(event.target.checked)}
                     />
-                    <span><b>Suggest wording straight away</b><small>Otherwise, when Edit strength is Light, MAIA’s first reply talks the passage through without offering wording, unless you ask her for an edit.</small></span>
+                    <span><b>Suggest wording straight away</b><small>Otherwise, when Edit strength is Light, MAIA’s first reply talks the passage through without offering wording, unless you press “Show me an edit”. A typed message is not read as a request for an edit.</small></span>
                   </label>
                 ) : null}
               </section>
