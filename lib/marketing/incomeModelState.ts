@@ -58,7 +58,8 @@ export type UpdateOptions = { keepFounderFinance: boolean };
 export type WriteResult =
   | { ok: true; scenario: Scenario }
   | { ok: false; reason: 'conflict'; current: Scenario | null }
-  | { ok: false; reason: 'not_found' };
+  | { ok: false; reason: 'not_found' }
+  | { ok: false; reason: 'founder_only' };
 
 type Row = {
   id: string;
@@ -195,10 +196,24 @@ export async function updateScenario(
   });
 }
 
+/** True if the stored row holds any founder figure (checked raw, so a fault elsewhere can't hide one). */
+function holdsFounderFinance(row: Row): boolean {
+  const raw = row.metadata?.inputs;
+  if (!raw || typeof raw !== 'object') return false;
+  return FOUNDER_FINANCE_KEYS.some((k) => (raw as Record<string, unknown>)[k] !== undefined);
+}
+
+/**
+ * LCC-2: someone who cannot see the founder's figures cannot delete a scenario that
+ * holds them (least privilege: no one removes what they cannot see). Safe default: protect.
+ */
+export type DeleteOptions = { protectFounderFinance: boolean };
+
 export async function deleteScenario(
   id: string,
   expectedVersion: string,
   actor: ScenarioActor,
+  options: DeleteOptions = { protectFounderFinance: true },
 ): Promise<WriteResult> {
   return transaction(async (tx) => {
     const row = await lockAndRead(tx, id);
@@ -206,6 +221,9 @@ export async function deleteScenario(
     const current = toScenario(row);
     if (row.version !== expectedVersion) {
       return { ok: false as const, reason: 'conflict' as const, current };
+    }
+    if (options.protectFounderFinance && holdsFounderFinance(row)) {
+      return { ok: false as const, reason: 'founder_only' as const };
     }
     await tx.query(`UPDATE ops_tasks SET deleted_at = NOW() WHERE id = $1`, [id]);
     await logActivity(tx, id, 'deleted', actor, current?.name ?? '');

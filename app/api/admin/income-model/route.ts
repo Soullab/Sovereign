@@ -152,6 +152,9 @@ function respond(result: WriteResult, founderFinance: boolean, status = 200) {
     return NextResponse.json({ scenario: forReader(result.scenario, founderFinance) }, { status, headers: NO_STORE });
   }
   if (result.reason === 'not_found') return bad('That scenario no longer exists.', 404);
+  if (result.reason === 'founder_only') {
+    return bad('This scenario holds the founder’s own figures, so only the founder can delete it.', 403);
+  }
   return NextResponse.json(
     {
       error: 'Someone changed this scenario since you loaded it.',
@@ -208,7 +211,10 @@ export async function DELETE(req: NextRequest) {
   if (typeof body.id !== 'string' || !UUID_RE.test(body.id)) return bad('id must be a scenario id.');
   if (typeof body.expectedVersion !== 'string') return bad('expectedVersion must be the version you last saw.');
   try {
-    return respond(await deleteScenario(body.id, body.expectedVersion, w.actor), w.founderFinance);
+    const result = await deleteScenario(body.id, body.expectedVersion, w.actor, {
+      protectFounderFinance: !w.founderFinance,
+    });
+    return respond(result, w.founderFinance);
   } catch (err) {
     console.error('[admin/income-model] delete failed:', err);
     return bad('The scenario could not be deleted.', 500);

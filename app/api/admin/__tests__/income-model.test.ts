@@ -250,6 +250,26 @@ describe('writes', () => {
   });
 });
 
+describe('delete (LCC-2, least privilege)', () => {
+  it.each([['operations', MEMBER, true], ['cto', CTO, true], ['founder', FOUNDER, false]])(
+    'by %s protects founder figures = %s',
+    async (_role, who, protect) => {
+      mockCheck.mockResolvedValue(who);
+      mockDelete.mockResolvedValue({ ok: true, scenario: scenario() });
+      await DELETE(send('DELETE', { id: ID, expectedVersion: 'v1' }));
+      expect(mockDelete.mock.calls[0][3]).toEqual({ protectFounderFinance: protect });
+    },
+  );
+
+  it('reports a refused delete as 403 with a plain reason', async () => {
+    mockCheck.mockResolvedValue(MEMBER);
+    mockDelete.mockResolvedValue({ ok: false, reason: 'founder_only' });
+    const res = await DELETE(send('DELETE', { id: ID, expectedVersion: 'v1' }));
+    expect(res.status).toBe(403);
+    expect((await res.json()).error).toMatch(/only the founder can delete/);
+  });
+});
+
 describe('founder task list', () => {
   it('excludes saved income scenarios and roadmap rows', () => {
     const src = readFileSync(join(process.cwd(), 'lib/founder/queries.ts'), 'utf8');

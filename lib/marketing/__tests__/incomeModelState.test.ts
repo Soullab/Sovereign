@@ -21,7 +21,7 @@ jest.mock('@/lib/db/postgres', () => ({
   transaction: async (cb: (tx: { query: typeof txQuery }) => Promise<unknown>) => cb({ query: txQuery }),
 }));
 
-import { updateScenario } from '../incomeModelState';
+import { deleteScenario, updateScenario } from '../incomeModelState';
 import { INCOME_PRESETS } from '../incomeModelPresets';
 import { withoutFounderFinance } from '../incomeModel';
 
@@ -76,5 +76,27 @@ describe('updateScenario founder figures', () => {
     stored = { source: 'income-model', name: 'Plan', note: '', inputs: { ...FULL, cpm: 'bad' } };
     await updateScenario(ID, 'v1', { name: 'Plan', note: '', inputs: TEAM }, ops, { keepFounderFinance: true });
     expect(written().invest).toBe(FULL.invest);
+  });
+});
+
+describe('deleteScenario founder figures', () => {
+  const deleted = () => txQuery.mock.calls.some(([sql]) => /deleted_at = NOW\(\)/.test(sql));
+
+  it('refuses a protected delete of a scenario holding founder figures, by default too', async () => {
+    expect(await deleteScenario(ID, 'v1', ops)).toEqual({ ok: false, reason: 'founder_only' });
+    expect(deleted()).toBe(false);
+  });
+
+  it('allows a protected delete when no founder figure is stored', async () => {
+    stored = { source: 'income-model', name: 'Plan', note: '', inputs: TEAM };
+    const r = await deleteScenario(ID, 'v1', ops, { protectFounderFinance: true });
+    expect(r.ok).toBe(true);
+    expect(deleted()).toBe(true);
+  });
+
+  it('lets the founder delete any scenario', async () => {
+    const r = await deleteScenario(ID, 'v1', founder, { protectFounderFinance: false });
+    expect(r.ok).toBe(true);
+    expect(deleted()).toBe(true);
   });
 });
