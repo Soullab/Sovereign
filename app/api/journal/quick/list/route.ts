@@ -53,56 +53,6 @@ interface QuickJournalEntry {
   };
 }
 
-// Ensure table exists (runs once on first request)
-async function ensureTableExists() {
-  await query(`
-    CREATE TABLE IF NOT EXISTS quick_journal_entries (
-      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-      user_id TEXT NOT NULL,
-      entry_type TEXT NOT NULL CHECK (entry_type IN ('dream', 'day', 'handwriting')),
-      content TEXT NOT NULL,
-      tags TEXT[] DEFAULT '{}',
-      source TEXT DEFAULT 'quick_sheet',
-      meta JSONB DEFAULT NULL,
-      created_at TIMESTAMPTZ DEFAULT NOW()
-    )
-  `);
-
-  // Add meta column if it doesn't exist (for existing tables)
-  await query(`
-    DO $$
-    BEGIN
-      IF NOT EXISTS (SELECT 1 FROM information_schema.columns
-                     WHERE table_name = 'quick_journal_entries' AND column_name = 'meta') THEN
-        ALTER TABLE quick_journal_entries ADD COLUMN meta JSONB DEFAULT NULL;
-      END IF;
-    END $$;
-  `);
-
-  // Update constraint to include 'handwriting' if needed
-  await query(`
-    DO $$
-    BEGIN
-      ALTER TABLE quick_journal_entries DROP CONSTRAINT IF EXISTS quick_journal_entries_entry_type_check;
-      ALTER TABLE quick_journal_entries ADD CONSTRAINT quick_journal_entries_entry_type_check
-        CHECK (entry_type IN ('dream', 'day', 'handwriting'));
-    EXCEPTION WHEN others THEN
-      NULL;
-    END $$;
-  `);
-
-  // Create indexes if they don't exist
-  await query(`
-    CREATE INDEX IF NOT EXISTS idx_quick_journal_user_id ON quick_journal_entries(user_id);
-  `);
-  await query(`
-    CREATE INDEX IF NOT EXISTS idx_quick_journal_created_at ON quick_journal_entries(created_at DESC);
-  `);
-  await query(`
-    CREATE INDEX IF NOT EXISTS idx_quick_journal_type ON quick_journal_entries(entry_type);
-  `);
-}
-
 export async function POST(request: NextRequest) {
   try {
     // The owner of the entry is the member resolved from the verified session.
@@ -153,9 +103,6 @@ export async function POST(request: NextRequest) {
         { status: 400 }
       );
     }
-
-    // Ensure table exists before opening the atomic member act.
-    await ensureTableExists();
 
     if (sourceRef) {
       const carried = await validateFacetCrossingSource({
@@ -247,9 +194,6 @@ export async function GET(request: NextRequest) {
 
     const entryType = searchParams.get('type'); // optional filter
     const limit = parseInt(searchParams.get('limit') || '20', 10);
-
-    // Ensure table exists
-    await ensureTableExists();
 
     // Build list of all possible user IDs to check (handles legacy ID migrations)
     // This includes: current UUID, username, and legacy 'username-nezat' format
