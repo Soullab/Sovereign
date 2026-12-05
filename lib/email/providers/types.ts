@@ -50,7 +50,7 @@ export type ProviderSendResult =
   | { accepted: false; rawError: unknown };
 
 export interface EmailProvider {
-  /** Stable identifier recorded on every send: 'resend' | 'ses' | 'postmark' | 'memory'. */
+  /** Stable identifier recorded on every send: 'smtp' | 'memory'. */
   readonly name: string;
 
   /**
