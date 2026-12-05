@@ -38,7 +38,7 @@ jest.mock('../maiaOutcome', () => ({ persistMaiaEditorialOutcome: (...a: unknown
 
 import { runEditorialTurn } from '../turn';
 import { WORK_REVISION_PAUSE_SQL } from '../workRevisionPause';
-import { acceptedEditChangedInstruction, standingEditInstruction } from '../appliedEditStands';
+import { acceptedEditChangedInstruction, acceptedEditPlaceUnconfirmedInstruction, standingEditInstruction } from '../appliedEditStands';
 
 const ORIGINAL = 'The harbour woke slowly,';
 const STANDING = 'The harbour woke slowly, boat by boat,';
@@ -155,6 +155,42 @@ describe('an accepted edit was changed by hand afterwards', () => {
     const r = await runEditorialTurn(TURN);
     expect(r).toMatchObject({ ok: false, reason: 'proposal_policy_reply_only' });
     expect(fakePersist).not.toHaveBeenCalled();
+  });
+});
+
+/* Walk 2026-12-04: the text AROUND the passage changed. The gate is the same; what MAIA is told is true. */
+describe('the text around an accepted edit was changed, so its place is unconfirmed', () => {
+  beforeEach(() => fakeAssemble.mockResolvedValue(
+    assembled({ acceptedEditChangedByHand: true, acceptedEditPlaceUnconfirmed: true })));
+
+  test('reply-only whatever the client declares, and MAIA is told not to say the writer changed the passage', async () => {
+    fakeStructured.mockResolvedValue(reply({ kind: 'reply_only', reply: 'We can keep talking here.' }));
+    const r = await runEditorialTurn({ ...TURN, proposalPolicy: 'allow' });
+    expect(r).toMatchObject({ ok: true });
+    expect(kinds()).toEqual(['reply_only']);
+    expect(system()).toContain(acceptedEditPlaceUnconfirmedInstruction());
+    expect(system()).toContain('Do not say they changed the passage');
+    expect(system()).toContain('That is all that is established');
+    expect(system()).toContain('take their word for it');
+    /* ⛔ Not asserted as fact: the same reading results when the passage was rewritten (review 2026-12-04). */
+    expect(system()).not.toMatch(/HAS SINCE CHANGED THE TEXT AROUND/);
+    expect(system()).toContain('start a new conversation on the passage as it reads now');
+    expect(system()).not.toContain(acceptedEditChangedInstruction());
+    expect(system()).not.toContain('HAS SINCE CHANGED THE PASSAGE BY HAND');
+  });
+
+  test('⛔ a proposal that comes back anyway is refused and never persisted', async () => {
+    fakeStructured.mockResolvedValue(proposing('The harbour woke, boat by boat,'));
+    const r = await runEditorialTurn(TURN);
+    expect(r).toMatchObject({ ok: false, reason: 'proposal_policy_reply_only' });
+    expect(fakePersist).not.toHaveBeenCalled();
+  });
+
+  test('the Work-wide "MAIA asks, never rewrites" setting outranks it', async () => {
+    db(true);
+    fakeStructured.mockResolvedValue(reply({ kind: 'reply_only', reply: 'What do you want here?' }));
+    await runEditorialTurn(TURN);
+    expect(system()).not.toContain(acceptedEditPlaceUnconfirmedInstruction());
   });
 });
 

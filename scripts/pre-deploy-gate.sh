@@ -14,7 +14,7 @@
 #             GIT_COMMIT=unknown unless prefixed; this gate makes that
 #             structurally impossible (see feedback_deploy_container_provenance_gate).
 #
-#   Gate 2 — Co-Lab boundaries : the boundary verifier must pass at least MIN_COLAB_CHECKS (29) with
+#   Gate 2 — Co-Lab boundaries : the boundary verifier must pass at least MIN_COLAB_CHECKS (38) with
 #             0 failed and 0 warned. Previously a manual "before tester waves"
 #             step; now a hard precondition of the deploy path itself
 #             (see docs/ops/COLAB_RELEASE_GATE.md).
@@ -40,7 +40,7 @@
 #   FIRST_DEPLOY=1        — allow Co-Lab gate to skip when no container exists yet
 #   COLAB_VERIFIER_CMD    — override the verifier command (used by the gate's own
 #                           self-test; also lets you run against a local DB)
-#   MIN_COLAB_CHECKS=29   — floor on passing checks (raise when new checks ship)
+#   MIN_COLAB_CHECKS=38   — floor on passing checks (raise when new checks ship)
 #   MIN_FREE_DISK_GB=60   — floor on free space for / before building
 # ═══════════════════════════════════════════════════════════════════════════════
 
@@ -78,7 +78,9 @@ log_block()   { echo -e "${RED}[gate:BLOCK]${NC} $1" >&2; }
 # Floor = the check count the v2 verifier measures (29). v1 measured 33 with a floor of 31.
 # RULING_REQUIRED: moving the default from 31 to 29 LOWERS the floor. It is not authorized by this change alone;
 # see docs/ops/COLAB_RELEASE_GATE.md (v2). Raise it when checks are ADDED; lowering it is a recorded founder decision.
-MIN_COLAB_CHECKS="${MIN_COLAB_CHECKS:-29}"
+# 2026-12-05: raised 29 -> 38 (founder ruling, #1896) after production ran 38 passed / 0 failed on 9fdf339a8.
+# 38 is the PRODUCTION count: it includes the checks that run only while the beta journey table is present.
+MIN_COLAB_CHECKS="${MIN_COLAB_CHECKS:-38}"
 CONTAINER="${MAIA_CONTAINER:-maia-sovereign}"
 MIN_FREE_DISK_GB="${MIN_FREE_DISK_GB:-60}"
 

@@ -117,6 +117,9 @@ export default function IncomeModelAdminPage() {
         router.push('/admin');
         return;
       }
+      if (res.status === 403) {
+        throw new Error('This page is for founder, CTO and operations admins. Sign in with your own account in one of those roles. The shared admin password is not accepted here.');
+      }
       if (!res.ok) throw new Error(`The model could not be loaded (${res.status}).`);
       const data = (await res.json()) as Payload;
       setPayload(data);

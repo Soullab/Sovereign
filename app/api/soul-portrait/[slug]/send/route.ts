@@ -10,10 +10,13 @@ export const dynamic = 'force-dynamic';
  *   2. Appends the consent event to the soul_portrait_consents ledger and
  *      publishes the row (write-once from then on).
  *   3. Returns the recipient link; optionally emails it via the
- *      practitioner's EmailRouter (Soullab-as-courier).
+ *      practitioner's EmailRouter (Soullab SMTP, founder-approved practitioners only;
+ *      `emailStatus` reports sent | awaiting_approval | failed).
  *
  * Refusals: minors (guardian flow is a separate crossing — fails closed);
- * missing attestation; non-owner (store scoping → 404).
+ * missing attestation; non-owner (store scoping → 404); an email to an address
+ * other than the one that first received the portrait, without a fresh
+ * attestation (recipient lock → 409; lib/soulPortrait/recipientLock.ts).
  */
 
 import { NextRequest, NextResponse } from 'next/server';
@@ -22,6 +25,10 @@ import { getOwnedPortraitBySlug, publishOwnedPortrait } from '@/lib/soulPortrait
 import { recordPortraitConsent } from '@/lib/soulPortrait/consentRecord';
 import { isPortraitConsentLive } from '@/lib/soulPortrait/consentAccess';
 import { EmailRouter } from '@/lib/comms/emailRouter';
+import { redactEmails } from '@/lib/privacy/redactEmails';
+import { query } from '@/lib/db/postgres';
+import { getCurrentPractitioner } from '@/lib/auth/getCurrentPractitioner';
+import { checkPortraitRecipient, type RecipientLockDecision } from '@/lib/soulPortrait/recipientLock';
 
 const BASE_URL = process.env.NEXT_PUBLIC_APP_URL || 'https://soullab.life';
 
@@ -73,6 +80,34 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     }
   }
 
+  // Recipient lock (founder ruling 2026-12-05): an email may go only to the address that first
+  // received this portrait, unless the practitioner attests consent for a new address now.
+  const recipientEmail = typeof body.recipientEmail === 'string' ? body.recipientEmail.trim() : '';
+  let recipientLock: RecipientLockDecision | undefined;
+  if (recipientEmail) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipientEmail)) {
+      return NextResponse.json({ error: 'invalid_recipient_email' }, { status: 400 });
+    }
+    recipientLock = await checkPortraitRecipient({
+      portraitId: portrait.id,
+      recipientEmail,
+      // First send: the consent attestation checked above covers this address. Re-send: only an
+      // explicit per-address flag counts — the panel sends consentAttested=true on every re-send,
+      // so trusting it would let the lock follow any address.
+      attested: !alreadyLive ? true : body.recipientConsentAttested === true,
+      memberId,
+    });
+    if (recipientLock === 'attestation_required') {
+      return NextResponse.json(
+        {
+          error: 'recipient_attestation_required',
+          message: 'This portrait can only be emailed to the person who received it. To send it to this address, confirm this recipient has consented.',
+        },
+        { status: 409 },
+      );
+    }
+  }
+
   const published = await publishOwnedPortrait(portrait.id, memberId);
   if (!published) return NextResponse.json({ error: 'publish_failed' }, { status: 500 });
 
@@ -81,18 +116,30 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   const subjectName: string = (published.immutableText as any)?.person?.name || 'Soul Portrait';
 
   let emailed = false;
+  let emailStatus: 'sent' | 'awaiting_approval' | 'deferred' | 'failed' | undefined;
   let emailError: string | undefined;
-  const recipientEmail = typeof body.recipientEmail === 'string' ? body.recipientEmail.trim() : '';
-  if (recipientEmail) {
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipientEmail)) {
-      return NextResponse.json({ error: 'invalid_recipient_email' }, { status: 400 });
-    }
+  if (recipientEmail && recipientLock === 'unavailable') {
+    // Fail closed: without a working recipient check, no email goes out. The link still works.
+    emailStatus = 'failed';
+    emailError = 'The email was not sent because the recipient check is unavailable. Share the link directly.';
+  } else if (recipientEmail) {
     const personalNote = typeof body.message === 'string' ? body.message.trim().slice(0, 2000) : '';
-    const router = new EmailRouter(memberId);
-    const result = await router.send(
+    // The grant is keyed by practitioners.id, not members.id.
+    const practitioner = await getCurrentPractitioner(request);
+    // Replies go to the practitioner's own address (the sender is always Soullab's mailbox).
+    const replyTo: string | undefined = practitioner
+      ? (await query(`SELECT email FROM practitioners WHERE id = $1`, [practitioner.practitionerId])
+          .catch(() => ({ rows: [] as Array<{ email?: string }> }))).rows[0]?.email || undefined
+      : undefined;
+    const router = new EmailRouter(practitioner?.practitionerId ?? '');
+    const result = practitioner ? await router.send(
       {
         to: recipientEmail,
         toName: typeof body.recipientName === 'string' ? body.recipientName.trim() || undefined : undefined,
+        purpose: 'practitioner:soul-portrait',
+        sourceRef: published.slug,
+        triggerType: 'route',
+        triggerRef: 'soul-portrait/send',
         subject: `A Soul Portrait for ${subjectName}`,
         bodyText: [
           `A Soul Portrait has been prepared for ${subjectName}.`,
@@ -112,17 +159,17 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
             <p style="font-size: 13px; color: #777;">This link is private and unlisted — it was made for you.</p>
           </div>`,
       },
-      { fromEmail: 'noreply@soullab.life', fromName: 'Soullab' },
-    );
+      { fromName: practitioner.practitionerName, replyTo },
+    ) : { success: false as const, status: 'failed' as const, provider: 'soullab' as const, id: undefined, error: 'Only a practitioner account can email a portrait link.' };
     emailed = result.success;
+    emailStatus = result.status;
     if (!result.success) emailError = result.error;
-    // Provider evidence trail: "accepted" = Resend returned a message id; delivery
-    // status lives in Resend's event log, retrievable by this id.
+    // Evidence trail: "accepted" = the SMTP server took the message and issued an id.
     console.log('[soul-portrait/send] email', {
       accepted: result.success,
       id: result.id ?? null,
       provider: result.provider,
-      ...(result.error ? { error: result.error } : {}),
+      ...(result.error ? { error: redactEmails(result.error) } : {}),
     });
   }
 
@@ -133,6 +180,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     slug: published.slug,
     publishedAt: published.publishedAt,
     emailed,
+    ...(emailStatus ? { emailStatus } : {}),
     ...(emailError ? { emailError } : {}),
   });
 }

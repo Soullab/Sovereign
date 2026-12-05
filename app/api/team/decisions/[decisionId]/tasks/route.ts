@@ -38,7 +38,7 @@ export async function POST(
   }
 
   // Channel-scope authorization (mirrors capture): participate → may make a task
-  const access = await requireChannelAccess(decision.source_channel_id, memberId);
+  const access = await requireChannelAccess(decision.source_channel_id, memberId, 'write');
   if (!access.allowed) {
     return NextResponse.json(
       { error: access.reason ?? 'Forbidden' },

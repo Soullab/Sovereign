@@ -91,6 +91,8 @@ export type EditorialAssemblyResult =
       readonly locusText: string;
       /** An accepted edit stands in the record but not on the page as put: the server applies nothing here. */
       readonly acceptedEditChangedByHand?: true;
+      /** With the above: the wording is on the page once and only its PLACE is unconfirmed (text around it changed). */
+      readonly acceptedEditPlaceUnconfirmed?: true;
       /** Set only when an accepted edit of this chain stands on the page (checked exactly once). */
       readonly standing?: { readonly versionId: string; readonly canUndo: boolean };
       readonly locusScopeKind: LocusScopeKind | null;
@@ -258,13 +260,19 @@ export async function assembleEditorialCognition(
      or does not read the original: the writer may have typed the original back), is given no surround taken around
      the wrong words, and may not propose: the server refuses "Use it" in the same state (review 2026-12-03). */
   const standingGone = Boolean(recovery && !recovery.undone && standingVersion && projected && !appliedStands);
+  /* ⭐ Of those, the one where nothing says the PASSAGE changed: its wording is on the page once and the text around it
+     moved (`recovery.placeUnconfirmed`). Same gate (no proposal, nothing applied); a different, true, account of why. */
+  const placeUnconfirmed = standingGone && recovery?.placeUnconfirmed === true;
   const surround = appliedStands ? standingSurround : standingGone ? null : originalSurround;
 
   const participation = editorialCandidates({
     locus: { chainId, originalText: locus.expectedText,
       /* The passage on the page is the standing version, even where the original's characters survive inside it. */
       ...(appliedStands && standingVersion ? { presentNow: false, standingVersionId: standingVersion.id }
-        : standingGone ? { acceptedEditChangedByHand: true as const }
+        : standingGone ? { acceptedEditChangedByHand: true as const,
+            /* The accepted version is named so MAIA can tell it from the original printed in the block. */
+            ...(placeUnconfirmed && standingVersion
+              ? { acceptedEditPlaceUnconfirmed: true as const, acceptedVersionId: standingVersion.id } : {}) }
         : presentNow === undefined ? {} : { presentNow }) },
     surround,
     turns, versions, insights, directions, bindings, declaredAct,
@@ -286,6 +294,7 @@ export async function assembleEditorialCognition(
     ...(appliedStands && standingVersion && recovery
       ? { standing: { versionId: standingVersion.id, canUndo: recovery.canUndo } } : {}),
     ...(standingGone ? { acceptedEditChangedByHand: true as const } : {}),
+    ...(placeUnconfirmed ? { acceptedEditPlaceUnconfirmed: true as const } : {}),
     locusScopeKind: locus.locusScopeKind ?? null,
     authorSample: surround ? `${surround.before}\n${surround.after}` : '',
     /* ⭐ From the history already read — strictly before the current turn. */
