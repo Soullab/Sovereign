@@ -1,7 +1,8 @@
 /**
  * The conversations listing carries each conversation's standing accepted wording (founder 2026-12-03: "Yes, offer it
  * back"; review the same day). The REAL editorialRelationshipsForSection; the database and the one standing reader are
- * mocked (`standingWordingInPlace` is proven in readApplicationRecovery.test.ts).
+ * mocked (`standingWordingForOfferingBack` is proven in readApplicationRecovery.test.ts: the wording in place, or on the
+ * page once with its place unconfirmed, walk 2026-12-04).
  *
  * Laws:
  *  - a conversation with an accepted edit is asked, and its wording carried through; one without is never asked;
@@ -12,7 +13,7 @@
 const fakeQuery = jest.fn();
 const fakeStanding = jest.fn();
 jest.mock('@/lib/db/postgres', () => ({ query: (...a: unknown[]) => fakeQuery(...a) }));
-jest.mock('../recovery', () => ({ standingWordingInPlace: (...a: unknown[]) => fakeStanding(...a) }));
+jest.mock('../recovery', () => ({ standingWordingForOfferingBack: (...a: unknown[]) => fakeStanding(...a) }));
 
 import { editorialRelationshipsForSection } from '../relationships';
 
