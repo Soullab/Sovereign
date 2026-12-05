@@ -17,7 +17,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import {
-  BookOpen, Bookmark, ChevronDown, ChevronRight, ChevronUp, CircleDot, Clock, Eye, EyeOff, FlaskConical, Globe2,
+  ArrowLeft, BookOpen, Bookmark, ChevronDown, ChevronRight, ChevronUp, CircleDot, Clock, Eye, EyeOff, FlaskConical, Globe2,
   GraduationCap, Info, MapPin, Orbit, Send, Sparkles, Users, X, type LucideIcon,
 } from 'lucide-react';
 import type { BirthChart } from '@/lib/astrology/proEphemerisCalculator';
@@ -910,12 +910,19 @@ function Cockpit({ verifiedSessionMemberId, helpEnabled }: { verifiedSessionMemb
           {privateChart ? (
             <>
               {dockOpen && (
-                <button type="button" className={cockpit.pinToggle} aria-expanded={!wheelTucked} aria-controls="the-chart-wheel"
-                  aria-label={wheelTucked ? 'Show the wheel' : 'Hide the wheel'}
-                  onClick={() => setWheelTucked((tucked) => !tucked)}>
-                  {wheelTucked ? <ChevronDown size={15} aria-hidden="true" /> : <ChevronUp size={15} aria-hidden="true" />}
-                  <span>{wheelTucked ? 'Show the wheel' : 'Hide the wheel'}</span>
-                </button>
+                // Phone only (CSS): the tools row scrolls away under the conversation, so the way back rides with the pinned wheel.
+                <div className={`${cockpit.pinBar} ${wheelTucked ? '' : cockpit.pinBarOver}`}>
+                  <button type="button" className={cockpit.pinToggle} title="Back to the tools (M)"
+                    onClick={() => { dock?.setOpen(false); bodyRef.current?.scrollIntoView({ block: 'start' }); }}>
+                    <ArrowLeft size={15} aria-hidden="true" /> Tools
+                  </button>
+                  <button type="button" className={cockpit.pinToggle} aria-expanded={!wheelTucked} aria-controls="the-chart-wheel"
+                    aria-label={wheelTucked ? 'Show the wheel' : 'Hide the wheel'}
+                    onClick={() => setWheelTucked((tucked) => !tucked)}>
+                    {wheelTucked ? <ChevronDown size={15} aria-hidden="true" /> : <ChevronUp size={15} aria-hidden="true" />}
+                    <span>{wheelTucked ? 'Show the wheel' : 'Hide the wheel'}</span>
+                  </button>
+                </div>
               )}
               <div className={cockpit.layers} aria-label="Chart layers">
                 <button aria-pressed={showAspects} onClick={() => setShowAspects((s) => !s)}>
