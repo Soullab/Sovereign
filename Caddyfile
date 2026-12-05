@@ -46,7 +46,10 @@
         # Tailscale. The application accepts personal founder/cto/operations member
         # sessions only there and refuses the shared admin password. Every other admin
         # path stays LAN/Tailscale-only.
-        not path /admin/marketing-roadmap /api/admin/marketing-roadmap
+        # Widened 2026-12-05 (founder ruling, Soullab/Sovereign#2422): the marketing team's
+        # workspace, exactly these further paths: the growth panel API, the income model
+        # and the Creative Field. Same contract: personal sessions only, no shared password.
+        not path /admin/marketing-roadmap /api/admin/marketing-roadmap /api/admin/marketing-roadmap/growth /admin/income-model /api/admin/income-model /admin/creative-field /api/admin/creative-field
     }
     handle @r7017_outside_admin {
         respond "Forbidden" 403 {
