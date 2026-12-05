@@ -87,6 +87,12 @@ describe('POST /api/team/reactions/[messageId] — channel boundary', () => {
     expect(mockToggleReaction).not.toHaveBeenCalled();
   });
 
+  it('a deleted message is not reactable: the lookup excludes it; a null body is a 400', async () => {
+    await post(MESSAGE);
+    expect(mockQuery.mock.calls[0][0]).toMatch(/deleted_at IS NULL/);
+    expect((await post(MESSAGE, 'null')).status).toBe(400);
+  });
+
   it('a malformed message id → 404 before any query', async () => {
     expect((await post('not-a-uuid')).status).toBe(404);
     expect(mockQuery).not.toHaveBeenCalled();

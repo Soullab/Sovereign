@@ -25,7 +25,7 @@ export async function POST(
     return NextResponse.json({ error: 'Not found' }, { status: 404 });
   }
   const body = await request.json().catch(() => ({}));
-  const { emoji } = body;
+  const emoji = body?.emoji;
 
   if (!emoji || !ALLOWED_EMOJI.has(emoji)) {
     return NextResponse.json({ error: 'Invalid emoji' }, { status: 400 });
@@ -37,7 +37,7 @@ export async function POST(
   // (fix unit F6). An unknown message and a message the caller may not reach
   // answer identically, so the route does not confirm that a message exists.
   const msg = await query<{ channel_id: string }>(
-    `SELECT channel_id FROM team_messages WHERE id = $1`,
+    `SELECT channel_id FROM team_messages WHERE id = $1 AND deleted_at IS NULL`,
     [messageId]
   );
   const channelId = msg.rows[0]?.channel_id;
