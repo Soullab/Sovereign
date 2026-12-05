@@ -79,9 +79,19 @@ describe('GET /api/admin/income-model', () => {
     expect(body.scenarios).toEqual([]);
     expect(body.actuals.windowDays).toBe(30);
     expect(body.canEdit).toBe(true);
+  });
 
+  it('refuses the shared password even for reading, like the roadmap (LCC-1)', async () => {
     mockCheck.mockResolvedValue(PASSWORD);
-    expect((await (await GET(new NextRequest(URL))).json()).canEdit).toBe(false);
+    const res = await GET(new NextRequest(URL));
+    expect(res.status).toBe(403);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+    expect(mockList).not.toHaveBeenCalled();
+    expect(mockActuals).not.toHaveBeenCalled();
+    const body = await res.json();
+    expect(body.scenarios).toBeUndefined();
+    expect(body.actuals).toBeUndefined();
+    expect(body.presets).toBeUndefined();
   });
 
   it('still serves the model when actuals or scenarios fail', async () => {
