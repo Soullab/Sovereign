@@ -15,7 +15,7 @@ export async function GET(
 
   const { channelId } = await params;
 
-  const access = await requireChannelAccess(channelId, memberId);
+  const access = await requireChannelAccess(channelId, memberId, 'read');
   if (!access.allowed) {
     const status = access.reason === 'not_found' ? 404 : 403;
     return NextResponse.json({ error: access.reason ?? 'Forbidden' }, { status });
@@ -84,7 +84,7 @@ export async function POST(
 
   const { channelId } = await params;
 
-  const access = await requireChannelAccess(channelId, memberId);
+  const access = await requireChannelAccess(channelId, memberId, 'write');
   if (!access.allowed) {
     const status = access.reason === 'not_found' ? 404 : 403;
     return NextResponse.json({ error: access.reason ?? 'Forbidden' }, { status });
