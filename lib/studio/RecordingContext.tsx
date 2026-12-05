@@ -76,6 +76,9 @@ export interface StartSessionConfig {
   clientId?: string;
   // Stricter-sanctuary opt-out: store no client link for this session (spec §4).
   keepLinkPrivate?: boolean;
+  // Session Support (AI participation). Off by default: no live MAIA and no
+  // post-session analysis. Persisted on the audio session so the server enforces it.
+  sessionSupport?: boolean;
 }
 
 export interface AudioLevels {
@@ -96,6 +99,7 @@ interface RecordingContextValue {
   bookingId: string | null;
   container: SessionContainer;
   memoryPolicy: MemoryPolicy;
+  sessionSupport: boolean;
   sessionTitle: string;
 
   // Recording state
@@ -106,6 +110,8 @@ interface RecordingContextValue {
   connectionStatus: ConnectionStatus;
   hasTabAudio: boolean;
   tabAudioError: string | null;
+  // Start/consent/upload failures surfaced to the practitioner (never silent).
+  captureError: string | null;
 
   // Live data
   segments: TranscriptSegment[];
@@ -122,6 +128,7 @@ interface RecordingContextValue {
   sendMaiaPrompt: (text: string) => Promise<LivePromptExchange | null>;
   resetSession: () => void;
   clearTabAudioError: () => void;
+  clearCaptureError: () => void;
 }
 
 const RecordingContext = createContext<RecordingContextValue | null>(null);
@@ -149,6 +156,8 @@ export function RecordingContextProvider({ children }: { children: ReactNode }) 
   const [phase, setPhase] = useState<RecordingPhase>('idle');
   const [container, setContainer] = useState<SessionContainer>('solo');
   const [memoryPolicy, setMemoryPolicy] = useState<MemoryPolicy>('sealed');
+  const [sessionSupport, setSessionSupport] = useState(false);
+  const [captureError, setCaptureError] = useState<string | null>(null);
   const [sessionTitle, setSessionTitle] = useState('');
 
   // Session IDs
@@ -189,6 +198,8 @@ export function RecordingContextProvider({ children }: { children: ReactNode }) 
   const scribeSessionIdRef = useRef<string | null>(null);
   const bookingIdRef = useRef<string | null>(null);
   const containerRef = useRef<SessionContainer>('solo');
+  const memoryPolicyRef = useRef<MemoryPolicy>('sealed');
+  const sessionSupportRef = useRef(false);
   const isRecordingRef = useRef(false);
   const chunkIndexRef = useRef(0);
   const chunkStartTimeRef = useRef(0);
@@ -206,6 +217,8 @@ export function RecordingContextProvider({ children }: { children: ReactNode }) 
   useEffect(() => { scribeSessionIdRef.current = scribeSessionId; }, [scribeSessionId]);
   useEffect(() => { bookingIdRef.current = bookingId; }, [bookingId]);
   useEffect(() => { containerRef.current = container; }, [container]);
+  useEffect(() => { memoryPolicyRef.current = memoryPolicy; }, [memoryPolicy]);
+  useEffect(() => { sessionSupportRef.current = sessionSupport; }, [sessionSupport]);
 
   // Register capture handle so we can identify the Session Room tab inside the
   // getDisplayMedia picker result. Experimental API — feature-detect and silently
@@ -444,6 +457,8 @@ export function RecordingContextProvider({ children }: { children: ReactNode }) 
 
   const startSession = useCallback(async (config: StartSessionConfig) => {
     const title = config.title?.trim() || `Session — ${new Date().toLocaleDateString()}`;
+    const supportOn = config.sessionSupport === true;
+    setCaptureError(null);
 
     try {
       // 1. Create scribe session
@@ -460,17 +475,24 @@ export function RecordingContextProvider({ children }: { children: ReactNode }) 
       });
       const scribeData = await scribeResp.json();
       if (!scribeData.success || !scribeData.session?.id) {
-        console.error('[RecordingContext] Failed to create scribe session:', scribeData);
+        console.error('[RecordingContext] Failed to create scribe session:', scribeData?.code ?? scribeResp.status);
+        setCaptureError('The session could not be created. Nothing was recorded.');
         return;
       }
       const newScribeSessionId = scribeData.session.id;
 
-      // 2. Confirm consent
-      await apiFetch('/api/scribe/consent', {
+      // 2. Confirm consent — capture must not begin unless the server recorded it.
+      const consentResp = await apiFetch('/api/scribe/consent', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ sessionId: newScribeSessionId, confirmed: true, method: 'tap' }),
       });
+      const consentData = await consentResp.json().catch(() => null);
+      if (!consentResp.ok || !consentData?.success || consentData?.consentStatus !== 'confirmed') {
+        console.error('[RecordingContext] Consent not recorded; capture not started:', consentResp.status);
+        setCaptureError('Consent could not be recorded, so recording did not start. Nothing was captured.');
+        return;
+      }
 
       // 3. Create supervision/audio session
       const response = await apiFetch('/api/supervision/session/start', {
@@ -485,19 +507,43 @@ export function RecordingContextProvider({ children }: { children: ReactNode }) 
             container: config.container,
             scribeSessionId: newScribeSessionId,
             hasTabAudio: config.captureTabAudio ?? false,
+            sessionSupport: supportOn,
+            memoryPolicy: config.memoryPolicy,
           },
         }),
       });
       const data = await response.json();
       if (!data.success || !data.session?.id) {
-        console.error('[RecordingContext] Failed to create audio session:', data);
+        console.error('[RecordingContext] Failed to create audio session:', response.status);
+        setCaptureError('The recording session could not be started. Nothing was recorded.');
         return;
       }
 
       const audioSessionId = data.session.id;
 
-      // 4. Setup audio capture
-      const recorder = await setupAudioCapture(config.captureTabAudio ?? false);
+      // 4. Setup audio capture. If the microphone is refused, close the two
+      // sessions just opened (no audio was captured) and say so — never leave
+      // an active, consented session behind a silent failure.
+      let recorder: MediaRecorder;
+      try {
+        recorder = await setupAudioCapture(config.captureTabAudio ?? false);
+      } catch (captureErr) {
+        console.error('[RecordingContext] Audio capture unavailable:', (captureErr as Error)?.name ?? captureErr);
+        setCaptureError('Microphone access was not available, so recording did not start. Nothing was captured.');
+        await Promise.allSettled([
+          apiFetch('/api/supervision/session/stop', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ sessionId: audioSessionId, triggerAnalysis: false }),
+          }),
+          apiFetch('/api/scribe/stop', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ sessionId: newScribeSessionId }),
+          }),
+        ]);
+        return;
+      }
 
       // 5. Wire chunk handler
       chunkIndexRef.current = 0;
@@ -548,15 +594,23 @@ export function RecordingContextProvider({ children }: { children: ReactNode }) 
         formData.append('startMs', String(startMs));
         formData.append('endMs', String(endMs));
         formData.append('speaker', 'Speaker 1');
-        formData.append('chunkIndex', String(idx));
 
         try {
-          await apiFetch('/api/supervision/transcript/stream', {
+          const uploadResp = await apiFetch('/api/supervision/transcript/stream', {
             method: 'POST',
             body: formData,
           });
+          if (!uploadResp.ok) {
+            console.error(`[RecordingContext] Chunk #${idx} rejected: HTTP ${uploadResp.status}`);
+            setCaptureError(
+              uploadResp.status === 410
+                ? 'Transcription is not enabled on this server. Audio is not being saved or transcribed.'
+                : `Audio is not being saved (server returned ${uploadResp.status}). Transcription may be incomplete.`,
+            );
+          }
         } catch (err) {
           console.error(`[RecordingContext] Chunk #${idx} upload failed:`, err);
+          setCaptureError('Audio could not reach the server. Transcription may be incomplete.');
         }
       };
 
@@ -569,6 +623,7 @@ export function RecordingContextProvider({ children }: { children: ReactNode }) 
       setBookingId(config.bookingId || null);
       setContainer(config.container);
       setMemoryPolicy(config.memoryPolicy);
+      setSessionSupport(supportOn);
       setSessionTitle(title);
       setSegments([]);
       setInsights([]);
@@ -638,7 +693,9 @@ export function RecordingContextProvider({ children }: { children: ReactNode }) 
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           sessionId: sid,
-          triggerAnalysis: true,
+          // Session Support Off ⇒ no post-session AI analysis. The server also
+          // enforces this from the session's stored metadata.
+          triggerAnalysis: sessionSupportRef.current,
           totalDurationMs: duration * 1000,
         }),
       });
@@ -666,6 +723,9 @@ export function RecordingContextProvider({ children }: { children: ReactNode }) 
     const currentContainer = containerRef.current;
     const currentScribeSessionId = scribeSessionIdRef.current;
     if (currentContainer === 'practitioner' && currentBookingId && currentScribeSessionId) {
+      // Sealed: mark the booking completed and linked, but write no derived
+      // session content (marker types, counts) into practitioner notes.
+      const sealed = memoryPolicyRef.current === 'sealed';
       try {
         const segCount = segments.length;
         const markerCount = markers.length;
@@ -686,7 +746,7 @@ export function RecordingContextProvider({ children }: { children: ReactNode }) 
           body: JSON.stringify({
             id: currentBookingId,
             status: 'completed',
-            practitionerNotes: summary,
+            ...(sealed ? {} : { practitionerNotes: summary }),
             scribeSessionId: currentScribeSessionId,
           }),
         });
@@ -738,10 +798,13 @@ export function RecordingContextProvider({ children }: { children: ReactNode }) 
     setMarkers([]);
     setMaiaExchanges([]);
     setTabAudioError(null);
+    setCaptureError(null);
+    setSessionSupport(false);
     setPhase('idle');
   }, []);
 
   const clearTabAudioError = useCallback(() => setTabAudioError(null), []);
+  const clearCaptureError = useCallback(() => setCaptureError(null), []);
 
   // ── Markers ─────────────────────────────────────────────────────────────
 
@@ -783,6 +846,8 @@ export function RecordingContextProvider({ children }: { children: ReactNode }) 
 
   const sendMaiaPrompt = useCallback(async (text: string): Promise<LivePromptExchange | null> => {
     if (!text.trim() || !scribeSessionIdRef.current) return null;
+    // Session Support Off ⇒ no live MAIA. (Server enforces this too.)
+    if (!sessionSupportRef.current) return null;
     const tsMs = Date.now() - startTimeRef.current;
 
     try {
@@ -821,6 +886,7 @@ export function RecordingContextProvider({ children }: { children: ReactNode }) 
     bookingId,
     container,
     memoryPolicy,
+    sessionSupport,
     sessionTitle,
     isRecording,
     isPaused,
@@ -829,6 +895,7 @@ export function RecordingContextProvider({ children }: { children: ReactNode }) 
     connectionStatus,
     hasTabAudio,
     tabAudioError,
+    captureError,
     segments,
     insights,
     markers,
@@ -841,6 +908,7 @@ export function RecordingContextProvider({ children }: { children: ReactNode }) 
     sendMaiaPrompt,
     resetSession,
     clearTabAudioError,
+    clearCaptureError,
   };
 
   return (
