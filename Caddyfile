@@ -93,6 +93,50 @@
         }
     }
 
+    # S1-W0 · Launch containment (#717, #1983). Legacy API routes with no caller in
+    # the current app, held pending security review. Each path is listed exactly
+    # (plus its trailing-slash form) so a live sibling route is never caught; the
+    # two wildcards cover families whose every route has no caller.
+    # RETIRE WHEN: a route is deleted, or resolves its member from the session and
+    # has an access-matrix rule, or ACCESS_CONTROL_MODE=strict is in force (#1877).
+    @s1_launch_containment {
+        path /api/auth/dev-login /api/auth/dev-login/
+        path /api/auth/google/calendars/*
+        path /api/bardic/capture-episode /api/bardic/capture-episode/
+        path /api/connectors/caldav/events /api/connectors/caldav/events/
+        path /api/connectors/list /api/connectors/list/
+        path /api/connectors/obsidian/export /api/connectors/obsidian/export/
+        path /api/consciousness/memory/*
+        path /api/consciousness/patterns/reflections /api/consciousness/patterns/reflections/
+        path /api/consciousness/symbolic /api/consciousness/symbolic/
+        path /api/consciousness/ceremonial /api/consciousness/ceremonial/
+        path /api/consciousness/collective /api/consciousness/collective/
+        path /api/consciousness/transpersonal /api/consciousness/transpersonal/
+        path /api/creativity/stats /api/creativity/stats/
+        path /api/creativity/streak /api/creativity/streak/
+        path /api/debug/symbolic-telemetry /api/debug/symbolic-telemetry/
+        path /api/empowerment/orchestrate /api/empowerment/orchestrate/
+        path /api/field/update /api/field/update/
+        path /api/maia/memory-enhanced-response /api/maia/memory-enhanced-response/
+        path /api/maia/memory/resonance /api/maia/memory/resonance/
+        path /api/maia/session/process /api/maia/session/process/
+        path /api/members/preferred-name /api/members/preferred-name/
+        path /api/memory/patterns/list /api/memory/patterns/list/
+        path /api/oracle/memory /api/oracle/memory/
+        path /api/oracle/trust /api/oracle/trust/
+        path /api/premium-storage/backup/list /api/premium-storage/backup/list/
+        path /api/premium-storage/backup/restore /api/premium-storage/backup/restore/
+        path /api/premium-storage/conversation /api/premium-storage/conversation/
+        path /api/premium-storage/init /api/premium-storage/init/
+        path /api/premium-storage/journey /api/premium-storage/journey/
+        path /api/rlm/process /api/rlm/process/
+    }
+    handle @s1_launch_containment {
+        respond "Endpoint disabled" 403 {
+            close
+        }
+    }
+
     # 04C · /api/stellium/clients/* DELETE — authorizes on a caller-supplied
     # ?practitionerId= with no session resolution, then permanently deletes a
     # client record belonging to a practitioner (third-party PII; 13 rows in
