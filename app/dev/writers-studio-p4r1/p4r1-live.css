@@ -5413,6 +5413,12 @@
    One rule set for every width above a phone; phones (<=720px) keep their stacked order, page first. */
 .p4r1-root .fr-maia:has([data-write-conversation-beside='true']) [data-p4r1-maia-relationship]{display:none}
 .p4r1-root .fr-maia:has([data-write-conversation-beside='true']) .fr-foot{display:none}
+/* While a conversation sits beside the page, the MAIA footer line is hidden, and with it the room it kept clear of the
+   site's floating "Report a bug" button (full-redesign-review.css, `.fr-foot`). The composer then ran to the bottom of
+   the panel and the button covered "Send" (walk 2026-12-03 item 6; measured 2026-12-04 at 1440x900: Send 1357-1412 x
+   855-887, the button 1301-1424 x 850-884). Keep room clear here: 52px, because 46px left Send's foot touching the
+   button's top by a pixel. */
+.p4r1-root .fr-maia:has([data-write-conversation-beside='true']) .fr-mbody{padding-bottom:52px}
 .p4r1-root .fr-maia [data-write-letter='true'][data-letter-yields='true'] > :not([data-write-letter-toggle]){display:none}
 .p4r1-root .fr-maia [data-write-letter='true'][data-letter-yields='false'] > [data-write-letter-toggle] ~ *{max-height:40vh;overflow:auto}
 @media(min-width:721px){
@@ -5427,3 +5433,7 @@
   .p4r1-root .fr-maia:has([data-write-conversation-beside='true']) .fr-maia-name span{display:none}
   .p4r1-root .fr-maia:has([data-write-conversation-beside='true']) .fr-mbody{padding-top:10px}
 }
+
+/* The continuing-thread card's heading is a sentence, not a title: it wraps. On one line it was cut off with an ellipsis
+   at the MAIA panel's default width, so the writer could not read it (walk 2026-12-04). */
+.p4r1-root .p4r1-maia-relationship .p4r1-context-head strong{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}

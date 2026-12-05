@@ -31,9 +31,19 @@ function bad(message: string, status = 400) {
   return NextResponse.json({ error: message }, { status, headers: NO_STORE });
 }
 
+/**
+ * LCC-1 (#2422): reading follows the same rule as the marketing roadmap
+ * (app/api/admin/marketing-roadmap/route.ts). Saved scenarios and actuals are read by a
+ * named person or not at all: the shared admin password identifies no one.
+ */
+function sharedPasswordRefused() {
+  return bad('Sign in with your own founder, CTO or operations account. The shared admin password is not accepted here.', 403);
+}
+
 export async function GET(req: NextRequest) {
   const auth = await checkAdminAuth(req, INCOME_MODEL_ROLES);
   if (!auth.authed) return adminUnauthorized();
+  if (auth.via !== 'member' || !auth.memberId) return sharedPasswordRefused();
 
   let scenarios: Scenario[] | null = null;
   let scenariosError: string | null = null;

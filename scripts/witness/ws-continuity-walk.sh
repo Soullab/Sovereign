@@ -105,7 +105,21 @@ for i, (h, b) in enumerate(chapters):
     sql.append(f"WITH src AS (INSERT INTO manuscript_sections(manuscript_id,position,heading,body,heading_depth,heading_signal) VALUES ('{ms}',{i+1},'{q(h)}','{q(b)}',{depth(raw[i])}) RETURNING id) "
                f"INSERT INTO manuscript_draft_sections(draft_id,position,text,source_section_id) SELECT '{dr}',{i+1},'{q(h + chr(10) + chr(10) + b)}',id FROM src;")
 content = "".join(h + "\n\n" + b for h, b in chapters)
-sql.append(f"UPDATE manuscript_working_drafts SET content='{q(content)}', section_addressable_at=NOW() WHERE id='{dr}';")
+sql.append(f"UPDATE manuscript_working_drafts SET content='{q(content)}', section_addressable_at=NOW(), revision_count=1 WHERE id='{dr}';")
+# Every real way a draft is born writes its first revision in the same transaction and counts it (revision_count = 1):
+# manuscripts/blank/route.ts, manuscripts/[id]/draft/route.ts (import), living-works/[id]/start-writing/route.ts.
+# ⚠️ revision_count must be 1 with it: every later save writes revision_number = revision_count + 1, and with the count
+# left at 0 the first checkpointed save in a walk would write revision 1 again and be rolled back (review 2026-12-04).
+# This seed did neither, so the Studio could not establish the draft and MAIA's column opened with
+# "I can't establish your current draft" twice, which no writer with a real draft is shown (walks 2026-12-03, 2026-12-04).
+# The partition is the sections in order, in code points, exactly as partitionFromSections writes it.
+sql.append(f"""INSERT INTO working_draft_revisions(draft_id, revision_number, content, saved_by, note, section_partition)
+SELECT d.id, 1, d.content, d.member_id, 'Walk harness seed',
+  (SELECT jsonb_agg(jsonb_build_object('sectionId', s.id, 'start', s.st, 'end', s.st + s.len) ORDER BY s.position)
+     FROM (SELECT id, position, length(text) AS len,
+                  COALESCE(SUM(length(text)) OVER (ORDER BY position ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING), 0) AS st
+             FROM manuscript_draft_sections WHERE draft_id = d.id) s)
+  FROM manuscript_working_drafts d WHERE d.id = '{dr}';""")
 for s in sql:
     r = subprocess.run([psql,'-X','-q','-h','127.0.0.1','-p',port,'-U','fictional','-d','walk_fictional','-v','ON_ERROR_STOP=1','-c',s], capture_output=True, text=True)
     if r.returncode:
