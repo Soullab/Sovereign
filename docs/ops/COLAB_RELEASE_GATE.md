@@ -104,8 +104,15 @@ Six checks, closing gaps #1896 step 2 named and v2 did not cover.
   It is reported as information. Failing on it would make erasing an account block every deploy.
 
 **Counts.** The verifier now runs 6 more checks: 35 on the harness's synthetic schema, 38 in production while the beta
-journey table is present. **The deploy floor is unchanged at 29.** Raising it is a founder ruling and is not made here; until
-it is raised, up to 9 checks could disappear without tripping the floor.
+journey table is present.
+
+**Floor raised to 38 (2026-12-05, founder ruling recorded on #1896).** It was left at 29 when the checks merged, because the
+deploy gate runs the verifier from the *running* image and that image did not yet carry section 7. After the cutover to
+`9fdf339a8`, production ran `38 passed · 0 failed · 0 warned`, and the floor was raised in its own change. Consequences:
+a deploy is now blocked if any one check disappears; and because 38 is the production count, a deploy is also blocked
+if the beta journey table is removed, until the floor is lowered by a recorded founder decision. A rollback to an image
+older than `9fdf339a8` leaves a running verifier that reports 32, so the next deploy from it needs `MIN_COLAB_CHECKS`
+set explicitly for that one run.
 
 **Proof.** `harness.py`: baseline `35 passed · 0 failed · 0 warned`; 45 defeat fixtures (D38–D45 are new), 3 positive
 fixtures, 14 gate mutants (M10–M14 are new). The baseline carries an expired invitation that is wrong in every way and a
