@@ -538,7 +538,10 @@ export default function IncomeModelAdminPage() {
                         Save changes to “{activeScenario.name}”
                       </button>
                     )}
-                    {activeScenario && !confirmDelete && (
+                    {activeScenario && !founderView && (
+                      <span className="text-xs text-white/40">Only the founder can delete saved scenarios.</span>
+                    )}
+                    {activeScenario && founderView && !confirmDelete && (
                       <button
                         type="button"
                         disabled={!payload.canEdit || busy}
@@ -549,7 +552,7 @@ export default function IncomeModelAdminPage() {
                         Delete
                       </button>
                     )}
-                    {activeScenario && confirmDelete && (
+                    {activeScenario && founderView && confirmDelete && (
                       <span className="flex items-center gap-2 text-xs">
                         <span className="text-white/60">Delete “{activeScenario.name}” for everyone?</span>
                         <button type="button" disabled={busy} onClick={() => void remove()} className="rounded-lg bg-rose-400/80 px-3 py-1.5 font-medium text-[#0d1117]">

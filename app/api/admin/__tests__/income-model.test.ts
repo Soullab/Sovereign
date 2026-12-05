@@ -205,14 +205,12 @@ describe('writes', () => {
     },
   );
 
-  it('remove founder figures from the 409 current copy and the delete reply for the team', async () => {
+  it('remove founder figures from the 409 current copy for the team', async () => {
     mockCheck.mockResolvedValue(MEMBER);
     mockUpdate.mockResolvedValue({ ok: false, reason: 'conflict', current: scenario() });
     const conflict = await (await PUT(send('PUT', { id: ID, expectedVersion: 'v1', name: 'P', inputs: INPUTS }))).json();
     expect(hasNoFounderFigures(conflict.current.inputs)).toBe(true);
-    mockDelete.mockResolvedValue({ ok: true, scenario: scenario() });
-    const gone = await (await DELETE(send('DELETE', { id: ID, expectedVersion: 'v2' }))).json();
-    expect(hasNoFounderFigures(gone.scenario.inputs)).toBe(true);
+    // Delete is founder-only now; see the delete block below.
   });
 
   it.each([
@@ -244,29 +242,31 @@ describe('writes', () => {
   });
 
   it('report a missing scenario as 404 on delete', async () => {
-    mockCheck.mockResolvedValue(MEMBER);
+    mockCheck.mockResolvedValue(FOUNDER);
     mockDelete.mockResolvedValue({ ok: false, reason: 'not_found' });
     expect((await DELETE(send('DELETE', { id: ID, expectedVersion: 'v1' }))).status).toBe(404);
   });
 });
 
-describe('delete (LCC-2, least privilege)', () => {
-  it.each([['operations', MEMBER, true], ['cto', CTO, true], ['founder', FOUNDER, false]])(
-    'by %s protects founder figures = %s',
-    async (_role, who, protect) => {
+describe('delete (founder only, ruling 2026-12-05)', () => {
+  it.each([['operations', MEMBER], ['cto', CTO]])(
+    'refuses %s with one message for every scenario, before any lookup',
+    async (_role, who) => {
       mockCheck.mockResolvedValue(who);
-      mockDelete.mockResolvedValue({ ok: true, scenario: scenario() });
-      await DELETE(send('DELETE', { id: ID, expectedVersion: 'v1' }));
-      expect(mockDelete.mock.calls[0][3]).toEqual({ protectFounderFinance: protect });
+      const res = await DELETE(send('DELETE', { id: ID, expectedVersion: 'v1' }));
+      expect(res.status).toBe(403);
+      expect(res.headers.get('cache-control')).toBe('no-store');
+      expect((await res.json()).error).toBe('Only the founder can delete saved scenarios.');
+      expect(mockDelete).not.toHaveBeenCalled();
     },
   );
 
-  it('reports a refused delete as 403 with a plain reason', async () => {
-    mockCheck.mockResolvedValue(MEMBER);
-    mockDelete.mockResolvedValue({ ok: false, reason: 'founder_only' });
+  it('lets the founder delete any scenario', async () => {
+    mockCheck.mockResolvedValue(FOUNDER);
+    mockDelete.mockResolvedValue({ ok: true, scenario: scenario() });
     const res = await DELETE(send('DELETE', { id: ID, expectedVersion: 'v1' }));
-    expect(res.status).toBe(403);
-    expect((await res.json()).error).toMatch(/only the founder can delete/);
+    expect(res.status).toBe(200);
+    expect(mockDelete.mock.calls[0][3]).toEqual({ protectFounderFinance: false });
   });
 });
 

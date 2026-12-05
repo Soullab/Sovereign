@@ -202,17 +202,22 @@ export async function PUT(req: NextRequest) {
   }
 }
 
-/** Delete a scenario: { id, expectedVersion }. Soft delete. */
+/**
+ * Delete a scenario: { id, expectedVersion }. Soft delete. Founder only (founder
+ * ruling, 2026-12-05, "Yes, founder only"): one refusal for every scenario, so a
+ * refusal never reveals which scenarios hold the founder's figures.
+ */
 export async function DELETE(req: NextRequest) {
   const w = await writer(req);
   if ('error' in w) return w.error;
+  if (!w.founderFinance) return bad('Only the founder can delete saved scenarios.', 403);
   const body = await readBody(req);
   if (!body) return bad('Body must be JSON.');
   if (typeof body.id !== 'string' || !UUID_RE.test(body.id)) return bad('id must be a scenario id.');
   if (typeof body.expectedVersion !== 'string') return bad('expectedVersion must be the version you last saw.');
   try {
     const result = await deleteScenario(body.id, body.expectedVersion, w.actor, {
-      protectFounderFinance: !w.founderFinance,
+      protectFounderFinance: false, // only the founder reaches this line
     });
     return respond(result, w.founderFinance);
   } catch (err) {
