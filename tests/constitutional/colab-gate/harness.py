@@ -17,7 +17,7 @@ env_out = subprocess.run(["docker","inspect",CONT,"--format","{{range .Config.En
 PW = re.search(r"^POSTGRES_PASSWORD=(.*)$", env_out, re.M).group(1)
 DB = "colab_gate_test"
 GATE = sys.argv[1] if len(sys.argv) > 1 else "scripts/verify-constitution-colab.ts"
-EXPECTED_BASELINE = "29 passed · 0 failed · 0 warned"
+EXPECTED_BASELINE = "35 passed · 0 failed · 0 warned"
 
 def psql(sql, db=DB, check=True):
     r = subprocess.run(["docker","exec","-i","-e","PGPASSWORD="+PW,CONT,"psql","-U","postgres","-d",db,"-v","ON_ERROR_STOP=1","-q","-At"],input=sql,capture_output=True,text=True)
@@ -38,8 +38,11 @@ CREATE TABLE team_channels(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), team_i
 CREATE TABLE team_channel_members(channel_id uuid REFERENCES team_channels(id), member_id uuid REFERENCES members(id));
 CREATE TABLE practitioner_clients(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), practitioner_id uuid REFERENCES practitioners(id));
 CREATE TABLE practitioner_client_notes(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), practitioner_id uuid REFERENCES practitioners(id), client_id uuid REFERENCES practitioner_clients(id), content_enc bytea, content_enc_meta jsonb);
+CREATE TABLE team_invites(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), invited_by uuid REFERENCES members(id), role text, team_id uuid REFERENCES studio_teams(id), accepted_at timestamptz, expires_at timestamptz NOT NULL DEFAULT NOW() + INTERVAL '7 days');
+CREATE TABLE studio_decisions(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), source_channel_id uuid REFERENCES team_channels(id), captured_by_member_id uuid REFERENCES members(id));
+CREATE TABLE studio_tasks(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), member_id uuid REFERENCES members(id), source_channel_id uuid REFERENCES team_channels(id));
 """
-TABLES = "practitioner_client_notes,practitioner_clients,team_channel_members,team_channels,team_dm_members,team_dm_threads,sessions,member_memory_atoms,practitioner_files,practitioners,studio_team_members,studio_teams,members"
+TABLES = "studio_tasks,studio_decisions,team_invites,practitioner_client_notes,practitioner_clients,team_channel_members,team_channels,team_dm_members,team_dm_threads,sessions,member_memory_atoms,practitioner_files,practitioners,studio_team_members,studio_teams,members"
 
 LEG = "'Legacy anchor retained after founder-authorized Co-Lab reboot; not an active workspace.'"
 BASE = f"""
@@ -69,6 +72,15 @@ INSERT INTO team_dm_members(dm_thread_id,member_id) SELECT d.id,m.id FROM team_d
 INSERT INTO member_memory_atoms(member_id,memory_scope,team_id) SELECT m.id,'colab',t.id FROM members m, studio_teams t WHERE m.username='Pat' AND t.name LIKE '%Old A%';
 INSERT INTO sessions(practitioner_id,team_id) SELECT p.id,t.id FROM practitioners p JOIN members m ON m.id=p.member_id, studio_teams t WHERE m.username='Kelly' AND t.name LIKE '%Old A%';
 INSERT INTO practitioner_files(practitioner_id,file_scope,team_id) SELECT p.id,'colab',t.id FROM practitioners p JOIN members m ON m.id=p.member_id, studio_teams t WHERE m.username='Jondi' AND t.name LIKE '%Old B%';
+-- section 7 positive controls: an open, well-formed invitation; a decision and a task by members of the channel's Co-Lab (must PASS)
+INSERT INTO team_invites(invited_by,role,team_id) SELECT m.id,'member',t.id FROM members m, studio_teams t WHERE m.username='Kelly' AND t.name='Soullab Founding Circle';
+INSERT INTO studio_decisions(source_channel_id,captured_by_member_id) SELECT c.id,m.id FROM team_channels c JOIN studio_teams t ON t.id=c.team_id, members m WHERE t.name='Soullab Founding Circle' AND m.username='Pat';
+INSERT INTO studio_tasks(member_id,source_channel_id) SELECT m.id,c.id FROM team_channels c JOIN studio_teams t ON t.id=c.team_id, members m WHERE t.name='Soullab Founding Circle' AND m.username='Jondi';
+-- section 7 history that must NOT be asserted: an EXPIRED invitation that is wrong in every way, a SPENT one with no team, a decision whose capturer was removed, a task with no channel
+INSERT INTO team_invites(invited_by,role,team_id,expires_at) SELECT m.id,'admin',t.id,NOW() - INTERVAL '1 day' FROM members m, studio_teams t WHERE m.username='Pat' AND t.name LIKE '%Old A%';
+INSERT INTO team_invites(invited_by,role,team_id,accepted_at) SELECT m.id,'member',NULL,NOW() FROM members m WHERE m.username='Kelly';
+INSERT INTO studio_decisions(source_channel_id,captured_by_member_id) SELECT c.id,NULL FROM team_channels c JOIN studio_teams t ON t.id=c.team_id WHERE t.name='Soullab Founding Circle';
+INSERT INTO studio_tasks(member_id,source_channel_id) SELECT id,NULL FROM members WHERE username='Pat';
 """
 
 def reset():
@@ -148,6 +160,23 @@ DEFEATS = [
   "INSERT INTO member_memory_atoms(member_id,memory_scope,team_id) SELECT m.id,'colab',t.id FROM members m, studio_teams t WHERE m.username='Pat' AND t.name='Soullab Founding Circle'; DELETE FROM studio_team_members WHERE member_id=(SELECT id FROM members WHERE username='Pat') AND team_id=(SELECT id FROM studio_teams WHERE name='Soullab Founding Circle');", 1, "colab-scope atom(s) sit on an active Co-Lab"),
  ("D37 DEPARTURE: Pat leaves the Founding Circle but remains a channel member there",
   "DELETE FROM studio_team_members WHERE member_id=(SELECT id FROM members WHERE username='Pat') AND team_id=(SELECT id FROM studio_teams WHERE name='Soullab Founding Circle');", 1, "channel member(s) are not members"),
+ # --- section 7 (2026-12-05, #1896 step 2): open invitations; decisions and tasks captured from a channel ---
+ ("D38 an open invitation that names no Co-Lab",
+  "INSERT INTO team_invites(invited_by,role,team_id) SELECT id,'member',NULL FROM members WHERE username='Kelly';", 1, "open invitation(s) name no Co-Lab"),
+ ("D39 an open invitation into a legacy anchor",
+  "INSERT INTO team_invites(invited_by,role,team_id) SELECT m.id,'member',t.id FROM members m, studio_teams t WHERE m.username='Kelly' AND t.name LIKE '%Old A%';", 1, "open invitation(s) lead into a legacy anchor"),
+ ("D40 an open invitation that would create an 'admin'",
+  "INSERT INTO team_invites(invited_by,role,team_id) SELECT m.id,'admin',t.id FROM members m, studio_teams t WHERE m.username='Kelly' AND t.name='Soullab Founding Circle';", 1, "carry a role other than 'member'"),
+ ("D41 an open invitation with a NULL role",
+  "INSERT INTO team_invites(invited_by,role,team_id) SELECT m.id,NULL,t.id FROM members m, studio_teams t WHERE m.username='Kelly' AND t.name='Soullab Founding Circle';", 1, "carry a role other than 'member'"),
+ ("D42 an open invitation issued by someone outside the Co-Lab",
+  "INSERT INTO team_invites(invited_by,role,team_id) SELECT m.id,'member',t.id FROM members m, studio_teams t WHERE m.username='Pat' AND t.name='Jondi''s Co-Lab';", 1, "issued by someone who may not invite"),
+ ("D43 an open invitation issued by a plain member",
+  "INSERT INTO team_invites(invited_by,role,team_id) SELECT m.id,'member',t.id FROM members m, studio_teams t WHERE m.username='Pat' AND t.name='Soullab Founding Circle';", 1, "issued by someone who may not invite"),
+ ("D44 a channel decision captured by a non-member of the channel's Co-Lab",
+  "INSERT INTO studio_decisions(source_channel_id,captured_by_member_id) SELECT c.id,m.id FROM team_channels c JOIN studio_teams t ON t.id=c.team_id, members m WHERE t.name='Team Soullab' AND m.username='Pat';", 1, "captured by someone outside the channel's Co-Lab"),
+ ("D45 a channel task belonging to a non-member of the channel's Co-Lab",
+  "INSERT INTO studio_tasks(member_id,source_channel_id) SELECT m.id,c.id FROM team_channels c JOIN studio_teams t ON t.id=c.team_id, members m WHERE t.name='Team Soullab' AND m.username='Pat';", 1, "channel task(s) belong to someone outside"),
 ]
 # Positive fixtures: must still PASS (the gate must not fail for the wrong reason)
 POSITIVES = [
@@ -181,6 +210,19 @@ MUTANTS = [
  ("M6 drop the exactly-one-owner check  [fixture D20 must then pass]",
   "if (ownerCounts.length === 0) pass('Every active Co-Lab has exactly one owner');\n  else fail('Active Co-Lab(s) with zero or several owners', ownerCounts.map(r => `${r.name}:${r.n}`).join(', '));", "pass('removed');",
   "INSERT INTO studio_team_members(team_id,member_id,role) " + PAT % ("owner","Jondi''s Co-Lab") + ";"),
+ # --- section 7 mutants ---
+ ("M10 treat every invitation as open (drop the open filter)",
+  "const OPEN_INVITE = `(i.accepted_at IS NULL AND i.expires_at > NOW())`;", "const OPEN_INVITE = `TRUE`;", None),
+ ("M11 fail on any channel decision (drop the membership predicate)",
+  "NOT EXISTS (SELECT 1 FROM studio_team_members x WHERE x.team_id = dc.team_id AND x.member_id = d.captured_by_member_id)", "TRUE", None),
+ ("M12 fail on any channel task (drop the membership predicate)",
+  "NOT EXISTS (SELECT 1 FROM studio_team_members x WHERE x.team_id = kc.team_id AND x.member_id = k.member_id)", "TRUE", None),
+ ("M13 drop the invitation-role check  [fixture D40 must then pass]",
+  """if (inviteRole.length === 0) pass("Every open invitation carries the role 'member'");\n  else fail("Open invitation(s) carry a role other than 'member'", inviteRole.map(r => String(r.role)).join(', '));""", "pass('removed');",
+  "INSERT INTO team_invites(invited_by,role,team_id) SELECT m.id,'admin',t.id FROM members m, studio_teams t WHERE m.username='Kelly' AND t.name='Soullab Founding Circle';"),
+ ("M14 drop the invitation-issuer check  [fixture D43 must then pass]",
+  "if (inviteIssuer === 0) pass('Every open invitation was issued by someone who may still invite into that Co-Lab');\n  else fail(`${inviteIssuer} open invitation(s) were issued by someone who may not invite into that Co-Lab`);", "pass('removed');",
+  "INSERT INTO team_invites(invited_by,role,team_id) SELECT m.id,'member',t.id FROM members m, studio_teams t WHERE m.username='Pat' AND t.name='Soullab Founding Circle';"),
 ]
 
 psql(f"DROP DATABASE IF EXISTS {DB};", db="postgres", check=False)
