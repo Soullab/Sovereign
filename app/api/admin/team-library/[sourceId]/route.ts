@@ -1,0 +1,144 @@
+/**
+ * Team Library — one source (WU-1, Soullab/Sovereign#2422).
+ *
+ * GET   → source detail with chunk count; records a 'read' event.
+ * PATCH → set authority state { authority_state, superseded_by_id? }.
+ *
+ * Founder-only, individual sign-in only, 404 unless TEAM_LIBRARY_ENABLED=1.
+ * See ../route.ts for the access-matrix note.
+ */
+import { NextRequest, NextResponse } from 'next/server';
+
+import { ALL_ADMIN_ROLES, adminUnauthorized, checkAdminAuth } from '@/lib/admin/adminAuth';
+import { checkAuthorityChange } from '@/lib/teamLibrary/authority';
+import { teamLibraryEnabled } from '@/lib/teamLibrary/flag';
+import { applyAuthorityChange, getSource, getSourceSummary, logEvent } from '@/lib/teamLibrary/store';
+
+export const dynamic = 'force-dynamic';
+export const runtime = 'nodejs';
+
+const NO_STORE = { 'Cache-Control': 'no-store' };
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+type Ctx = { params: Promise<{ sourceId: string }> };
+
+function notFound() {
+  return NextResponse.json({ error: 'Not found' }, { status: 404, headers: NO_STORE });
+}
+
+function unauthorized() {
+  const res = adminUnauthorized();
+  res.headers.set('Cache-Control', 'no-store');
+  return res;
+}
+
+function notFounder() {
+  return NextResponse.json({ error: 'The Team Library is founder-only.' }, { status: 403, headers: NO_STORE });
+}
+
+function sharedPasswordRefused() {
+  return NextResponse.json(
+    { error: 'The Team Library requires an individual sign-in; the shared admin password is not accepted.' },
+    { status: 403, headers: NO_STORE },
+  );
+}
+
+async function authorize(req: NextRequest): Promise<{ memberId: string; role: string } | NextResponse> {
+  // Authenticate against every admin role, then authorize here: a signed-in non-founder is
+  // told 403 (known, not permitted) rather than 401 (not signed in).
+  const auth = await checkAdminAuth(req, ALL_ADMIN_ROLES);
+  if (!auth.authed) return unauthorized();
+  if (auth.via !== 'member' || !auth.memberId) return sharedPasswordRefused();
+  if (auth.role !== 'founder') return notFounder();
+  return { memberId: auth.memberId, role: auth.role };
+}
+
+export async function GET(req: NextRequest, { params }: Ctx) {
+  if (!teamLibraryEnabled()) return notFound();
+  const who = await authorize(req);
+  if (who instanceof NextResponse) return who;
+
+  const { sourceId } = await params;
+  if (!UUID.test(sourceId)) return notFound();
+
+  try {
+    const source = await getSource(sourceId);
+    if (!source) return notFound();
+    await logEvent(who.memberId, 'read', sourceId);
+    return NextResponse.json({ source }, { headers: NO_STORE });
+  } catch (error) {
+    console.error('[team-library] detail failed', error instanceof Error ? error.message : error);
+    return NextResponse.json({ error: 'Could not read the source' }, { status: 500, headers: NO_STORE });
+  }
+}
+
+const REFUSAL_MESSAGES: Record<string, string> = {
+  invalid_state: 'Unknown authority state.',
+  not_permitted: 'Only a founder may set this authority state.',
+  successor_required: 'Marking a source superseded requires naming the source that replaces it.',
+  successor_not_allowed: 'A successor may only be named when marking a source superseded.',
+  successor_is_self: 'A source cannot supersede itself.',
+  successor_missing: 'The named successor does not exist.',
+  successor_superseded: 'The named successor is itself superseded.',
+  successor_changed: 'The named successor changed while this request was being applied; please retry.',
+};
+
+export async function PATCH(req: NextRequest, { params }: Ctx) {
+  if (!teamLibraryEnabled()) return notFound();
+  const who = await authorize(req);
+  if (who instanceof NextResponse) return who;
+
+  const { sourceId } = await params;
+  if (!UUID.test(sourceId)) return notFound();
+
+  let body: { authority_state?: unknown; superseded_by_id?: unknown };
+  try {
+    body = await req.json();
+  } catch {
+    return NextResponse.json({ error: 'Expected a JSON body' }, { status: 400, headers: NO_STORE });
+  }
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return NextResponse.json({ error: 'Expected a JSON object' }, { status: 400, headers: NO_STORE });
+  }
+
+  const named = typeof body.superseded_by_id === 'string' && body.superseded_by_id ? body.superseded_by_id : null;
+  if (named && !UUID.test(named)) {
+    return NextResponse.json({ error: REFUSAL_MESSAGES.successor_missing, reason: 'successor_missing' }, { status: 422, headers: NO_STORE });
+  }
+
+  try {
+    const current = await getSourceSummary(sourceId);
+    if (!current) return notFound();
+    const successor = named && named !== sourceId ? await getSourceSummary(named) : null;
+
+    const decision = checkAuthorityChange({
+      actorRole: who.role,
+      sourceId,
+      currentState: current.authority_state,
+      nextState: body.authority_state,
+      supersededById: named,
+      successor,
+    });
+    if (!decision.ok) {
+      const status = decision.reason === 'not_permitted' ? 403 : 422;
+      return NextResponse.json({ error: REFUSAL_MESSAGES[decision.reason], reason: decision.reason }, { status, headers: NO_STORE });
+    }
+
+    const outcome = await applyAuthorityChange({
+      sourceId,
+      state: decision.state,
+      supersededById: decision.supersededById,
+      memberId: who.memberId,
+    });
+    if (outcome === 'not_found') return notFound();
+    if (outcome === 'successor_changed') {
+      return NextResponse.json({ error: REFUSAL_MESSAGES.successor_changed, reason: outcome }, { status: 409, headers: NO_STORE });
+    }
+
+    const source = await getSource(sourceId);
+    return NextResponse.json({ source }, { headers: NO_STORE });
+  } catch (error) {
+    console.error('[team-library] authority change failed', error instanceof Error ? error.message : error);
+    return NextResponse.json({ error: 'Could not change authority' }, { status: 500, headers: NO_STORE });
+  }
+}
