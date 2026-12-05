@@ -7,10 +7,15 @@
  * Tiers (from TIER_STRUCTURE.md):
  * - personal: $12/month or $120/year (Continuity - MAIA remembers)
  * - pro: $35/month or $350/year (Stewardship - serve others)
+ *
+ * Identity (S1-W1): the membership is bound to the VERIFIED SESSION member. The
+ * webhook grants the tier to `metadata.memberId`, so that value must never come
+ * from the request body. A body `memberId` is a claim only and must match.
  */
 
 import { NextRequest, NextResponse } from 'next/server';
 import { getStripe, isStripeConfigured } from '@/lib/stripe/config';
+import { getMemberIdFromRequest } from '@/lib/auth/getMemberFromRequest';
 import type Stripe from 'stripe';
 
 export const dynamic = 'force-dynamic';
@@ -21,7 +26,8 @@ type BillingInterval = 'month' | 'year';
 interface MembershipCheckoutRequest {
   tier: MembershipTier;
   interval?: BillingInterval;
-  memberId: string;
+  /** Claim only — must equal the session member if present. */
+  memberId?: string;
   memberEmail?: string;
   successUrl?: string;
   cancelUrl?: string;
@@ -53,6 +59,31 @@ const MEMBERSHIP_PRICING: Record<MembershipTier, {
 
 export async function POST(request: NextRequest) {
   try {
+    const body: MembershipCheckoutRequest = await request.json();
+    const {
+      tier,
+      interval = 'month',
+      memberId: claimedMemberId,
+      memberEmail,
+      successUrl,
+      cancelUrl,
+    } = body;
+
+    // Identity comes from the verified session only.
+    const memberId = await getMemberIdFromRequest(request);
+    if (!memberId) {
+      return NextResponse.json(
+        { success: false, error: 'Authentication required' },
+        { status: 401 }
+      );
+    }
+    if (claimedMemberId != null && claimedMemberId !== memberId) {
+      return NextResponse.json(
+        { success: false, error: 'identity_mismatch' },
+        { status: 403 }
+      );
+    }
+
     if (!isStripeConfigured()) {
       return NextResponse.json(
         { success: false, error: 'Payment system not configured' },
@@ -60,28 +91,10 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const body: MembershipCheckoutRequest = await request.json();
-    const {
-      tier,
-      interval = 'month',
-      memberId,
-      memberEmail,
-      successUrl,
-      cancelUrl,
-    } = body;
-
     // Validate tier
     if (!tier || !(tier in MEMBERSHIP_PRICING)) {
       return NextResponse.json(
         { success: false, error: 'Invalid membership tier. Use "personal" or "pro".' },
-        { status: 400 }
-      );
-    }
-
-    // Require member ID for database linking
-    if (!memberId) {
-      return NextResponse.json(
-        { success: false, error: 'Member ID is required' },
         { status: 400 }
       );
     }

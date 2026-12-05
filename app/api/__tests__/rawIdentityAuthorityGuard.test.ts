@@ -222,3 +222,68 @@ describe('AUTH-01-D · /api/sovereign/app/maia identity boundary', () => {
     expect(code).not.toMatch(/memberId:\s*userId\b/);
   });
 });
+
+/**
+ * S1-W1 · session start and checkout identity boundary (#717 / #1983).
+ *
+ * These three handlers used to take `memberId` straight from the JSON body. The
+ * membership checkout is the sharpest: the Stripe webhook grants a tier to
+ * `metadata.memberId`. Structural guard (same class as above); handler behaviour is
+ * exercised in `sessionStartCheckoutIdentity.test.ts`.
+ */
+describe('S1-W1 · session start and checkout bind identity to the session', () => {
+  const ROUTES = [
+    'app/api/maia/session/start/route.ts',
+    'app/api/stripe/membership/checkout/route.ts',
+    'app/api/stripe/checkout/route.ts',
+  ];
+
+  for (const rel of ROUTES) {
+    const code = stripComments(readFileSync(path.join(repoRoot, rel), 'utf8'));
+
+    describe(rel, () => {
+      it('resolves the member from the hardened resolver', () => {
+        expect(code).toContain("from '@/lib/auth/getMemberFromRequest'");
+        expect(code).toContain('const memberId = await getMemberIdFromRequest(request)');
+      });
+
+      it('treats the body memberId as a claim and refuses a divergent one (403)', () => {
+        expect(code).toMatch(/memberId:\s*claimedMemberId/);
+        expect(code).toMatch(/claimedMemberId != null && claimedMemberId !== memberId/);
+        expect(code).toContain("'identity_mismatch'");
+        expect(code).toMatch(/status:\s*403/);
+      });
+
+      it('never destructures memberId from the body as identity', () => {
+        // `const { ..., memberId, ... } = body` is the shape that was removed.
+        expect(code).not.toMatch(/\{[^}]*\bmemberId\s*,[^}]*\}\s*=\s*body/);
+        expect(code).not.toMatch(/\{[^}]*\bmemberId\s*\}\s*=\s*body/);
+      });
+    });
+  }
+
+  it('membership checkout requires a session before any Stripe call', () => {
+    const code = stripComments(
+      readFileSync(path.join(repoRoot, 'app/api/stripe/membership/checkout/route.ts'), 'utf8')
+    );
+    const auth = code.indexOf('const memberId = await getMemberIdFromRequest(request)');
+    expect(code).toMatch(/if \(!memberId\)[\s\S]*?status:\s*401/);
+    expect(auth).toBeGreaterThan(-1);
+    expect(auth).toBeLessThan(code.indexOf('stripe.checkout.sessions.create'));
+  });
+
+  it('session start never re-owns a session row held by another member', () => {
+    const code = stripComments(
+      readFileSync(path.join(repoRoot, 'app/api/maia/session/start/route.ts'), 'utf8')
+    );
+    expect(code).toMatch(/WHERE maia_sessions\.member_id IS NULL\s+OR maia_sessions\.member_id = EXCLUDED\.member_id/);
+    expect(code).toContain("'session_not_owned'");
+  });
+
+  it('all three routes are mapped in the access matrix (no permissive unmapped default)', () => {
+    const matrix = readFileSync(path.join(repoRoot, 'config/accessMatrix.ts'), 'utf8');
+    expect(matrix).toMatch(/exact: '\/api\/maia\/session\/start'/);
+    expect(matrix).toMatch(/exact: '\/api\/stripe\/checkout'/);
+    expect(matrix).toMatch(/exact: '\/api\/stripe\/membership\/checkout', minTier: 'free'/);
+  });
+});
