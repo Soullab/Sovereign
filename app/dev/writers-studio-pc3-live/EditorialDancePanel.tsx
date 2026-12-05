@@ -31,6 +31,7 @@ import { createWriterCorrection } from '@/lib/writersStudio/writerCorrectionsCli
 import P4R1VoiceCapture from './P4R1VoiceCapture';
 import { cardBaseFor } from '@/lib/writersStudio/conversationPassage';
 import { TURN_SHOWN_IN_FULL_LIMIT } from '@/lib/writersStudio/wordsHeldInThread';
+import { EARLIER_CONVERSATION_NOTE, EARLIER_CONVERSATION_PASSAGE_LABEL } from '@/lib/writersStudio/earlierConversations';
 
 /** A passage act the writer chose: plain data, so a held act runs with the
  *  panel's current props rather than those from before the gates were met. */
@@ -117,6 +118,8 @@ export interface EditorialDancePanelProps {
    *  first. The writer chooses which to continue (or starts a new one); nothing is chosen
    *  for them, and anything they already asked is held until they do. */
   conversationChoices?: readonly RebuildEditorialThread[];
+  /** The writer reopened this conversation although its words are no longer on the page: read and talk only. */
+  reopenedEarlier?: boolean;
   onChooseConversation?: (threadId: string) => void;
   onStartNewConversation?: () => void;
   /** Plain, writer-facing text when the opening failed (nothing was sent or recorded). */
@@ -972,10 +975,13 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
               ) : (
                 <div className="ws-stage-option-actions">
                   <button type="button" className="is-primary" data-stage-use
-                    disabled={props.busy || Boolean(stageUsing) || !props.onUseVersion || postureBlocksEditorial}
+                    /* ⛔ Reopened earlier conversation: its words are not on the page, so there is nowhere for this
+                       wording to go. Off, with the reason, like every act that cannot be done here. */
+                    disabled={props.busy || Boolean(stageUsing) || !props.onUseVersion || postureBlocksEditorial || props.reopenedEarlier === true}
+                    title={props.reopenedEarlier ? EARLIER_CONVERSATION_NOTE : undefined}
                     onClick={() => void useVersion(version)}>{stageUsing === version.id ? 'Using…' : 'Use it'}</button>
-                  <button type="button" data-stage-change disabled={props.busy || props.revisionsPaused}
-                    title={props.revisionsPaused ? PAUSED_NOTE : undefined}
+                  <button type="button" data-stage-change disabled={props.busy || props.revisionsPaused || props.reopenedEarlier === true}
+                    title={props.revisionsPaused ? PAUSED_NOTE : props.reopenedEarlier ? EARLIER_CONVERSATION_NOTE : undefined}
                     onClick={() => setStageChangeFor(stageChangeFor === version.id ? null : version.id)}>Change it</button>
                   <button type="button" data-stage-talk disabled={props.busy} onClick={talkAbout}>Talk about it</button>
                   {/* WS-DECISION-CONTINUITY: a way to say no. Records nothing by itself; the controller offers (never assumes) to note it. */}
@@ -1009,10 +1015,11 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
       <section className="ws-stage" data-conversation-stage>
         <header className="ws-stage-passage" data-stage-passage>
           <div className="ws-stage-passage-head">
-            <span>The passage we’re working on</span>
+            <span>{props.reopenedEarlier ? EARLIER_CONVERSATION_PASSAGE_LABEL : 'The passage we’re working on'}</span>
             {props.onBackToPage ? <button type="button" onClick={props.onBackToPage}>Back to the page</button> : null}
           </div>
           <p>{props.currentText}</p>
+          {props.reopenedEarlier ? <p className="ws-stage-studio-note" role="note" data-stage-earlier-note>{EARLIER_CONVERSATION_NOTE}</p> : null}
         </header>
 
         <ol className="ws-stage-thread" data-stage-thread aria-label="Your conversation with MAIA about this passage">

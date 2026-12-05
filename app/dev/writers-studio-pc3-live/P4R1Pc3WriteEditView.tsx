@@ -87,6 +87,7 @@ import type { EditorialLatitude } from '@/lib/manuscript/editorialScope/contract
 import type { CurrentPostureRead } from '@/lib/sanctuary/currentClientPosture';
 import type { Appearance } from '@/app/writers-studio/full-redesign/types';
 import { focusPassageShown } from '@/lib/writersStudio/heldPassageContinuity';
+import type { EarlierConversation } from '@/lib/writersStudio/earlierConversations';
 import { resolveEditorialReturnBinding, type A2RelationshipSummary, type EligibleCarrySource } from '@/lib/writersStudio/rebuild/relationshipOrchestration';
 import type { CraftWorkingSaveDraft } from '@/lib/writersStudio/craftSaveContractR1';
 import { teachingQuestion, type TeachingAnchor } from '@/lib/writersStudio/teachingTurn';
@@ -225,6 +226,11 @@ export type P4R1Pc3WriteEditViewProps = {
   onReviseInsight: NonNullable<Parameters<typeof InsightReadings>[0]['onRevise']>;
   onChoosePassage: NonNullable<Parameters<typeof InsightReadings>[0]['onChoosePassage']>;
   onStartFreshConversation?: () => void;
+  /** This chapter's earlier conversations whose words are no longer on the page (`earlierConversations.ts`). */
+  earlierConversations?: readonly EarlierConversation[];
+  onReopenEarlierConversation?: (threadId: string) => void;
+  /** The conversation on the stage is one of those, reopened by the writer: readable, nothing applicable. */
+  reopenedEarlier?: boolean;
   /** Design 1B: open a Develop place for this Work (navigation only). */
   onStudioPlace?: (place: 'develop-overview' | 'editorial-pass') => void;
   onChooseRelationship: (threadId: string) => void;
@@ -1327,7 +1333,9 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
         revisionsPaused={revisionsPaused}
         pendingQuestion={props.pendingEditorialText ?? null}
         manuscriptTitle={props.context.sections.find((s) => s.draftSectionId === props.focusId)?.heading ?? 'this passage'}
-        currentText={currentText}
+        /* A reopened earlier conversation holds no passage: the stage shows what it WAS about, labelled as that. */
+        currentText={props.reopenedEarlier && props.editorialThread ? props.editorialThread.locusText : currentText}
+        reopenedEarlier={props.reopenedEarlier === true}
         sectionBody={currentBody}
         thread={props.editorialThread}
         version={props.suggestedVersion}
@@ -1976,6 +1984,8 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
       stage
       onClose={props.onCloseWorkspace}
       onStartFresh={props.editorialThread ? props.onStartFreshConversation : undefined}
+      earlierConversations={props.earlierConversations ?? []}
+      onReopenEarlier={props.onReopenEarlierConversation}
       onNextPassage={focusNextPassage}
       nextPassageLabel={nextCraft?.label ?? null}
       onAskWhereNext={focusAskWhereNext}
@@ -2046,7 +2056,9 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
           readingId: props.carriedInsight.readingId,
           observationKey: props.carriedInsight.observation.key,
         } : null}
-        currentText={currentText}
+        /* A reopened earlier conversation holds no passage: the stage shows what it WAS about, labelled as that. */
+        currentText={props.reopenedEarlier && props.editorialThread ? props.editorialThread.locusText : currentText}
+        reopenedEarlier={props.reopenedEarlier === true}
         sectionBody={currentBody}
         thread={props.editorialThread}
         version={props.suggestedVersion}

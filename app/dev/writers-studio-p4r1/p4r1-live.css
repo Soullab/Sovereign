@@ -5433,3 +5433,10 @@
   .p4r1-root .fr-maia:has([data-write-conversation-beside='true']) .fr-maia-name span{display:none}
   .p4r1-root .fr-maia:has([data-write-conversation-beside='true']) .fr-mbody{padding-top:10px}
 }
+
+/* Earlier conversations whose words are no longer on the page (lib/writersStudio/earlierConversations.ts). */
+.p4r1-root .p4r1-isolated-earlier{ margin:10px 0 2px; padding-top:10px; border-top:1px solid var(--fr-line, rgba(255,255,255,.12)); display:grid; gap:3px; }
+.p4r1-root .p4r1-isolated-earlier b{ font:600 12px var(--fr-sans-stack); color:var(--fr-title); }
+.p4r1-root .p4r1-isolated-earlier span{ font:400 12px/1.45 var(--fr-sans-stack); color:var(--fr-ink2); }
+.p4r1-root .ws-stage-passage > p.ws-stage-studio-note{ margin-top:10px; padding:8px 10px; border-left:3px solid var(--fr-action); font:400 13px/1.5 var(--fr-sans-stack); color:var(--fr-ink2); white-space:normal; }
+.p4r1-root .p4r1-isolated-more-card > .p4r1-isolated-earlier{ order:2; }
