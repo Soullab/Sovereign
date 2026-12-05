@@ -5,6 +5,8 @@
  * - Inputs, names and ids are validated before anything reaches the store.
  * - Stale versions are refused (409). A failed actuals read doesn't break the page.
  * - Saved scenarios stay out of the founder's own task list.
+ * - LCC-2: the founder's own figures (goal, fixed, invest) reach the founder only;
+ *   a non-founder can neither read nor change them.
  */
 import { describe, it, expect, jest, beforeEach } from '@jest/globals';
 import { readFileSync } from 'fs';
@@ -40,7 +42,7 @@ jest.mock('@/lib/marketing/incomeActuals', () => ({
 }));
 
 import { GET, POST, PUT, DELETE } from '../income-model/route';
-import { INCOME_PRESETS } from '@/lib/marketing/incomeModel';
+import { INCOME_PRESETS } from '@/lib/marketing/incomeModelPresets';
 
 const URL = 'http://localhost/api/admin/income-model';
 const send = (method: string, body: unknown) =>
@@ -48,8 +50,16 @@ const send = (method: string, body: unknown) =>
 
 const MEMBER: Auth = { authed: true, via: 'member', role: 'operations', memberId: 'm-heather' };
 const PASSWORD: Auth = { authed: true, via: 'password', role: 'founder' };
+const FOUNDER: Auth = { authed: true, via: 'member', role: 'founder', memberId: 'm-kelly' };
+const CTO: Auth = { authed: true, via: 'member', role: 'cto', memberId: 'm-cto' };
 const INPUTS = INCOME_PRESETS[0].inputs;
+const { goal: _g, fixed: _f, invest: _i, ...TEAM_INPUTS } = INPUTS;
 const ID = '3f2b8c1e-1d2a-4b5c-9e8f-0a1b2c3d4e5f';
+const scenario = (inputs: Record<string, number> = INPUTS) => ({
+  id: ID, name: 'Plan', note: '', inputs, version: 'v2', changedAt: 'now', changedByRole: 'founder',
+});
+const FOUNDER_KEYS = ['goal', 'fixed', 'invest'];
+const hasNoFounderFigures = (inputs: Record<string, unknown>) => FOUNDER_KEYS.every((k) => !(k in inputs));
 
 beforeEach(() => {
   mockCheck.mockReset();
@@ -72,10 +82,37 @@ describe('GET /api/admin/income-model', () => {
     expect(mockCheck.mock.calls[0][1]).toEqual(['founder', 'cto', 'operations']);
   });
 
+  it('returns presets, scenarios and actuals to the founder, figures included', async () => {
+    mockCheck.mockResolvedValue(FOUNDER);
+    mockList.mockResolvedValue([scenario()]);
+    const body = await (await GET(new NextRequest(URL))).json();
+    expect(body.presets).toEqual(INCOME_PRESETS);
+    expect(body.scenarios[0].inputs).toEqual(INPUTS);
+    expect(body.founderFinance).toBe(true);
+    expect(body.canEdit).toBe(true);
+  });
+
+  it.each([['operations', MEMBER], ['cto', CTO]])(
+    'removes the founder figures from presets and scenarios for %s (LCC-2)',
+    async (_role, who) => {
+      mockCheck.mockResolvedValue(who);
+      mockList.mockResolvedValue([scenario()]);
+      const res = await GET(new NextRequest(URL));
+      const text = await res.text();
+      const body = JSON.parse(text);
+      expect(body.founderFinance).toBe(false);
+      for (const p of body.presets) expect(hasNoFounderFigures(p.inputs)).toBe(true);
+      expect(body.scenarios[0].inputs).toEqual(TEAM_INPUTS);
+      // The cost to serve a member stays visible to the team.
+      expect(body.scenarios[0].inputs.cpm).toBe(INPUTS.cpm);
+      for (const k of FOUNDER_KEYS) expect(text).not.toContain(`"${k}"`);
+    },
+  );
+
   it('returns presets, scenarios and actuals; edit only for member sessions', async () => {
     mockCheck.mockResolvedValue(MEMBER);
     const body = await (await GET(new NextRequest(URL))).json();
-    expect(body.presets).toEqual(INCOME_PRESETS);
+    expect(body.presets.map((p: { id: string }) => p.id)).toEqual(INCOME_PRESETS.map((p) => p.id));
     expect(body.scenarios).toEqual([]);
     expect(body.actuals.windowDays).toBe(30);
     expect(body.canEdit).toBe(true);
@@ -101,7 +138,7 @@ describe('GET /api/admin/income-model', () => {
     const res = await GET(new NextRequest(URL));
     expect(res.status).toBe(200);
     const body = await res.json();
-    expect(body.presets).toEqual(INCOME_PRESETS);
+    expect(body.presets).toHaveLength(INCOME_PRESETS.length);
     expect(body.actualsError).toMatch(/could not be loaded/);
     expect(body.scenariosError).toMatch(/could not be loaded/);
   });
@@ -115,15 +152,67 @@ describe('writes', () => {
     expect(mockCreate).not.toHaveBeenCalled();
   });
 
-  it('create a scenario for a signed-in operator, attributed to them', async () => {
+  it('create a scenario for a signed-in operator, attributed to them, without founder figures', async () => {
     mockCheck.mockResolvedValue(MEMBER);
-    mockCreate.mockResolvedValue({ id: ID });
+    mockCreate.mockResolvedValue(scenario(TEAM_INPUTS));
     const res = await POST(send('POST', { name: '  Studios-led, Heather  ', note: 'v1', inputs: INPUTS }));
     expect(res.status).toBe(201);
     expect(mockCreate).toHaveBeenCalledWith(
-      { name: 'Studios-led, Heather', note: 'v1', inputs: INPUTS },
+      { name: 'Studios-led, Heather', note: 'v1', inputs: TEAM_INPUTS },
       { memberId: 'm-heather', role: 'operations' },
     );
+  });
+
+  it('let the founder save their own figures', async () => {
+    mockCheck.mockResolvedValue(FOUNDER);
+    mockCreate.mockResolvedValue(scenario());
+    const res = await POST(send('POST', { name: 'Mine', inputs: INPUTS }));
+    expect(res.status).toBe(201);
+    expect((mockCreate.mock.calls[0][0] as { inputs: unknown }).inputs).toEqual(INPUTS);
+    expect((await res.json()).scenario.inputs).toEqual(INPUTS);
+  });
+
+  it('let the founder leave a figure unset: absent, not zero', async () => {
+    mockCheck.mockResolvedValue(FOUNDER);
+    mockCreate.mockResolvedValue(scenario(TEAM_INPUTS));
+    const res = await POST(send('POST', { name: 'Later', inputs: TEAM_INPUTS }));
+    expect(res.status).toBe(201);
+    expect(hasNoFounderFigures((mockCreate.mock.calls[0][0] as { inputs: Record<string, unknown> }).inputs)).toBe(true);
+  });
+
+  it('accept a team save that omits founder figures, and ignore crafted ones', async () => {
+    mockCheck.mockResolvedValue(MEMBER);
+    mockCreate.mockResolvedValue(scenario(TEAM_INPUTS));
+    expect((await POST(send('POST', { name: 'P', inputs: TEAM_INPUTS }))).status).toBe(201);
+    expect((await POST(send('POST', { name: 'P', inputs: { ...TEAM_INPUTS, goal: -1, fixed: 'x' } }))).status).toBe(201);
+    for (const c of mockCreate.mock.calls) {
+      expect(hasNoFounderFigures((c[0] as { inputs: Record<string, unknown> }).inputs)).toBe(true);
+    }
+  });
+
+  it.each([['operations', MEMBER, true], ['cto', CTO, true], ['founder', FOUNDER, false]])(
+    'on update by %s, keep stored founder figures = %s',
+    async (_role, who, keep) => {
+      mockCheck.mockResolvedValue(who);
+      mockUpdate.mockResolvedValue({ ok: true, scenario: scenario() });
+      const res = await PUT(send('PUT', { id: ID, expectedVersion: 'v1', name: 'P', inputs: INPUTS }));
+      expect(res.status).toBe(200);
+      expect(mockUpdate.mock.calls[0][4]).toEqual({ keepFounderFinance: keep });
+      const sent = (mockUpdate.mock.calls[0][2] as { inputs: Record<string, unknown> }).inputs;
+      expect(hasNoFounderFigures(sent)).toBe(keep);
+      const back = (await res.json()).scenario.inputs;
+      expect(hasNoFounderFigures(back)).toBe(keep);
+    },
+  );
+
+  it('remove founder figures from the 409 current copy and the delete reply for the team', async () => {
+    mockCheck.mockResolvedValue(MEMBER);
+    mockUpdate.mockResolvedValue({ ok: false, reason: 'conflict', current: scenario() });
+    const conflict = await (await PUT(send('PUT', { id: ID, expectedVersion: 'v1', name: 'P', inputs: INPUTS }))).json();
+    expect(hasNoFounderFigures(conflict.current.inputs)).toBe(true);
+    mockDelete.mockResolvedValue({ ok: true, scenario: scenario() });
+    const gone = await (await DELETE(send('DELETE', { id: ID, expectedVersion: 'v2' }))).json();
+    expect(hasNoFounderFigures(gone.scenario.inputs)).toBe(true);
   });
 
   it.each([
@@ -147,7 +236,7 @@ describe('writes', () => {
 
   it('pass the expected version through and report a conflict as 409', async () => {
     mockCheck.mockResolvedValue(MEMBER);
-    mockUpdate.mockResolvedValue({ ok: false, reason: 'conflict', current: { id: ID, version: 'v2' } });
+    mockUpdate.mockResolvedValue({ ok: false, reason: 'conflict', current: scenario() });
     const res = await PUT(send('PUT', { id: ID, expectedVersion: 'v1', name: 'P', inputs: INPUTS }));
     expect(res.status).toBe(409);
     expect(mockUpdate.mock.calls[0][0]).toBe(ID);

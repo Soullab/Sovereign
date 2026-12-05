@@ -21,7 +21,12 @@
  */
 import { query, transaction, type TransactionClient } from '@/lib/db/postgres';
 import type { AdminRole } from '@/lib/admin/adminAuth';
-import { parseIncomeInputs, type IncomeInputs } from '@/lib/marketing/incomeModel';
+import {
+  FOUNDER_FINANCE_KEYS,
+  INCOME_INPUT_MAX,
+  parseScenarioInputs,
+  type ScenarioInputs,
+} from '@/lib/marketing/incomeModel';
 
 export const INCOME_MODEL_SOURCE = 'income-model';
 export const SCENARIO_NAME_MAX = 80;
@@ -31,7 +36,8 @@ export type Scenario = {
   id: string;
   name: string;
   note: string;
-  inputs: IncomeInputs;
+  /** Founder figures may be absent: never set, or removed for a non-founder reader (LCC-2). */
+  inputs: ScenarioInputs;
   /** Opaque version token; send it back unchanged with the next write. */
   version: string;
   changedAt: string;
@@ -40,7 +46,14 @@ export type Scenario = {
 
 export type ScenarioActor = { memberId: string; role: AdminRole };
 
-export type ScenarioDraft = { name: string; note: string; inputs: IncomeInputs };
+export type ScenarioDraft = { name: string; note: string; inputs: ScenarioInputs };
+
+/**
+ * LCC-2: a writer who cannot see the founder's figures must not be able to change or
+ * erase them. With `keepFounderFinance`, the stored figures are carried over and any in
+ * the draft are ignored.
+ */
+export type UpdateOptions = { keepFounderFinance: boolean };
 
 export type WriteResult =
   | { ok: true; scenario: Scenario }
@@ -63,7 +76,7 @@ const SELECT_COLUMNS = `id, metadata, updated_at::text AS version, to_json(updat
 
 /** Stored rows are validated on the way out too; a malformed row is skipped, not trusted. */
 function toScenario(row: Row): Scenario | null {
-  const inputs = parseIncomeInputs(row.metadata?.inputs);
+  const inputs = parseScenarioInputs(row.metadata?.inputs);
   const name = row.metadata?.name;
   if (!inputs || typeof name !== 'string') return null;
   const note = row.metadata?.note;
@@ -143,11 +156,28 @@ async function lockAndRead(tx: TransactionClient, id: string): Promise<Row | und
   return r.rows[0];
 }
 
+/** Draft inputs with the founder figures replaced by the stored ones (absent stays absent). */
+function keepStoredFounderFinance(draft: ScenarioDraft, row: Row): ScenarioDraft {
+  // Each stored figure is checked on its own, so a fault elsewhere in the row cannot
+  // drop the founder's figures.
+  const raw = row.metadata?.inputs;
+  const stored = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+  const inputs: Record<string, number> = { ...draft.inputs };
+  for (const k of FOUNDER_FINANCE_KEYS) {
+    delete inputs[k];
+    const v = stored[k];
+    if (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= INCOME_INPUT_MAX[k]) inputs[k] = v;
+  }
+  return { ...draft, inputs: inputs as ScenarioInputs };
+}
+
 export async function updateScenario(
   id: string,
   expectedVersion: string,
   draft: ScenarioDraft,
   actor: ScenarioActor,
+  // Safe default: keep the founder's figures unless the caller says the writer is the founder.
+  options: UpdateOptions = { keepFounderFinance: true },
 ): Promise<WriteResult> {
   return transaction(async (tx) => {
     const row = await lockAndRead(tx, id);
@@ -155,11 +185,12 @@ export async function updateScenario(
     if (row.version !== expectedVersion) {
       return { ok: false as const, reason: 'conflict' as const, current: toScenario(row) };
     }
+    const next = options.keepFounderFinance ? keepStoredFounderFinance(draft, row) : draft;
     const u = await tx.query<Row>(
       `UPDATE ops_tasks SET title = $2, owner = $3, metadata = $4 WHERE id = $1 RETURNING ${SELECT_COLUMNS}`,
-      [id, `Income scenario: ${draft.name}`, actor.role, JSON.stringify(metadataFor(draft, actor))],
+      [id, `Income scenario: ${next.name}`, actor.role, JSON.stringify(metadataFor(next, actor))],
     );
-    await logActivity(tx, id, 'updated', actor, draft.name);
+    await logActivity(tx, id, 'updated', actor, next.name);
     return { ok: true as const, scenario: toScenario(u.rows[0])! };
   });
 }

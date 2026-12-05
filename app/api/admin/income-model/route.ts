@@ -1,6 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { checkAdminAuth, adminUnauthorized, type AdminRole } from '@/lib/admin/adminAuth';
-import { INCOME_PRESETS, parseIncomeInputs } from '@/lib/marketing/incomeModel';
+import {
+  FOUNDER_FINANCE_KEYS,
+  parseScenarioInputs,
+  withoutFounderFinance,
+  type IncomePreset,
+} from '@/lib/marketing/incomeModel';
+import { INCOME_PRESETS } from '@/lib/marketing/incomeModelPresets';
 import {
   createScenario,
   deleteScenario,
@@ -24,6 +30,15 @@ export const runtime = 'nodejs';
  */
 const INCOME_MODEL_ROLES: AdminRole[] = ['founder', 'cto', 'operations'];
 
+/**
+ * LCC-2 (founder ruling MKT-D6, 2026-12-05): the founder's own finances (income goal,
+ * fixed costs, amount invested) are founder-only. Only the `founder` role sees them;
+ * CTO and operations see the rest of the model, including the cost to serve a member.
+ * The figures are removed here, on the server, from every response: the page hiding
+ * them is presentation, not the boundary.
+ */
+const FOUNDER_FINANCE_ROLE: AdminRole = 'founder';
+
 const NO_STORE = { 'Cache-Control': 'no-store' };
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -40,15 +55,24 @@ function sharedPasswordRefused() {
   return bad('Sign in with your own founder, CTO or operations account. The shared admin password is not accepted here.', 403);
 }
 
+function forReader(s: Scenario, founderFinance: boolean): Scenario {
+  return founderFinance ? s : { ...s, inputs: withoutFounderFinance(s.inputs) };
+}
+
+function presetsFor(founderFinance: boolean): IncomePreset[] {
+  return INCOME_PRESETS.map((p) => (founderFinance ? p : { ...p, inputs: withoutFounderFinance(p.inputs) }));
+}
+
 export async function GET(req: NextRequest) {
   const auth = await checkAdminAuth(req, INCOME_MODEL_ROLES);
   if (!auth.authed) return adminUnauthorized();
   if (auth.via !== 'member' || !auth.memberId) return sharedPasswordRefused();
+  const founderFinance = auth.role === FOUNDER_FINANCE_ROLE;
 
   let scenarios: Scenario[] | null = null;
   let scenariosError: string | null = null;
   try {
-    scenarios = await listScenarios();
+    scenarios = (await listScenarios()).map((s) => forReader(s, founderFinance));
   } catch (err) {
     console.error('[admin/income-model] scenarios read failed:', err);
     scenariosError = 'Saved scenarios could not be loaded.';
@@ -65,7 +89,7 @@ export async function GET(req: NextRequest) {
 
   return NextResponse.json(
     {
-      presets: INCOME_PRESETS,
+      presets: presetsFor(founderFinance),
       scenarios,
       scenariosError,
       actuals,
@@ -73,6 +97,7 @@ export async function GET(req: NextRequest) {
       // Changes must be attributable to a person. The shared admin password identifies nobody.
       canEdit: auth.via === 'member' && !!auth.memberId,
       role: auth.role,
+      founderFinance,
     },
     { headers: NO_STORE },
   );
@@ -89,16 +114,25 @@ async function readBody(req: NextRequest): Promise<Body | null> {
   }
 }
 
-function parseDraft(body: Body): ScenarioDraft | string {
+/** Non-founder drafts never carry founder figures, whatever the client sent. */
+function parseDraft(body: Body, founderFinance: boolean): ScenarioDraft | string {
   const name = typeof body.name === 'string' ? body.name.trim() : '';
   if (!name) return 'Give the scenario a name.';
   if (name.length > SCENARIO_NAME_MAX) return `Keep the name under ${SCENARIO_NAME_MAX} characters.`;
   const note = body.note === undefined ? '' : body.note;
   if (typeof note !== 'string') return 'note must be text.';
   if (note.length > SCENARIO_NOTE_MAX) return `Keep the note under ${SCENARIO_NOTE_MAX} characters.`;
-  const inputs = parseIncomeInputs(body.inputs);
+  const raw = body.inputs && typeof body.inputs === 'object' ? (body.inputs as Record<string, unknown>) : null;
+  const inputs = parseScenarioInputs(raw && !founderFinance ? withoutFounderFinanceRaw(raw) : raw);
   if (!inputs) return 'Every assumption must be a number of zero or more, within range.';
   return { name, note: note.trim(), inputs };
+}
+
+/** Drop founder keys before validation, so a stale or crafted value is ignored, not rejected. */
+function withoutFounderFinanceRaw(raw: Record<string, unknown>): Record<string, unknown> {
+  const rest = { ...raw };
+  for (const k of FOUNDER_FINANCE_KEYS) delete rest[k];
+  return rest;
 }
 
 async function writer(req: NextRequest) {
@@ -107,14 +141,22 @@ async function writer(req: NextRequest) {
   if (auth.via !== 'member' || !auth.memberId) {
     return { error: bad('Sign in with your own admin account to save scenarios. The shared password cannot.', 403) };
   }
-  return { actor: { memberId: auth.memberId, role: auth.role } };
+  return {
+    actor: { memberId: auth.memberId, role: auth.role },
+    founderFinance: auth.role === FOUNDER_FINANCE_ROLE,
+  };
 }
 
-function respond(result: WriteResult) {
-  if (result.ok) return NextResponse.json({ scenario: result.scenario }, { headers: NO_STORE });
+function respond(result: WriteResult, founderFinance: boolean, status = 200) {
+  if (result.ok) {
+    return NextResponse.json({ scenario: forReader(result.scenario, founderFinance) }, { status, headers: NO_STORE });
+  }
   if (result.reason === 'not_found') return bad('That scenario no longer exists.', 404);
   return NextResponse.json(
-    { error: 'Someone changed this scenario since you loaded it.', current: result.current },
+    {
+      error: 'Someone changed this scenario since you loaded it.',
+      current: result.current ? forReader(result.current, founderFinance) : null,
+    },
     { status: 409, headers: NO_STORE },
   );
 }
@@ -125,11 +167,11 @@ export async function POST(req: NextRequest) {
   if ('error' in w) return w.error;
   const body = await readBody(req);
   if (!body) return bad('Body must be JSON.');
-  const draft = parseDraft(body);
+  const draft = parseDraft(body, w.founderFinance);
   if (typeof draft === 'string') return bad(draft);
   try {
     const scenario = await createScenario(draft, w.actor);
-    return NextResponse.json({ scenario }, { status: 201, headers: NO_STORE });
+    return respond({ ok: true, scenario }, w.founderFinance, 201);
   } catch (err) {
     console.error('[admin/income-model] create failed:', err);
     return bad('The scenario could not be saved.', 500);
@@ -144,10 +186,13 @@ export async function PUT(req: NextRequest) {
   if (!body) return bad('Body must be JSON.');
   if (typeof body.id !== 'string' || !UUID_RE.test(body.id)) return bad('id must be a scenario id.');
   if (typeof body.expectedVersion !== 'string') return bad('expectedVersion must be the version you last saw.');
-  const draft = parseDraft(body);
+  const draft = parseDraft(body, w.founderFinance);
   if (typeof draft === 'string') return bad(draft);
   try {
-    return respond(await updateScenario(body.id, body.expectedVersion, draft, w.actor));
+    const result = await updateScenario(body.id, body.expectedVersion, draft, w.actor, {
+      keepFounderFinance: !w.founderFinance,
+    });
+    return respond(result, w.founderFinance);
   } catch (err) {
     console.error('[admin/income-model] update failed:', err);
     return bad('The scenario could not be saved.', 500);
@@ -163,7 +208,7 @@ export async function DELETE(req: NextRequest) {
   if (typeof body.id !== 'string' || !UUID_RE.test(body.id)) return bad('id must be a scenario id.');
   if (typeof body.expectedVersion !== 'string') return bad('expectedVersion must be the version you last saw.');
   try {
-    return respond(await deleteScenario(body.id, body.expectedVersion, w.actor));
+    return respond(await deleteScenario(body.id, body.expectedVersion, w.actor), w.founderFinance);
   } catch (err) {
     console.error('[admin/income-model] delete failed:', err);
     return bad('The scenario could not be deleted.', 500);
