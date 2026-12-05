@@ -82,6 +82,8 @@ export const EMAIL_PURPOSE_LANES = {
   'build:alert': 'P2',
   'practitioner:scheduled-send': 'P2',
   'practitioner:session-followup': 'P2',
+  'practitioner:soul-portrait': 'P2',
+  'practitioner:send-test': 'P2',
 
   // ---- P3 · bulk -----------------------------------------------------------
   'broadcast:update': 'P3',
