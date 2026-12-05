@@ -38,6 +38,10 @@ export function SendPortraitPanel({
   const [error, setError] = useState<string | null>(null);
   const [resendNote, setResendNote] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  // Recipient lock: an already-sent portrait may be emailed only to the address that first
+  // received it. A new address needs the practitioner to confirm that person agreed.
+  const [needsRecipientConsent, setNeedsRecipientConsent] = useState(false);
+  const [recipientAttested, setRecipientAttested] = useState(false);
 
   const needsAttestation = !alreadyPublished && !sentUrl;
 
@@ -52,22 +56,34 @@ export function SendPortraitPanel({
         credentials: 'include',
         body: JSON.stringify({
           consentAttested: attested || alreadyPublished || !!sentUrl,
+          recipientConsentAttested: needsRecipientConsent && recipientAttested ? true : undefined,
           recipientEmail: email.trim() || undefined,
           recipientName: recipientName.trim() || undefined,
           message: message.trim() || undefined,
         }),
       });
       const data = await res.json();
+      if (res.status === 409 && data.error === 'recipient_attestation_required') {
+        setNeedsRecipientConsent(true);
+        setRecipientAttested(false);
+        return;
+      }
       if (!res.ok) {
         setError(data.message || data.error || 'Send failed.');
         return;
       }
       setSentUrl(data.url);
+      setNeedsRecipientConsent(false);
+      setRecipientAttested(false);
       if (data.emailed) {
         setEmailedTo(email.trim());
         setResendNote(
           `Email accepted for delivery to ${email.trim()}. If it doesn't appear within a few minutes, ask them to check Spam or Promotions — or share the link directly.`,
         );
+      } else if (data.emailStatus === 'awaiting_approval') {
+        setResendNote('The link is ready, but the email was not sent: your email sending is awaiting Soullab approval. Share the link directly, or send again once you are approved.');
+      } else if (data.emailStatus === 'deferred') {
+        setResendNote('The link is ready, but the email was not sent: today’s sending limit has been reached. Share the link directly, or send again tomorrow.');
       } else if (email.trim()) {
         setError(data.emailError ? `The email failed to send: ${data.emailError}` : 'The email failed to send — the link above still works.');
       }
@@ -157,12 +173,16 @@ export function SendPortraitPanel({
                   type="email"
                   placeholder="recipient@email.com"
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    setNeedsRecipientConsent(false);
+                    setRecipientAttested(false);
+                  }}
                   style={{ ...inputStyle, flex: '1 1 220px' }}
                 />
                 <button
                   onClick={send}
-                  disabled={sending || !email.trim()}
+                  disabled={sending || !email.trim() || (needsRecipientConsent && !recipientAttested)}
                   style={{
                     background: ACCENT,
                     color: GREEN,
@@ -171,13 +191,27 @@ export function SendPortraitPanel({
                     padding: '10px 20px',
                     fontSize: 14,
                     fontWeight: 600,
-                    cursor: sending || !email.trim() ? 'default' : 'pointer',
-                    opacity: sending || !email.trim() ? 0.5 : 1,
+                    cursor: sending || !email.trim() || (needsRecipientConsent && !recipientAttested) ? 'default' : 'pointer',
+                    opacity: sending || !email.trim() || (needsRecipientConsent && !recipientAttested) ? 0.5 : 1,
                   }}
                 >
                   {sending ? 'Sending…' : 'Send email'}
                 </button>
               </div>
+              {needsRecipientConsent && (
+                <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', fontSize: 13, lineHeight: 1.5, color: 'rgba(234,242,236,0.85)', cursor: 'pointer', marginTop: 12 }}>
+                  <input
+                    type="checkbox"
+                    checked={recipientAttested}
+                    onChange={(e) => setRecipientAttested(e.target.checked)}
+                    style={{ marginTop: 3 }}
+                  />
+                  <span>
+                    This address hasn&rsquo;t received {subjectName}&rsquo;s portrait before. The person at this
+                    address has agreed to receive it. From now on the portrait can only be emailed here.
+                  </span>
+                </label>
+              )}
               {resendNote && <div style={{ color: '#9FD8A8', fontSize: 13, marginTop: 10 }}>{resendNote}</div>}
               {error && <div style={{ color: '#E8A0A0', fontSize: 13, marginTop: 10 }}>{error}</div>}
             </div>

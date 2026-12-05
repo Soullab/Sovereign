@@ -1,29 +1,25 @@
 /**
  * EMAIL ROUTER
  * ============
- * Routes practitioner emails through managed (Soullab) or BYO Resend
+ * Practitioner email through Soullab's own mail design (PRACTITIONER-MAIL-01,
+ * founder ruling D3, 2026-12-05).
+ *
+ * Every practitioner send goes through `sendEmail` — Proton SMTP from
+ * `<Practitioner> via Soullab <noreply@soullab.life>`, replies going to the
+ * practitioner's own address — and is admitted only for a practitioner the
+ * founder has approved (lib/email/practitionerMailCapacity.ts). No vendor API,
+ * no bring-your-own key. Until approved, a send reports `awaiting_approval`
+ * and nothing leaves.
  *
  * Usage:
- *   const router = new EmailRouter(practitionerId);
- *   await router.send({ to, subject, bodyHtml, bodyText });
- *
- * Provider selection:
- *   1. Check practitioner_integrations for email config
- *   2. If 'resend' provider with valid config → use BYO key
- *   3. Otherwise → use platform RESEND_API_KEY (managed)
+ *   const result = await new EmailRouter(practitionerId).send(
+ *     { to, subject, bodyText, purpose: 'practitioner:scheduled-send', sourceRef },
+ *     { fromName, replyTo },
+ *   );
  */
 
-import { ResendProvider } from '@/lib/email/providers/ResendProvider';
-import { classifyProviderError } from '@/lib/email/sendEmail';
-import {
-  getEmailIntegration,
-  updateIntegrationStatus,
-  type ResendEmailConfig,
-} from '@/lib/practitioner/integrations';
-
-// ============================================================================
-// TYPES
-// ============================================================================
+import { sendEmail } from '@/lib/email/sendEmail';
+import { MANAGED_AUTH_MAILBOX } from '@/lib/email/senderCapacity';
 
 export interface EmailPayload {
   to: string;
@@ -33,39 +29,50 @@ export interface EmailPayload {
   bodyText: string;
   replyTo?: string;
   tags?: Array<{ name: string; value: string }>;
+  /** Registered `practitioner:*` purpose. Required: it selects the admission lane. */
+  purpose: string;
+  /** Opaque origin reference (scheduled_sends id, portrait slug). Never content. */
+  sourceRef?: string;
+  triggerType?: 'route' | 'cron' | 'script' | 'worker';
+  triggerRef?: string;
 }
 
 export interface EmailResult {
   success: boolean;
   id?: string;
   error?: string;
-  provider: 'managed' | 'resend';
+  /** 'deferred' = a capacity refusal (daily limit / shared ceiling): not sent, not failed, retry later. */
+  status: 'sent' | 'awaiting_approval' | 'deferred' | 'failed';
+  /** Admission/provider code when the send was refused (e.g. 'practitioner_daily_limit'). */
+  code?: string;
+  provider: 'soullab';
 }
 
-// ============================================================================
-// MANAGED (PLATFORM) PROVIDER
-// ============================================================================
-
-/**
- * The platform's own provider instance. Practitioner bring-your-own keys get
- * their own instance of the SAME adapter (see sendViaBYO) — a practitioner's
- * credential must never be able to change WHICH vendor code path runs, only
- * which account it bills to.
- */
-let managedProvider: ResendProvider | null = null;
-
-function getManagedProvider(): ResendProvider | null {
-  if (!managedProvider) managedProvider = new ResendProvider();
-  if (!managedProvider.isConfigured()) {
-    console.warn('[EmailRouter] managed email provider is not configured');
-    return null;
-  }
-  return managedProvider;
+export interface EmailDefaults {
+  /** Practitioner display name; shown as "<name> via Soullab". */
+  fromName: string;
+  replyTo?: string;
+  /** Ignored. Kept so older call sites type-check; the sender is always the managed mailbox. */
+  fromEmail?: string;
 }
 
-// ============================================================================
-// EMAIL ROUTER
-// ============================================================================
+const MAX_NAME_LENGTH = 60;
+
+/** Display-name safe for an RFC 5322 phrase: no CR/LF, angle brackets, quotes or `@`. */
+export function sanitizeDisplayName(name: string): string {
+  const cleaned = String(name ?? '')
+    .replace(/[\r\n\t]+/g, ' ')
+    .replace(/[<>"'`@\\;,:()\[\]]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, MAX_NAME_LENGTH)
+    .trim();
+  return cleaned || 'Your practitioner';
+}
+
+export function buildPractitionerFrom(displayName: string): string {
+  return `${sanitizeDisplayName(displayName)} via Soullab <${MANAGED_AUTH_MAILBOX}>`;
+}
 
 export class EmailRouter {
   private practitionerId: string;
@@ -74,181 +81,54 @@ export class EmailRouter {
     this.practitionerId = practitionerId;
   }
 
-  /**
-   * Send email through practitioner's configured provider
-   *
-   * @param payload Email content
-   * @param defaults Default sender info (used when practitioner doesn't have BYO config)
-   */
-  async send(
-    payload: EmailPayload,
-    defaults: {
-      fromEmail: string;
-      fromName: string;
-      replyTo?: string;
-    }
-  ): Promise<EmailResult> {
-    // Get practitioner's email integration config
-    const integration = await getEmailIntegration(this.practitionerId);
-
-    // Route based on provider
-    if (
-      integration.provider === 'resend' &&
-      integration.config &&
-      integration.config.mode === 'resend'
-    ) {
-      return this.sendViaBYO(payload, integration.config as ResendEmailConfig);
-    }
-
-    // Default: managed (platform Resend)
-    return this.sendViaManaged(payload, defaults);
-  }
-
-  /**
-   * Send via practitioner's BYO Resend key
-   */
-  private async sendViaBYO(
-    payload: EmailPayload,
-    config: ResendEmailConfig
-  ): Promise<EmailResult> {
-    const provider = new ResendProvider(config.apiKey);
-
-    // Build from address
-    const from = config.fromName
-      ? `${config.fromName} <${config.fromEmail}>`
-      : config.fromEmail;
-
+  async send(payload: EmailPayload, defaults: EmailDefaults): Promise<EmailResult> {
     try {
-      const result = await provider.send({
-        from,
-        to: payload.toName ? `${payload.toName} <${payload.to}>` : payload.to,
-        subject: payload.subject,
-        html: payload.bodyHtml,
-        text: payload.bodyText,
-        replyTo: payload.replyTo || config.replyTo,
-        tags: payload.tags,
-      });
-
-      if (!result.accepted) {
-        const { message } = classifyProviderError(result.rawError);
-        // Update status to error
-        await updateIntegrationStatus(
-          this.practitionerId,
-          'email',
-          'error',
-          message
-        );
-        return {
-          success: false,
-          error: message,
-          provider: 'resend',
-        };
-      }
-
-      // Update status to connected (in case it was in error state)
-      await updateIntegrationStatus(this.practitionerId, 'email', 'connected');
-
-      return {
-        success: true,
-        id: result.providerMessageId,
-        provider: 'resend',
-      };
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Unknown error';
-      console.error('[EmailRouter] BYO send failed:', message);
-
-      // Update status
-      await updateIntegrationStatus(
-        this.practitionerId,
-        'email',
-        'error',
-        message
-      );
-
-      return {
-        success: false,
-        error: message,
-        provider: 'resend',
-      };
-    }
-  }
-
-  /**
-   * Send via managed (platform) Resend
-   */
-  private async sendViaManaged(
-    payload: EmailPayload,
-    defaults: {
-      fromEmail: string;
-      fromName: string;
-      replyTo?: string;
-    }
-  ): Promise<EmailResult> {
-    const provider = getManagedProvider();
-    if (!provider) {
-      return {
-        success: false,
-        error: 'Email service not configured',
-        provider: 'managed',
-      };
-    }
-
-    const from = `${defaults.fromName} <${defaults.fromEmail}>`;
-
-    try {
-      const result = await provider.send({
-        from,
-        to: payload.toName ? `${payload.toName} <${payload.to}>` : payload.to,
+      const result = await sendEmail({
+        purpose: payload.purpose,
+        from: buildPractitionerFrom(defaults.fromName),
+        to: payload.to,
         subject: payload.subject,
         html: payload.bodyHtml,
         text: payload.bodyText,
         replyTo: payload.replyTo || defaults.replyTo,
         tags: payload.tags,
+        practitionerId: this.practitionerId,
+        sourceRef: payload.sourceRef,
+        triggerType: payload.triggerType,
+        triggerRef: payload.triggerRef,
       });
 
-      if (!result.accepted) {
-        const { message } = classifyProviderError(result.rawError);
+      if (result.success) {
+        return { success: true, id: result.id, status: 'sent', provider: 'soullab' };
+      }
+      if (result.awaitingApproval) {
         return {
           success: false,
-          error: message,
-          provider: 'managed',
+          error: 'Your email sending is awaiting Soullab approval.',
+          status: 'awaiting_approval',
+          provider: 'soullab',
         };
       }
-
-      return {
-        success: true,
-        id: result.providerMessageId,
-        provider: 'managed',
-      };
+      if (
+        result.providerCode === 'practitioner_daily_limit' ||
+        result.providerCode === 'practitioner_capacity' ||
+        result.providerCode === 'practitioner_capacity_unavailable'
+      ) {
+        return { success: false, error: result.error, status: 'deferred', code: result.providerCode, provider: 'soullab' };
+      }
+      return { success: false, error: result.error ?? 'send failed', status: 'failed', provider: 'soullab' };
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Unknown error';
-      console.error('[EmailRouter] Managed send failed:', message);
-      return {
-        success: false,
-        error: message,
-        provider: 'managed',
-      };
+      console.error('[EmailRouter] send failed:', message);
+      return { success: false, error: message, status: 'failed', provider: 'soullab' };
     }
   }
 }
 
-// ============================================================================
-// CONVENIENCE FUNCTION
-// ============================================================================
-
-/**
- * Send an email through practitioner's configured provider
- * Convenience wrapper around EmailRouter
- */
 export async function sendPractitionerEmail(
   practitionerId: string,
   payload: EmailPayload,
-  defaults: {
-    fromEmail: string;
-    fromName: string;
-    replyTo?: string;
-  }
+  defaults: EmailDefaults,
 ): Promise<EmailResult> {
-  const router = new EmailRouter(practitionerId);
-  return router.send(payload, defaults);
+  return new EmailRouter(practitionerId).send(payload, defaults);
 }
