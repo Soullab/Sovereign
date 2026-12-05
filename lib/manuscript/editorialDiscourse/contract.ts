@@ -411,6 +411,12 @@ export interface EditorialParticipationInput {
      * was changed, so MAIA is not told it was, nor told what the writer did (walk and review 2026-12-04).
      */
     readonly acceptedEditPlaceUnconfirmed?: true;
+    /**
+     * Only with `acceptedEditPlaceUnconfirmed`: the version whose wording the writer accepted and the section reads
+     * exactly once. ⛔ Not `standingVersionId`: that one says the page reads the version AT THE PASSAGE, which is
+     * exactly what is not established here.
+     */
+    readonly acceptedVersionId?: string;
   };
   /**
    * ⭐ The writer's section on either side of the passage — CONTEXT ONLY.
@@ -613,9 +619,16 @@ export function editorialCandidates(
           : '⭐ THIS IS THE ONLY TEXT ANY PROPOSAL OF YOURS REPLACES.\n')
         + (input.locus.acceptedEditChangedByHand && input.locus.acceptedEditPlaceUnconfirmed
           /* ⛔ Not "the writer changed the passage": nothing established that. Not "the page reads this" either. */
-          ? 'The writer accepted an edit to this passage in this conversation. The text around those words is not as it was then. '
-            + 'Nothing establishes that they changed the passage itself. Whether these words are still the same place on the page is not established. '
-            + 'Do not describe this wording, or any version, as what the page says now, and do not say the writer changed the passage.\n'
+          /* ⭐ Which wording is which (review 2026-12-05): the text printed here is the ORIGINAL, from before the accepted
+             edit. She is told so, and told the one thing that IS established about the accepted wording: the section
+             reads it exactly once. ⛔ Not that it is at the passage's place: that is what could not be confirmed. */
+          ? 'The writer accepted an edit to this passage in this conversation. The wording printed here is what the passage read BEFORE that edit, not what the edit put on the page. '
+            + (input.locus.acceptedVersionId
+              ? `The wording they accepted is version ${input.locus.acceptedVersionId} below. The section reads that wording exactly once. `
+              : 'The section reads the wording they accepted exactly once. ')
+            + 'The text around it is not as it was then, so whether that is still the same place on the page is not established. '
+            + 'Nothing establishes that they changed the passage itself. '
+            + 'Do not describe the wording here, or any version, as what stands at this passage now, and do not say the writer changed the passage.\n'
           : input.locus.acceptedEditChangedByHand
           /* ⛔ Neither "reads this" nor "no longer reads this": neither was established (review 2026-12-03). */
           ? 'The writer accepted an edit to this passage in this conversation and has since changed the passage by hand. '

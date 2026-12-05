@@ -270,7 +270,9 @@ export async function assembleEditorialCognition(
       /* The passage on the page is the standing version, even where the original's characters survive inside it. */
       ...(appliedStands && standingVersion ? { presentNow: false, standingVersionId: standingVersion.id }
         : standingGone ? { acceptedEditChangedByHand: true as const,
-            ...(placeUnconfirmed ? { acceptedEditPlaceUnconfirmed: true as const } : {}) }
+            /* The accepted version is named so MAIA can tell it from the original printed in the block. */
+            ...(placeUnconfirmed && standingVersion
+              ? { acceptedEditPlaceUnconfirmed: true as const, acceptedVersionId: standingVersion.id } : {}) }
         : presentNow === undefined ? {} : { presentNow }) },
     surround,
     turns, versions, insights, directions, bindings, declaredAct,

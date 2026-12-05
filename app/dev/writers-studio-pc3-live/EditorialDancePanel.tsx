@@ -987,8 +987,10 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
                     disabled={props.busy || Boolean(stageUsing) || !props.onUseVersion || postureBlocksEditorial || placeUnconfirmedNow}
                     title={placeUnconfirmedNow ? PLACE_UNCONFIRMED_NOTE : undefined}
                     onClick={() => void useVersion(version)}>{stageUsing === version.id ? 'Using…' : 'Use it'}</button>
-                  <button type="button" data-stage-change disabled={props.busy || props.revisionsPaused}
-                    title={props.revisionsPaused ? PAUSED_NOTE : undefined}
+                  {/* ⛔ Place unconfirmed: "Change it" asks MAIA for another version, and none can be offered here; the
+                      request ended in "MAIA couldn't answer that just now" (review 2026-12-05). Talking stays open. */}
+                  <button type="button" data-stage-change disabled={props.busy || props.revisionsPaused || placeUnconfirmedNow}
+                    title={props.revisionsPaused ? PAUSED_NOTE : placeUnconfirmedNow ? PLACE_UNCONFIRMED_NOTE : undefined}
                     onClick={() => setStageChangeFor(stageChangeFor === version.id ? null : version.id)}>Change it</button>
                   <button type="button" data-stage-talk disabled={props.busy} onClick={talkAbout}>Talk about it</button>
                   {/* WS-DECISION-CONTINUITY: a way to say no. Records nothing by itself; the controller offers (never assumes) to note it. */}
