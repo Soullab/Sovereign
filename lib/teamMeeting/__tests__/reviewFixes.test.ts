@@ -83,7 +83,7 @@ describe('Security H3 · a reply that comes back stale is dropped', () => {
     expect(await applyEvent(state, { type: 'deliver', at: 11 }, cog)).toEqual({ ok: false, refusal: 'nothing_pending' });
   });
 
-  it('serializes events: a Stop sent while a reply is in flight applies after it, and discards it', async () => {
+  it('serializes events: a Stop sent while a reply is in flight interrupts it, then applies in order', async () => {
     let release!: () => void;
     const gate = new Promise<void>((r) => { release = r; });
     const cog = new StubCognition();
@@ -92,8 +92,9 @@ describe('Security H3 · a reply that comes back stale is dropped', () => {
     const asking = applyEvent(state, turn(BRAM, 'MAIA?', { addressed: true }), slow);
     const stopping = applyEvent(state, { type: 'stop', at: 11, actorId: CLEO }, slow);
     release();
-    expect(await asking).toEqual({ ok: true, note: 'reply_pending' });
-    expect(await stopping).toEqual({ ok: true, note: 'pending_reply_discarded' });
+    // G3 (acceptance review, 2026-12-05): a Stop already queued cuts the port wait short.
+    expect(await asking).toEqual({ ok: true, note: 'cognition_interrupted' });
+    expect(await stopping).toEqual({ ok: true });
     expect(state.pending).toBeNull();
     expect(state.trace.slice(-2).map((t) => t.type)).toEqual(['turn', 'stop']);
   });
@@ -233,6 +234,6 @@ describe('Input validation', () => {
     const { state, cog } = await companionMeeting();
     await applyEvent(state, { type: 'stop', at: 10, actorId: DOV }, cog);
     expect(state.trace[state.trace.length - 1]).toMatchObject({ type: 'stop', actorId: DOV, outcome: 'applied' });
-    expect(privateThread(state, DOV, DOV)).toEqual({ ok: true, entries: [] });
+    expect(privateThread(state, DOV, DOV)).toEqual({ ok: true, entries: [], withheldCount: 0 });
   });
 });

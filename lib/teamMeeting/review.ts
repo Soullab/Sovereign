@@ -3,6 +3,7 @@
  * Every view is for a named participant of THIS meeting; anyone else is refused, which is
  * what keeps one team's meeting out of another's reach.
  */
+import { touchesExcluded } from './artifacts';
 import { history, presented } from './attribution';
 import { allowed, CONSENT_RULE } from './consent';
 import type { HandoffProposal, MeetingState, RefusalCode, SharedArtifact, ThreadEntry } from './types';
@@ -42,10 +43,14 @@ export function sharedView(state: MeetingState, viewerId: string): { ok: true; v
   };
 }
 
-export function privateThread(state: MeetingState, viewerId: string, ownerId: string): { ok: true; entries: ThreadEntry[] } | Refused {
+export function privateThread(state: MeetingState, viewerId: string, ownerId: string): { ok: true; entries: ThreadEntry[]; withheldCount: number } | Refused {
   if (!isParticipant(state, viewerId)) return { ok: false, refusal: 'unknown_participant' };
   if (viewerId !== ownerId) return { ok: false, refusal: 'not_owner' };
-  return { ok: true, entries: (state.threads[ownerId] ?? []).map((e) => ({ ...e, citations: [...e.citations], derivedFromTurnIds: [...e.derivedFromTurnIds] })) };
+  // A MAIA reply does not outlive the consent of its sources. It is withheld, counted and
+  // kept in state, as withdrawn artifacts are; the owner's own words always remain.
+  const all = state.threads[ownerId] ?? [];
+  const readable = all.filter((e) => !(e.author === 'maia' && touchesExcluded(state, e.derivedFromTurnIds)));
+  return { ok: true, entries: readable.map((e) => ({ ...e, citations: [...e.citations], derivedFromTurnIds: [...e.derivedFromTurnIds] })), withheldCount: all.length - readable.length };
 }
 
 export function handoffProposals(state: MeetingState, viewerId: string): { ok: true; proposals: HandoffProposal[] } | Refused {

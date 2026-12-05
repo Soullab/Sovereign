@@ -81,6 +81,34 @@ export function createMeeting(setup: MeetingSetup): MeetingState {
 interface Ctx {
   cognitionMs: number;
   withdrawnIds: string[];
+  /** Set when a Stop or a withdrawal cut the port wait short. */
+  interrupted?: boolean;
+}
+
+/**
+ * Stop and withdrawal do not wait for the port. `waiting` counts such events submitted but
+ * not yet applied; `fire` ends the port wait in flight. Events still apply strictly in
+ * order: only the wait is cut short, so the Stop behind it applies at once.
+ */
+interface Interrupts {
+  waiting: number;
+  fire: (() => void) | null;
+}
+const interrupts = new WeakMap<MeetingState, Interrupts>();
+
+function interruptsOf(state: MeetingState): Interrupts {
+  let i = interrupts.get(state);
+  if (!i) interrupts.set(state, (i = { waiting: 0, fire: null }));
+  return i;
+}
+
+/** A participant's Stop, or their refusal or revocation of join or MAIA attendance. */
+function interruptsPort(state: MeetingState, e: MeetingEvent): boolean {
+  if (!e || typeof e !== 'object') return false;
+  if (e.type === 'stop') return isParticipant(state, e.actorId);
+  return e.type === 'consent' && isParticipant(state, e.participantId)
+    && (e.action === 'refuse' || e.action === 'revoke')
+    && (e.purpose === 'join' || e.purpose === 'maia_attendance');
 }
 
 const refuse = (refusal: RefusalCode): EventOutcome => ({ ok: false, refusal });
@@ -108,10 +136,15 @@ function withdraw(state: MeetingState, ctx: Ctx, notes: string[]): void {
 }
 
 /** Call the port, timing it separately. Any failure or malformed reply yields null. */
-async function ask(cognition: MeetingCognition, request: CognitionRequest, ctx: Ctx): Promise<CognitionReply | null> {
+async function ask(state: MeetingState, cognition: MeetingCognition, request: CognitionRequest, ctx: Ctx): Promise<CognitionReply | null> {
   const started = globalThis.performance.now();
+  const i = interruptsOf(state);
   try {
-    const reply = await cognition.respond(request);
+    // A Stop or withdrawal is already queued behind this event: the port is not called.
+    if (i.waiting > 0) { ctx.interrupted = true; return null; }
+    const cut = new Promise<'interrupted'>((resolve) => { i.fire = () => resolve('interrupted'); });
+    const reply = await Promise.race([cognition.respond(request), cut]);
+    if (reply === 'interrupted') { ctx.interrupted = true; return null; }
     if (!reply || typeof reply.text !== 'string') return null;
     const citations = Array.isArray(reply.citations) ? reply.citations : [];
     if (citations.some((c) => typeof c !== 'string')) return null;
@@ -119,6 +152,7 @@ async function ask(cognition: MeetingCognition, request: CognitionRequest, ctx: 
   } catch {
     return null;
   } finally {
+    i.fire = null;
     ctx.cognitionMs += globalThis.performance.now() - started;
   }
 }
@@ -172,10 +206,12 @@ async function apply(state: MeetingState, e: MeetingEvent, cognition: MeetingCog
 
       const gate = addressReachesMaia(state, listening);
       if (!gate.reaches) return done([...notes, gate.why]);
+      // The addressed text is content too: an excluded speaker's words never reach the port.
+      if (excludedFromMaia(state).has(e.claimedSpeakerId)) return done([...notes, 'consent_required']);
 
       const context = meetingContext(state);
       const epoch = state.epoch;
-      const reply = await ask(cognition, {
+      const reply = await ask(state, cognition, {
         purpose: 'meeting_turn',
         meetingId: state.setup.meetingId,
         mode: state.mode,
@@ -183,7 +219,7 @@ async function apply(state: MeetingState, e: MeetingEvent, cognition: MeetingCog
         addressedText: e.text,
         context,
       }, ctx);
-      if (!reply) return done([...notes, 'cognition_failed']);
+      if (!reply) return done([...notes, ctx.interrupted ? 'cognition_interrupted' : 'cognition_failed']);
       // Anything that happened while the port was working (Stop, a turn, a revocation)
       // makes this reply stale. It is dropped, never queued for delivery.
       if (state.epoch !== epoch || !maiaListening(state) || state.mode !== 'companion') return done([...notes, 'stale_reply_dropped']);
@@ -331,7 +367,7 @@ async function apply(state: MeetingState, e: MeetingEvent, cognition: MeetingCog
       if (thread.some((x) => x.entryId === e.entryId || x.entryId === `${e.entryId}-maia`)) return refuse('duplicate_id');
       thread.push({ entryId: e.entryId, at: e.at, author: e.actorId, text: String(e.text), citations: [], grounding: null, derivedFromTurnIds: [] });
       const context = meetingContext(state, e.actorId);
-      const reply = await ask(cognition, {
+      const reply = await ask(state, cognition, {
         purpose: 'private_followup',
         meetingId: state.setup.meetingId,
         mode: state.mode,
@@ -339,7 +375,7 @@ async function apply(state: MeetingState, e: MeetingEvent, cognition: MeetingCog
         addressedText: e.text,
         context,
       }, ctx);
-      if (!reply) return done(['cognition_failed']);
+      if (!reply) return done([ctx.interrupted ? 'cognition_interrupted' : 'cognition_failed']);
       const turnIds = contextTurnIds(context);
       thread.push({
         entryId: `${e.entryId}-maia`,
@@ -406,7 +442,14 @@ const queues = new WeakMap<MeetingState, Promise<unknown>>();
 /** Apply one event and record it in the trace. */
 export function applyEvent(state: MeetingState, event: MeetingEvent, cognition: MeetingCognition): Promise<EventOutcome> {
   const previous = queues.get(state) ?? Promise.resolve();
+  const interrupting = interruptsPort(state, event);
+  if (interrupting) {
+    const i = interruptsOf(state);
+    i.waiting += 1;
+    i.fire?.();
+  }
   const run = previous.then(async () => {
+    if (interrupting) interruptsOf(state).waiting -= 1;
     const started = globalThis.performance.now();
     const ctx: Ctx = { cognitionMs: 0, withdrawnIds: [] };
     let outcome: EventOutcome;
