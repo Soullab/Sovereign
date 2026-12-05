@@ -66,8 +66,9 @@ import { check as r22 } from './refusal-22-provenance-mint-gate.ts';
 import { check as r23 } from './refusal-23-consciousness-policy-influence-only.ts';
 import { check as r24 } from './refusal-24-cross-session-continuity-truthfulness.ts';
 import { check as r32 } from './refusal-32-no-covert-developmental-steering.ts';
+import { check as r34 } from './refusal-34-no-unwarranted-specifics.ts';
 
-const CHECKS: RefusalCheck[] = [r01, r02, r03, r04, r05, r06, r07, r08, r09, r10, rA5, r13, r14, r15, r16, r17, r18, r19, r20, r21, r22, r23, r24, r32];
+const CHECKS: RefusalCheck[] = [r01, r02, r03, r04, r05, r06, r07, r08, r09, r10, rA5, r13, r14, r15, r16, r17, r18, r19, r20, r21, r22, r23, r24, r32, r34];
 
 const BOLD = '\x1b[1m';
 const DIM = '\x1b[2m';
