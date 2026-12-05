@@ -1,0 +1,26 @@
+-- Rollback for 20261205000001_team_library_wu1.sql (Team Library WU-1, #2422).
+--
+-- Refuses while any source row exists: these are the founder's documents, and dropping
+-- them is a deliberate act, never a side effect of a rollback. Remove sources first
+-- (chunks cascade), then run this. The audit log goes with the tables.
+BEGIN;
+SET LOCAL lock_timeout = '5s';
+
+DO $$
+BEGIN
+  IF to_regclass('public.team_library_sources') IS NOT NULL
+     AND EXISTS (SELECT 1 FROM team_library_sources) THEN
+    RAISE EXCEPTION 'Refusing rollback: team_library_sources holds documents. Remove them deliberately first.';
+  END IF;
+END $$;
+
+DROP TRIGGER IF EXISTS team_library_events_append_only ON team_library_events;
+DROP TRIGGER IF EXISTS team_library_sources_identity_guard ON team_library_sources;
+DROP TABLE IF EXISTS team_library_events;
+DROP TABLE IF EXISTS team_library_chunks;
+DROP TABLE IF EXISTS team_library_sources;
+DROP FUNCTION IF EXISTS team_library_events_refuse_change();
+DROP FUNCTION IF EXISTS team_library_sources_identity_write_once();
+
+DELETE FROM schema_migrations WHERE filename = '20261205000001_team_library_wu1.sql';
+COMMIT;
