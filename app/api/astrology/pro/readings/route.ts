@@ -22,6 +22,50 @@ import { PRO_RESPONSE_HEADERS, proError, proOwnerStillCurrent, resolveProOwner }
 /** Well above the largest valid reading (60,000 characters), so only abuse reaches it. */
 const MAX_BODY_BYTES = 400_000;
 
+type Body = { ok: true; text: string } | { ok: false; response: NextResponse };
+
+/**
+ * Read the request body with the byte limit enforced while it streams. A
+ * declared Content-Length is only a hint: a body with no length (chunked) or a
+ * false one is still stopped at MAX_BODY_BYTES, never buffered whole first.
+ * A malformed length is refused rather than skipped. Bytes, not characters,
+ * are counted, and the text must be valid UTF-8.
+ */
+async function readCappedBody(request: NextRequest): Promise<Body> {
+  const header = request.headers.get('content-length');
+  if (header !== null) {
+    if (!/^\d+$/.test(header.trim())) return { ok: false, response: proError(400, 'invalid_request') };
+    if (Number(header.trim()) > MAX_BODY_BYTES) return { ok: false, response: proError(413, 'reading_too_large') };
+  }
+  const reader = request.body?.getReader();
+  if (!reader) return { ok: false, response: proError(400, 'invalid_request') };
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      total += value.byteLength;
+      if (total > MAX_BODY_BYTES) {
+        await reader.cancel().catch(() => undefined);
+        return { ok: false, response: proError(413, 'reading_too_large') };
+      }
+      chunks.push(value);
+    }
+  } catch {
+    return { ok: false, response: proError(400, 'invalid_request') };
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+  try {
+    return { ok: true, text: new TextDecoder('utf-8', { fatal: true }).decode(bytes) };
+  } catch {
+    return { ok: false, response: proError(400, 'invalid_request') };
+  }
+}
+
 type Chart = { ok: true; chartId: string | null } | { ok: false; response: NextResponse };
 
 function parseChart(value: unknown): Chart {
@@ -59,18 +103,11 @@ export async function PUT(request: NextRequest) {
   const owner = await resolveProOwner(request, true);
   if (!owner.ok) return owner.response;
 
-  const declared = Number(request.headers.get('content-length') ?? 0);
-  if (declared > MAX_BODY_BYTES) return proError(413, 'reading_too_large');
-  let raw: string;
-  try {
-    raw = await request.text();
-  } catch {
-    return proError(400, 'invalid_request');
-  }
-  if (raw.length > MAX_BODY_BYTES) return proError(413, 'reading_too_large');
+  const raw = await readCappedBody(request);
+  if (!raw.ok) return raw.response;
   let body: unknown;
   try {
-    body = JSON.parse(raw);
+    body = JSON.parse(raw.text);
   } catch {
     return proError(400, 'invalid_request');
   }

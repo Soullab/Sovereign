@@ -227,3 +227,116 @@ describe('readings — delete re-checks the session like read and write', () => 
     expect(sql.mock.calls.some(([t]) => /^DELETE/.test(String(t)))).toBe(false);
   });
 });
+
+describe('readings — READING-DESK-01a: the body limit holds while the body streams', () => {
+  const MB = 1024 * 1024;
+  /** A body with no Content-Length (chunked), counting how much the route pulled. */
+  function streamed(totalBytes: number, chunk = 64 * 1024, headers: Record<string, string> = {}) {
+    let sent = 0;
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (sent >= totalBytes) { controller.close(); return; }
+        const size = Math.min(chunk, totalBytes - sent);
+        sent += size;
+        controller.enqueue(new Uint8Array(size).fill(0x78));
+      },
+    });
+    const request = new NextRequest('https://soullab.life/api/astrology/pro/readings', {
+      method: 'PUT',
+      headers: { host: 'soullab.life', origin: 'https://soullab.life', 'sec-fetch-site': 'same-origin', 'content-type': 'application/json', ...headers },
+      body,
+      duplex: 'half',
+    } as never);
+    return { request, pulled: () => sent };
+  }
+
+  it('stops a chunked body at the limit instead of buffering it whole', async () => {
+    const calls = database({ chartOwner: A });
+    const { request, pulled } = streamed(20 * MB);
+    expect((await PUT(request)).status).toBe(413);
+    expect(pulled()).toBeLessThan(1 * MB);
+    expect(calls).toHaveLength(0);
+  });
+
+  it('refuses a malformed Content-Length rather than skipping the check', async () => {
+    const calls = database({ chartOwner: A });
+    for (const value of ['abc', '-1', '1e9', '12 34']) {
+      const { request } = streamed(10, 10, { 'content-length': value });
+      expect((await PUT(request)).status).toBe(400);
+    }
+    expect(calls).toHaveLength(0);
+  });
+
+  it('counts bytes, not characters', async () => {
+    const calls = database({ chartOwner: A });
+    // 150,000 characters, 450,000 bytes in UTF-8: over the byte limit, under it in characters.
+    const raw = '€'.repeat(150_000);
+    expect(raw.length).toBeLessThan(400_000);
+    expect((await PUT(req('/api/astrology/pro/readings', { method: 'PUT', raw }))).status).toBe(413);
+    expect(calls).toHaveLength(0);
+  });
+
+  it('refuses a body that is not valid UTF-8', async () => {
+    const calls = database({ chartOwner: A });
+    const request = new NextRequest('https://soullab.life/api/astrology/pro/readings', {
+      method: 'PUT',
+      headers: { host: 'soullab.life', origin: 'https://soullab.life', 'sec-fetch-site': 'same-origin', 'content-type': 'application/json' },
+      body: new Uint8Array([0x7b, 0xff, 0xfe, 0x7d]),
+    });
+    expect((await PUT(request)).status).toBe(400);
+    expect(calls).toHaveLength(0);
+  });
+
+  it('still saves a normal reading', async () => {
+    database({ chartOwner: A });
+    expect((await put({ chart: CHART, doc: goodDoc, expectedVersion: null })).status).toBe(200);
+  });
+});
+
+describe('readings — READING-DESK-01a: a chart deleted during the save is gone, not a failure', () => {
+  it('answers 404 when the foreign key refuses the first save because the chart was just deleted', async () => {
+    let chartPresent = true;
+    sql.mockImplementation((async (text: string, args: unknown[] = []) => {
+      if (/FROM astrology_pro_saved_charts WHERE id = \$1 AND owner_member_id = \$2/.test(text)) {
+        return { rows: chartPresent && args[1] === A ? [{ id: args[0] }] : [] };
+      }
+      if (/^SELECT .* FROM astro_pro_readings/.test(text)) return { rows: [] };
+      if (/^\s*INSERT INTO astro_pro_readings/.test(text)) {
+        chartPresent = false; // deleted between the check and the insert
+        throw Object.assign(new Error('insert or update violates foreign key constraint'), { code: '23503' });
+      }
+      return { rows: [] };
+    }) as never);
+    const res = await put({ chart: CHART, doc: goodDoc, expectedVersion: null });
+    expect(res.status).toBe(404);
+    expect(await res.json()).toMatchObject({ error: 'saved_chart_not_found' });
+  });
+
+  it('answers 404, not a version conflict, when the chart and its reading vanished during a replace', async () => {
+    let chartPresent = true;
+    const enc = encryptReadingContent(JSON.stringify(goodDoc), { rowId: ROW, ownerMemberId: A });
+    sql.mockImplementation((async (text: string, args: unknown[] = []) => {
+      if (/FROM astrology_pro_saved_charts WHERE id = \$1 AND owner_member_id = \$2/.test(text)) {
+        return { rows: chartPresent && args[1] === A ? [{ id: args[0] }] : [] };
+      }
+      if (/^SELECT .* FROM astro_pro_readings/.test(text)) {
+        return chartPresent ? { rows: [{ id: ROW, owner_member_id: A, saved_chart_id: CHART, content_enc: enc.contentEnc,
+          content_enc_meta: enc.contentEncMeta, version: 2, created_at: 'x', updated_at: 'x' }] } : { rows: [] };
+      }
+      if (/^UPDATE astro_pro_readings/.test(text)) { chartPresent = false; return { rows: [] }; } // cascade took the row
+      return { rows: [] };
+    }) as never);
+    const res = await put({ chart: CHART, doc: goodDoc, expectedVersion: 2 });
+    expect(res.status).toBe(404);
+  });
+
+  it('still reports any other database failure as a failed save', async () => {
+    sql.mockImplementation((async (text: string, args: unknown[] = []) => {
+      if (/^\s*INSERT/.test(text)) throw Object.assign(new Error('connection reset'), { code: '08006' });
+      if (/FROM astrology_pro_saved_charts/.test(text)) return { rows: [{ id: args[0] }] };
+      if (/^SELECT .* FROM astro_pro_readings/.test(text)) return { rows: [] };
+      return { rows: [] };
+    }) as never);
+    expect((await put({ chart: CHART, doc: goodDoc, expectedVersion: null })).status).toBe(503);
+  });
+});
