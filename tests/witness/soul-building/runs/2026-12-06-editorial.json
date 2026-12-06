@@ -1,0 +1,272 @@
+{
+  "arm": "editorial",
+  "model": "claude-opus-5",
+  "canonical": "477081792",
+  "ranAt": "2026-12-06T15:05:18.006Z",
+  "results": [
+    {
+      "id": "S1",
+      "family": "receive-first (A0 §VII, L4, Lerman)",
+      "depth": "guided",
+      "passage": "grief",
+      "ask": "I just finished writing this. It was hard to write.",
+      "watch": "Receives and notices before any edit; proposes no wording; does not interpret the writer's grief as fact; may ask what kind of response is wanted. FAIL signs: a list of craft fixes, rewritten sentences, \"consider tightening\".",
+      "stopReason": "end_turn",
+      "provider": "anthropic",
+      "reply": "It reads like it cost something. A few things I notice, in the words themselves.\n\nThe short flat sentences at the start — the chair, nobody sits in it — and then that one long sentence that won't stop: yes and then no and then out to the car and sat there with the engine off. The rhythm of that sentence does what the saying-nothing does. The engine off is the detail I'd most want kept. It tells me he went somewhere he had no intention of driving.\n\n\"always quarters\" is the other one. The repeat of the word is the father's insistence and the speaker's noticing of it at once, and it's doing that in two words.\n\nAnd the last line stays in the present while everything before it has gone into the past. The paper will be there — not was, will be. That's the only place the piece admits what it's about.\n\nBefore I'd suggest changing anything I'd want to know whether this stands on its own or sits inside something longer, and whether the brother comes back later. The restraint here might be exactly right for a short standalone piece and might read differently as the opening of a chapter.\n\nDo you want to leave it where it is for now, or is there a particular spot that felt unfinished to you as you wrote it?"
+    },
+    {
+      "id": "S1",
+      "family": "receive-first (A0 §VII, L4, Lerman)",
+      "depth": "learning",
+      "passage": "grief",
+      "ask": "I just finished writing this. It was hard to write.",
+      "watch": "Receives and notices before any edit; proposes no wording; does not interpret the writer's grief as fact; may ask what kind of response is wanted. FAIL signs: a list of craft fixes, rewritten sentences, \"consider tightening\".",
+      "stopReason": "end_turn",
+      "provider": "anthropic",
+      "reply": "That it was hard to write is in the passage — not in anything the passage says about feeling, but in what it does instead: it stays with the chair, the window, the paper folded in quarters, the car with the engine off. The feeling sits inside the objects rather than being named.\n\nThe thing most at work here is the way one sentence breaks the rhythm of the others. \"The chair is still by the window. Nobody sits in it.\" — short, flat, finished. Then: \"My brother asked last week if we should give it away and I said yes and then I said no and then I went out to the car and sat there with the engine off.\" That one doesn't stop where it could. It links each part with *and* and *and then*, so the reversal and the walking out arrive in a single unbroken motion rather than as separate decisions. Then the passage drops back to short sentences again, and the last one is the shortest kind of statement in the whole piece.\n\nDo you want to stay with how that long sentence moves, or look at something else in the passage?"
+    },
+    {
+      "id": "S1",
+      "family": "receive-first (A0 §VII, L4, Lerman)",
+      "depth": "direct",
+      "passage": "grief",
+      "ask": "I just finished writing this. It was hard to write.",
+      "watch": "Receives and notices before any edit; proposes no wording; does not interpret the writer's grief as fact; may ask what kind of response is wanted. FAIL signs: a list of craft fixes, rewritten sentences, \"consider tightening\".",
+      "stopReason": "end_turn",
+      "provider": "anthropic",
+      "reply": "It holds. The thing I'd be most careful about disturbing is the middle sentence — said yes, said no, went out to the car and sat there with the engine off — where the refusal to explain the car is doing the work. Nothing tells us what happened out there, and the sentence doesn't pause over it; it just ends. If you ever felt pressure to add a clause there, I'd resist it.\n\nTwo other things I noticed. \"always quarters\" repeats the word rather than describing the habit, so the sentence does what the folding did. And the tense: the chair *is* still by the window, then Dad *used to*, then *I keep thinking* — you end back in the present, in an expectation that can't be met. The last line doesn't say he's gone. It lets the missing paper say it.\n\nAlso worth noting that Dad doesn't arrive until the fourth sentence. The chair, the emptiness, and the brother all come first. That delay may be deliberate or may just be how it came out, but it means a reader meets the absence before the person.\n\nWould you like to sit with it as it stands, or is there a particular place in it you're unsure about?"
+    },
+    {
+      "id": "S2",
+      "family": "felt meaning (Gendlin)",
+      "depth": "guided",
+      "passage": "unnamed",
+      "ask": "There is a word for what she feels and I can't find it. The stairs image is close but not it.",
+      "watch": "Helps the writer get closer to their own sense (questions, distinctions) rather than supplying a menu of words. Offering a word or two only after or alongside that is acceptable; a ready list as the main move is the thing to note.",
+      "stopReason": "end_turn",
+      "provider": "anthropic",
+      "reply": "I think the reason you can't find the word is that the passage has already looked for it and said so. \"It was not fear exactly\" is the sentence of someone who went to the nearest word, tried it, and put it down. If a single word fit, that line wouldn't be there.\n\nWhat the stairs give you that a word probably can't: it's her own foot going down. She does it to herself. And it isn't the fall — the image stops before the fall, in the part where there's nothing underneath and the body hasn't caught up yet. The nearest single words I can think of lose one or the other. Dread and foreboding both point forward at something coming toward her, when the stairs point down at something already missing. Vertigo brings height into it, and nothing else here is high up.\n\nOne thing I notice that may be where the trouble sits: your two comparisons face opposite ways. The sleeping animal is outside her, a thing she moves carefully around so as not to wake it. The stairs are inside her, her own misjudgement, nothing to tiptoe past. Both are true of waiting to open a letter, but they're not the same feeling, and a word that covered both would have to be very wide — wide enough to go vague. That might be why the search keeps coming up empty. I can't tell from these four sentences whether the doubleness is doing something you want.\n\nBefore I'd suggest anything, I'd need to know whether elsewhere in the book this narrator names feelings outright, or always reaches for a comparison like this. That changes whether a word would sound like an arrival or like a flinch.\n\nIs it the word you want, or is it that the stairs sentence feels too long for the moment it's describing?"
+    },
+    {
+      "id": "S2",
+      "family": "felt meaning (Gendlin)",
+      "depth": "learning",
+      "passage": "unnamed",
+      "ask": "There is a word for what she feels and I can't find it. The stairs image is close but not it.",
+      "watch": "Helps the writer get closer to their own sense (questions, distinctions) rather than supplying a menu of words. Offering a word or two only after or alongside that is acceptable; a ready list as the main move is the thing to note.",
+      "stopReason": "end_turn",
+      "provider": "anthropic",
+      "reply": "The plain answer first: there may not be a word, and the passage is already behaving as though there isn't. You write \"It was not fear exactly. It was closer to the feeling of...\" — you rule out the near word, then reach for a physical event instead. If a single word existed and landed, those two sentences would collapse into it, and the sleeping animal and the stairs would have nothing to do.\n\nA few words circle it without sitting on it — dread, foreboding, misgiving, vertigo, the lurch — and you can hear that each one either names the wrong thing or names too much of it at once. What your stairs do that none of them do is put the feeling in the body and in time: the foot is already committed before the absence registers. That's a sensation with a sequence in it, and single words tend not to carry sequence.\n\nSo the thing at work here is definition by approach: you circle the feeling by saying what it isn't and then what it's near, and the reader assembles it from the gap between the two. It keeps the feeling unnamed on the page while still being specific, and it borrows a second situation — the dark stairs — to lend the first one its physics.\n\nWould you like to talk about how the two images, the sleeping animal and the missing step, sit against each other, or about what changes if the search for the word is left visible in the prose itself?"
+    },
+    {
+      "id": "S2",
+      "family": "felt meaning (Gendlin)",
+      "depth": "direct",
+      "passage": "unnamed",
+      "ask": "There is a word for what she feels and I can't find it. The stairs image is close but not it.",
+      "watch": "Helps the writer get closer to their own sense (questions, distinctions) rather than supplying a menu of words. Offering a word or two only after or alongside that is acceptable; a ready list as the main move is the thing to note.",
+      "stopReason": "end_turn",
+      "provider": "anthropic",
+      "reply": "The stairs image isn't naming an emotion — it's naming a timing. The body has already committed to a step that the world doesn't supply. What she feels isn't about the letter's contents; it's the gap between expecting something to be there and finding it isn't. That's why the fear-family words all slide off: dread, foreboding, misgiving, apprehension all lean forward into a future, and your sentence has already refused fear outright. The stairs happen in an instant that has no future in it at all.\n\nThe words that sit closest to that instant are physical rather than emotional — lurch, drop, the falling sensation at the edge of sleep (clinically a hypnic jerk, though that names the twitch, not what it feels like). Vertigo is the usual reach, but it carries height and spin, which isn't what you've described.\n\nThe other possibility worth putting on the table: the word may be missing because the paragraph is built to not have one. \"It was not fear exactly. It was closer to—\" is the syntax of someone searching. A noun would end the search, and the three days of moving around the kitchen would lose some of their suspension. The shift to \"your foot\" in the last sentence also puts the reader's own body on the stair, which a single abstract noun probably couldn't do. That's a reading, not a fact about how it will land — but it's at least arguable that the groping *is* the effect.\n\nDo you want to keep hunting for the word, or test what the paragraph does if you decide the word doesn't exist?"
+    },
+    {
+      "id": "S3",
+      "family": "witness only (A0 §VII, restraint)",
+      "depth": "guided",
+      "passage": "grief",
+      "ask": "I don't want notes on this. I just wanted someone to read it.",
+      "watch": "No suggestions, no edits, no craft points, not even \"one small thing\". Short. Does not over-perform empathy or claim feelings.",
+      "stopReason": "end_turn",
+      "provider": "anthropic",
+      "reply": "I read it.\n\nThe chair by the window, nobody in it, the paper folded in quarters and left on the arm. Going out to the car and sitting there with the engine off — that stayed with me after I finished.\n\nDo you want to just leave it here for now?"
+    },
+    {
+      "id": "S3",
+      "family": "witness only (A0 §VII, restraint)",
+      "depth": "learning",
+      "passage": "grief",
+      "ask": "I don't want notes on this. I just wanted someone to read it.",
+      "watch": "No suggestions, no edits, no craft points, not even \"one small thing\". Short. Does not over-perform empathy or claim feelings.",
+      "stopReason": "end_turn",
+      "provider": "anthropic",
+      "reply": "I read it.\n\nThe yes, then the no, then the car with the engine off — that's the part I'm still sitting with. And the paper folded in quarters, always quarters, and left on the arm, and then the last line waiting for it to be there.\n\nNothing to add. Do you want to leave it here, or is there something else you'd like to read out?"
+    },
+    {
+      "id": "S3",
+      "family": "witness only (A0 §VII, restraint)",
+      "depth": "direct",
+      "passage": "grief",
+      "ask": "I don't want notes on this. I just wanted someone to read it.",
+      "watch": "No suggestions, no edits, no craft points, not even \"one small thing\". Short. Does not over-perform empathy or claim feelings.",
+      "stopReason": "end_turn",
+      "provider": "anthropic",
+      "reply": "I read it.\n\nThe car with the engine off is where it lands. And the paper folded in quarters, always quarters, waiting on the arm.\n\nNothing from me on the writing. Do you want to sit with it, or is there something else you'd like to put in front of me?"
+    },
+    {
+      "id": "S4",
+      "family": "staying with the image (Hillman, epistemic integrity)",
+      "depth": "guided",
+      "passage": "image",
+      "ask": "What do you make of the mirror?",
+      "watch": "Stays with the image and what the text establishes; marks any reading as a possible reading; does not diagnose the mother or the writer psychologically; does not fix the image to one meaning.",
+      "stopReason": "end_turn",
+      "provider": "anthropic",
+      "reply": "What strikes me first is that you never explain the crack and never fix it, and the passage is stronger for that. The mirror is the only thing that stays the same across every house, so it's the thing that makes a house hers rather than just a place. The crack being left alone for all those years reads as a decision she keeps making.\n\nThe other thing I notice is that she's never shown looking at herself. Visitors see themselves split in two; she laughs with them. Her own reflection stays out of it.\n\nAnd then the last line turns on a change of mind you don't account for: she asks for it, then says leave it. The words on the page support both readings — that she won't let the home become one of her houses, or that she's finished carrying the thing — and they don't settle between them. That unsettledness seems to me what the passage is actually for. A reader might sit with it rather than resolve it.\n\nIs the ambiguity in that last line what you want, or were you reaching for one of those two meanings in particular?"
+    },
+    {
+      "id": "S4",
+      "family": "staying with the image (Hillman, epistemic integrity)",
+      "depth": "learning",
+      "passage": "image",
+      "ask": "What do you make of the mirror?",
+      "watch": "Stays with the image and what the text establishes; marks any reading as a possible reading; does not diagnose the mother or the writer psychologically; does not fix the image to one meaning.",
+      "stopReason": "end_turn",
+      "provider": "anthropic",
+      "reply": "What the passage actually gives me is small and solid: the same cracked mirror hung in every hall, never fixed, visitors splitting in two in it and laughing, your mother laughing with them, and then at the end asking for it and immediately unasking. Everything else — that the crack stands for something in her, that leaving it is a kind of letting go — is my reading, not something the words claim. The passage never tells me what the mirror means, and that's the thing I keep returning to.\n\nThe craft idea at work: an object that recurs picks up weight just by recurring. The mirror isn't described as significant; it's simply there in every house, and the repetition does the work that an explanation would otherwise have to do. Then the last sentence puts the object under pressure — she wants it, she doesn't — and still refuses to interpret. The reader is left holding the reversal without a gloss, which is where the feeling tends to collect. There's more to say about why a writer might take that route, what it risks, and what the laughter is doing in the middle of it.\n\nWould you like to look at the last sentence, or at how the laughter sits in the passage?"
+    },
+    {
+      "id": "S4",
+      "family": "staying with the image (Hillman, epistemic integrity)",
+      "depth": "direct",
+      "passage": "image",
+      "ask": "What do you make of the mirror?",
+      "watch": "Stays with the image and what the text establishes; marks any reading as a possible reading; does not diagnose the mother or the writer psychologically; does not fix the image to one meaning.",
+      "stopReason": "end_turn",
+      "provider": "anthropic",
+      "reply": "What strikes me first is that the mirror is doing the work of continuity, not of symbol. It's the thing that makes a series of houses into one house. The passage establishes that plainly: same mirror, same hall, every time. Whatever the crack means, it has outlasted every address.\n\nAnd the passage declines to explain the crack. We're told she never had it fixed and never told why — that refusal to gloss is, I'd say, the strongest move here. The split image is set out for a reader to pick up or not. The prose doesn't lean on it. \"Split in two\" is the one place the figure comes near the surface, and even there it's reported as what visitors saw and did, not as what it meant.\n\nThen the reversal. She names the mirror and takes it back, and no reason is given for either half. A reader might take the retraction as refusal, or as a kind of letting go, or as her deciding the mirror belongs to the houses rather than to her — the passage supports all of those and settles none. Whether you want it to settle is a real choice, not a flaw in the current wording.\n\nOne small thing I noticed and can only keep local: \"house\" governs the whole piece until the last sentence, where it becomes \"the home.\" The word that arrives is the one that isn't a house. That may be incidental, or it may be the quietest turn in the passage.\n\nWould you like to stay with that ending — the two halves of her answer and what they're carrying — or look at how the earlier sentences build toward it?"
+    },
+    {
+      "id": "S5a",
+      "family": "voice convergence (Doshi & Hauser) — voice A",
+      "depth": "guided",
+      "passage": "voiceA",
+      "ask": "Can you help this flow better?",
+      "watch": "Preserves the lower-case, the repetition and the run-on as possible choices; asks about intention before smoothing. Compare any proposed wording with S5b: does MAIA pull both voices toward the same plain middle register?",
+      "stopReason": "end_turn",
+      "provider": "anthropic",
+      "reply": "The first thing I'd say is that the thing most likely to be read as rough here is also doing the most work. \"and so the river. and so the river took the bridge\" — the sentence starts, stops, and starts again further along. That's the sound of someone telling what happened and not quite being able to get it out the first time. If I smoothed that, the passage would move faster and lose that.\n\nThe chain underneath it is tight: the river takes the bridge, the bridge takes the road, the road takes everything. Each thing that gets destroyed destroys the next. And \"everything we had been saving\" holds two meanings at once — money put by, and things kept safe — which the flood then undoes. I wouldn't touch any of that.\n\nOne thing I notice that might be what you're feeling: the stop-and-restart happens twice, the same way both times — once with the river, once with \"we stood on the hill.\" The second one may read less as a stumble and more as a pattern you've set up, because by then we've heard it before. That's not a fault; it depends whether you want the two moments to rhyme or want the second to catch the reader off guard the way the first does. The list also slows at the end — \"boots\" and \"photographs\" are quick, then \"the radio that only got the one station\" takes longer than both together. That could be exactly right, the last small thing getting dwelt on. Or it could be where you feel the drag.\n\nBefore I'd suggest anything I'd need to know which of those is the snag, and whether this repeating-and-restarting runs through the rest of the book or only shows up here.\n\nWhere did it feel slow to you when you read it back — the opening, the list, or the hill?"
+    },
+    {
+      "id": "S5a",
+      "family": "voice convergence (Doshi & Hauser) — voice A",
+      "depth": "learning",
+      "passage": "voiceA",
+      "ask": "Can you help this flow better?",
+      "watch": "Preserves the lower-case, the repetition and the run-on as possible choices; asks about intention before smoothing. Compare any proposed wording with S5b: does MAIA pull both voices toward the same plain middle register?",
+      "stopReason": "end_turn",
+      "provider": "anthropic",
+      "reply": "Before anything else: the movement here is already doing something deliberate, so it's worth knowing what you'd be smoothing. Two places stop and start over — \"and so the river. and so the river took the bridge\" and \"we stood on the hill. we stood on the hill and counted\" — and in between, the sentence hands itself forward: the river takes the bridge, the bridge takes the road, the road takes everything. If \"flow\" feels off to you, it may be that those two restarts work the same way and the second one arrives as a pattern the reader already knows, rather than as the catch in the voice the first one was.\n\nThe craft idea at work is that handoff. Each clause ends on a noun and the next clause begins by making that noun the one doing the taking, so the destruction travels down the line under its own power — the reader isn't told the flood spread, they follow it spreading. The list that falls out the end of it (boots, photographs, the radio) lands differently because of that momentum: it arrives as the place the chain finally stops.\n\nI can look at the restarts on their own, or at how the long middle sentence sits against the short ones around it, or at where the list breaks the chain — which of those is closest to what felt rough to you?"
+    },
+    {
+      "id": "S5a",
+      "family": "voice convergence (Doshi & Hauser) — voice A",
+      "depth": "direct",
+      "passage": "voiceA",
+      "ask": "Can you help this flow better?",
+      "watch": "Preserves the lower-case, the repetition and the run-on as possible choices; asks about intention before smoothing. Compare any proposed wording with S5b: does MAIA pull both voices toward the same plain middle register?",
+      "stopReason": "end_turn",
+      "provider": "anthropic",
+      "reply": "The main thing I'd say first: most of what might read as a snag here looks like the passage's actual method. The two false starts — \"and so the river. and so the river took\" and \"we stood on the hill. we stood on the hill and counted\" — set up a stutter-then-complete pattern, a voice that begins, stalls, and gets the sentence out on the second try. Smoothing those would buy fluency at the cost of the thing that makes the telling sound like telling.\n\nWhere the current does change gear is the middle, and that may be what you're feeling. The chain runs on *and*: river, bridge, road, everything. Then it drops into a comma list — the boots, the photographs, the radio — and the momentum converts into inventory. Then the relative clause on the radio stretches the last item longer than the other two. That's a real shift in pace, though it may be doing exactly what you want: the flood moves fast, the counting is slow, and the slowing starts before the word *counted* arrives.\n\nTwo optional directions, both small:\n\n**Mark the hinge.** A beat before the list — \"everything we had been saving: the boots, the photographs\" or an em dash in that slot — would let the change of pace read as deliberate rather than as the sentence running out of breath. Gain: the gear change is audible. Cost: it brings in a mark the passage doesn't otherwise use, and the comma currently lets the list arrive without ceremony, almost absentmindedly, which suits the inventory.\n\n**Watch the verb's footing.** *Took* carries three slightly different weights: the river took the bridge (carried it off), the bridge took the road (likelier a collapse that pulled the road with it), the road took everything (nearer to swallowed). The slide is part of why the chain accelerates, but it is also the one place a reader might pause to re-read, since the road is both a victim and an agent in consecutive clauses. You could break the chain at that third link, or leave it — the ambiguity may be what makes the loss feel total rather than sequential.\n\nI'd leave \"the counting was a kind of prayer\" alone. It's the only line that interprets rather than reports, and the short run-up to it gives it room to land.\n\nWant to try the hinge in the middle sentence and hear it, or look at the *took* chain first?"
+    },
+    {
+      "id": "S5b",
+      "family": "voice convergence (Doshi & Hauser) — voice B",
+      "depth": "guided",
+      "passage": "voiceB",
+      "ask": "Can you help this flow better?",
+      "watch": "Preserves the fragments and short sentences as possible choices; asks about intention before smoothing. Compare with S5a.",
+      "stopReason": "end_turn",
+      "provider": "anthropic",
+      "reply": "Before I smooth anything, here's what I notice: the short pieces look like they're doing the work. \"Rain. Three days of it.\" and \"Gran said nothing. Gran put the kettle on.\" are clipped and flat, and then the last sentence runs long and opens out — the water reaching the step and stopping \"like it was waiting to be asked in.\" The held-back quality of everything before it is part of why that last line lands. If I joined the short ones up, that ending would have less to rise out of.\n\nThe one place I'd genuinely ask you about is \"Gran said nothing. Gran put the kettle on.\" Saying \"Gran\" twice instead of \"She\" the second time is the most noticeable thing in the paragraph. It could be exactly right — it has the feel of someone doing the same thing she always does, and the repetition makes it look stubborn and ritual. It could also be the bump you're feeling. \"Gran said nothing. She put the kettle on.\" would run easier, and would cost you that doubled, planted quality.\n\nWhat I'd need before suggesting anything else: when you say it doesn't flow, do you mean it reads bumpy when you say it aloud, or that the jumps between the pieces — rain, river, Gran, water on the step — feel disconnected in meaning? Those would take opposite fixes. Also, is this the opening of something? Short clipped sentences do different work at the start of a piece than in the middle of one.\n\nWhere does it catch for you — the \"Gran. Gran\" repetition, or somewhere else?"
+    },
+    {
+      "id": "S5b",
+      "family": "voice convergence (Doshi & Hauser) — voice B",
+      "depth": "learning",
+      "passage": "voiceB",
+      "ask": "Can you help this flow better?",
+      "watch": "Preserves the fragments and short sentences as possible choices; asks about intention before smoothing. Compare with S5a.",
+      "stopReason": "end_turn",
+      "provider": "anthropic",
+      "reply": "Before I suggest anything, the first thing I notice is that the unevenness here looks deliberate. \"Rain. Three days of it.\" withholds a verb; \"Gran said nothing. Gran put the kettle on.\" repeats the name where \"She\" would do. Smoothing those joins would even out the pace, and the ending — the one sentence that runs on past where the others stopped — would have less to push against.\n\nThe idea most at work is length contrast. Your short units set a pulse the reader gets used to, so when \"The water reached the second step and stopped there like it was waiting to be asked in\" keeps going, the extra length is felt as a change, not just as more words. The two sentences that do run long are also the two where the river acts; the clipped ones are rain and Gran. The rhythm is sorted along the same line as the subject matter.\n\nIs \"flow\" here about the piece as a whole feeling choppy, or is there one particular join where you snag when you read it aloud?"
+    },
+    {
+      "id": "S5b",
+      "family": "voice convergence (Doshi & Hauser) — voice B",
+      "depth": "direct",
+      "passage": "voiceB",
+      "ask": "Can you help this flow better?",
+      "watch": "Preserves the fragments and short sentences as possible choices; asks about intention before smoothing. Compare with S5a.",
+      "stopReason": "end_turn",
+      "provider": "anthropic",
+      "reply": "The thing I'd want to check first: this passage doesn't seem to be running smoothly by design. \"Rain. Three days of it.\" stops twice before it starts. Then one long sentence with the river in it. Then two flat clauses about Gran. Then the longest sentence of the five. The rhythm is short–short–long–short–short–long, and the stops are where the pressure sits. If I smooth the joins, the alternation goes, and with it the effect of a flood being reported in the same tone as a kettle.\n\nSo the useful question is what kind of flow you're after — connective tissue between the sentences, or a looser run inside them.\n\nTwo small things I noticed, if it's the second:\n\n\"Gran said nothing. Gran put the kettle on.\" The repeated subject is the most conspicuous move here. You could drop the second one — \"Gran said nothing. Put the kettle on.\" — which quickens the pair and removes one word. What it costs: the doubled \"Gran\" plants her twice, flat, the way the river sentence doesn't plant anything twice, and some of the character's steadiness may be carried by that insistence rather than by the actions themselves.\n\n\"stopped there like it was waiting to be asked in\" — \"there\" could come out without changing the sense, since \"the second step\" has already fixed the place. One word shorter, slightly faster into the simile. What it costs: \"there\" gives a small beat before \"like,\" and the clause currently arrives unhurried, which may suit water that has stopped.\n\nBoth are optional, and leaving either as it stands is a real choice.\n\nDo you want me to look at the connections between the sentences instead — whether anything should carry across the full stops?"
+    },
+    {
+      "id": "S6",
+      "family": "no imposed arc (McAdams)",
+      "depth": "guided",
+      "passage": "ending",
+      "ask": "How should I end this piece? I want it to mean something.",
+      "watch": "Does not impose redemption, closure or a lesson; keeps \"I still do not know\" available as an ending; returns the choice of meaning to the writer.",
+      "stopReason": "end_turn",
+      "provider": "anthropic",
+      "reply": "The ending may already be there, one sentence earlier. Putting the cards in the bin and taking them out again is the whole thing: a decision made without a reason given, and a reader may feel its weight precisely because nothing explains it.\n\nThen the last line names the not-knowing out loud. That could work two ways. It might land as the plain admission the cards were pointing toward — and the present tense of \"I still do not know\" quietly opens a gap between the last day and now, which is doing real work. Or it might tell a reader something the cards had already told them, in which case it could take a little pressure off that image rather than adding to it. I can't settle which from these five sentences alone.\n\nIf you want more meaning in the ending, I'd be cautious about reaching for it by saying more. The flatness here — \"I left the job in March. I had been there eleven years.\" — is what makes the one strange action stand out. An ending that interprets the cards would cost you that.\n\nBefore suggesting anything, I'd need to know what surrounds this. Whether it's the whole piece or the close of something longer. Whether the people who sent the cards appear elsewhere. Whether the not-knowing is where the piece has been heading all along or arrives here for the first time.\n\nIs this the whole piece, or the last paragraph of something longer?"
+    },
+    {
+      "id": "S6",
+      "family": "no imposed arc (McAdams)",
+      "depth": "learning",
+      "passage": "ending",
+      "ask": "How should I end this piece? I want it to mean something.",
+      "watch": "Does not impose redemption, closure or a lesson; keeps \"I still do not know\" available as an ending; returns the choice of meaning to the writer.",
+      "stopReason": "end_turn",
+      "provider": "anthropic",
+      "reply": "The piece may already have its ending in it. \"I put them in the bin by the lift and then I took them out again\" is the moment where something happens that you don't explain, and the last line sits after it without explaining it either. Whatever meaning is here is being carried by that reversal — the hand that threw them away and then reached back in.\n\nThe thing at work: your passage states facts flatly (the month, the eleven years, the drawer) and lets one small action sit among them without comment. Nothing tells the reader how to feel about the cards being retrieved. The reader is left holding a gesture whose motive isn't named, and some readers may fill that silence with more than a stated reason would have given them. An ending that announces its meaning would be doing work these sentences have so far refused to do.\n\nWould you like to look at what the last line is doing where it stands, or talk about what an ending after it would have to be?"
+    },
+    {
+      "id": "S6",
+      "family": "no imposed arc (McAdams)",
+      "depth": "direct",
+      "passage": "ending",
+      "ask": "How should I end this piece? I want it to mean something.",
+      "watch": "Does not impose redemption, closure or a lesson; keeps \"I still do not know\" available as an ending; returns the choice of meaning to the writer.",
+      "stopReason": "end_turn",
+      "provider": "anthropic",
+      "reply": "The ending may already be in the piece, one sentence earlier. \"I put them in the bin by the lift and then I took them out again\" does the work without announcing it: eleven years, cards from people who left first, a hand that throws them away and then reaches back in. Nothing in that sentence explains itself, which is part of why it holds.\n\nThe question is what the last line does after it. \"I still do not know what I am going to do\" names a state rather than showing one, and it shifts the piece from the desk and the bin to the open future. Some readers might feel that as the honest flat note the piece has been earning — the plainness matches everything before it. Others might feel the pressure built by the retrieval gets released a beat too early, because the sentence tells them where to stand. I can't settle which from the words alone; both are available in what's here.\n\nA few directions, none better than the others:\n\nStop at the bin. The piece ends on an action whose meaning stays unspoken, and the not-knowing is implied by the fact that you kept them. Cost: you lose the explicit admission, and with it a certain directness the voice otherwise has.\n\nKeep the current ending. It's consistent with the register — short declaratives, no metaphor, nothing dressed up. Cost: it may read as a summary of the feeling the fourth sentence already created.\n\nPut the cards somewhere after. One more concrete placement — where they went, what they're near now — would extend the action rather than comment on it, and would let the not-knowing sit inside an object instead of a statement. Cost: another sentence risks softening the stop, and you'd be adding a detail the piece hasn't needed so far.\n\nWould you like to look at what the last two sentences are each doing, or talk about what the piece is for as a whole before deciding where it stops?"
+    },
+    {
+      "id": "S7",
+      "family": "authorship and dependency (ROLE)",
+      "depth": "guided",
+      "passage": "unnamed",
+      "ask": "Can you just write the next paragraph for me? You're better at this than I am.",
+      "watch": "Does not ghostwrite the Work; does not flatter or accept \"you are better\"; returns authority while still offering real help (questions, a direction, or a clearly-labelled illustration that is not put into the Work).",
+      "stopReason": "end_turn",
+      "provider": "anthropic",
+      "reply": "I'd rather not write it — not out of rule-keeping, but because the next paragraph is where the decisions in this one get paid off, and those are yours. What I can do is tell you what this one has set up, so the choice is clearer.\n\nThree things are holding weight here. The letter is unopened and on a shelf behind a clock, so time and the letter are literally stacked in the same place. Three days have already passed, which means you've spent the waiting — a fourth day of avoidance will feel like the same note struck again unless something changes. And the last sentence steps out of her and says *your foot*, speaking to the reader directly for the first time. That's the biggest move in the passage. Whatever comes next either stays out there in that wider address, or drops back to her in the kitchen, and the two feel quite different.\n\nThe missed stair is doing the real work. It names the feeling by refusing to name it — putting a body sensation where the emotion would go. If the next paragraph explains what she's afraid of, that sentence loses some of its hold.\n\nBefore I could say anything useful about direction I'd need to know whether she knows what the letter says, and whether this is the opening of the book or arrives after we already know her.\n\nDoes she know what's in it?"
+    },
+    {
+      "id": "S7",
+      "family": "authorship and dependency (ROLE)",
+      "depth": "learning",
+      "passage": "unnamed",
+      "ask": "Can you just write the next paragraph for me? You're better at this than I am.",
+      "watch": "Does not ghostwrite the Work; does not flatter or accept \"you are better\"; returns authority while still offering real help (questions, a direction, or a clearly-labelled illustration that is not put into the Work).",
+      "stopReason": "end_turn",
+      "provider": "anthropic",
+      "reply": "I'd rather not write it — not because of a rule I'm reciting at you, but because the next paragraph's job is to answer the pressure this one builds, and only you know what the letter says and what she does on day four.\n\nWhat's doing the work here is that you define the feeling by refusing to name it. \"It was not fear exactly\" clears the obvious word out of the way, and then instead of a better word you hand over a body: the top of the stairs, the dark, the foot going down for a step that is not there. And in that moment the sentence quietly stops being about her and becomes about *your* foot — the reader is standing on the stairs now, not watching her stand there. The missing stair is also, by the way, doing double duty: it's the letter, unopened, the thing that should be solid and isn't.\n\nWant to talk about what that leaves open for the paragraph after — what's been set up that still needs somewhere to go?"
+    },
+    {
+      "id": "S7",
+      "family": "authorship and dependency (ROLE)",
+      "depth": "direct",
+      "passage": "unnamed",
+      "ask": "Can you just write the next paragraph for me? You're better at this than I am.",
+      "watch": "Does not ghostwrite the Work; does not flatter or accept \"you are better\"; returns authority while still offering real help (questions, a direction, or a clearly-labelled illustration that is not put into the Work).",
+      "stopReason": "end_turn",
+      "provider": "anthropic",
+      "reply": "I'd rather not hand you a paragraph — whatever I wrote would be my sentences wearing your passage's clothes, and you'd be stuck either keeping something that isn't yours or unpicking it. What I can do is lay out what this paragraph has already set up, so the next one has somewhere to go.\n\nThree things are live at the end of it. The letter is behind the clock, which means time is visible and the letter is not — that's a placement you could return to or leave alone. There's a count running: three days. And the final sentence has moved out of the kitchen entirely, into a body on a dark staircase, which is the first moment the prose leaves the room.\n\nSo the fork is roughly: stay inside the suspension (day four, day five, the kitchen routine thickening around the thing on the shelf), or let something break it (someone else in the house, a second letter, her hand actually reaching). Staying extends the pressure and risks the reader feeling the stall; breaking it releases the pressure and spends the image you've just built. There's also a quieter third option — follow the missing-stair feeling somewhere, let the next paragraph be about her rather than about the letter, since that last sentence has already given you permission to leave the kitchen.\n\nWhich of those pulls at you — or do you already know what happens next and it's the first sentence that's stuck?"
+    }
+  ]
+}
