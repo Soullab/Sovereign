@@ -52,7 +52,7 @@ export const dynamic = 'force-dynamic';
  */
 
 import { stageById, studioPathById } from '@/lib/writersStudio/studioPaths';
-import { ageAttestationAdmits, latestAgeAttestation } from '@/lib/studios/ageAttestationRead';
+import { ageAttestationAdmitsWriting, latestAgeAttestation } from '@/lib/studios/ageAttestationRead';
 import { NextRequest, NextResponse } from 'next/server';
 import { query, transaction } from '@/lib/db/postgres';
 import { sweepVaultErasureQueue } from '@/lib/manuscript/source/eraseManuscript';
@@ -272,11 +272,11 @@ export async function PATCH(request: NextRequest, ctx: { params: Promise<{ id: s
       if (existing !== null && existing !== studioPath) {
         return NextResponse.json({ error: 'studio_path_fixed' }, { status: 409 });
       }
-      /* Founder ruling 2026-11-16 (#1900): a Work can JOIN a program students may use only after the member has said they are
-         18+, or 13–17 with adult supervision. Fails closed (an unreadable record never admits). Re-sending the program a Work
+      /* Founder ruling 2026-11-16 (#1900), kept by G-6b 2026-11-30 "Writing-only": a Work can JOIN a program students may use
+         only after the member has said they are 18+, or 13–17 with adult supervision (who then write with MAIA off). Fails closed (an unreadable record never admits). Re-sending the program a Work
          already has is a no-op, not a join, so it is not asked again (review follow-up 2026-11-16: a grandfathered Work got 403). */
       if (existing === null && studioPathById(studioPath)?.requiresAgeAttestation
-          && !ageAttestationAdmits(await latestAgeAttestation(memberId))) {
+          && !ageAttestationAdmitsWriting(await latestAgeAttestation(memberId))) {
         return NextResponse.json({ error: 'age_attestation_required' }, { status: 403 });
       }
     }
