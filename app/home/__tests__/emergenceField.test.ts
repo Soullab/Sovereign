@@ -1,28 +1,68 @@
-import { resolveEmergenceSlot } from '../EmergenceFieldShell';
+import { resolveEmergenceSlot, type EmergenceDoors } from '../EmergenceFieldShell';
+import { continueWorkHref } from '../emergenceDoors';
 import { EMERGENCE_FIELD_HTML } from '../emergenceFieldTemplate';
 
-const STUDIOS = [
-  { key: 'writing', label: "Writer's Studio", href: '/writers-studio?from=house' },
-  { key: 'pro-astrology', label: 'Astrology Studio', href: '/astrology/pro-preview' },
-  { key: 'evil', label: 'Evil', href: '//evil.example' },
-];
+const WORK_ID = '11111111-2222-4333-8444-555555555555';
+const MS_ID = '66666666-7777-4888-9999-aaaaaaaaaaaa';
+const DOORS: EmergenceDoors = {
+  here: [
+    { key: 'journal', label: 'Journal', href: '/journal?from=house' },
+    { key: 'reflections', label: 'Reflections', href: '/reflections?from=house' },
+    { key: 'sneaky', label: 'Sneaky', href: '//evil.example' },
+  ],
+  studios: [
+    { key: 'writing', label: "Writer's Studio", href: '/writers-studio?from=house' },
+    { key: 'pro-astrology', label: 'Astrology Studio', href: '/astrology/pro-preview' },
+    { key: 'evil', label: 'Evil', href: '//evil.example' },
+  ],
+  work: { title: 'A fictional work', href: continueWorkHref(WORK_ID, MS_ID)! },
+};
 
 describe('Emergence Home — the parent alone turns slots into routes', () => {
-  it('maps the audited slots and opens MAIA through the encounter route', () => {
-    expect(resolveEmergenceSlot('maia', STUDIOS)).toBe('/maia/encounter?from=home');
-    expect(resolveEmergenceSlot('continue', STUDIOS)).toBe('/writers-studio?from=house');
-    expect(resolveEmergenceSlot('journal', STUDIOS)).toBe('/journal?from=house');
+  it('opens MAIA through the encounter route, carrying no text', () => {
+    expect(resolveEmergenceSlot('maia', DOORS)).toBe('/maia/encounter?from=home');
   });
 
-  it('opens only studios the server listed, and only same-site paths', () => {
-    expect(resolveEmergenceSlot('studio:pro-astrology', STUDIOS)).toBe('/astrology/pro-preview');
-    expect(resolveEmergenceSlot('studio:pro-studio', STUDIOS)).toBeNull();
-    expect(resolveEmergenceSlot('studio:evil', STUDIOS)).toBeNull();
+  it('gives every fixed control in the template a destination', () => {
+    const fixed = [...EMERGENCE_FIELD_HTML.matchAll(/data-slot="([a-z-]+)"/g)].map((m) => m[1]);
+    const cells = [...EMERGENCE_FIELD_HTML.matchAll(/cell\('([a-z-]+)'/g)].map((m) => m[1]);
+    expect(fixed.length + cells.length).toBeGreaterThan(4);
+    for (const slot of [...fixed, ...cells]) {
+      if (slot === 'continue') continue; // depends on the member's Work, tested below
+      expect([slot, resolveEmergenceSlot(slot, DOORS)]).toEqual([slot, expect.stringMatching(/^\/[^/]/)]);
+    }
+    expect(resolveEmergenceSlot('astrology', DOORS)).toBe('/astrology?from=house');
+  });
+
+  it('opens only the Here · Now places and studios the server listed, and only same-site paths', () => {
+    expect(resolveEmergenceSlot('here:journal', DOORS)).toBe('/journal?from=house');
+    expect(resolveEmergenceSlot('here:reflections', DOORS)).toBe('/reflections?from=house');
+    expect(resolveEmergenceSlot('here:dream', DOORS)).toBeNull();
+    expect(resolveEmergenceSlot('here:sneaky', DOORS)).toBeNull();
+    expect(resolveEmergenceSlot('studio:pro-astrology', DOORS)).toBe('/astrology/pro-preview');
+    expect(resolveEmergenceSlot('studio:pro-studio', DOORS)).toBeNull();
+    expect(resolveEmergenceSlot('studio:evil', DOORS)).toBeNull();
+    // A place is never reachable under the other list's prefix.
+    expect(resolveEmergenceSlot('studio:journal', DOORS)).toBeNull();
+    expect(resolveEmergenceSlot('here:pro-astrology', DOORS)).toBeNull();
+  });
+
+  it('opens the member\'s own Work in Write mode, and nothing when there is none', () => {
+    expect(resolveEmergenceSlot('continue', DOORS))
+      .toBe(`/writers-studio?mode=write&m=${MS_ID}&work=${WORK_ID}&from=house`);
+    expect(resolveEmergenceSlot('continue', { ...DOORS, work: null })).toBeNull();
+  });
+
+  it('builds the Work address only from well-formed ids', () => {
+    expect(continueWorkHref(WORK_ID, MS_ID)).toContain('mode=write');
+    for (const [w, m] of [[WORK_ID, '../x'], ['x&m=other', MS_ID], [WORK_ID, null], [42, MS_ID]]) {
+      expect(continueWorkHref(w, m)).toBeNull();
+    }
   });
 
   it('refuses anything else', () => {
-    for (const slot of ['/maia', 'https://example.com', 'toString', '__proto__', 'constructor', 42, null, undefined]) {
-      expect(resolveEmergenceSlot(slot, STUDIOS)).toBeNull();
+    for (const slot of ['/maia', 'https://example.com', 'toString', '__proto__', 'constructor', 'journal', 'here:', 42, null, undefined]) {
+      expect(resolveEmergenceSlot(slot, DOORS)).toBeNull();
     }
   });
 });
@@ -57,5 +97,28 @@ describe('Emergence Home template', () => {
   it('keeps the accepted light through the day and the sky line', () => {
     expect(script).toMatch(/dawn:.*day:.*dusk:.*night:/);
     expect(script).toContain('Moon in ');
+  });
+
+  it('draws Here · Now from the member\'s places, then Explore and Arrange', () => {
+    expect(script).not.toContain("['dream','Dream']");
+    expect(script).toContain("F.here.map(p=>cell('here:'+p.key");
+    expect(script).toContain("cell('explore','explore','Explore',false),cell('arrange','arrange','Arrange',false)");
+  });
+
+  it('names the Moon\'s sign and phase accurately (checked against astronomy-engine)', () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const A = require('astronomy-engine');
+    const src = script.slice(script.indexOf('function moonSky('), script.indexOf('function sky('));
+    const moonSky = new Function(`${src}; return moonSky;`)() as (ms: number) => { moon: number; e: number };
+    const gap = (a: number, b: number) => Math.abs(((a - b + 540) % 360) - 180);
+    let worstMoon = 0, worstPhase = 0;
+    const start = Date.UTC(2024, 0, 1);
+    for (let t = start; t < start + 6 * 365 * 864e5; t += 29 * 3600e3) {
+      const p = moonSky(t), when = new Date(t);
+      worstMoon = Math.max(worstMoon, gap(p.moon, A.EclipticGeoMoon(when).lon));
+      worstPhase = Math.max(worstPhase, gap(p.e, A.MoonPhase(when)));
+    }
+    expect(worstMoon).toBeLessThan(0.1);
+    expect(worstPhase).toBeLessThan(0.1);
   });
 });

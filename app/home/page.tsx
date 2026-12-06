@@ -5,12 +5,13 @@ import { query } from '@/lib/db/postgres';
 import { HouseExperience } from '@/app/house/page';
 import { cabinHousePreferences } from '@/app/house/houseData';
 import { readHousePreferences } from '@/lib/house/preferencesStore';
-import { visibleHouseCenter } from '@/lib/house/preferences';
+import { visibleHouseCenter, visibleHouseShortcuts } from '@/lib/house/preferences';
 import { proRoomsForMember } from '@/lib/house/proRooms';
 import { arrangeMyStudios } from '@/lib/house/myStudios';
 import { HomeThreshold } from './HomeThreshold';
 import { FieldV3Shell } from './FieldV3Shell';
 import { EmergenceFieldShell } from './EmergenceFieldShell';
+import { continueWorkHref } from './emergenceDoors';
 
 export const dynamic = 'force-dynamic';
 
@@ -55,6 +56,25 @@ async function fieldMember(memberId: string): Promise<{ greetingName: string; wo
   return { greetingName, works: displayTitles };
 }
 
+/** The member's most recent Work, under the same strict owner/declarer/manuscript proof as fieldMember. */
+async function continueWork(memberId: string) {
+  const result = await query(`
+    SELECT w.id AS work_id, w.title, e.expression_id AS manuscript_id
+      FROM living_works w
+      JOIN living_work_expressions e ON e.living_work_id = w.id
+      JOIN member_manuscripts m ON m.id = e.expression_id
+     WHERE w.member_id = $1
+       AND e.expression_type = 'manuscript'
+       AND e.declared_by = $1
+       AND m.member_id = $1
+     ORDER BY w.updated_at DESC, m.created_at DESC
+     LIMIT 1`, [memberId]);
+  const row = result.rows[0] as { work_id?: unknown; title?: unknown; manuscript_id?: unknown } | undefined;
+  const title = String(row?.title || '').trim().slice(0, 120);
+  const href = row ? continueWorkHref(row.work_id, row.manuscript_id) : null;
+  return title && href ? { title, href } : null;
+}
+
 /** Emergence Home (#1875, accepted 2026-12-05): the same data House already reads, nothing new stored. */
 async function EmergenceHome({ memberId }: { memberId: string }) {
   const fixture = await fieldMember(memberId);
@@ -65,11 +85,15 @@ async function EmergenceHome({ memberId }: { memberId: string }) {
   const proRooms = cabinOffline ? [] : await proRoomsForMember(memberId);
   const chosen = visibleHouseCenter(snapshot.preferences, snapshot.eligibleIds);
   const { studios } = arrangeMyStudios(chosen, proRooms);
+  // Here · Now is the member's own quick places, exactly as House shows them (HouseQuickAccess).
+  const here = visibleHouseShortcuts(snapshot.preferences, snapshot.eligibleIds);
+  const work = await continueWork(memberId);
   const nonce = randomBytes(16).toString('hex');
   // No member IDs, tokens, raw conversation, or other-person data enter the iframe.
   return <EmergenceFieldShell
     firstName={fixture.greetingName}
-    work={fixture.works[0] ?? null}
+    work={work}
+    here={here.map(({ id, label, href }) => ({ key: id, label, href }))}
     studios={studios.map(({ key, label, href }) => ({ key, label, href }))}
     nonce={nonce}/>;
 }

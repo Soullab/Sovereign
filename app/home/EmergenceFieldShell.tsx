@@ -9,24 +9,23 @@ import { EMERGENCE_FIELD_HTML } from './emergenceFieldTemplate';
 
 const routes = {
   // Home opens the explicit MAIA encounter route, never bare /maia (routeContract test).
+  // It carries no text until secure first-message transfer qualifies (U2–U5, #1819).
   maia: '/maia/encounter?from=home',
-  // Continue goes to Writer's Studio, which verifies the Work before opening it.
-  continue: '/writers-studio?from=house',
-  journal: '/journal?from=house',
-  dream: '/dream?from=house',
+  // The sky line in the footer opens the member's astrology.
   astrology: '/astrology?from=house',
-  practices: '/practices',
-  relationships: '/relationships?from=house',
-  library: '/library?from=house',
-  community: '/commons?from=house',
+  // Explore and Arrange open the full House, where every place and the Arrange control live.
   explore: '/house',
   arrange: '/house',
   'my-studios': '/house',
 } as const;
 type Slot = keyof typeof routes;
 
-export type EmergenceStudio = { key: string; label: string; href: string };
-type Props = { firstName: string; work: string | null; studios: EmergenceStudio[]; nonce: string };
+/** A place the server listed for this member: its catalog or Pro-room key, label and href. */
+export type EmergencePlace = { key: string; label: string; href: string };
+/** The member's most recent declared Work, with the server-built Writer's Studio address. */
+export type EmergenceWork = { title: string; href: string };
+export type EmergenceDoors = { here: readonly EmergencePlace[]; studios: readonly EmergencePlace[]; work: EmergenceWork | null };
+type Props = { firstName: string; work: EmergenceWork | null; here: EmergencePlace[]; studios: EmergencePlace[]; nonce: string };
 
 function scriptValue(value: unknown): string {
   // Member text (name, Work title) must not break out of the script literal.
@@ -34,18 +33,22 @@ function scriptValue(value: unknown): string {
     .replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
 }
 
-/** A studio href is server-built from the catalog or a Pro room grant; accept only same-site paths. */
-function safePath(href: string): string | null {
+/** Hrefs are server-built from the catalog, a Pro room grant or the member's own Work; accept only same-site paths. */
+function safePath(href: unknown): string | null {
   return typeof href === 'string' && href.startsWith('/') && !href.startsWith('//') && !href.includes('\\') ? href : null;
 }
 
-export function resolveEmergenceSlot(slot: unknown, studios: readonly EmergenceStudio[]): string | null {
+function listed(places: readonly EmergencePlace[], key: string): string | null {
+  const place = places.find((p) => p.key === key);
+  return place ? safePath(place.href) : null;
+}
+
+export function resolveEmergenceSlot(slot: unknown, doors: EmergenceDoors): string | null {
   if (typeof slot !== 'string') return null;
   if (Object.prototype.hasOwnProperty.call(routes, slot)) return routes[slot as Slot];
-  if (slot.startsWith('studio:')) {
-    const studio = studios.find((s) => s.key === slot.slice(7));
-    return studio ? safePath(studio.href) : null;
-  }
+  if (slot === 'continue') return doors.work ? safePath(doors.work.href) : null;
+  if (slot.startsWith('here:')) return listed(doors.here, slot.slice(5));
+  if (slot.startsWith('studio:')) return listed(doors.studios, slot.slice(7));
   return null;
 }
 
@@ -53,26 +56,28 @@ export function EmergenceFieldShell(props: Props) {
   const iframe = useRef<HTMLIFrameElement | null>(null);
   const fixture = useMemo(() => ({
     firstName: props.firstName,
-    work: props.work,
-    // Only keys and labels enter the iframe; hrefs stay in the parent.
+    work: props.work ? props.work.title : null,
+    // Only keys and labels enter the iframe; hrefs and ids stay in the parent.
+    here: props.here.map(({ key, label }) => ({ key, label })),
     studios: props.studios.map(({ key, label }) => ({ key, label })),
     nonce: props.nonce,
-  }), [props.firstName, props.work, props.studios, props.nonce]);
+  }), [props.firstName, props.work, props.here, props.studios, props.nonce]);
   const srcDoc = useMemo(
     () => EMERGENCE_FIELD_HTML.replace('/*__FIXTURE__*/null', () => scriptValue(fixture)),
     [fixture],
   );
   useEffect(() => {
+    const doors: EmergenceDoors = { here: props.here, studios: props.studios, work: props.work };
     const handler = (event: MessageEvent) => {
       if (event.source !== iframe.current?.contentWindow || event.origin !== 'null') return;
       const data = event.data;
       if (!data || data.schema !== 'soullab.field.iframe-intent.v1' || data.nonce !== props.nonce) return;
-      const target = resolveEmergenceSlot(data.slot, props.studios);
+      const target = resolveEmergenceSlot(data.slot, doors);
       if (target) window.location.assign(target);
     };
     window.addEventListener('message', handler);
     return () => window.removeEventListener('message', handler);
-  }, [props.nonce, props.studios]);
+  }, [props.nonce, props.here, props.studios, props.work]);
   return <main aria-label="Soullab Home" style={{ margin: 0, padding: 0, width: '100%', height: '100dvh', background: '#100d0a' }}>
     <iframe ref={iframe} title="Your Soullab Home" srcDoc={srcDoc}
       sandbox="allow-scripts" referrerPolicy="no-referrer"
