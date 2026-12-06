@@ -6,8 +6,10 @@
 //   custody.cjs relay      HEAD_SHA                       (workflow_run after a review event)
 //   custody.cjs sweep                                     (schedule / manual recovery sweep)
 //   custody.cjs admit      PR_NUMBER EXPECTED_HEAD_SHA    (canonical-admit, Class A only)
-//   custody.cjs verify     BEFORE_SHA AFTER_SHA           (push to canonical; GITHUB_TOKEN)
-//   custody.cjs coverage   PR_NUMBER                      (path-coverage falsifier; GITHUB_TOKEN)
+//   custody.cjs verify     BEFORE_SHA AFTER_SHA FORCED    (push to canonical; GITHUB_TOKEN)
+//   custody.cjs readiness                                 (B5 pre-flight on the checked-out base; no network)
+//
+// Path coverage (E3R1 C4) is part of the custody decision itself, not a separate job.
 //
 // Inputs come from the environment, never from interpolated script text.
 
@@ -34,7 +36,7 @@ function need(k, re) {
 
 // Custody modes post as the dedicated GitHub App (E3 T2): mint an installation token from the
 // App id + private key held only in the canonical-custody environment (E3R1 C1). Absent → RED.
-async function appInstallationToken(repo) {
+async function appInstallationToken(repo, mode) {
   const appId = env('CUSTODY_APP_ID');
   const key = process.env.CUSTODY_APP_PRIVATE_KEY || '';
   if (!/^\d+$/.test(appId) || !key.includes('PRIVATE KEY')) {
@@ -51,15 +53,24 @@ async function appInstallationToken(repo) {
     return data;
   };
   const inst = await call('GET', `/repos/${repo}/installation`);
-  const tok = await call('POST', `/app/installations/${inst.id}/access_tokens`, { repositories: [repo.split('/')[1]] });
+  const tok = await call('POST', `/app/installations/${inst.id}/access_tokens`, { repositories: [repo.split('/')[1]], permissions: G.installationPermissions(mode) });
   return tok.token;
 }
 
 async function main() {
   const mode = process.argv[2];
+  if (mode === 'readiness') {
+    const root = path.resolve(__dirname, '../..');
+    const read = (p) => { try { return { text: fs.readFileSync(path.join(root, p), 'utf8') }; } catch (e) { return e.code === 'ENOENT' ? { absent: true } : { unavailable: true }; } };
+    const r = require('./lib/decision.cjs').bootstrapReadiness({ contract: read(K.CONTRACT_PATH), custodians: read(K.CUSTODIANS_PATH) });
+    summary(r.ready
+      ? 'canonical-custody readiness: READY. The base can admit Class A; the founder may make canonical-custody a required check (B5).'
+      : `canonical-custody readiness: NOT READY (${r.reasons.join(', ')}). Do not make canonical-custody a required check on this base: every Class A PR, the activation PR included, would be refused.`);
+    return r.ready ? 0 : 1;
+  }
   const repo = need('GITHUB_REPOSITORY', /^[\w.-]+\/[\w.-]+$/);
   const appModes = ['check', 'relay', 'sweep', 'admit'];
-  const gh = G.client({ token: appModes.includes(mode) ? await appInstallationToken(repo) : need('GH_TOKEN') });
+  const gh = G.client({ token: appModes.includes(mode) ? await appInstallationToken(repo, mode) : need('GH_TOKEN') });
   const p = () => G.ports(gh, { repo, canonicalBranch: CANONICAL, appId: env('CUSTODY_APP_ID') || undefined });
 
   if (mode === 'check') {
@@ -84,19 +95,9 @@ async function main() {
   }
   if (mode === 'verify') {
     const vp = G.verifierPorts(gh, { repo, canonicalBranch: CANONICAL, before: env('BEFORE_SHA'), after: need('AFTER_SHA', /^[0-9a-f]{40}$/), issueNumber: Number(need('EXCEPTION_ISSUE', /^\d+$/)) });
-    const r = await O.runVerify(vp, { appBotLogin: env('CUSTODY_APP_BOT_LOGIN'), issueNumber: Number(env('EXCEPTION_ISSUE')) });
+    const r = await O.runVerify(vp, { issueNumber: Number(env('EXCEPTION_ISSUE')), forced: env('FORCED') === 'true' });
     summary(`post-admission verifier: ${r.exceptions.length} exception(s), ${r.records.length} interim record(s)${r.exceptions.map((x) => `\n- ${x.sha}: ${x.reasons.join(', ')}`).join('')}`);
     return r.exceptions.length ? 1 : 0;
-  }
-  if (mode === 'coverage') {
-    const contractText = fs.readFileSync(path.resolve(__dirname, '../../', K.CONTRACT_PATH), 'utf8');
-    const codeownersText = fs.readFileSync(path.resolve(__dirname, '../../.github/CODEOWNERS'), 'utf8');
-    const added = await G.addedPaths(gh, { repo, prNumber: need('PR_NUMBER', /^\d+$/) });
-    const v = K.coverageViolations({ addedPaths: added, contract: K.parseContract(contractText), codeownersText });
-    summary(v.length
-      ? `canonical-path-coverage FAILED: sacred-looking paths outside the Class A floor and not excluded (E3R1 C4):\n${v.map((x) => `- \`${x.path}\` (${[...x.keywords, ...x.codeowners].join(', ')})`).join('\n')}\nAdd each to the floor or to the contract's excluded map with a reason (a Class A change).`
-      : `canonical-path-coverage: ${added.length} added path(s), none outside the floor.`);
-    return v.length ? 1 : 0;
   }
   throw new Error(`unknown mode ${mode}`);
 }

@@ -10,7 +10,10 @@ on:
 # not hold at merge time, opens an exception record on #1913. Founder-interim admissions are
 # recorded as "FOUNDER_INTERIM_CUSTODY: not independent concurrence". Detection, not prevention:
 # it exists so that no bypass can present as a gated admission (E1 §4.2).
-# Uses GITHUB_TOKEN only (no custody App key). Reads the base branch; never runs PR code.
+# Uses GITHUB_TOKEN only (no custody App key). Never runs PR code.
+# The verifier code is checked out at the commit pushed FROM (github.event.before), so a push
+# that edits the verifier is judged by the verifier it replaced (review of #2574, item 4). The
+# App's bot identity is read from the base contract, not from a repository variable (item 6).
 
 permissions: {}
 
@@ -30,7 +33,7 @@ jobs:
       - name: Check out the verifier from the base branch only
         uses: actions/checkout@v4
         with:
-          ref: clean-main-no-secrets
+          ref: ${{ github.event.before }}
           persist-credentials: false
           sparse-checkout: |
             scripts/canonical-custody
@@ -39,6 +42,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           BEFORE_SHA: ${{ github.event.before }}
           AFTER_SHA: ${{ github.sha }}
+          FORCED: ${{ github.event.forced }}
           EXCEPTION_ISSUE: '1913'
-          CUSTODY_APP_BOT_LOGIN: ${{ vars.CANONICAL_CUSTODY_APP_BOT_LOGIN }}
         run: node scripts/canonical-custody/custody.cjs verify

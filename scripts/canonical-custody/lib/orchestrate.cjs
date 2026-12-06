@@ -26,6 +26,10 @@ function summary(result, extra = []) {
   if (result.custody_mode) lines.push(`- custody_mode: \`${result.custody_mode}\``);
   if (result.custody_label) lines.push(`- **${result.custody_label}**`);
   if (result.reviewer) lines.push(`- reviewer: \`${result.reviewer.login}\` (id ${result.reviewer.id})`);
+  if (result.coverage_gaps && result.coverage_gaps.length) {
+    lines.push('- new sacred-looking paths outside the Class A floor and not excluded (E3R1 C4). Add each to the floor, or to the excluded map with a reason, on the base first (a Class A change):');
+    for (const g of result.coverage_gaps) lines.push(`  - \`${g.path}\` (${g.keywords.concat(g.codeowners).join(', ')})`);
+  }
   if (result.custody_chain_satisfied) lines.push('- the custody chain holds; Class A turns green only inside `canonical-admit` (E3R1 B)');
   if (result.diagnostics && result.diagnostics.length) lines.push(`- diagnostics (no decision weight): ${result.diagnostics.map((d) => `\`${d}\``).join(', ')}`);
   return lines.concat(extra).join('\n');
@@ -45,6 +49,8 @@ async function runCheck(ports, { prNumber, headHint } = {}) {
   }
   // C2/C6: only PRs whose base is canonical are evaluated or posted at all.
   if (!state || !state.pr || state.pr.base_ref !== ports.canonicalBranch || typeof state.pr.head_sha !== 'string') return { posted: null };
+  // a closed or merged PR is not re-posted (canonical-admit's always() reset is then a no-op)
+  if (state.pr.state !== undefined && state.pr.state !== 'open') return { posted: null };
 
   const run = await ports.startCheck({ head_sha: state.pr.head_sha, external_id: D.checkExternalId(state) });
   const result = D.decide(state, { phase: 'check' });
@@ -133,31 +139,60 @@ async function runAdmit(ports, { prNumber, expectedHeadSha } = {}) {
   }
 }
 
-// A head needs (re)evaluation when it has no custody result, an unfinished one, or a success
-// (a success can only be a non-Class-A result or an unfinished admission; re-evaluating is cheap
-// and resets the latter to RED).
-function sweepNeedsEvaluation(latest) {
-  return !latest || latest.status !== 'completed' || latest.conclusion === 'success';
+const NON_CLASS_A_TITLE = /^PASS · NON_CLASS_A$/;
+
+function stamp(l) {
+  const t = l ? Date.parse(l.completed_at || l.started_at) : NaN;
+  return Number.isFinite(t) ? t : 0;
 }
 
-// maxEvaluations bounds API use per sweep (the first sweep after installation sees every open
-// canonical PR); the remainder are picked up by the next sweep.
+// Recovery-sweep plan (E3R1 B residual ii; review of #2574, item 3). Pure, so coverage is
+// provable offline.
+//   reset    every success that is not a recorded NON_CLASS_A result. A Class A success on an
+//            open PR can only be an unfinished admission. Always, never capped.
+//   evaluate heads with no result or an unfinished one first, then NON_CLASS_A successes, least
+//            recently evaluated first, up to maxEvaluations.
+// Settled REDs are not re-evaluated: they fail closed, and every PR event re-evaluates them.
+// Each evaluation posts a newer result, so a PR evaluated in one sweep moves behind every PR
+// that was not: N candidates are all evaluated within ceil(N / maxEvaluations) sweeps.
+function sweepPlan(entries, { maxEvaluations = 60 } = {}) {
+  const reset = [];
+  const queue = [];
+  for (const e of entries) {
+    const l = e.latest;
+    if (l && l.status === 'completed' && l.conclusion === 'success' && !NON_CLASS_A_TITLE.test(String(l.title || ''))) reset.push(e.number);
+    else if (!l || l.status !== 'completed') queue.push({ number: e.number, tier: 0, at: stamp(l) });
+    else if (l.conclusion === 'success') queue.push({ number: e.number, tier: 1, at: stamp(l) });
+  }
+  queue.sort((a, b) => a.tier - b.tier || a.at - b.at || a.number - b.number);
+  return { reset, evaluate: queue.slice(0, maxEvaluations).map((q) => q.number) };
+}
+
 async function runSweep(ports, { maxEvaluations = 60 } = {}) {
   const prs = await ports.listOpenCanonicalPrs();
-  const evaluated = [];
   const errors = [];
+  const entries = [];
   for (const pr of prs) {
-    if (evaluated.length >= maxEvaluations) break;
+    let latest = null;
     try {
-      const latest = await ports.latestCustodyCheck(pr.head_sha);
-      if (!sweepNeedsEvaluation(latest)) continue;
-      await runCheck(ports, { prNumber: pr.number, headHint: pr.head_sha });
-      evaluated.push(pr.number);
+      latest = await ports.latestCustodyCheck(pr.head_sha);
     } catch (e) {
       errors.push({ number: pr.number, error: String(e && e.message) });
     }
+    entries.push({ number: pr.number, head_sha: pr.head_sha, latest });
   }
-  return { evaluated, errors };
+  const plan = sweepPlan(entries, { maxEvaluations });
+  const heads = new Map(entries.map((e) => [e.number, e.head_sha]));
+  const evaluated = [];
+  for (const n of plan.reset.concat(plan.evaluate)) {
+    try {
+      await runCheck(ports, { prNumber: n, headHint: heads.get(n) });
+      evaluated.push(n);
+    } catch (e) {
+      errors.push({ number: n, error: String(e && e.message) });
+    }
+  }
+  return { evaluated, reset: plan.reset, errors };
 }
 
 async function runRelay(ports, { headSha } = {}) {
@@ -200,10 +235,22 @@ function verifierComment(sha, v) {
   ].filter((x) => x !== '').join('\n');
 }
 
-async function runVerify(ports, { appBotLogin, issueNumber } = {}) {
-  const shas = await ports.listFirstParentCommits();
+async function runVerify(ports, { issueNumber, forced = false } = {}) {
+  const walk = await ports.listFirstParentCommits();
+  const shas = Array.isArray(walk) ? walk : walk.shas;
   const exceptions = [];
   const records = [];
+  // Review of #2574, item 7: a rewrite or an unfinished walk is itself an exception, never silence.
+  const pushReasons = [];
+  if (forced) pushReasons.push('HISTORY_REWRITTEN');
+  if (!Array.isArray(walk) && walk.incomplete) pushReasons.push('VERIFIER_WALK_INCOMPLETE');
+  if (pushReasons.length) {
+    const tip = shas[0] || 'unknown';
+    const v = { status: 'EXCEPTION', reasons: pushReasons };
+    exceptions.push(Object.assign({ sha: tip }, v));
+    const marker = `<!-- cae-verifier-push:${tip} -->`;
+    if (!(await ports.hasIssueMarker(marker))) await ports.postIssueComment(`${marker}\n${verifierComment(tip, v)}`, issueNumber);
+  }
   for (const sha of shas) {
     let ev;
     try {
@@ -211,7 +258,7 @@ async function runVerify(ports, { appBotLogin, issueNumber } = {}) {
     } catch (e) {
       ev = { unavailable: true, error: String(e && e.message) };
     }
-    const v = Object.assign(D.verifyAdmission(ev, { appBotLogin }), { pr_number: ev && ev.pr_number });
+    const v = Object.assign(D.verifyAdmission(ev), { pr_number: ev && ev.pr_number });
     if (v.status === 'EXCEPTION') {
       exceptions.push(Object.assign({ sha }, v));
       const marker = `<!-- cae-verifier:${sha} -->`;
@@ -225,4 +272,4 @@ async function runVerify(ports, { appBotLogin, issueNumber } = {}) {
   return { exceptions, records };
 }
 
-module.exports = { CHECK_NAME, runCheck, runAdmit, runSweep, runRelay, runVerify, sweepNeedsEvaluation, summary };
+module.exports = { CHECK_NAME, runCheck, runAdmit, runSweep, runRelay, runVerify, sweepPlan, summary };

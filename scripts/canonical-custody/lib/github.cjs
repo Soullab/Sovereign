@@ -117,15 +117,23 @@ async function gatherState(gh, { repo, prNumber, canonicalBranch, baseSha, shari
   });
   if (sharingOverride !== undefined) state.open_canonical_prs_with_head = sharingOverride;
   else {
-    const sharing = await capture(async () => (await gh.get(`/repos/${repo}/commits/${pr.head.sha}/pulls`)).filter((p) => p.state === 'open' && p.base.ref === canonicalBranch && p.head.sha === pr.head.sha).length);
+    const sharing = await capture(async () => (await gh.paginate(`/repos/${repo}/commits/${pr.head.sha}/pulls`, { maxPages: 10 })).items.filter((p) => p.state === 'open' && p.base.ref === canonicalBranch && p.head.sha === pr.head.sha).length);
     state.open_canonical_prs_with_head = typeof sharing === 'number' ? sharing : null;
   }
   if (state.pr.base_sha) {
     state.contract = await readFileAt(gh, repo, K.CONTRACT_PATH, state.pr.base_sha, { absentOk: false });
     state.custodians = await readFileAt(gh, repo, K.CUSTODIANS_PATH, state.pr.base_sha, { absentOk: true });
+    state.codeowners = await readFileAt(gh, repo, K.CODEOWNERS_PATH, state.pr.base_sha, { absentOk: true });
   } else {
     state.contract = { unavailable: true };
     state.custodians = { unavailable: true };
+    state.codeowners = { unavailable: true };
+  }
+  // The head copy of the custodian file, only when the PR changes it, only for the succession
+  // refusal (review of #2574, item 4). It never supplies authority.
+  const items = state.files && Array.isArray(state.files.items) ? state.files.items : [];
+  if (items.some((f) => f.filename === K.CUSTODIANS_PATH || f.previous_filename === K.CUSTODIANS_PATH)) {
+    state.custodians_head = await readFileAt(gh, repo, K.CUSTODIANS_PATH, pr.head.sha, { absentOk: true });
   }
   return state;
 }
@@ -159,10 +167,10 @@ function ports(gh, { repo, canonicalBranch, checkName = 'canonical-custody', app
       const q = `/repos/${repo}/commits/${sha}/check-runs?check_name=${encodeURIComponent(checkName)}&filter=latest${appId ? `&app_id=${appId}` : ''}`;
       const d = await gh.get(q);
       const run = (d.check_runs || [])[0];
-      return run ? { status: run.status, conclusion: run.conclusion } : null;
+      return run ? { status: run.status, conclusion: run.conclusion, title: run.output && run.output.title, completed_at: run.completed_at, started_at: run.started_at } : null;
     },
     async listOpenCanonicalPrsForHead(sha) {
-      const d = await gh.get(`/repos/${repo}/commits/${sha}/pulls`);
+      const { items: d } = await gh.paginate(`/repos/${repo}/commits/${sha}/pulls`, { maxPages: 10 });
       return d.filter((p) => p.state === 'open' && p.base.ref === canonicalBranch && p.head.sha === sha).map((p) => ({ number: p.number }));
     },
   };
@@ -172,25 +180,28 @@ function ports(gh, { repo, canonicalBranch, checkName = 'canonical-custody', app
 function verifierPorts(gh, { repo, canonicalBranch, before, after, issueNumber, log = console.log } = {}) {
   return {
     log,
+    // { shas, incomplete }: incomplete when the walk did not reach the previous tip (review of
+    // #2574, item 7) — reported as an exception, never silently truncated.
     async listFirstParentCommits() {
       if (!/^[0-9a-f]{40}$/.test(after)) throw new Error('verifier needs the pushed SHA');
-      if (!before || /^0+$/.test(before)) return [after];
-      const out = [];
+      if (!before || /^0+$/.test(before)) return { shas: [after], incomplete: true };
+      const shas = [];
       let sha = after;
       for (let i = 0; i < 100 && sha && sha !== before; i += 1) {
-        out.push(sha);
+        shas.push(sha);
         const c = await gh.get(`/repos/${repo}/commits/${sha}`);
         sha = c.parents && c.parents[0] ? c.parents[0].sha : null;
       }
-      return out;
+      return { shas, incomplete: sha !== before };
     },
     async getMergeEvidence(sha) {
       const c = await gh.get(`/repos/${repo}/commits/${sha}`);
       const parent = c.parents && c.parents[0] ? c.parents[0].sha : null;
-      const pulls = await gh.get(`/repos/${repo}/commits/${sha}/pulls`);
+      const { items: pulls } = await gh.paginate(`/repos/${repo}/commits/${sha}/pulls`, { maxPages: 10 });
       const pr = pulls.find((p) => p.merged_at && p.merge_commit_sha === sha && p.base.ref === canonicalBranch);
       if (!pr) {
-        const files = c.files || [];
+        // a merge commit pushed directly lists no files of its own: diff against the first parent
+        const files = (c.parents || []).length > 1 && parent ? (await gh.get(`/repos/${repo}/compare/${parent}...${sha}`)).files || [] : c.files || [];
         if (files.length >= 300) return { unavailable: true, error: 'direct push file list may be truncated' };
         const contract = parent ? await readFileAt(gh, repo, K.CONTRACT_PATH, parent, { absentOk: false }) : { unavailable: true };
         return { kind: 'direct', paths: files.flatMap((f) => [f.filename, f.previous_filename].filter(Boolean)), contract };
@@ -202,9 +213,11 @@ function verifierPorts(gh, { repo, canonicalBranch, before, after, issueNumber, 
         .map((e) => ({ review_id: e.dismissed_review.review_id, dismissed_at: e.created_at, original_state: String(e.dismissed_review.state || '').toUpperCase() }));
       return { kind: 'pr', pr_number: pr.number, state, dismissals, merged_at: state.pr.merged_at, merged_by: state.pr.merged_by };
     },
+    // Only the verifier's own comments count (review of #2574, item 5): a marker planted by any
+    // other author cannot suppress an exception record.
     async hasIssueMarker(marker) {
       const { items } = await gh.paginate(`/repos/${repo}/issues/${issueNumber}/comments`, { maxPages: 100 });
-      return items.some((c) => (c.body || '').includes(marker));
+      return items.some((c) => c.user && c.user.login === 'github-actions[bot]' && c.user.type === 'Bot' && (c.body || '').includes(marker));
     },
     async postIssueComment(body) {
       await gh.request('POST', `/repos/${repo}/issues/${issueNumber}/comments`, { body });
@@ -212,12 +225,14 @@ function verifierPorts(gh, { repo, canonicalBranch, before, after, issueNumber, 
   };
 }
 
-// Added paths for the coverage falsifier: new files and the new name of renames.
-async function addedPaths(gh, { repo, prNumber }) {
-  const pr = await gh.get(`/repos/${repo}/pulls/${prNumber}`);
-  const { items, complete } = await gh.paginate(`/repos/${repo}/pulls/${prNumber}/files`, { maxPages: 30 });
-  if (!complete || items.length !== pr.changed_files) throw new Error('changed-file list incomplete');
-  return items.filter((f) => f.status === 'added' || f.status === 'renamed' || f.status === 'copied').map((f) => f.filename);
+// Installation-token permissions per mode (review of #2574, item 9): only canonical-admit may
+// write contents (the merge). Admitting a change to .github/workflows/ would also need the
+// App's `workflows` permission, which is a founder configuration decision; without it that
+// merge fails closed.
+function installationPermissions(mode) {
+  if (['check', 'relay', 'sweep'].includes(mode)) return { checks: 'write', contents: 'read', pull_requests: 'read' };
+  if (mode === 'admit') return { checks: 'write', contents: 'write', pull_requests: 'read' };
+  throw new Error(`no custody App token for mode ${mode}`);
 }
 
-module.exports = { client, gatherState, ports, verifierPorts, addedPaths, readFileAt };
+module.exports = { client, gatherState, ports, verifierPorts, readFileAt, installationPermissions };

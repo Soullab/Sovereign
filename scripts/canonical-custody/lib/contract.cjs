@@ -5,6 +5,7 @@
 
 const CONTRACT_PATH = 'docs/canon/CANONICAL_ADMISSION_CLASSIFICATION_CONTRACT.json';
 const CUSTODIANS_PATH = 'docs/canon/CANONICAL_ADMISSION_CUSTODIANS.json';
+const CODEOWNERS_PATH = '.github/CODEOWNERS';
 const CLASSES = ['class-a', 'frontier-dependent', 'class-b', 'class-c'];
 
 function fail(msg) {
@@ -44,6 +45,11 @@ function parseContract(text) {
   if (!Array.isArray(c.sacred_keywords) || !c.sacred_keywords.every(isStr)) fail('sacred_keywords');
   if (!c.excluded || typeof c.excluded !== 'object') fail('excluded');
   for (const [k, v] of Object.entries(c.excluded)) if (!isStr(k) || !isStr(v)) fail('excluded entries need a reason');
+  const app = c.custody_app;
+  if (!app || typeof app !== 'object') fail('custody_app');
+  const unset = app.bot_login === null && app.bot_user_id === null;
+  const set = isStr(app.bot_login) && Number.isInteger(app.bot_user_id) && app.bot_user_id > 0;
+  if (!unset && !set) fail('custody_app: bot_login and bot_user_id are both null or both set');
   return c;
 }
 
@@ -150,6 +156,7 @@ function coverageViolations({ addedPaths, contract, codeownersText }) {
 module.exports = {
   CONTRACT_PATH,
   CUSTODIANS_PATH,
+  CODEOWNERS_PATH,
   CLASSES,
   parseContract,
   classPrefixes,

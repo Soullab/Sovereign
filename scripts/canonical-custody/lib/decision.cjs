@@ -34,6 +34,8 @@ const REASONS = Object.freeze({
     'APPROVED_REVIEW_ABSENT',
     'REVIEW_STALE_HEAD',
     'CLASS_A_AWAITING_ADMISSION',
+    'PATH_COVERAGE_GAP',
+    'CUSTODIAN_SUCCESSION_GAP',
   ]),
   INSTRUMENT_ERROR: Object.freeze([
     'CLASSIFICATION_RESOLVER_UNAVAILABLE',
@@ -46,6 +48,7 @@ const REASONS = Object.freeze({
     'COMMIT_RANGE_INCOMPLETE',
     'CUSTODIAN_RECORD_UNREADABLE',
     'CUSTODIAN_RECORD_MALFORMED',
+    'CODEOWNERS_UNREADABLE',
     'AMBIGUOUS_ACTIVE_CUSTODIAN_RECORD',
     'REVIEW_API_UNAVAILABLE',
     'COAUTHOR_IDENTITY_UNRESOLVED',
@@ -115,6 +118,21 @@ function evaluate(state, phase) {
   if (cls.refusal) return refusal(cls.refusal);
   const base = { effective_class: cls.effective_class, frontier_required: cls.frontier_required, diagnostics: cls.diagnostics };
 
+  // E3R1 C4 as a decision input (review of #2574, item 1): a NEW sacred-looking path outside the
+  // Class A floor and the excluded map refuses admission of every class, Class A included. The
+  // gap closes only through a contract change already on the base.
+  const owners = readCodeowners(state.codeowners);
+  if (owners === null) return ie('CODEOWNERS_UNREADABLE');
+  const gaps = K.coverageViolations({ addedPaths: addedPaths(files.items), contract, codeownersText: owners });
+  if (gaps.length) return refusal('PATH_COVERAGE_GAP', { effective_class: cls.effective_class, coverage_gaps: gaps });
+
+  // Review of #2574, item 4: a custodian-file change may never leave the base without an active
+  // custodian, or the next activation would need a custodian to admit it.
+  if (files.items.some((f) => f.filename === K.CUSTODIANS_PATH || f.previous_filename === K.CUSTODIANS_PATH)) {
+    const gap = successionGap(state.custodians_head);
+    if (gap) return gap;
+  }
+
   if (cls.effective_class !== 'class-a') return pass('NON_CLASS_A', base);
 
   const custody = evaluateCustody(state, { head: pr.head_sha, prAuthor: pr.author, commits: commits.items });
@@ -127,6 +145,47 @@ function evaluate(state, phase) {
     return refusal('CLASS_A_AWAITING_ADMISSION', Object.assign({}, merged, { custody_chain_satisfied: true }));
   }
   return merged;
+}
+
+const NOT_ADDED = new Set(['modified', 'removed', 'changed', 'unchanged']);
+
+// Paths that did not exist on the base: added, copied, the new name of a rename, and any
+// status not positively known to be an existing path (fail closed).
+function addedPaths(items) {
+  return items.filter((f) => !NOT_ADDED.has(f.status)).map((f) => f.filename);
+}
+
+// Base CODEOWNERS text; '' when the base has none; null when it could not be read.
+function readCodeowners(src) {
+  if (src && src.absent) return '';
+  if (!src || src.unavailable || typeof src.text !== 'string') return null;
+  return src.text;
+}
+
+// The head copy of the custodian file is read for this refusal only; it never supplies
+// authority (E3 T4: authority is read from the base).
+function successionGap(head) {
+  if (!head || head.unavailable) return ie('CUSTODIAN_RECORD_UNREADABLE');
+  const reg = readCustodians(head);
+  if (reg.status === 'unreadable') return ie('CUSTODIAN_RECORD_UNREADABLE');
+  if (reg.status !== 'ok' || !activeCustodians(reg.value).length) return refusal('CUSTODIAN_SUCCESSION_GAP');
+  return null;
+}
+
+function activeCustodians(reg) {
+  return reg.records.filter((r) => r.status === 'active' && r.scope.includes('canonical_class_a'));
+}
+
+// B5 pre-flight (review of #2574, item 4): the founder-only act that makes canonical-custody a
+// required check may follow only a base on which Class A can actually be admitted. Requiring
+// the check over a candidate-only base deadlocks every Class A PR, the activation PR included.
+function bootstrapReadiness({ contract, custodians } = {}) {
+  const reasons = [];
+  if (!readContract(contract)) reasons.push('CONTRACT_INVALID');
+  const reg = readCustodians(custodians);
+  if (reg.status !== 'ok' && reg.status !== 'absent') reasons.push(`CUSTODIANS_${reg.status.toUpperCase()}`);
+  else if (reg.status === 'absent' || activeCustodians(reg.value).length === 0) reasons.push('NO_ACTIVE_CUSTODIAN');
+  return { ready: reasons.length === 0, reasons };
 }
 
 function readContract(src) {
@@ -427,12 +486,14 @@ function admissionFingerprint(state) {
     ? state.reviews.items.map((r) => [r.id, r.user ? r.user.id : null, r.state, r.commit_id]).sort((a, b) => String(a[0]).localeCompare(String(b[0])))
     : 'unavailable';
   return sha256({
-    v: 1,
+    v: 2,
     pr: pr.number,
     base_sha: pr.base_sha,
     head_sha: pr.head_sha,
     contract_blob: state.contract && state.contract.blob_sha,
     custodians_blob: state.custodians && (state.custodians.blob_sha || (state.custodians.absent ? 'absent' : 'unavailable')),
+    codeowners_blob: state.codeowners && (state.codeowners.blob_sha || (state.codeowners.absent ? 'absent' : 'unavailable')),
+    custodians_head_blob: state.custodians_head ? state.custodians_head.blob_sha || (state.custodians_head.absent ? 'absent' : 'unavailable') : 'not-read',
     declaration,
     trailers,
     paths,
@@ -469,7 +530,9 @@ function possiblyClassA(state, contract) {
   return d.status === 'ok' && d.cls === 'class-a';
 }
 
-function verifyAdmission(evidence, { appBotLogin } = {}) {
+// The custody App's bot identity is read from the BASE contract (custody_app), compared by
+// immutable id (review of #2574, item 6).
+function verifyAdmission(evidence) {
   const exception = (reasons, extra = {}) => Object.assign({ status: 'EXCEPTION', reasons }, extra);
   try {
     if (!evidence || evidence.unavailable) return exception(['VERIFIER_EVIDENCE_UNAVAILABLE']);
@@ -492,8 +555,9 @@ function verifyAdmission(evidence, { appBotLogin } = {}) {
     if (r.decision === 'PASS' && r.reason === 'NON_CLASS_A') return { status: 'NOT_CLASS_A', reasons: [], result: r };
 
     const reasons = [];
-    if (!appBotLogin) reasons.push('CUSTODY_APP_UNCONFIGURED');
-    else if (!evidence.merged_by || evidence.merged_by.login !== appBotLogin) reasons.push('NOT_ADMITTED_BY_CANONICAL_ADMIT');
+    const app = contract.custody_app || {};
+    if (!Number.isInteger(app.bot_user_id)) reasons.push('CUSTODY_APP_UNCONFIGURED');
+    else if (!evidence.merged_by || evidence.merged_by.id !== app.bot_user_id) reasons.push('NOT_ADMITTED_BY_CANONICAL_ADMIT');
     if (r.decision !== 'PASS') reasons.push('CHAIN_NOT_SATISFIED_AT_MERGE');
     if (reasons.length) return exception(reasons, { result: r });
     return { status: 'ADMITTED', reasons: [], result: r, custody_mode: r.custody_mode, custody_label: r.custody_label || null };
@@ -511,6 +575,7 @@ module.exports = {
   admissionFingerprint,
   reviewsAsOf,
   verifyAdmission,
+  bootstrapReadiness,
   // exposed for adapters and diagnostics; the decision is decide() alone
   parseBodyDeclaration,
   parseTrailers,

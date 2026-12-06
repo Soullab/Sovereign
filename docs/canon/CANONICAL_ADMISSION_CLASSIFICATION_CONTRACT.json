@@ -93,6 +93,12 @@
   },
   "sacred_keywords": ["consent", "sanctuary", "privacy", "manuscript", "memory", "phi", "portrait", "crisis"],
   "keyword_match_semantics": "A path matches a keyword when one of its tokens equals the keyword. Tokens split the path on '/', '-', '_', '.', whitespace and lower-to-upper camelCase boundaries, compared lower-case.",
+  "custody_app": {
+    "note": "The custody GitHub App's bot identity, read by the post-admission verifier from the base branch (review of #2574, item 6), never from a repository variable. Null until the founder registers the App under a founder-only owner account and records its bot login and immutable user id here through a Class A change. While null, every Class A merge is recorded as an exception (CUSTODY_APP_UNCONFIGURED).",
+    "app_slug": null,
+    "bot_login": null,
+    "bot_user_id": null
+  },
   "codeowners_class_a_section": "CLASS A",
   "excluded": {
     "docs/**": "E2 C3 and ruling 3: documentation is classed by the risk of the change, not by path. The CODEOWNERS docs/policy and docs/GOVERNANCE*.md entries are resolved in favour of E2.",

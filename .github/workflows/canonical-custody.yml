@@ -23,6 +23,8 @@ on:
 #    canonical-custody environment (E3 T3, E3R1 C1). Absent credentials → the job fails RED.
 # ⛔ Class A is RED here by default (CLASS_A_AWAITING_ADMISSION). It turns green only inside
 #    canonical-admit (E3R1 B).
+# ⛔ Path coverage (E3R1 C4) is a decision input of the custody check itself (PATH_COVERAGE_GAP),
+#    not a separate advisory job (review of #2574, item 1).
 # The static lint falsifier (scripts/canonical-custody/lib/lint.cjs) enforces these properties.
 
 permissions: {}
@@ -94,24 +96,3 @@ jobs:
           CUSTODY_APP_PRIVATE_KEY: ${{ secrets.CANONICAL_CUSTODY_APP_PRIVATE_KEY }}
         run: node scripts/canonical-custody/custody.cjs sweep
 
-  path-coverage:
-    if: github.event_name == 'pull_request_target' && github.event.pull_request.base.ref == 'clean-main-no-secrets'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      pull-requests: read
-    steps:
-      - name: Check out the contract from the base branch only
-        uses: actions/checkout@v4
-        with:
-          ref: clean-main-no-secrets
-          persist-credentials: false
-          sparse-checkout: |
-            scripts/canonical-custody
-            docs/canon
-            .github/CODEOWNERS
-      - name: Coverage falsifier (E3R1 C4) — new sacred-looking paths must be on the floor or excluded
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-        run: node scripts/canonical-custody/custody.cjs coverage

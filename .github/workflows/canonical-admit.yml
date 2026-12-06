@@ -18,6 +18,9 @@ on:
 # moved; merge through the API pinned to expected_head_sha; on any failure re-post RED.
 # Who dispatches this is NOT authority. The custody chain is the authority.
 # Runs only on clean-main-no-secrets, inside the canonical-custody environment (E3R1 C1/C3).
+# A final always() step re-runs the ordinary check, so a failed, aborted or cancelled admission
+# never leaves a success standing (a force-cancel can still skip it; the recovery sweep and the
+# verifier remain the backstops). After a merge the PR is closed and the step posts nothing.
 # Under founder interim custody every admission is labelled
 # "FOUNDER_INTERIM_CUSTODY: not independent concurrence" (issuecomment-7451661511).
 
@@ -49,3 +52,10 @@ jobs:
           PR_NUMBER: ${{ inputs.pr_number }}
           EXPECTED_HEAD_SHA: ${{ inputs.expected_head_sha }}
         run: node scripts/canonical-custody/custody.cjs admit
+      - name: Reset the head to RED unless the PR was merged (review of #2574, item 3)
+        if: always()
+        env:
+          CUSTODY_APP_ID: ${{ secrets.CANONICAL_CUSTODY_APP_ID }}
+          CUSTODY_APP_PRIVATE_KEY: ${{ secrets.CANONICAL_CUSTODY_APP_PRIVATE_KEY }}
+          PR_NUMBER: ${{ inputs.pr_number }}
+        run: node scripts/canonical-custody/custody.cjs check

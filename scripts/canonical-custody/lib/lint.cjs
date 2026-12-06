@@ -14,6 +14,7 @@
 const BASE = 'clean-main-no-secrets';
 const PR_REF = /github\.event\.pull_request\.head\.(sha|ref)|github\.head_ref|refs\/pull\/|merge_commit_sha|github\.event\.workflow_run\.head_(sha|branch)/;
 const ENV_ASSIGN = /^\s+[A-Z][A-Z0-9_]*:\s*\$\{\{.*\}\}\s*$/;
+const BEFORE_REF = /\n?\s+ref:\s*\$\{\{ github\.event\.before \}\}\s*(\n|$)/;
 const EXPR_KEY_LINE = /^\s*(-\s+)?[A-Za-z_][A-Za-z0-9_-]*:\s*\$\{\{.*\}\}\s*$/;
 
 function lines(text) {
@@ -77,6 +78,8 @@ function lintWorkflow(text, { role } = {}) {
   const add = (rule, detail) => errors.push({ rule, detail });
   const ls = lines(text);
   const trig = triggers(text);
+  // a push-only workflow on the canonical branch may pin the commit pushed FROM (the verifier)
+  const pushOnly = trig.length === 1 && trig[0] === 'push';
 
   if (!/^permissions:/m.test(text)) add('PERMISSIONS', 'top-level permissions must be declared (least privilege)');
 
@@ -95,7 +98,7 @@ function lintWorkflow(text, { role } = {}) {
   if (trig.includes('pull_request') || trig.includes('pull_request_review')) add('PR_TRIGGER', 'custody workflows run base code only; pull_request/pull_request_review run the PR copy');
   ls.forEach((line, i) => {
     if (PR_REF.test(line) && !ENV_ASSIGN.test(line)) add('PR_REF', `line ${i + 1}: PR-controlled ref outside an env assignment`);
-    if (/^\s*ref:/.test(line) && !new RegExp(`^\\s*ref:\\s*${BASE}\\s*$`).test(line)) add('PR_REF', `line ${i + 1}: checkout ref must be ${BASE}`);
+    if (/^\s*ref:/.test(line) && !new RegExp(`^\\s*ref:\\s*${BASE}\\s*$`).test(line) && !(pushOnly && BEFORE_REF.test(line))) add('PR_REF', `line ${i + 1}: checkout ref must be ${BASE}`);
     if (/\b(npm (ci|install|i|run|exec)|npx|yarn|pnpm|pip install)\b/.test(line)) add('INSTALL', `line ${i + 1}: no package install or package script in a custody workflow`);
     if (line.includes('${{') && (!EXPR_KEY_LINE.test(line) || /^\s*(-\s+)?run:/.test(line))) add('RUN_INTERPOLATION', `line ${i + 1}: expressions only as a whole key value, never inside a script`);
   });
@@ -121,7 +124,7 @@ function lintWorkflow(text, { role } = {}) {
     for (const st of steps(job)) {
       const s = st.join('\n');
       if (/uses:\s*actions\/checkout@/.test(s)) {
-        if (!new RegExp(`\\n\\s+ref:\\s*${BASE}\\s*(\\n|$)`).test(s)) add('CHECKOUT_NOT_BASE', `job ${job.name}: checkout must pin ref: ${BASE}`);
+        if (!new RegExp(`\\n\\s+ref:\\s*${BASE}\\s*(\\n|$)`).test(s) && !(pushOnly && BEFORE_REF.test(s))) add('CHECKOUT_NOT_BASE', `job ${job.name}: checkout must pin ref: ${BASE}`);
         if (!/persist-credentials:\s*false/.test(s)) add('CHECKOUT_NOT_BASE', `job ${job.name}: checkout must set persist-credentials: false`);
       }
     }
