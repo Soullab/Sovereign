@@ -7,6 +7,7 @@
 //   E3R1         A1, B1–B6, C5–C10 (offline parts)
 //   founder interim custody (issuecomment-7451661511): F1–F6
 //   supplementary: X*, T*, K*, CR*, FU, PU, EF1, R1, G1, L1, FL1, BD1, NB1, FLOOR-*
+//   review of #2574: CV1–CV11 (coverage as a decision input), SG1–SG6, BS1–BS2 (succession, bootstrap)
 //
 // Expected outcomes are written from the specification, never from the evaluator's output.
 
@@ -18,6 +19,7 @@ const CONTRACT_PATH = 'docs/canon/CANONICAL_ADMISSION_CLASSIFICATION_CONTRACT.js
 const CUSTODIANS_PATH = 'docs/canon/CANONICAL_ADMISSION_CUSTODIANS.json';
 const CONTRACT_TEXT = fs.readFileSync(path.join(REPO, CONTRACT_PATH), 'utf8');
 const SHIPPED_CUSTODIANS_TEXT = fs.readFileSync(path.join(REPO, CUSTODIANS_PATH), 'utf8');
+const CODEOWNERS_TEXT = fs.readFileSync(path.join(REPO, '.github/CODEOWNERS'), 'utf8');
 
 const H0 = '0'.repeat(39) + 'a';
 const H1 = '1'.repeat(39) + 'b';
@@ -126,11 +128,12 @@ function state(over = {}) {
       author: SOULLAB,
     },
     open_canonical_prs_with_head: 1,
-    files: { complete: true, items: [{ filename: 'lib/safety/guard.ts' }] },
+    files: { complete: true, items: [{ filename: 'lib/safety/guard.ts', status: 'modified' }] },
     commits: { complete: true, items: [commit(H1)] },
     reviews: { complete: true, items: [review(C1)] },
     contract: { blob_sha: 'c-base', text: CONTRACT_TEXT },
     custodians: custodiansSrc([record(C1)]),
+    codeowners: { blob_sha: 'o-base', text: CODEOWNERS_TEXT },
   };
   for (const [k, v] of Object.entries(over)) {
     if (k === 'pr') s.pr = Object.assign({}, s.pr, v);
@@ -139,7 +142,17 @@ function state(over = {}) {
   return s;
 }
 
-const files = (...names) => ({ complete: true, items: names.map((n) => (typeof n === 'string' ? { filename: n } : n)) });
+// A bare name is an existing path being modified; pass an object to give any other status.
+const files = (...names) => ({ complete: true, items: names.map((n) => (typeof n === 'string' ? { filename: n, status: 'modified' } : n)) });
+const added = (filename) => ({ filename, status: 'added' });
+
+// The shipped custodian file with its interim record filled in and activated, as the founder's
+// activation edit would leave it (identity SoullabCovenant is the fixture's founder-only alias).
+function activatedShippedText(over = {}) {
+  const v = JSON.parse(SHIPPED_CUSTODIANS_TEXT);
+  Object.assign(v.records[0], { github_login: COVENANT.login, github_user_id: COVENANT.id, status: 'active', effective_at: '2026-12-07T00:00:00Z', exclusive_control_assertion: 'confirmed by the founder' }, over);
+  return JSON.stringify(v);
+}
 const commits = (...items) => ({ complete: true, items });
 const reviews = (...items) => ({ complete: true, items });
 
@@ -331,6 +344,62 @@ const FIXTURES = [
   { id: 'L1', row: 'E2 §E4', scenario: 'A later COMMENTED review does not invalidate the approval', state: state({ reviews: reviews(review(C1, { id: 1 }), review(C1, { id: 2, state: 'COMMENTED', submitted_at: '2026-12-06T11:00:00Z' })) }), expect: PASS_A },
   { id: 'FL1', row: 'E2 §C7', scenario: 'frontier-dependent label with no frontier path', state: state({ pr: { body: body(['Class C']), labels: ['frontier-dependent'] }, files: files('components/Button.tsx'), reviews: reviews() }), expect: Object.assign(PASS_NON_A(['FRONTIER_LABEL_DIVERGENCE']), { frontier_required: false }) },
   { id: 'BD1', row: 'ruling 2', scenario: 'Body declares Class B over a Class C floor with no trailer: diagnostic only', state: state({ pr: { body: body(['Class B']), labels: [] }, files: files('components/Button.tsx'), reviews: reviews() }), expect: PASS_NON_A(['BODY_DECLARATION_DIVERGENCE']) },
+
+  // ── Review of #2574, item 1: path coverage is a decision input, not an advisory job ──
+  { id: 'CV1', row: '#2574 review 1', scenario: 'Class C PR ADDS lib/consent-x/index.ts (sacred keyword, off the floor, not excluded)', state: state({ pr: { body: body(['Class C']), labels: [] }, files: files(added('lib/consent-x/index.ts')), reviews: reviews() }), expect: REFUSE('PATH_COVERAGE_GAP') },
+  { id: 'CV2', row: '#2574 review 1', scenario: 'Same path MODIFIED (an existing path is the census, not a new gap)', state: state({ pr: { body: body(['Class C']), labels: [] }, files: files('lib/consent-x/index.ts'), reviews: reviews() }), expect: PASS_NON_A() },
+  { id: 'CV3', row: '#2574 review 1', scenario: 'Rename from a routine path INTO a sacred-looking unfloored path', state: state({ pr: { body: body(['Class C']), labels: [] }, files: files({ filename: 'lib/consent-x/a.ts', previous_filename: 'components/a.ts', status: 'renamed' }), reviews: reviews() }), expect: REFUSE('PATH_COVERAGE_GAP') },
+  { id: 'CV4', row: '#2574 review 1', scenario: 'File status missing: treated as added (fail closed)', state: state({ pr: { body: body(['Class C']), labels: [] }, files: files({ filename: 'lib/consent-x/a.ts' }), reviews: reviews() }), expect: REFUSE('PATH_COVERAGE_GAP') },
+  {
+    id: 'CV5', row: '#2574 review 1', scenario: 'Class A PR with a fully satisfied custody chain ALSO adds an unfloored sacred path: not admissible',
+    state: state({ files: files('lib/safety/guard.ts', added('lib/consent-x/index.ts')) }),
+    expect: REFUSE('PATH_COVERAGE_GAP'),
+  },
+  { id: 'CV6', row: '#2574 review 1', scenario: 'Base CODEOWNERS unreadable', state: state({ pr: { body: body(['Class C']), labels: [] }, files: files('components/Button.tsx'), reviews: reviews(), codeowners: { unavailable: true } }), expect: IE('CODEOWNERS_UNREADABLE') },
+  { id: 'CV7', row: '#2574 review 1', scenario: 'Base has no CODEOWNERS: keyword rule alone; a routine addition passes', state: state({ pr: { body: body(['Class C']), labels: [] }, files: files(added('components/Button2.tsx')), reviews: reviews(), codeowners: { absent: true } }), expect: PASS_NON_A() },
+  {
+    id: 'CV8', row: '#2574 review 1', scenario: 'Added path matched only by a base CODEOWNERS Class A pattern',
+    state: state({ pr: { body: body(['Class C']), labels: [] }, files: files(added('lib/vault/x.ts')), reviews: reviews(), codeowners: { blob_sha: 'o-2', text: CODEOWNERS_TEXT.replace('# Safety system', '/lib/vault/ @Soullab\n# Safety system') } }),
+    expect: REFUSE('PATH_COVERAGE_GAP'),
+  },
+  { id: 'CV9', row: '#2574 review 1', scenario: 'Added sacred-looking path under an excluded glob', state: state({ pr: { body: body(['Class C']), labels: [] }, files: files(added('docs/policy/consent.md')), reviews: reviews() }), expect: PASS_NON_A() },
+  { id: 'CV10', row: '#2574 review 1', scenario: 'Added path on the Class A floor, custody satisfied', state: state({ files: files(added('lib/sanctuary/new.ts')) }), expect: PASS_A },
+  {
+    id: 'CV11', row: '#2574 review 1', scenario: 'PR excludes its own new path in the HEAD contract: the base contract governs, still a gap',
+    state: state({ files: files(added('lib/consent-x/index.ts'), 'docs/canon/CANONICAL_ADMISSION_CLASSIFICATION_CONTRACT.json') }),
+    expect: REFUSE('PATH_COVERAGE_GAP'),
+  },
+
+  // ── Review of #2574, item 4: activation and succession can never deadlock custody ──
+  {
+    id: 'SG1', row: '#2574 review 4', scenario: 'PR revokes the only active custodian (head file has none active)',
+    state: state({ files: files('docs/canon/CANONICAL_ADMISSION_CUSTODIANS.json'), custodians_head: custodiansSrc([record(C1, { status: 'revoked', revocation_or_supersession: 'founder act' })], 'k-head') }),
+    expect: REFUSE('CUSTODIAN_SUCCESSION_GAP'),
+  },
+  { id: 'SG2', row: '#2574 review 4', scenario: 'PR deletes the custodian file', state: state({ files: files({ filename: 'docs/canon/CANONICAL_ADMISSION_CUSTODIANS.json', status: 'removed' }), custodians_head: { absent: true } }), expect: REFUSE('CUSTODIAN_SUCCESSION_GAP') },
+  { id: 'SG3', row: '#2574 review 4', scenario: 'PR leaves the custodian file malformed', state: state({ files: files('docs/canon/CANONICAL_ADMISSION_CUSTODIANS.json'), custodians_head: { blob_sha: 'k-head', text: '{"schema_version":"1","records":[' } }), expect: REFUSE('CUSTODIAN_SUCCESSION_GAP') },
+  { id: 'SG4', row: '#2574 review 4', scenario: 'Head custodian file unreadable', state: state({ files: files('docs/canon/CANONICAL_ADMISSION_CUSTODIANS.json'), custodians_head: { unavailable: true } }), expect: IE('CUSTODIAN_RECORD_UNREADABLE') },
+  { id: 'SG5', row: '#2574 review 4', scenario: 'Custodian file changed but its head copy was never read', state: state({ files: files('docs/canon/CANONICAL_ADMISSION_CUSTODIANS.json') }), expect: IE('CUSTODIAN_RECORD_UNREADABLE') },
+  {
+    id: 'SG6', row: '#2574 review 4', scenario: 'Succession: interim record revoked and an independent custodian activated in one PR, admitted by the interim custodian',
+    state: state({
+      files: files('docs/canon/CANONICAL_ADMISSION_CUSTODIANS.json'),
+      custodians: custodiansSrc([interimRecord(COVENANT)]),
+      custodians_head: custodiansSrc([interimRecord(COVENANT, { status: 'revoked', revocation_or_supersession: 'second custodian appointed' }), record(C2)], 'k-head'),
+      reviews: reviews(review(COVENANT)),
+    }),
+    expect: { decision: 'PASS', reason: 'FOUNDER_INTERIM_CUSTODY_SATISFIED', custody_mode: 'founder_interim' },
+  },
+  {
+    id: 'BS1', row: '#2574 review 4', scenario: 'Activation PR evaluated against the shipped candidate-only base: refused, so activation must land before the check is required',
+    state: state({ files: files('docs/canon/CANONICAL_ADMISSION_CUSTODIANS.json'), custodians: { blob_sha: 'k-shipped', text: SHIPPED_CUSTODIANS_TEXT }, custodians_head: { blob_sha: 'k-act', text: activatedShippedText() }, reviews: reviews(review(COVENANT)) }),
+    expect: REFUSE('CUSTODIAN_RECORD_ABSENT'),
+  },
+  {
+    id: 'BS2', row: '#2574 review 4', scenario: 'After activation lands: a later Class A PR approved by the founder-only identity is admitted (labelled interim)',
+    state: state({ custodians: { blob_sha: 'k-act', text: activatedShippedText() }, reviews: reviews(review(COVENANT)) }),
+    expect: { decision: 'PASS', reason: 'FOUNDER_INTERIM_CUSTODY_SATISFIED', custody_mode: 'founder_interim', custody_label: FOUNDER_INTERIM_LABEL },
+  },
 ];
 
 // One falsifier per floor entry: a path under the entry, declared one class below it.
@@ -353,10 +422,11 @@ function floorFixtures() {
 
 module.exports = {
   FIXTURES: FIXTURES.concat(floorFixtures()),
-  helpers: { state, body, record, interimRecord, registry, custodiansSrc, commit, review, files, commits, reviews },
+  helpers: { state, body, record, interimRecord, registry, custodiansSrc, commit, review, files, added, commits, reviews, activatedShippedText },
   ids: { H0, H1, H2, BASE, SOULLAB, COVENANT, C1, C2, CONTRIBUTOR, PUSHER, BOT },
   CONTRACT_TEXT,
   SHIPPED_CUSTODIANS_TEXT,
+  CODEOWNERS_TEXT,
   FOUNDER_INTERIM_LABEL,
   REPO,
 };

@@ -59,3 +59,10 @@ test('CC-01 · states §C4 declares lawful are not refused (P22, P23)', () => {
     assert.strictEqual(D.decide(f.state, { phase: 'admit' }).decision, 'PASS', id);
   }
 });
+
+test('#2574 review 4 · B5 pre-flight: `custody.cjs readiness` refuses the shipped candidate-only base', () => {
+  const { spawnSync } = require('child_process');
+  const r = spawnSync(process.execPath, [path.resolve(__dirname, '..', 'custody.cjs'), 'readiness'], { encoding: 'utf8', env: { PATH: process.env.PATH } });
+  assert.strictEqual(r.status, 1);
+  assert.match(r.stdout, /NOT READY \(NO_ACTIVE_CUSTODIAN\)/);
+});

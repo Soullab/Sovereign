@@ -5,9 +5,9 @@
 
 const fs = require('fs');
 const path = require('path');
-const { FIXTURES, helpers, ids, CONTRACT_TEXT, FOUNDER_INTERIM_LABEL, REPO } = require('./fixtures.cjs');
+const { FIXTURES, helpers, ids, CONTRACT_TEXT, SHIPPED_CUSTODIANS_TEXT, FOUNDER_INTERIM_LABEL, REPO } = require('./fixtures.cjs');
 
-const { state, review, reviews, record, interimRecord, custodiansSrc, body, files, commit, commits } = helpers;
+const { state, review, reviews, record, interimRecord, custodiansSrc, body, files, commit, commits, activatedShippedText } = helpers;
 const { H1, H2, C1, COVENANT, SOULLAB } = ids;
 
 function load(libDir) {
@@ -69,6 +69,24 @@ function fakePorts(states, extra = {}) {
   return ports;
 }
 
+// A world of open canonical PRs whose latest custody results the sweep reads and its own
+// evaluations update (each evaluation posts a newer result, as the real check run would).
+const green = (i) => ({ status: 'completed', conclusion: 'success', title: 'PASS · NON_CLASS_A', completed_at: new Date((500 - i) * 1000).toISOString() });
+function sweepWorld(n, initial, stateFor = () => null) {
+  const heads = Array.from({ length: n }, (_, i) => (i + 1).toString(16).padStart(40, 'd'));
+  const latest = {};
+  heads.forEach((h, i) => { const v = initial(i); if (v) latest[h] = v; });
+  let tick = 10000;
+  const p = fakePorts(null, { openPrs: heads.map((h, i) => ({ number: i + 1, head_sha: h })) });
+  const nonA = (i) => state({ pr: { number: i + 1, head_sha: heads[i], body: body(['Class C']), labels: [] }, files: files('components/Button.tsx'), reviews: reviews() });
+  p.getState = async (num) => stateFor(num - 1, heads[num - 1]) || nonA(num - 1);
+  p.latestCustodyCheck = async (sha) => latest[sha] || null;
+  const post = (head, a) => { latest[head] = { status: 'completed', conclusion: a.conclusion, title: a.title, completed_at: new Date((tick += 1) * 1000).toISOString() }; };
+  p.completeCheck = async (run, a) => { p.calls.push(['completeCheck', a]); post(run.head_sha, a); };
+  p.postCompleted = async (a) => { p.calls.push(['postCompleted', a]); post(a.head_sha, a); };
+  return { p, heads, latest };
+}
+
 const lastConclusion = (calls) => {
   const posts = calls.filter(([k]) => k === 'completeCheck' || k === 'postCompleted');
   return posts.length ? posts[posts.length - 1][1] : null;
@@ -80,7 +98,13 @@ function asyncChecks(M) {
   const { O, D } = M;
   const interimState = () => state({ custodians: custodiansSrc([interimRecord(COVENANT)]), reviews: reviews(review(COVENANT)) });
   const appBot = 'soullab-canonical-custody[bot]';
-  const prEvidence = (s, over = {}) => Object.assign({ kind: 'pr', state: s, dismissals: [], merged_at: '2026-12-06T13:00:00Z', merged_by: { login: appBot, type: 'Bot' }, pr_number: s.pr.number }, over);
+  const APP_BOT_ID = 990001;
+  // #2574 review 6: the App's bot identity comes from the BASE contract (custody_app), never from
+  // a repository variable an admin can edit.
+  const appContract = { blob_sha: 'c-app', text: JSON.stringify(Object.assign(JSON.parse(CONTRACT_TEXT), { custody_app: { app_slug: 'soullab-canonical-custody', bot_login: appBot, bot_user_id: APP_BOT_ID } })) };
+  const withApp = (s) => Object.assign({}, s, { contract: appContract });
+  const prEvidence = (s, over = {}) => Object.assign({ kind: 'pr', state: withApp(s), dismissals: [], merged_at: '2026-12-06T13:00:00Z', merged_by: { login: appBot, id: APP_BOT_ID, type: 'Bot' }, pr_number: s.pr.number }, over);
+  const SOULLAB_MERGER = { login: 'Soullab', id: SOULLAB.id, type: 'User' };
 
   return [
     ['O1 · T5: every evaluation goes in_progress before it concludes', async () => {
@@ -163,6 +187,38 @@ function asyncChecks(M) {
       const r = await O.runSweep(p);
       return r.evaluated.length === 1 && r.evaluated[0] === 1;
     }],
+    ['SW1 · #2574 review 3: more Class A successes than the cap are ALL reset in one sweep', async () => {
+      const w = sweepWorld(100, () => ({ status: 'completed', conclusion: 'success', title: 'PASS · CLASS_A_CUSTODY_SATISFIED', completed_at: '2026-12-06T10:00:00Z' }), (i, h) => state({ pr: { number: i + 1, head_sha: h } }));
+      await O.runSweep(w.p, { maxEvaluations: 60 });
+      return w.heads.every((h) => w.latest[h].conclusion === 'failure');
+    }],
+    ['SW2 · #2574 review 3: 150 green heads, cap 60: every PR re-evaluated within ceil(150/60) = 3 sweeps', async () => {
+      const w = sweepWorld(150, green);
+      const seen = new Set();
+      let maxPer = 0;
+      for (let k = 0; k < 3; k += 1) {
+        const r = await O.runSweep(w.p, { maxEvaluations: 60 });
+        r.evaluated.forEach((n) => seen.add(n));
+        maxPer = Math.max(maxPer, r.evaluated.length);
+      }
+      return seen.size === 150 && maxPer <= 60;
+    }],
+    ['SW3 · #2574 review 3: an unevaluated head behind 150 green heads is evaluated in the FIRST sweep', async () => {
+      const w = sweepWorld(151, (i) => (i === 150 ? null : green(i)));
+      const r = await O.runSweep(w.p, { maxEvaluations: 60 });
+      return r.evaluated.includes(151);
+    }],
+    ['SW4 · #2574 review 3: a settled RED is never re-evaluated by the sweep (it fails closed)', async () => {
+      const w = sweepWorld(151, (i) => (i === 0 ? { status: 'completed', conclusion: 'failure', title: 'REFUSAL · APPROVED_REVIEW_ABSENT', completed_at: '2026-12-01T00:00:00Z' } : green(i)));
+      const seen = new Set();
+      for (let k = 0; k < 3; k += 1) (await O.runSweep(w.p, { maxEvaluations: 60 })).evaluated.forEach((n) => seen.add(n));
+      return !seen.has(1) && seen.size === 150;
+    }],
+    ['SW5 · #2574 review 3: a success with no recognisable title is treated as Class A and reset, uncapped', async () => {
+      const w = sweepWorld(61, (i) => (i === 60 ? { status: 'completed', conclusion: 'success', completed_at: '2026-12-06T23:00:00Z' } : green(i)), (i, h) => (i === 60 ? state({ pr: { number: i + 1, head_sha: h } }) : null));
+      await O.runSweep(w.p, { maxEvaluations: 60 });
+      return w.latest[w.heads[60]].conclusion === 'failure';
+    }],
     ['O13 · canonical-admit never merges a non-Class-A PR', async () => {
       const s = state({ pr: { body: body(['Class C']), labels: [] }, files: files('components/Button.tsx'), reviews: reviews() });
       const p = fakePorts([s, s]);
@@ -204,7 +260,7 @@ function asyncChecks(M) {
       const r = await O.runRelay(p, { headSha: H1 });
       return r.evaluated.length === 1 && p.calls.some(([k]) => k === 'completeCheck');
     }],
-    ['D32 · adapter reads contract and custodians at the base tip, never the PR head', async () => {
+    ['D32 · adapter reads contract, custodians and CODEOWNERS at the base tip, never the PR head', async () => {
       const seen = [];
       const PRH = 'f'.repeat(40);
       const TIP = 'e'.repeat(40);
@@ -216,14 +272,45 @@ function asyncChecks(M) {
         if (/\/files\?/.test(url)) return json([{ filename: 'lib/safety/x.ts', status: 'modified' }]);
         if (/\/commits\?/.test(url)) return json([{ sha: PRH, commit: { message: 'x', author: {}, committer: {} }, author: SOULLAB, committer: SOULLAB }]);
         if (/\/reviews\?/.test(url)) return json([]);
-        if (/\/pulls$/.test(url)) return json([{ state: 'open', base: { ref: 'clean-main-no-secrets' }, head: { sha: PRH } }]);
+        if (/\/pulls(\?|$)/.test(url)) return json([{ state: 'open', base: { ref: 'clean-main-no-secrets' }, head: { sha: PRH } }]);
         if (/\/contents\//.test(url)) return json({ type: 'file', sha: 'blob', encoding: 'base64', content: Buffer.from('{}').toString('base64') });
         return { ok: false, status: 404, headers: { get: () => '' }, text: async () => '{"message":"nf"}' };
       };
       const gh = M.G.client({ token: 't', fetchImpl });
       const s = await M.G.gatherState(gh, { repo: 'o/r', prNumber: 7, canonicalBranch: 'clean-main-no-secrets' });
       const contents = seen.filter((u) => /\/contents\//.test(u));
-      return contents.length === 2 && contents.every((u) => u.endsWith(`ref=${TIP}`)) && !contents.some((u) => u.includes(PRH)) && s.open_canonical_prs_with_head === 1 && s.files.complete === true;
+      return contents.length === 3 && contents.every((u) => u.endsWith(`ref=${TIP}`)) && contents.some((u) => u.includes('.github/CODEOWNERS')) && !contents.some((u) => u.includes(PRH)) && s.open_canonical_prs_with_head === 1 && s.files.complete === true && s.files.items[0].status === 'modified' && 'custodians_head' in s === false;
+    }],
+    ['SG · adapter reads the HEAD custodian copy only when the PR changes it, and only into custodians_head', async () => {
+      const seen = [];
+      const PRH = 'f'.repeat(40);
+      const TIP = 'e'.repeat(40);
+      const json = (d) => ({ ok: true, status: 200, headers: { get: () => '' }, text: async () => JSON.stringify(d) });
+      const fetchImpl = async (url) => {
+        seen.push(url);
+        if (/\/pulls\/7$/.test(url)) return json({ number: 7, base: { ref: 'clean-main-no-secrets' }, head: { sha: PRH }, body: '', labels: [], user: SOULLAB, changed_files: 1, commits: 1 });
+        if (/branches\/clean-main-no-secrets$/.test(url)) return json({ commit: { sha: TIP } });
+        if (/\/files\?/.test(url)) return json([{ filename: 'docs/canon/CANONICAL_ADMISSION_CUSTODIANS.json', status: 'modified' }]);
+        if (/\/commits\?/.test(url)) return json([{ sha: PRH, commit: { message: 'x', author: {}, committer: {} }, author: SOULLAB, committer: SOULLAB }]);
+        if (/\/reviews\?/.test(url)) return json([]);
+        if (/\/pulls(\?|$)/.test(url)) return json([{ state: 'open', base: { ref: 'clean-main-no-secrets' }, head: { sha: PRH } }]);
+        if (/\/contents\//.test(url)) return json({ type: 'file', sha: url.includes(PRH) ? 'blob-head' : 'blob-base', encoding: 'base64', content: Buffer.from('{}').toString('base64') });
+        return { ok: false, status: 404, headers: { get: () => '' }, text: async () => '{"message":"nf"}' };
+      };
+      const s = await M.G.gatherState(M.G.client({ token: 't', fetchImpl }), { repo: 'o/r', prNumber: 7, canonicalBranch: 'clean-main-no-secrets' });
+      const atHead = seen.filter((u) => /\/contents\//.test(u) && u.includes(PRH));
+      return atHead.length === 1 && atHead[0].includes('CANONICAL_ADMISSION_CUSTODIANS.json') && s.custodians.blob_sha === 'blob-base' && s.custodians_head.blob_sha === 'blob-head';
+    }],
+    ['#2574 review 9 · installation tokens are scoped per mode; only admit can write contents', async () => {
+      const P = M.G.installationPermissions;
+      const ro = { checks: 'write', contents: 'read', pull_requests: 'read' };
+      const same = (a, b) => JSON.stringify(Object.entries(a).sort()) === JSON.stringify(Object.entries(b).sort());
+      return ['check', 'relay', 'sweep'].every((m) => same(P(m), ro)) && same(P('admit'), { checks: 'write', contents: 'write', pull_requests: 'read' }) && (() => { try { P('verify'); return false; } catch (e) { return true; } })();
+    }],
+    ['#2574 review 3 · a closed or merged PR gets no canonical-custody post (the always() reset is a no-op after a merge)', async () => {
+      const p = fakePorts(state({ pr: { state: 'closed' } }));
+      const r = await O.runCheck(p, { prNumber: 4242 });
+      return r.posted === null && !p.calls.some(([k]) => k === 'startCheck' || k === 'completeCheck');
     }],
     ['O15 · admit rejects malformed dispatch inputs before any API call', async () => {
       const p = fakePorts(state());
@@ -236,64 +323,95 @@ function asyncChecks(M) {
 
     // ── post-admission verifier (E3R1 B, E1 invariant 8) ──
     ['B6 · Class A merged by any route other than canonical-admit: exception record', async () => {
-      const p = fakePorts(null, { pushed: ['m1'], evidence: { m1: prEvidence(state(), { merged_by: { login: 'Soullab', type: 'User' } }) } });
-      const r = await O.runVerify(p, { appBotLogin: appBot, issueNumber: 1913 });
+      const p = fakePorts(null, { pushed: ['m1'], evidence: { m1: prEvidence(state(), { merged_by: SOULLAB_MERGER }) } });
+      const r = await O.runVerify(p, { issueNumber: 1913 });
       const posted = p.calls.filter(([k]) => k === 'postIssueComment');
       return r.exceptions.length === 1 && r.exceptions[0].reasons.includes('NOT_ADMITTED_BY_CANONICAL_ADMIT') && posted.length === 1 && /cae-verifier:m1/.test(posted[0][1]);
     }],
     ['V2 · gated independent admission: no exception, no record comment', async () => {
       const p = fakePorts(null, { pushed: ['m2'], evidence: { m2: prEvidence(state()) } });
-      const r = await O.runVerify(p, { appBotLogin: appBot, issueNumber: 1913 });
+      const r = await O.runVerify(p, { issueNumber: 1913 });
       return r.exceptions.length === 0 && p.calls.filter(([k]) => k === 'postIssueComment').length === 0;
     }],
     ['V3 · interim admission is recorded as FOUNDER_INTERIM_CUSTODY, never as two-person review', async () => {
       const p = fakePorts(null, { pushed: ['m3'], evidence: { m3: prEvidence(interimState()) } });
-      const r = await O.runVerify(p, { appBotLogin: appBot, issueNumber: 1913 });
+      const r = await O.runVerify(p, { issueNumber: 1913 });
       const posted = p.calls.filter(([k]) => k === 'postIssueComment');
       return r.exceptions.length === 0 && posted.length === 1 && posted[0][1].includes(FOUNDER_INTERIM_LABEL) && !/independent concurrence satisfied/i.test(posted[0][1]);
     }],
     ['C10 · success posted with the App key off-instrument, chain unsatisfied at merge: exception', async () => {
       const p = fakePorts(null, { pushed: ['m4'], evidence: { m4: prEvidence(state({ reviews: reviews() })) } });
-      const r = await O.runVerify(p, { appBotLogin: appBot, issueNumber: 1913 });
+      const r = await O.runVerify(p, { issueNumber: 1913 });
       return r.exceptions.length === 1 && r.exceptions[0].reasons.includes('CHAIN_NOT_SATISFIED_AT_MERGE');
     }],
     ['V5 · non-Class-A merge: nothing recorded', async () => {
-      const p = fakePorts(null, { pushed: ['m5'], evidence: { m5: prEvidence(state({ pr: { body: body(['Class C']), labels: [] }, files: files('components/Button.tsx'), reviews: reviews() }), { merged_by: { login: 'Soullab', type: 'User' } }) } });
-      const r = await O.runVerify(p, { appBotLogin: appBot, issueNumber: 1913 });
+      const p = fakePorts(null, { pushed: ['m5'], evidence: { m5: prEvidence(state({ pr: { body: body(['Class C']), labels: [] }, files: files('components/Button.tsx'), reviews: reviews() }), { merged_by: SOULLAB_MERGER }) } });
+      const r = await O.runVerify(p, { issueNumber: 1913 });
       return r.exceptions.length === 0 && p.calls.length === 0;
     }],
     ['V6 · review dismissed AFTER merge still counts as approved at merge time', async () => {
       const s = state({ reviews: reviews(review(C1, { id: 77, state: 'DISMISSED' })) });
       const ev = prEvidence(s, { dismissals: [{ review_id: 77, dismissed_at: '2026-12-06T14:00:00Z', original_state: 'APPROVED' }] });
       const p = fakePorts(null, { pushed: ['m6'], evidence: { m6: ev } });
-      const r = await O.runVerify(p, { appBotLogin: appBot, issueNumber: 1913 });
+      const r = await O.runVerify(p, { issueNumber: 1913 });
       return r.exceptions.length === 0;
     }],
     ['V7 · approval submitted AFTER merge does not count', async () => {
       const s = state({ reviews: reviews(review(C1, { submitted_at: '2026-12-06T15:00:00Z' })) });
       const p = fakePorts(null, { pushed: ['m7'], evidence: { m7: prEvidence(s) } });
-      const r = await O.runVerify(p, { appBotLogin: appBot, issueNumber: 1913 });
+      const r = await O.runVerify(p, { issueNumber: 1913 });
       return r.exceptions.length === 1;
     }],
     ['V8 · evidence unavailable: fail loud with an exception', async () => {
       const p = fakePorts(null, { pushed: ['m8'], evidence: { m8: new Error('api down') } });
-      const r = await O.runVerify(p, { appBotLogin: appBot, issueNumber: 1913 });
+      const r = await O.runVerify(p, { issueNumber: 1913 });
       return r.exceptions.length === 1 && r.exceptions[0].reasons.includes('VERIFIER_EVIDENCE_UNAVAILABLE');
     }],
     ['V9 · direct push touching the Class A floor: exception', async () => {
       const p = fakePorts(null, { pushed: ['m9'], evidence: { m9: { kind: 'direct', paths: ['lib/safety/x.ts'], contract: { blob_sha: 'c', text: CONTRACT_TEXT } } } });
-      const r = await O.runVerify(p, { appBotLogin: appBot, issueNumber: 1913 });
+      const r = await O.runVerify(p, { issueNumber: 1913 });
       return r.exceptions.length === 1 && r.exceptions[0].reasons.includes('CLASS_A_WITHOUT_PR');
     }],
     ['V10 · an exception already recorded is not posted twice', async () => {
-      const p = fakePorts(null, { pushed: ['m1'], markers: ['<!-- cae-verifier:m1 -->'], evidence: { m1: prEvidence(state(), { merged_by: { login: 'Soullab', type: 'User' } }) } });
-      const r = await O.runVerify(p, { appBotLogin: appBot, issueNumber: 1913 });
+      const p = fakePorts(null, { pushed: ['m1'], markers: ['<!-- cae-verifier:m1 -->'], evidence: { m1: prEvidence(state(), { merged_by: SOULLAB_MERGER }) } });
+      const r = await O.runVerify(p, { issueNumber: 1913 });
       return r.exceptions.length === 1 && p.calls.filter(([k]) => k === 'postIssueComment').length === 0;
     }],
-    ['V11 · custody App not configured: every Class A merge is an exception', async () => {
-      const p = fakePorts(null, { pushed: ['m2'], evidence: { m2: prEvidence(state()) } });
-      const r = await O.runVerify(p, { appBotLogin: '', issueNumber: 1913 });
+    ['V11 · custody App not configured in the base contract: every Class A merge is an exception', async () => {
+      const p = fakePorts(null, { pushed: ['m2'], evidence: { m2: Object.assign(prEvidence(state()), { state: state() }) } });
+      const r = await O.runVerify(p, { issueNumber: 1913 });
       return r.exceptions.length === 1 && r.exceptions[0].reasons.includes('CUSTODY_APP_UNCONFIGURED');
+    }],
+    ['V12 · #2574 review 6: a merger carrying the App bot LOGIN but not its immutable id is not canonical-admit', async () => {
+      const p = fakePorts(null, { pushed: ['m2'], evidence: { m2: prEvidence(state(), { merged_by: { login: appBot, id: SOULLAB.id, type: 'User' } }) } });
+      const r = await O.runVerify(p, { issueNumber: 1913 });
+      return r.exceptions.length === 1 && r.exceptions[0].reasons.includes('NOT_ADMITTED_BY_CANONICAL_ADMIT');
+    }],
+    ['V13 · #2574 review 7: a first-parent walk that did not reach the previous tip raises an exception', async () => {
+      const p = fakePorts(null, { pushed: { shas: ['m2'], incomplete: true }, evidence: { m2: prEvidence(state()) } });
+      p.listFirstParentCommits = async () => ({ shas: ['m2'], incomplete: true });
+      const r = await O.runVerify(p, { issueNumber: 1913 });
+      return r.exceptions.some((x) => x.reasons.includes('VERIFIER_WALK_INCOMPLETE')) && p.calls.some(([k, b]) => k === 'postIssueComment' && /VERIFIER_WALK_INCOMPLETE/.test(b));
+    }],
+    ['V14 · #2574 review 7: a forced push to canonical raises an exception', async () => {
+      const p = fakePorts(null, { pushed: ['m2'], evidence: { m2: prEvidence(state()) } });
+      const r = await O.runVerify(p, { issueNumber: 1913, forced: true });
+      return r.exceptions.some((x) => x.reasons.includes('HISTORY_REWRITTEN'));
+    }],
+    ['V15 · #2574 review 5: an exception marker planted by any other author does not suppress the record', async () => {
+      const json = (d) => ({ ok: true, status: 200, headers: { get: () => '' }, text: async () => JSON.stringify(d) });
+      const comments = [{ body: '<!-- cae-verifier:abc -->', user: { login: 'Soullab', type: 'User' } }, { body: '<!-- cae-verifier:def -->', user: { login: 'github-actions[bot]', type: 'Bot' } }];
+      const gh = M.G.client({ token: 't', fetchImpl: async () => json(comments) });
+      const vp = M.G.verifierPorts(gh, { repo: 'o/r', canonicalBranch: 'clean-main-no-secrets', issueNumber: 1913 });
+      return (await vp.hasIssueMarker('<!-- cae-verifier:abc -->')) === false && (await vp.hasIssueMarker('<!-- cae-verifier:def -->')) === true;
+    }],
+    ['V16 · #2574 review 7: the adapter walk reports truncation instead of stopping silently', async () => {
+      const json = (d) => ({ ok: true, status: 200, headers: { get: () => '' }, text: async () => JSON.stringify(d) });
+      let k = 0;
+      const gh = M.G.client({ token: 't', fetchImpl: async () => json({ parents: [{ sha: (++k).toString(16).padStart(40, '9') }] }) });
+      const vp = M.G.verifierPorts(gh, { repo: 'o/r', canonicalBranch: 'clean-main-no-secrets', before: 'a'.repeat(40), after: 'f'.repeat(40), issueNumber: 1913 });
+      const w = await vp.listFirstParentCommits();
+      return w.incomplete === true && Array.isArray(w.shas) && w.shas.length > 0;
     }],
   ];
 }
@@ -322,6 +440,16 @@ function lintChecks(M) {
       const users = all.filter((n) => /secrets\.CANONICAL_CUSTODY_/.test(WF(n)));
       return sameSet(users, ['canonical-custody.yml', 'canonical-admit.yml']);
     }],
+    ['#2574 review 1 · no separate advisory coverage job: coverage is inside the custody decision', () => !/path-coverage:|custody\.cjs coverage/.test(custody) && !/custody\.cjs coverage/.test(fs.readFileSync(path.join(REPO, 'scripts/canonical-custody/custody.cjs'), 'utf8'))],
+    ['#2574 review 3 · canonical-admit resets the head to RED in an always() step', () => {
+      const admit = WF('canonical-admit.yml');
+      return /\n\s+- name: [^\n]*\n\s+if: always\(\)\n(?:\s+[^\n]*\n)*?\s+run: node scripts\/canonical-custody\/custody\.cjs check\s*(\n|$)/.test(admit);
+    }],
+    ['#2574 review 4 · the verifier runs the code of the commit pushed FROM, not the pushed tip', () => {
+      const v = WF('canonical-custody-verify.yml');
+      return /\n\s+ref: \$\{\{ github\.event\.before \}\}\s*\n/.test(v) && !/ref: clean-main-no-secrets/.test(v) && !/vars\.CANONICAL_CUSTODY_APP_BOT_LOGIN/.test(v);
+    }],
+    ['#2574 review 4 · lint FAILS a before-ref checkout in a workflow that is not push-only', () => fails(custody.replace('ref: clean-main-no-secrets', 'ref: ${{ github.event.before }}'), 'custody', 'PR_REF')],
     ['S25/S26 · triggers cover every metadata and review event (E2 §C6)', () => {
       const t = L.triggerTypes(custody, 'pull_request_target');
       const r = L.triggerTypes(WF('canonical-custody-review-relay.yml'), 'pull_request_review');
@@ -357,6 +485,17 @@ function contractChecks(M) {
     ['C9 · coverage falsifier FAILS a new path under a CODEOWNERS Class A pattern', () => cov(['lib/vault/x.ts'], codeowners.replace('# Safety system', '/lib/vault/ @Soullab\n# Safety system')).length === 1],
     ['C9 · keyword match is token-based (phiAccessors yes, philosophy no)', () => K.keywordHits('lib/x/phiStore.ts', contract).includes('phi') && K.keywordHits('lib/x/philosophy.ts', contract).length === 0],
     ['C9 · keyword tokens split hyphenated names', () => cov(['lib/sanctuaryish/sanctuary-gate.ts']).length === 1],
+    ['RD1 · #2574 review 4: the shipped custodian file is NOT bootstrap-ready (candidate only)', () => {
+      const r = M.D.bootstrapReadiness({ contract: { text: CONTRACT_TEXT }, custodians: { text: SHIPPED_CUSTODIANS_TEXT } });
+      return r.ready === false && r.reasons.includes('NO_ACTIVE_CUSTODIAN');
+    }],
+    ['RD2 · #2574 review 4: once the founder fills and activates the interim record, it is ready', () => {
+      const r = M.D.bootstrapReadiness({ contract: { text: CONTRACT_TEXT }, custodians: { text: activatedShippedText() } });
+      return r.ready === true && r.reasons.length === 0;
+    }],
+    ['RD3 · #2574 review 4: an invalid contract is not ready', () => M.D.bootstrapReadiness({ contract: { text: '{}' }, custodians: { text: activatedShippedText() } }).reasons.includes('CONTRACT_INVALID')],
+    ['RD4 · #2574 review 4: a placeholder identity marked active is malformed, not ready', () => M.D.bootstrapReadiness({ contract: { text: CONTRACT_TEXT }, custodians: { text: activatedShippedText({ github_login: '<PENDING_FOUNDER_CONFIRMATION>', github_user_id: 0 }) } }).reasons.includes('CUSTODIANS_MALFORMED')],
+    ['contract · custody_app is declared on the base and unconfigured until the founder registers the App', () => contract.custody_app && contract.custody_app.bot_user_id === null && contract.custody_app.bot_login === null],
     ['single vocabulary · auto-labeler and covenant-gates read the contract, no private floor', () => {
       const wf = ['auto-labeler.yml', 'covenant-gates.yml'].map(WF);
       return wf.every((t) => t.includes('docs/canon/CANONICAL_ADMISSION_CLASSIFICATION_CONTRACT.json') && t.includes('scripts/canonical-custody/lib/contract.cjs')
