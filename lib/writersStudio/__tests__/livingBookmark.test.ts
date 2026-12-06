@@ -169,8 +169,15 @@ describe('where the Living Bookmark is wired (source pins)', () => {
     'lib/http/apiBase.ts', 'lib/auth/authContext.tsx', 'lib/auth/betaSession.ts',
     'app/house/AccountMenu.tsx', 'components/studio/AccountPopover.tsx', 'app/signout/page.tsx',
     'app/studio/account/page.tsx', 'components/account/AccountSettings.tsx',
-  ])('⛔ sign-out clears the bookmarks: %s', (p) => {
-    expect(read(p)).toMatch(/clearLivingBookmarks\(\);/);
+  ])('⛔ sign-out clears the bookmarks, and cannot let them be written again: %s', (p) => {
+    const src = read(p);
+    const clear = src.indexOf('clearLivingBookmarks();');
+    expect(clear).toBeGreaterThan(0);
+    /* one account-lifecycle rule for every site (founder 2026-12-06): the sign-in record goes BEFORE the clear, so the pause the
+       clear sets holds until the next sign-in, and nothing on the page leaving can write a bookmark back */
+    const direct = src.lastIndexOf("removeItem('beta_user')", clear);
+    const viaList = /LOCAL_KEYS = \[[^\]]*'beta_user'/.test(src) ? src.lastIndexOf('of LOCAL_KEYS) localStorage.removeItem', clear) : -1;
+    expect(Math.max(direct, viaList)).toBeGreaterThan(-1);
   });
 
   it('⛔ explicit navigation wins: the return restores only when no hand-off named where the writer should be', () => {
