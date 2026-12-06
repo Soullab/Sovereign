@@ -220,6 +220,7 @@ export function getValidMemberId(): string | null {
       localStorage.removeItem('memberId');
       localStorage.removeItem('explorerName');
       localStorage.removeItem('signup_completed');
+      clearLivingBookmarks();   // the Writer's Studio's cursor and scroll positions go with the sign-in record (one rule, founder 2026-12-06)
       return null;
     }
 
