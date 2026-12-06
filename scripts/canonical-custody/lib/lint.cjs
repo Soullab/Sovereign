@@ -1,0 +1,132 @@
+'use strict';
+// Static lint falsifier for the custody workflows (E3 T1/T3, E3R1 C1/C2/C4).
+// Line-based on purpose: no YAML dependency, and every rule is a plain text property that a
+// reviewer can check by eye.
+//
+// roles
+//   custody    canonical-custody.yml, canonical-admit.yml, canonical-custody-verify.yml
+//              never check out or run PR code; base-pinned checkout only; no installs;
+//              no expression interpolation in scripts; App secrets only inside the
+//              canonical-custody environment; pull_request_target jobs bound to the canonical base.
+//   relay      canonical-custody-review-relay.yml: inert trigger, no checkout, no secrets.
+//   falsifier  canonical-custody-falsifiers.yml: runs PR code by design, so holds nothing.
+
+const BASE = 'clean-main-no-secrets';
+const PR_REF = /github\.event\.pull_request\.head\.(sha|ref)|github\.head_ref|refs\/pull\/|merge_commit_sha|github\.event\.workflow_run\.head_(sha|branch)/;
+const ENV_ASSIGN = /^\s+[A-Z][A-Z0-9_]*:\s*\$\{\{.*\}\}\s*$/;
+const EXPR_KEY_LINE = /^\s*(-\s+)?[A-Za-z_][A-Za-z0-9_-]*:\s*\$\{\{.*\}\}\s*$/;
+
+function lines(text) {
+  return String(text).split(/\r?\n/);
+}
+
+// Jobs: a 2-space key under top-level `jobs:`.
+function jobs(text) {
+  const out = [];
+  let inJobs = false;
+  let cur = null;
+  for (const line of lines(text)) {
+    if (/^jobs:\s*$/.test(line)) { inJobs = true; continue; }
+    if (inJobs && /^\S/.test(line)) { inJobs = false; cur = null; continue; }
+    if (!inJobs) continue;
+    const m = /^ {2}([A-Za-z0-9_-]+):\s*$/.exec(line);
+    if (m) { cur = { name: m[1], lines: [] }; out.push(cur); continue; }
+    if (cur) cur.lines.push(line);
+  }
+  return out;
+}
+
+function onBlock(text) {
+  const ls = lines(text);
+  const i = ls.findIndex((l) => /^on:\s*$/.test(l));
+  if (i === -1) return [];
+  const out = [];
+  for (let j = i + 1; j < ls.length && !/^\S/.test(ls[j]); j += 1) out.push(ls[j]);
+  return out;
+}
+
+function triggers(text) {
+  return onBlock(text).map((l) => /^ {2}([a-z_]+):/.exec(l)).filter(Boolean).map((m) => m[1]);
+}
+
+function triggerTypes(text, event) {
+  const block = onBlock(text);
+  const i = block.findIndex((l) => new RegExp(`^ {2}${event}:`).test(l));
+  if (i === -1) return [];
+  for (let j = i + 1; j < block.length && /^ {4}/.test(block[j]); j += 1) {
+    const m = /^\s+types:\s*\[([^\]]*)\]/.exec(block[j]);
+    if (m) return m[1].split(',').map((s) => s.trim()).filter(Boolean);
+  }
+  return [];
+}
+
+// Steps: split a job's lines on `      - ` (6 spaces then dash).
+function steps(job) {
+  const out = [];
+  let cur = null;
+  for (const line of job.lines) {
+    if (/^ {6}- /.test(line)) { cur = [line]; out.push(cur); continue; }
+    if (cur && /^ {8}/.test(line)) cur.push(line);
+    else if (cur && line.trim() !== '') cur = null;
+  }
+  return out;
+}
+
+function lintWorkflow(text, { role } = {}) {
+  const errors = [];
+  const add = (rule, detail) => errors.push({ rule, detail });
+  const ls = lines(text);
+  const trig = triggers(text);
+
+  if (!/^permissions:/m.test(text)) add('PERMISSIONS', 'top-level permissions must be declared (least privilege)');
+
+  if (role === 'relay') {
+    if (/actions\/checkout|secrets\.|environment:|uses:/.test(text)) add('RELAY_NOT_INERT', 'the relay must not check out code, use actions, read secrets or enter an environment');
+    if (!/^permissions:\s*\{\}\s*$/m.test(text)) add('RELAY_NOT_INERT', 'the relay holds no permissions');
+    return errors;
+  }
+  if (role === 'falsifier') {
+    if (/secrets\.|environment:/.test(text)) add('FALSIFIER_HOLDS_SECRETS', 'the falsifier workflow runs PR code and must hold no secret or environment');
+    if (/pull_request_target|workflow_run/.test(trig.join(' '))) add('FALSIFIER_PRIVILEGED_TRIGGER', 'the falsifier workflow must not use privileged triggers');
+    return errors;
+  }
+
+  // custody role
+  if (trig.includes('pull_request') || trig.includes('pull_request_review')) add('PR_TRIGGER', 'custody workflows run base code only; pull_request/pull_request_review run the PR copy');
+  ls.forEach((line, i) => {
+    if (PR_REF.test(line) && !ENV_ASSIGN.test(line)) add('PR_REF', `line ${i + 1}: PR-controlled ref outside an env assignment`);
+    if (/^\s*ref:/.test(line) && !new RegExp(`^\\s*ref:\\s*${BASE}\\s*$`).test(line)) add('PR_REF', `line ${i + 1}: checkout ref must be ${BASE}`);
+    if (/\b(npm (ci|install|i|run|exec)|npx|yarn|pnpm|pip install)\b/.test(line)) add('INSTALL', `line ${i + 1}: no package install or package script in a custody workflow`);
+    if (line.includes('${{') && (!EXPR_KEY_LINE.test(line) || /^\s*(-\s+)?run:/.test(line))) add('RUN_INTERPOLATION', `line ${i + 1}: expressions only as a whole key value, never inside a script`);
+  });
+  let inRun = false;
+  let runIndent = 0;
+  ls.forEach((line, i) => {
+    const m = /^(\s*)(-\s+)?run:\s*\|/.exec(line);
+    if (m) { inRun = true; runIndent = m[1].length + (m[2] ? m[2].length : 0); return; }
+    if (inRun) {
+      const ind = line.length - line.trimStart().length;
+      if (line.trim() !== '' && ind <= runIndent) inRun = false;
+      else if (line.includes('${{')) add('RUN_INTERPOLATION', `line ${i + 1}: expression inside a run script`);
+    }
+  });
+
+  for (const job of jobs(text)) {
+    const body = job.lines.join('\n');
+    const hasEnv = /^\s{4}environment:\s*canonical-custody\s*$/m.test(body);
+    if (/secrets\.CANONICAL_CUSTODY_/.test(body) && !hasEnv) add('SECRET_OUTSIDE_ENVIRONMENT', `job ${job.name}: custody App secrets outside the canonical-custody environment`);
+    const ifLine = job.lines.find((l) => /^ {4}if:/.test(l)) || '';
+    if (trig.includes('pull_request_target') && /pull_request_target/.test(ifLine) && !ifLine.includes(`github.event.pull_request.base.ref == '${BASE}'`)) add('BASE_CONDITION', `job ${job.name}: pull_request_target job must be bound to the ${BASE} base`);
+    if (!ifLine && trig.length > 1) add('BASE_CONDITION', `job ${job.name}: route each job explicitly by event`);
+    for (const st of steps(job)) {
+      const s = st.join('\n');
+      if (/uses:\s*actions\/checkout@/.test(s)) {
+        if (!new RegExp(`\\n\\s+ref:\\s*${BASE}\\s*(\\n|$)`).test(s)) add('CHECKOUT_NOT_BASE', `job ${job.name}: checkout must pin ref: ${BASE}`);
+        if (!/persist-credentials:\s*false/.test(s)) add('CHECKOUT_NOT_BASE', `job ${job.name}: checkout must set persist-credentials: false`);
+      }
+    }
+  }
+  return errors;
+}
+
+module.exports = { lintWorkflow, triggers, triggerTypes, jobs };

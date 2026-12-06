@@ -1,0 +1,44 @@
+name: Canonical Custody Verify
+on:
+  push:
+    branches: [clean-main-no-secrets]
+
+# CANONICAL-ADMISSION-ENFORCEMENT-01 · E3R1 B · post-admission verifier (E1 invariant 8).
+#
+# On every push to canonical, re-derive the custody judgment for each first-parent commit as of
+# its merge. A Class A change that was not admitted by canonical-admit, or whose custody chain did
+# not hold at merge time, opens an exception record on #1913. Founder-interim admissions are
+# recorded as "FOUNDER_INTERIM_CUSTODY: not independent concurrence". Detection, not prevention:
+# it exists so that no bypass can present as a gated admission (E1 §4.2).
+# Uses GITHUB_TOKEN only (no custody App key). Reads the base branch; never runs PR code.
+
+permissions: {}
+
+concurrency:
+  group: ${{ format('canonical-custody-verify-{0}', github.sha) }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/clean-main-no-secrets'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: write
+    steps:
+      - name: Check out the verifier from the base branch only
+        uses: actions/checkout@v4
+        with:
+          ref: clean-main-no-secrets
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/canonical-custody
+      - name: Verify every Class A admission in this push
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE_SHA: ${{ github.event.before }}
+          AFTER_SHA: ${{ github.sha }}
+          EXCEPTION_ISSUE: '1913'
+          CUSTODY_APP_BOT_LOGIN: ${{ vars.CANONICAL_CUSTODY_APP_BOT_LOGIN }}
+        run: node scripts/canonical-custody/custody.cjs verify

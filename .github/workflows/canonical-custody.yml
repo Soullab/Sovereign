@@ -1,0 +1,117 @@
+name: Canonical Custody
+on:
+  pull_request_target:
+    types: [opened, edited, synchronize, reopened, ready_for_review, labeled, unlabeled]
+  workflow_run:
+    workflows: ["Canonical Custody Review Relay"]
+    types: [completed]
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+
+# CANONICAL-ADMISSION-ENFORCEMENT-01 · E3 B3 · the canonical-custody required check.
+#
+# Spec: E1/E2 (docs/programme/CANONICAL-ADMISSION-ENFORCEMENT-01_E{1,2}_*.md) as amended by
+# #1913 issuecomment-7451390617 (E3), -7451494159 (E3R1), -7451646766 (rulings 1–6) and
+# -7451661511 (founder interim custody + implementation authorization).
+#
+# ⛔ This workflow NEVER checks out or runs PR code (E3 T1). pull_request_target, workflow_run
+#    and schedule all execute the BASE branch's copy of this file, and every checkout below is
+#    pinned to clean-main-no-secrets. PR data is read through the API only.
+# ⛔ The check is posted by the dedicated custody GitHub App, never by GITHUB_TOKEN, so the
+#    required context can be pinned to the App (E3 T2). Its key lives only in the
+#    canonical-custody environment (E3 T3, E3R1 C1). Absent credentials → the job fails RED.
+# ⛔ Class A is RED here by default (CLASS_A_AWAITING_ADMISSION). It turns green only inside
+#    canonical-admit (E3R1 B).
+# The static lint falsifier (scripts/canonical-custody/lib/lint.cjs) enforces these properties.
+
+permissions: {}
+
+concurrency:
+  group: ${{ format('canonical-custody-{0}-{1}', github.event_name, github.event.pull_request.number || github.run_id) }}
+  cancel-in-progress: false
+
+jobs:
+  custody:
+    if: github.event_name == 'pull_request_target' && github.event.pull_request.base.ref == 'clean-main-no-secrets'
+    runs-on: ubuntu-latest
+    environment: canonical-custody
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the custody code from the base branch only
+        uses: actions/checkout@v4
+        with:
+          ref: clean-main-no-secrets
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/canonical-custody
+      - name: Evaluate and post canonical-custody as the custody App
+        env:
+          CUSTODY_APP_ID: ${{ secrets.CANONICAL_CUSTODY_APP_ID }}
+          CUSTODY_APP_PRIVATE_KEY: ${{ secrets.CANONICAL_CUSTODY_APP_PRIVATE_KEY }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: node scripts/canonical-custody/custody.cjs check
+
+  review-relay:
+    if: github.event_name == 'workflow_run'
+    runs-on: ubuntu-latest
+    environment: canonical-custody
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the custody code from the base branch only
+        uses: actions/checkout@v4
+        with:
+          ref: clean-main-no-secrets
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/canonical-custody
+      - name: Re-evaluate open canonical PRs at the reviewed head
+        env:
+          CUSTODY_APP_ID: ${{ secrets.CANONICAL_CUSTODY_APP_ID }}
+          CUSTODY_APP_PRIVATE_KEY: ${{ secrets.CANONICAL_CUSTODY_APP_PRIVATE_KEY }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: node scripts/canonical-custody/custody.cjs relay
+
+  recovery-sweep:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    environment: canonical-custody
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the custody code from the base branch only
+        uses: actions/checkout@v4
+        with:
+          ref: clean-main-no-secrets
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/canonical-custody
+      - name: Reset any Class A success left on an open PR; evaluate unevaluated heads
+        env:
+          CUSTODY_APP_ID: ${{ secrets.CANONICAL_CUSTODY_APP_ID }}
+          CUSTODY_APP_PRIVATE_KEY: ${{ secrets.CANONICAL_CUSTODY_APP_PRIVATE_KEY }}
+        run: node scripts/canonical-custody/custody.cjs sweep
+
+  path-coverage:
+    if: github.event_name == 'pull_request_target' && github.event.pull_request.base.ref == 'clean-main-no-secrets'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Check out the contract from the base branch only
+        uses: actions/checkout@v4
+        with:
+          ref: clean-main-no-secrets
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/canonical-custody
+            docs/canon
+            .github/CODEOWNERS
+      - name: Coverage falsifier (E3R1 C4) — new sacred-looking paths must be on the floor or excluded
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: node scripts/canonical-custody/custody.cjs coverage
