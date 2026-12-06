@@ -29,6 +29,11 @@ import { getLLMProvider } from '@/lib/consciousness/LLMProvider';
 import { getCompletedSessionData } from '@/lib/scribe/sessionReviewMode';
 import { cleanForSynthesis, buildQualityHeader } from '@/lib/scribe/transcriptCleaner';
 import { getMemberIdFromRequest } from '@/lib/auth/getMemberFromRequest';
+import { verifySessionOwnership, isValidUUID } from '@/lib/scribe/scribeAuth';
+
+// Same non-revealing shape /api/scribe/review-session returns: a session owned
+// by someone else and a session that does not exist are indistinguishable.
+const NOT_FOUND_BODY = { success: false, error: 'Not found' } as const;
 
 function formatTranscriptForPrompt(segments: { speaker: string; text: string; startMs: number }[]): string {
   return segments.map(s => {
@@ -106,6 +111,16 @@ export async function POST(req: NextRequest) {
 
     if (!sessionId) {
       return NextResponse.json({ error: 'sessionId required' }, { status: 400 });
+    }
+
+    // Ownership — WHERE id = $1 AND member_id = $2, before any session load or
+    // model call. Malformed ids are denied before DB work with the same shape.
+    if (typeof sessionId !== 'string' || !isValidUUID(sessionId)) {
+      return NextResponse.json(NOT_FOUND_BODY, { status: 404 });
+    }
+    const ownedSession = await verifySessionOwnership(sessionId, memberId);
+    if (!ownedSession) {
+      return NextResponse.json(NOT_FOUND_BODY, { status: 404 });
     }
 
     console.log(`📄 [ExportReport] Generating ${lens}/${format} report for session ${sessionId}`);
