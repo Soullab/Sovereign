@@ -105,6 +105,42 @@ describe('the Living Bookmark (Unit 3, founder 2026-12-06)', () => {
     expect(m.saveLivingBookmark('m2', 'w1', 's1', place, T0, s)).toBe(true);
   });
 
+  it('⛔ a late write of the SAME sign-in record the account left with does not resume saving (founder 2026-12-06: stale asynchronous session writes)', () => {
+    const m = fresh();
+    const s = memoryStorage({ beta_user: '{"id":"m1","v":1}' });
+    expect(m.saveLivingBookmark('m1', 'w1', 's1', place, T0, s)).toBe(true);
+    s.removeItem('beta_user');
+    m.clearLivingBookmarks(s);
+    s.setItem('beta_user', '{"id":"m1","v":1}');   // a session refresh still in flight at sign-out puts the old record back
+    expect(m.saveLivingBookmark('m1', 'w1', 's1', place, T0 + 1, s)).toBe(false);
+    expect(Object.keys(s.dump()).filter((k) => k.startsWith(BOOKMARK_PREFIX))).toEqual([]);
+    s.setItem('beta_user', '{"id":"m1","v":1,"signedInAt":2}');   // a genuine new sign-in writes its own record
+    expect(m.saveLivingBookmark('m1', 'w1', 's1', place, T0 + 2, s)).toBe(true);
+  });
+
+  it('⛔ another tab signing out pauses and clears this tab (founder 2026-12-06: cross-tab protection)', () => {
+    const m = fresh();
+    const s = memoryStorage({ beta_user: '{"id":"m1"}', 'press:returning:draft:x': '{}' });
+    expect(m.saveLivingBookmark('m1', 'w1', 's1', place, T0, s)).toBe(true);
+    m.onSignInRecordRemovedElsewhere({ key: 'beta_user', oldValue: '{"id":"m1"}', newValue: null }, s);
+    expect(Object.keys(s.dump()).filter((k) => k.startsWith(BOOKMARK_PREFIX))).toEqual([]);
+    expect(s.getItem('press:returning:draft:x')).toBe('{}');
+    expect(m.saveLivingBookmark('m1', 'w1', 's1', place, T0 + 1, s)).toBe(false);   // the same record still readable: stays paused
+  });
+
+  it('another tab clearing all storage pauses this tab; unrelated changes and new sign-ins do not', () => {
+    const m = fresh();
+    const s = memoryStorage({ beta_user: '{"id":"m1"}' });
+    m.onSignInRecordRemovedElsewhere({ key: 'theme', oldValue: 'a', newValue: 'b' }, s);
+    m.onSignInRecordRemovedElsewhere({ key: 'beta_user', oldValue: '{"id":"m0"}', newValue: '{"id":"m1"}' }, s);
+    expect(m.saveLivingBookmark('m1', 'w1', 's1', place, T0, s)).toBe(true);
+    m.onSignInRecordRemovedElsewhere({ key: null, oldValue: null, newValue: null }, s);   // localStorage.clear() in another tab
+    s.removeItem('beta_user');
+    expect(m.saveLivingBookmark('m1', 'w1', 's1', place, T0 + 1, s)).toBe(false);
+    s.setItem('beta_user', '{"id":"m2"}');
+    expect(m.saveLivingBookmark('m2', 'w1', 's1', place, T0 + 2, s)).toBe(true);
+  });
+
   it('ignores a damaged entry and survives a storage that throws', () => {
     const s = memoryStorage({ [bookmarkKey('m1', 'w1', 's1')]: '{not json' });
     expect(loadLivingBookmark('m1', 'w1', 's1', T0, s)).toBeNull();

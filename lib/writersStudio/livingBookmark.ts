@@ -55,16 +55,57 @@ const SEP = '|';
     followed by a sign-in in the same page, or a repaired session, keeps its bookmarks (re-review 2026-12-06). */
 let pausedBySignOut = false;
 const SIGN_IN_RECORD = 'beta_user';
+/** The sign-in record as last seen while signed in, and the one in place when the pause began (founder 2026-12-06:
+    "prevention of stale asynchronous session writes"). A late write that puts back the SAME record the account signed out
+    with (a heal or session refresh still in flight at sign-out) does not count as a sign-in, so it cannot resume saving.
+    A genuinely new sign-in writes its own record. If a re-sign-in writes a byte-identical record, saving stays paused until
+    the next page load: it fails closed. */
+let lastSignInRecord: string | null = null;
+let pausedRecord: string | null = null;
+
+function readRecord(storage: BookmarkStorage): string | null {
+  try {
+    return storage.getItem(SIGN_IN_RECORD);
+  } catch {
+    return null;
+  }
+}
+
+function pause(previousRecord: string | null): void {
+  pausedBySignOut = true;
+  pausedRecord = previousRecord ?? lastSignInRecord ?? pausedRecord;
+}
 
 function signedInSinceSignOut(storage: BookmarkStorage): boolean {
   if (!pausedBySignOut) return true;
-  try {
-    if (!storage.getItem(SIGN_IN_RECORD)) return false;
-  } catch {
-    return false;
-  }
+  const now = readRecord(storage);
+  if (!now || (pausedRecord !== null && now === pausedRecord)) return false;
   pausedBySignOut = false;
+  pausedRecord = null;
   return true;
+}
+
+/**
+ * Another tab signed out (founder 2026-12-06: "cross-tab protection"). The browser tells every other tab when the sign-in
+ * record is removed or storage is cleared; this tab then pauses as if it had signed out itself, and clears, so a Studio left
+ * open elsewhere cannot keep or restore a bookmark for the account that left.
+ */
+export function onSignInRecordRemovedElsewhere(event: { key: string | null; newValue: string | null; oldValue: string | null }, storage: BookmarkStorage | null = browserStorage()): void {
+  if (event.key !== null && !(event.key === SIGN_IN_RECORD && event.newValue === null)) return;
+  pause(event.oldValue);
+  clearStored(storage);
+}
+
+if (typeof window !== 'undefined') {
+  try {
+    lastSignInRecord = window.localStorage.getItem(SIGN_IN_RECORD);
+    window.addEventListener('storage', (e: StorageEvent) => {
+      if (e.storageArea && e.storageArea !== window.localStorage) return;
+      onSignInRecordRemovedElsewhere(e);
+    });
+  } catch {
+    /* storage unavailable: nothing is kept anyway */
+  }
 }
 
 function browserStorage(): BookmarkStorage | null {
@@ -136,6 +177,7 @@ export function saveLivingBookmark(
   try {
     storage.setItem(bookmarkKey(memberId, manuscriptId, sectionId), JSON.stringify(kept));
     prune(memberId, now, storage);
+    lastSignInRecord = readRecord(storage) ?? lastSignInRecord;
     return true;
   } catch {
     return false;
@@ -193,7 +235,11 @@ export function bookmarkRestorePlan(
 
 /** Sign-out: every account's bookmarks leave this device. */
 export function clearLivingBookmarks(storage: BookmarkStorage | null = browserStorage()): void {
-  pausedBySignOut = true;
+  pause(null);
+  clearStored(storage);
+}
+
+function clearStored(storage: BookmarkStorage | null): void {
   if (!storage) return;
   try {
     for (const k of allKeys(storage)) storage.removeItem(k);

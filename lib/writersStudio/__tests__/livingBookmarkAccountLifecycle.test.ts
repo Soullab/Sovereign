@@ -34,7 +34,9 @@ function sourceFiles(): string[] {
 /** Where a statement removes the sign-in record: directly, or by looping over a named key list that holds it. */
 function removalSites(src: string): number[] {
   const sites: number[] = [];
-  for (const m of src.matchAll(/^[ \t]*localStorage\.removeItem\(\s*['"]beta_user['"]\s*\)/gm)) sites.push(m.index as number);
+  for (const m of src.matchAll(/^[ \t]*(?:window\.)?localStorage\.removeItem\(\s*['"]beta_user['"]\s*\)/gm)) sites.push(m.index as number);
+  // Wiping all of storage removes the sign-in record too (security review at 52fa5d4b6: /welcome-back "start fresh").
+  for (const m of src.matchAll(/^[ \t]*(?:window\.)?localStorage\.clear\(\s*\)/gm)) sites.push(m.index as number);
   for (const list of src.matchAll(/\bconst\s+([A-Za-z_$][\w$]*)\s*(?::[^=]+)?=\s*\[([^\]]*)\]/g)) {
     if (!/['"]beta_user['"]/.test(list[2])) continue;
     const name = list[1];
@@ -53,10 +55,11 @@ describe('the Living Bookmark account-lifecycle rule (founder 2026-12-06)', () =
   }
 
   it('finds the known places that remove the sign-in record (so the rule cannot pass by finding none)', () => {
-    expect(found.length).toBeGreaterThanOrEqual(17);
+    expect(found.length).toBeGreaterThanOrEqual(18);
     const where = new Set(found.map((f) => f.file));
     for (const known of ['lib/http/apiBase.ts', 'app/signout/page.tsx', 'app/house/AccountMenu.tsx', 'lib/identity/healIdentity.ts',
-      'components/account/AccountSettings.tsx', 'app/maia/page.tsx', 'app/field/talk/page.tsx', 'app/onboarding/page.tsx']) {
+      'components/account/AccountSettings.tsx', 'app/maia/page.tsx', 'app/field/talk/page.tsx', 'app/onboarding/page.tsx',
+      'app/welcome-back/page.tsx']) {
       expect(where).toContain(known);
     }
   });
