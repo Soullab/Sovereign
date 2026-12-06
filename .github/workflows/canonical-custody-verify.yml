@@ -1,0 +1,61 @@
+name: Canonical Custody Verify
+on:
+  push:
+    branches: [clean-main-no-secrets]
+
+# CANONICAL-ADMISSION-ENFORCEMENT-01 · E3R1 B · post-admission verifier (E1 invariant 8).
+#
+# On every push to canonical, re-derive the custody judgment for each first-parent commit as of
+# its merge. A Class A change that was not admitted by canonical-admit, or whose custody chain did
+# not hold at merge time, opens an exception record on #1913. Founder-interim admissions are
+# recorded as "FOUNDER_INTERIM_CUSTODY: not independent concurrence". Detection, not prevention:
+# it exists so that no bypass can present as a gated admission (E1 §4.2).
+# Uses GITHUB_TOKEN only (no custody App key). Never runs PR code.
+# The verifier code is checked out at the commit pushed FROM (github.event.before), so a push
+# that edits the verifier is judged by the verifier it replaced (review of #2574, item 4). The
+# App's bot identity is read from the base contract, not from a repository variable (item 6).
+
+permissions: {}
+
+concurrency:
+  group: ${{ format('canonical-custody-verify-{0}', github.sha) }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/clean-main-no-secrets'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: write
+    steps:
+      - name: Check out the verifier from the base branch only
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.before }}
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/canonical-custody
+      - name: Verify every Class A admission in this push
+        id: verify
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE_SHA: ${{ github.event.before }}
+          AFTER_SHA: ${{ github.sha }}
+          FORCED: ${{ github.event.forced }}
+          EXCEPTION_ISSUE: '1913'
+        run: node scripts/canonical-custody/custody.cjs verify
+      - name: A verifier that did not complete is itself an exception (#2574 security review, item 1)
+        if: always() && steps.verify.outputs.completed != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AFTER_SHA: ${{ github.sha }}
+          RUN_URL: ${{ format('{0}/{1}/actions/runs/{2}', github.server_url, github.repository, github.run_id) }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/issues/1913/comments" -f body="<!-- cae-verifier-failed:$AFTER_SHA -->
+          ### CAE-01 · post-admission verifier · EXCEPTION · \`$AFTER_SHA\`
+
+          - reasons: \`VERIFIER_DID_NOT_COMPLETE\`
+          - the verifier could not judge this push (missing code at the previous tip, API failure or crash); the push is unverified, not admitted
+          - run: $RUN_URL"

@@ -1,0 +1,18 @@
+name: Canonical Custody Review Relay
+on:
+  pull_request_review:
+    types: [submitted, dismissed, edited]
+
+# CAE-01 · E3 T5 · inert relay. pull_request_review runs the PR's own copy of a workflow, so this
+# one does nothing and holds nothing: no checkout, no actions, no secrets, no permissions. Its only
+# effect is to complete, which fires the base-branch `workflow_run` job in canonical-custody.yml.
+# That job treats the event as a hint and re-fetches fresh state through the API.
+
+permissions: {}
+
+jobs:
+  relay:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Relay the review event to the base-branch custody check
+        run: echo "review event relayed; canonical-custody re-evaluates from the base branch"

@@ -32,13 +32,7 @@ import {
   type WorkingPace,
 } from '@/lib/writersStudio/workingStyle';
 import { EDIT_STRENGTH_LABEL } from '@/lib/writersStudio/editStrength';
-import type { EarlierConversation } from '@/lib/writersStudio/earlierConversations';
-
-/** "Last spoke 5 Dec 2026" in the reader's own locale; empty when the date cannot be read. */
-function earlierConversationWhen(iso: string): string {
-  const at = new Date(iso);
-  return Number.isNaN(at.getTime()) ? '' : `Last spoke ${at.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}`;
-}
+import { lastSpokeLabel, type EarlierConversation } from '@/lib/writersStudio/earlierConversations';
 
 type Props = {
   appearance: Appearance;
@@ -622,7 +616,7 @@ export default function IsolatedEditorialRoom({
                 <button key={c.threadId} type="button" disabled={busy} data-earlier-conversation={c.threadId}
                   onClick={() => onReopenEarlier(c.threadId)}>
                   <b>“{c.excerpt}”</b>
-                  <span>{earlierConversationWhen(c.lastSpokeAt)}</span>
+                  <span>{lastSpokeLabel(c.lastSpokeAt)}</span>
                 </button>
               ))}
             </>
