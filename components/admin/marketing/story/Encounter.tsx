@@ -1,11 +1,11 @@
 'use client';
 
 /**
- * Prewritten Encounter. Switching prompts only swaps static text already in the
- * bundle: no fetch, no input, no storage, no analytics.
+ * Prewritten Encounter. Switching prompts only swaps text the preview already
+ * received from the role-checked route: no fetch here, no input, no storage, no analytics.
  */
 import { useState } from 'react';
-import type { EncounterPrompt } from '@/lib/marketing/unfoldingStory/writersStudio';
+import type { EncounterPrompt } from '@/lib/marketing/unfoldingStory/types';
 import styles from './unfolding.module.css';
 
 export default function Encounter({ question, prompts }: { question: string; prompts: EncounterPrompt[] }) {

@@ -12,49 +12,26 @@
  * - Every image names its provenance and is served from /public (no third-party hosts).
  * - Demonstrations are prewritten and labelled. No model call, no input field,
  *   no storage, no analytics, no enrolment or purchase.
+ *
+ * Privacy of the draft (founder ruling D1, #2422, 2026-12-06): this module is
+ * server-only. Its words reach a browser only through the role-checked
+ * `/api/admin/creative-field?preview=unfolding-story`, never through a client
+ * bundle (`/_next/static` is served without authentication). Client code imports
+ * shapes from `./types` instead.
  */
+import 'server-only';
+import type { Chapter, StoryExit, StoryMeta, StoryPreview } from './types';
 
-/** 'none' = emotional or literary copy that makes no capability claim. */
-export type ClaimClass = 'none' | 'designed' | 'vision';
+export type { ClaimClass, StoryImage, Exchange, EncounterPrompt, Chapter } from './types';
 
-export type StoryImage = {
-  src: string;
-  alt: string;
-  /** Where the asset came from, so reviewers can trace it. */
-  provenance: string;
-};
-
-export type Exchange = { writer: string; maia: string };
-
-export type EncounterPrompt = { id: string; label: string; exchange: Exchange };
-
-export type Chapter = {
-  id: string;
-  numeral: string;
-  title: string;
-  /** The emotional movement the chapter is meant to carry (internal note). */
-  movement: string;
-  headline: string;
-  body: string[];
-  coda?: string;
-  claim: ClaimClass;
-  /** Shown to the reader whenever claim is not 'none'. */
-  label?: string;
-  atmosphere: 'dawn' | 'dusk' | 'night' | 'paper' | 'ember' | 'tide' | 'aether' | 'dawnReturn';
-  image?: StoryImage;
-  /** A short manuscript excerpt rendered as a conceptual Studio page. */
-  manuscript?: { chapterLabel: string; title: string; excerpt: string; maiaNote: string };
-  encounter?: { question: string; prompts: EncounterPrompt[] };
-};
-
-export const UNFOLDING_STORY_META = {
+export const UNFOLDING_STORY_META: StoryMeta = {
   title: 'The Unfolding Story',
   studio: "Writer's Studio",
   stage: 'Internal creative preview',
   disclaimer:
     'An internal model for creative review. Studio scenes are illustrations and every MAIA exchange is prewritten. Nothing here calls an AI, collects information or opens access.',
   principle: 'A simple experience with complex support.',
-} as const;
+};
 
 export const UNFOLDING_STORY_CHAPTERS: Chapter[] = [
   {
@@ -224,7 +201,17 @@ export const UNFOLDING_STORY_CHAPTERS: Chapter[] = [
 ];
 
 /** The only outward link: the existing, already-public Doorway. */
-export const UNFOLDING_STORY_EXIT = {
+export const UNFOLDING_STORY_EXIT: StoryExit = {
   href: '/explore/writers-studio',
   label: "Read about Writer's Studio",
-} as const;
+};
+
+/** The whole composition, as the Creative Field route serves it after its role check. */
+export function unfoldingStoryPreview(): StoryPreview {
+  return {
+    id: 'unfolding-story',
+    meta: UNFOLDING_STORY_META,
+    chapters: UNFOLDING_STORY_CHAPTERS,
+    exit: UNFOLDING_STORY_EXIT,
+  };
+}

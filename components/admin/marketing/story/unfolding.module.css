@@ -1,4 +1,7 @@
-/* The Unfolding Story — internal prototype. Palette follows app/explore and HomeThreshold. */
+/* The Unfolding Story — internal preview (Creative Field). Palette follows app/explore and HomeThreshold.
+   Widths respond to the preview frame (container "story"), not the window, so the 390 / 768 / 1440
+   frames show what a phone, tablet or desktop reader would see. */
+.frame { container: story / inline-size; margin-inline: auto; width: 100%; }
 .story {
   --night: #0b1322;
   --cream: #f6f0e6;
@@ -18,7 +21,7 @@
               padding: 10px 16px; border-radius: 999px; }
 
 .banner { position: sticky; top: 0; z-index: 5; display: flex; justify-content: space-between;
-          align-items: center; padding: 14px clamp(18px, 4vw, 40px);
+          align-items: center; padding: 14px clamp(18px, 4cqi, 40px);
           background: linear-gradient(rgba(11,19,34,.82), rgba(11,19,34,0));
           backdrop-filter: blur(2px); }
 .brand { letter-spacing: .32em; text-transform: uppercase; font-size: .74rem; font-weight: 600; }
@@ -27,7 +30,7 @@
 
 .opening { min-height: 72svh; display: grid; place-content: center; text-align: center;
            padding: 80px 24px 40px; }
-.title { font: 400 clamp(3rem, 8vw, 6.5rem)/1 var(--serif); letter-spacing: -.02em; margin: 0; }
+.title { font: 400 clamp(3rem, 8cqi, 6.5rem)/1 var(--serif); letter-spacing: -.02em; margin: 0; }
 .contents ol { list-style: none; display: flex; flex-wrap: wrap; justify-content: center;
                gap: 8px 18px; padding: 0; margin: 40px auto 0; max-width: 760px; }
 .contents a { color: var(--mist); text-decoration: none; font-size: .9rem; padding: 6px 2px;
@@ -36,7 +39,7 @@
 
 /* ── Chapters ───────────────────────────────────────────── */
 .chapter { position: relative; min-height: 100svh; display: grid; align-items: center;
-           padding: clamp(96px, 14vh, 160px) clamp(22px, 6vw, 72px); isolation: isolate;
+           padding: clamp(96px, 14vh, 160px) clamp(22px, 6cqi, 72px); isolation: isolate;
            scroll-margin-top: 48px; }
 .inner { position: relative; width: min(760px, 100%); margin-inline: auto; }
 .ambient { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
@@ -44,11 +47,11 @@
 
 .eyebrow { color: var(--amber); letter-spacing: .26em; text-transform: uppercase;
            font-size: .72rem; font-weight: 650; margin: 0 0 22px; }
-.headline { font: 400 clamp(2.3rem, 5.6vw, 4.4rem)/1.08 var(--serif); letter-spacing: -.018em;
+.headline { font: 400 clamp(2.3rem, 5.6cqi, 4.4rem)/1.08 var(--serif); letter-spacing: -.018em;
             margin: 0; text-wrap: balance; }
 .body { margin-top: 30px; max-width: 34em; }
-.body p { font-size: clamp(1.05rem, 1.7vw, 1.25rem); line-height: 1.75; color: var(--mist); margin: 0 0 1em; }
-.coda { font: italic 400 clamp(1.3rem, 2.4vw, 1.7rem)/1.4 var(--serif); color: var(--amber); margin: 26px 0 0; }
+.body p { font-size: clamp(1.05rem, 1.7cqi, 1.25rem); line-height: 1.75; color: var(--mist); margin: 0 0 1em; }
+.coda { font: italic 400 clamp(1.3rem, 2.4cqi, 1.7rem)/1.4 var(--serif); color: var(--amber); margin: 26px 0 0; }
 .claimLabel { margin: 38px 0 0; font-size: .8rem; letter-spacing: .04em; color: var(--mist);
               border-left: 2px solid var(--amber); padding-left: 12px; max-width: 36em; }
 
@@ -73,17 +76,17 @@
   radial-gradient(ellipse 90% 70% at 50% 100%, rgba(231,189,145,.34), transparent 72%), var(--night);
   text-align: center; }
 .dawnReturn .body { margin-inline: auto; }
-.dawnReturn .ambient { inset: auto; left: 50%; top: 12%; width: min(220px, 40vw); height: auto;
+.dawnReturn .ambient { inset: auto; left: 50%; top: 12%; width: min(220px, 40cqi); height: auto;
                        transform: translateX(-50%); opacity: .5; object-fit: contain; }
 .dawnReturn .claimLabel { margin-inline: auto; }
 
 /* ── Chapter III: the Studio page ───────────────────────── */
 .studio { margin: 48px 0 0; display: grid; gap: 0; border-radius: 14px; overflow: hidden;
           border: 1px solid var(--edge); box-shadow: 0 30px 80px rgba(0,0,0,.45); }
-.studioImage { width: 100%; height: clamp(140px, 24vw, 240px); object-fit: cover; display: block; }
-.page { background: #f6f0e6; color: #23201c; padding: clamp(24px, 4vw, 44px); }
+.studioImage { width: 100%; height: clamp(140px, 24cqi, 240px); object-fit: cover; display: block; }
+.page { background: #f6f0e6; color: #23201c; padding: clamp(24px, 4cqi, 44px); }
 .pageMeta { font-size: .72rem; letter-spacing: .2em; text-transform: uppercase; color: #8a5a2e; margin: 0; }
-.pageTitle { font: 400 clamp(1.6rem, 3vw, 2.2rem)/1.2 var(--serif); margin: 12px 0 18px; }
+.pageTitle { font: 400 clamp(1.6rem, 3cqi, 2.2rem)/1.2 var(--serif); margin: 12px 0 18px; }
 .pageText { font: italic 400 1.15rem/1.75 var(--serif); margin: 0; color: #3d3832; }
 .maiaNote { margin-top: 26px; padding: 16px 18px; background: #ebe1d0; border-radius: 10px;
             font-size: .98rem; line-height: 1.6; color: #2e2a25; }
@@ -132,7 +135,7 @@
   to   { opacity: 1; transform: none; }
 }
 
-@media (max-width: 560px) {
+@container story (max-width: 560px) {
   .chapter { min-height: auto; padding-block: 96px; }
   .choice { flex: 1 1 calc(50% - 10px); }
 }

@@ -1,19 +1,25 @@
 /**
- * The Unfolding Story — content and boundary contract for the internal prototype.
+ * The Unfolding Story — content and boundary contract for the private Creative Field preview
+ * (founder ruling D1, #2422, 2026-12-06).
  * Source-level only: does not claim browser, device, human or production evidence.
  */
-import { existsSync, readFileSync } from 'fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'fs';
 import path from 'path';
-import { matchRule } from '@/config/accessMatrix';
 import { PUBLIC_DOORWAYS } from '@/lib/launch/publicDoorwaysP0';
+
+// `server-only` throws outside the react-server condition; Jest runs plain Node.
+jest.mock('server-only', () => ({}));
+
 import {
   UNFOLDING_STORY_CHAPTERS as CHAPTERS,
   UNFOLDING_STORY_EXIT,
+  unfoldingStoryPreview,
 } from '../writersStudio';
 
 const ROOT = path.resolve(__dirname, '../../../..');
-const PAGE_DIR = path.join(ROOT, 'app/admin/marketing-roadmap/unfolding-story');
-const ROUTE = '/admin/marketing-roadmap/unfolding-story';
+const STORY_DIR = path.join(ROOT, 'components/admin/marketing/story');
+const CONTENT_FILE = path.join(ROOT, 'lib/marketing/unfoldingStory/writersStudio.ts');
+const ROUTE_FILE = path.join(ROOT, 'app/api/admin/creative-field/route.ts');
 
 describe('The Unfolding Story — composition', () => {
   it('has the eight chapters in order', () => {
@@ -56,30 +62,99 @@ describe('The Unfolding Story — composition', () => {
 });
 
 describe('The Unfolding Story — boundaries', () => {
-  const sources = ['page.tsx', 'Encounter.tsx'].map((f) => readFileSync(path.join(PAGE_DIR, f), 'utf8'));
-  const content = readFileSync(path.join(__dirname, '../writersStudio.ts'), 'utf8');
+  const componentFiles = ['StoryPreview.tsx', 'StoryPreviewPanel.tsx', 'Encounter.tsx'];
+  const components = componentFiles.map((f) => readFileSync(path.join(STORY_DIR, f), 'utf8'));
+  const renderers = components.filter((_, i) => componentFiles[i] !== 'StoryPreviewPanel.tsx');
+  const content = readFileSync(CONTENT_FILE, 'utf8');
 
-  it('sits behind the admin role gate, not on a public route', () => {
-    const rule = matchRule(ROUTE);
-    expect(rule?.rolesAnyOf).toContain('admin');
+  it('serves the whole composition as one preview payload', () => {
+    const p = unfoldingStoryPreview();
+    expect(p.id).toBe('unfolding-story');
+    expect(p.chapters).toBe(CHAPTERS);
+    expect(p.exit).toBe(UNFOLDING_STORY_EXIT);
   });
 
-  it('makes no network call, collects nothing and stores nothing', () => {
-    for (const src of [...sources, content]) {
+  it('retires the old admin sub-path page; the preview lives only in the Creative Field', () => {
+    expect(existsSync(path.join(ROOT, 'app/admin/marketing-roadmap/unfolding-story'))).toBe(false);
+  });
+
+  it('renders without making requests, collecting or storing anything', () => {
+    for (const src of [...renderers, content]) {
       expect(src).not.toMatch(/\bfetch\(|adminFetch|axios|XMLHttpRequest|sendBeacon/);
-      expect(src).not.toMatch(/<form|<input|<textarea|localStorage|sessionStorage|document\.cookie/);
-      expect(src).not.toMatch(/anthropic|ollama|\/api\//i);
     }
+    for (const src of [...components, content]) {
+      expect(src).not.toMatch(/<form|<input|<textarea|localStorage|sessionStorage|document\.cookie/);
+      expect(src).not.toMatch(/anthropic|ollama/i);
+    }
+    // The content names no endpoint in code (its doc comment may describe the route that serves it).
+    expect(content.replace(/\/\*[\s\S]*?\*\//g, '')).not.toMatch(/\/api\//);
+  });
+
+  it('the panel asks only the role-checked Creative Field route, uncached', () => {
+    const panel = components[componentFiles.indexOf('StoryPreviewPanel.tsx')];
+    const urls = panel.match(/['"`]\/api\/[^'"`]+['"`]/g) ?? [];
+    expect(urls).toEqual(["'/api/admin/creative-field?preview=unfolding-story'"]);
+    expect(panel).toMatch(/cache: 'no-store'/);
   });
 
   it('offers no enrolment, sign-up or purchase', () => {
-    for (const src of [...sources, content]) {
+    for (const src of [...components, content]) {
       expect(src).not.toMatch(/\/signup|\/checkout|\/pricing|\/begin\b|stripe/i);
     }
   });
 
-  it('is not indexed and plays no audio', () => {
-    expect(sources[0]).toMatch(/index:\s*false/);
-    for (const src of sources) expect(src).not.toMatch(/<audio|autoPlay|new Audio\(/);
+  it('plays no audio', () => {
+    for (const src of components) expect(src).not.toMatch(/<audio|autoPlay|new Audio\(/);
+  });
+});
+
+/**
+ * Bundle isolation. `/_next/static` is served without authentication, so any story copy that a
+ * client component imports would be public whatever the page gate says. The copy must reach a
+ * browser only through the role-checked route.
+ */
+describe('The Unfolding Story — the draft never ships in a client bundle', () => {
+  const SCAN = ['app', 'components', 'lib', 'hooks', 'contexts', 'config'];
+  const files: string[] = [];
+  const walk = (dir: string) => {
+    if (!existsSync(dir)) return;
+    for (const name of readdirSync(dir)) {
+      if (name === 'node_modules' || name.startsWith('.')) continue;
+      const full = path.join(dir, name);
+      if (statSync(full).isDirectory()) walk(full);
+      else if (/\.(ts|tsx|js|jsx|mjs)$/.test(name) && !/__tests__|\.test\./.test(full)) files.push(full);
+    }
+  };
+  for (const d of SCAN) walk(path.join(ROOT, d));
+
+  const importsContent = (src: string) =>
+    /from\s+['"](@\/lib\/marketing\/unfoldingStory\/writersStudio|\.{1,2}\/(?:[\w./]*\/)?writersStudio)['"]/.test(
+      src.replace(/import\s+type[^;]+;/g, ''),
+    );
+
+  it('marks the content module server-only', () => {
+    expect(readFileSync(CONTENT_FILE, 'utf8')).toMatch(/^import 'server-only';$/m);
+  });
+
+  it('is imported, for its values, by the Creative Field route alone', () => {
+    const importers = files.filter((f) => f !== CONTENT_FILE && importsContent(readFileSync(f, 'utf8')));
+    expect(importers.map((f) => path.relative(ROOT, f))).toEqual([path.relative(ROOT, ROUTE_FILE)]);
+  });
+
+  it('no client component imports it, even for types', () => {
+    const clients = files.filter((f) => /^\s*['"]use client['"]/.test(readFileSync(f, 'utf8')));
+    expect(clients.length).toBeGreaterThan(0);
+    for (const f of clients) {
+      expect(readFileSync(f, 'utf8')).not.toMatch(/unfoldingStory\/writersStudio/);
+    }
+  });
+
+  it('no other source file repeats the draft copy', () => {
+    const lines = CHAPTERS.flatMap((c) => [c.headline, ...c.body]);
+    for (const f of files) {
+      if (f === CONTENT_FILE) continue;
+      const src = readFileSync(f, 'utf8');
+      for (const line of lines) expect(src.includes(line)).toBe(false);
+    }
   });
 });
