@@ -42,30 +42,12 @@ export async function GET(request: NextRequest) {
     const state = generateState();
     const expiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes
 
-    // Store state in database
-    try {
-      await query(
-        'INSERT INTO oauth_states (state, provider, expires_at) VALUES ($1, $2, $3)',
-        [state, 'apple', expiresAt]
-      );
-    } catch {
-      // Create table if it doesn't exist
-      console.log('[APPLE AUTH] Creating oauth_states table...');
-      await query(`
-        CREATE TABLE IF NOT EXISTS oauth_states (
-          id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-          state VARCHAR(64) NOT NULL UNIQUE,
-          provider VARCHAR(20) NOT NULL,
-          redirect_uri TEXT,
-          created_at TIMESTAMPTZ DEFAULT NOW(),
-          expires_at TIMESTAMPTZ DEFAULT NOW() + INTERVAL '10 minutes'
-        )
-      `);
-      await query(
-        'INSERT INTO oauth_states (state, provider, expires_at) VALUES ($1, $2, $3)',
-        [state, 'apple', expiresAt]
-      );
-    }
+    // Store state in database. The table is created by migration 20260117000003_oauth_providers.sql;
+    // request handlers do not run DDL (least-privilege DB role, SEC-IP-R0).
+    await query(
+      'INSERT INTO oauth_states (state, provider, expires_at) VALUES ($1, $2, $3)',
+      [state, 'apple', expiresAt]
+    );
 
     // Build Apple OAuth URL
     const redirectUri = `${baseUrl}/api/auth/signin/apple/callback`;
