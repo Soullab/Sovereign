@@ -131,6 +131,20 @@ describe('Emergence Home template', () => {
     expect(script).toContain('function fitStudios(){');
   });
 
+  it('moves keyboard focus through the studio row in the order it appears on screen', () => {
+    // Studios are written in screen order and wrap left to right; nothing reorders focus.
+    expect(html).not.toMatch(/tabindex="?[1-9]/i);
+    expect(script).not.toMatch(/tabIndex\s*=\s*[1-9]/);
+    expect(script).not.toMatch(/flex-direction:\s*row-reverse|order:/);
+  });
+
+  it('shades only behind the text over the painting, so it reads at dawn and midday', () => {
+    expect(html).toContain('.date::before,.greetline::before,h1.hello::before,.continue::before,.top .mark::before,.top .who::before{content:"";position:absolute;');
+    expect(html).toContain('background:rgba(14,10,7,.62);filter:blur(12px)}');
+    // The painting itself is never dimmed.
+    expect(html).not.toMatch(/\.(?:bg|painting|scene)[^{]*\{[^}]*filter:brightness/);
+  });
+
   it('draws Here · Now from the member\'s places, then Explore and Arrange', () => {
     expect(script).not.toContain("['dream','Dream']");
     expect(script).toContain("F.here.map(p=>cell('here:'+p.key");
