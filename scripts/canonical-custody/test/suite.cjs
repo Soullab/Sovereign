@@ -459,9 +459,18 @@ function asyncChecks(M) {
       return r.exceptions.length === 1 && p.calls.filter(([k]) => k === 'postIssueComment').length === 0;
     }],
     ['V11 · custody App not configured in the base contract: every Class A merge is an exception', async () => {
-      const p = fakePorts(null, { pushed: ['m2'], evidence: { m2: Object.assign(prEvidence(state()), { state: state() }) } });
+      // An explicitly unconfigured contract: since A7 the live contract carries the App identity.
+      const unconfigured = { blob_sha: 'c-unset', text: JSON.stringify(Object.assign(JSON.parse(CONTRACT_TEXT), { custody_app: { app_slug: null, bot_login: null, bot_user_id: null } })) };
+      const p = fakePorts(null, { pushed: ['m2'], evidence: { m2: Object.assign(prEvidence(state()), { state: Object.assign(state(), { contract: unconfigured }) }) } });
       const r = await O.runVerify(p, { issueNumber: 1913 });
       return r.exceptions.length === 1 && r.exceptions[0].reasons.includes('CUSTODY_APP_UNCONFIGURED');
+    }],
+    ['V11-LIVE · A7: against the live base contract, a merge by the registered bot user id (365647779) is ADMITTED; the same login carrying the App ID (6086877) is an exception', async () => {
+      const live = { blob_sha: 'c-live', text: CONTRACT_TEXT };
+      const ev = (id) => Object.assign(prEvidence(interimState(), { merged_by: { login: appBot, id, type: 'Bot' } }), { state: Object.assign(interimState(), { contract: live }) });
+      const ok = await O.runVerify(fakePorts(null, { pushed: ['a1'], evidence: { a1: ev(365647779) } }), { issueNumber: 1913 });
+      const spoof = await O.runVerify(fakePorts(null, { pushed: ['a2'], evidence: { a2: ev(6086877) } }), { issueNumber: 1913 });
+      return ok.exceptions.length === 0 && spoof.exceptions.length === 1 && spoof.exceptions[0].reasons.includes('NOT_ADMITTED_BY_CANONICAL_ADMIT');
     }],
     ['V12 · #2574 review 6: a merger carrying the App bot LOGIN but not its immutable id is not canonical-admit', async () => {
       const p = fakePorts(null, { pushed: ['m2'], evidence: { m2: prEvidence(state(), { merged_by: { login: appBot, id: SOULLAB.id, type: 'User' } }) } });
@@ -595,7 +604,8 @@ function contractChecks(M) {
     }],
     ['RD3 · #2574 review 4: an invalid contract is not ready', () => M.D.bootstrapReadiness({ contract: { text: '{}' }, custodians: { text: activatedShippedText() } }).reasons.includes('CONTRACT_INVALID')],
     ['RD4 · #2574 review 4: a placeholder identity marked active is malformed, not ready', () => M.D.bootstrapReadiness({ contract: { text: CONTRACT_TEXT }, custodians: { text: activatedShippedText({ github_login: '<PENDING_FOUNDER_CONFIRMATION>', github_user_id: 0 }) } }).reasons.includes('CUSTODIANS_MALFORMED')],
-    ['contract · custody_app is declared on the base and unconfigured until the founder registers the App', () => contract.custody_app && contract.custody_app.bot_user_id === null && contract.custody_app.bot_login === null],
+    ['contract · A7: custody_app records the registered App bot by immutable user id (365647779), not the App ID (6086877)', () => contract.custody_app && contract.custody_app.bot_user_id === 365647779
+      && contract.custody_app.bot_login === 'soullab-canonical-custody[bot]' && contract.custody_app.app_slug === 'soullab-canonical-custody' && contract.custody_app.bot_user_id !== 6086877],
     ['single vocabulary · auto-labeler and covenant-gates read the contract, no private floor', () => {
       const wf = ['auto-labeler.yml', 'covenant-gates.yml'].map(WF);
       return wf.every((t) => t.includes('docs/canon/CANONICAL_ADMISSION_CLASSIFICATION_CONTRACT.json') && t.includes('scripts/canonical-custody/lib/contract.cjs')
