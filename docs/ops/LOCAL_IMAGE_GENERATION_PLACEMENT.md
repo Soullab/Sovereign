@@ -1,7 +1,7 @@
 # Local Image Generation — Storage Placement Plan
 
-**Status**: plan, not yet installed. Written 2026-12-06 after the Mac Studio
-storage lane.
+**Status**: VERIFIED 2026-12-06. First generation succeeded; numbers below are
+measured, not estimated. Written after the Mac Studio storage lane.
 **Companion**: `docs/ops/STORAGE_CLASSIFICATION_POLICY.md` (classify by custody,
 regenerability, ownership, access latency — not by pathname size).
 **Purpose**: a private, local image capability for Soullab's Elemental
@@ -36,6 +36,38 @@ mass is not caches. Reaching 200 GB would mean deleting material someone wants.
 Since the plan stores models externally, the internal requirement is only the
 application, its caches and working space: **40–60 GB is sufficient, and ~10 GB
 is the realistic install cost.** Do not plan against a 200 GB internal figure.
+
+## First run — measured 2026-12-06
+
+The brief assumed this capability needed installing. It was already present:
+`mflux` 0.24.0 (MLX-native, ~50 generators), `~/ComfyUI`, `comfy-mcp`, and
+`HF_HOME` already pointing at `/Volumes/T7 Shield/huggingface`.
+
+**Draw Things was not needed and was not installed.** mflux is the better fit
+for Soullab: it is scriptable, so JARVIS can drive generation, cataloguing and
+refinement directly, which a GUI application cannot.
+
+| Measure | Result |
+| --- | --- |
+| Command | `mflux-generate-flux2 --model flux2-klein-4b --quantize 8 --low-ram --steps 4` |
+| Resolution | 768 x 768 |
+| Model download | 13.9 GB (16.0 GB reconstructed) at 141 MB/s, to T7 |
+| Generation | **20 s** (4 steps @ 5.1 s/it) |
+| **Peak MLX memory** | **8.89 GB** |
+| Total wall clock | 1:20 including the one-time download |
+| Internal disk consumed | **none** — model and output both on T7 |
+| Authentication | **not required** — FLUX.2 Klein 4B is ungated |
+
+Two corrections to the earlier guidance in this document:
+
+- The memory concern was overstated for this size. 8.89 GB peak on a 48 GB
+  machine leaves real headroom even with lanes running. The paging risk applies
+  to 20-35 GB models, not to a quantised 4B.
+- `mflux-generate` refuses the Klein models. They need `mflux-generate-flux2`.
+  The error names the right entry point.
+
+Still true: the first download is 14 GB, so `HF_HOME` must point off the
+internal volume **before** the first run, not after.
 
 ## Placement
 
