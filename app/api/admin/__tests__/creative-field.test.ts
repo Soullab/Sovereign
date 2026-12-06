@@ -38,8 +38,20 @@ describe('GET /api/admin/creative-field', () => {
     expect(roles).not.toContain('practitioner_admin');
   });
 
+  it('refuses the shared admin password, since the route is reachable from outside', async () => {
+    mockCheck.mockResolvedValue({ authed: true, via: 'password', role: 'founder' } as never);
+    const res = await GET(req());
+    expect(res.status).toBe(403);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+  });
+
+  it('refuses a member result that carries no member id', async () => {
+    mockCheck.mockResolvedValue({ authed: true, via: 'member', role: 'founder' } as never);
+    expect((await GET(req())).status).toBe(403);
+  });
+
   it('serves the registry with its standing when authorized, uncached', async () => {
-    mockCheck.mockResolvedValue({ authed: true });
+    mockCheck.mockResolvedValue({ authed: true, via: 'member', memberId: 'm1', role: 'operations' } as never);
     const res = await GET(req());
     expect(res.status).toBe(200);
     expect(res.headers.get('cache-control')).toBe('no-store');
