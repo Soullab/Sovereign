@@ -28,6 +28,7 @@ import { Sparkles } from 'lucide-react';
 import { apiFetch } from '@/lib/http/apiBase';
 import type { ProAskDepth, ProAskMode, ProAskSection, ProAskView } from '@/lib/astrology/proAskMaiaSections';
 import { usePanelState } from './panelMemory';
+import { useReadingDraft } from './readingDraft';
 import { useMaiaDock, useMaiaSubject } from './maiaDock';
 import type { ProAskFocus, ProShowItem } from '@/lib/astrology/proAskFocus';
 import { describeShowItem, inHandStarters, mergeSuggestion, mergeTranscript, parseShowItems, plainForSpeech, requestFieldsFor, usesNatalSelection, type InHand } from './inHand';
@@ -138,6 +139,19 @@ function baseStarters(request: ProAskRequest, mode: ProAskMode, personal: boolea
 }
 
 /** The conversation about one subject: the thread, the ways in, and the box to ask. */
+/**
+ * The always-visible disclosure (founder decision 2026-12-06: kept visible, never folded).
+ * It must stay true for every option the member can turn on: other systems' facts and,
+ * by the member's choice, what they keep with MAIA, are named when they are sent.
+ */
+export function readsLine({ readsWhose, allSystems, withMe }: { readsWhose: string; allSystems: boolean; withMe: boolean }): string {
+  const facts = allSystems
+    ? 'this section’s calculated facts and those of the other systems (progressions, Four Pillars, Maya count)'
+    : 'only this section’s calculated facts';
+  const memory = withMe ? ' Because you turned it on, she also reads what you keep with her.' : '';
+  return `MAIA is an AI, not the astrologer. She reads ${readsWhose}: ${facts}, not names or birth details.${memory}`;
+}
+
 export function ProAskMaiaConversation({ request, readsWhose, mode = 'ask', stage = false }: {
   request: ProAskRequest;
   readsWhose: string;
@@ -164,6 +178,9 @@ export function ProAskMaiaConversation({ request, readsWhose, mode = 'ask', stag
   const [error, setError] = useState<string | null>(null);
   const end = useRef<HTMLDivElement>(null);
   const dock = useMaiaDock();
+  const reading = useReadingDraft();
+  // Which answers were added to the reading draft in this visit, and what that said.
+  const [addedToReading, setAddedToReading] = useState<Record<string, string>>({});
   const setHighlights = dock?.setHighlights;
   const [readAloud, setReadAloud] = usePanelState('dock.readAloud', false);
   const speech = useReadAloud();
@@ -178,6 +195,19 @@ export function ProAskMaiaConversation({ request, readsWhose, mode = 'ask', stag
   const canBePersonal = stage && request.subject === 'own' && !twoCharts;
   // Keep with MAIA (ASTRO-PRO-KEEP Phase 2): own chart alone, kept conversations only.
   const canCarry = request.subject === 'own' && !twoCharts && keep && !!threadId;
+  // "Add to my reading" belongs to the one open chart's reading: not a safety reply, and not a
+  // two-chart answer, which belongs to no single reading.
+  const readingHere = stage && !twoCharts && !!reading && reading.subject === request.subject;
+  async function addToReading(i: number) {
+    const e = exchanges[i];
+    if (!reading || !e) return;
+    const result = await reading.addMaia(e.a);
+    if (!mountedRef.current) return;
+    const message = result === 'added' ? 'Added to your reading draft. Press Save in My reading to keep it.'
+      : result === 'full' ? 'Your reading is full, so this was not added. Remove or shorten a section first.'
+        : 'Your reading could not be opened just now, so this was not added.';
+    setAddedToReading((current) => ({ ...current, [`${i}:${e.a.length}`]: message }));
+  }
   const [carrying, setCarrying] = useState<number | null>(null);
   const withMe = canBePersonal && personal && !mentor;
   // A question put to the box from Explore: filled for the astrologer to read and send, never sent.
@@ -332,21 +362,48 @@ export function ProAskMaiaConversation({ request, readsWhose, mode = 'ask', stag
 
   const last = exchanges[exchanges.length - 1];
 
+  // M8: on a phone or narrow tablet the wheel is pinned above the conversation (M4), and a new
+  // answer could land underneath it. Bring the newest exchange to just below the pinned wheel.
+  // Only when the wheel is actually pinned; wider layouts keep their own scrolling.
+  // Only when an answer arrives: not when a kept thread resumes or the panel remounts with exchanges.
+  const lastExchangeRef = useRef<HTMLDivElement>(null);
+  const seenExchanges = useRef(exchanges.length);
+  const askedSinceSeen = useRef(false);
+  useEffect(() => {
+    if (status === 'asking') askedSinceSeen.current = true;
+    const grew = exchanges.length > seenExchanges.current;
+    seenExchanges.current = exchanges.length;
+    if (!grew || !askedSinceSeen.current) return;
+    askedSinceSeen.current = false;
+    const el = lastExchangeRef.current;
+    const pinned = typeof document !== 'undefined' ? document.getElementById('the-chart') : null;
+    if (!stage || !el || !pinned || getComputedStyle(pinned).position !== 'sticky') return;
+    el.style.scrollMarginTop = `${Math.ceil(pinned.getBoundingClientRect().height) + 8}px`;
+    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    el.scrollIntoView?.({ block: 'start', behavior: reduce ? 'auto' : 'smooth' });
+  }, [exchanges.length, stage, status]);
+
   return (
     <>
-      <p className={styles.note}>
-        MAIA will read {readsWhose} to answer: only the calculated facts of this section, not names or birth
-        details. MAIA is an AI, not the astrologer.
-      </p>
-      <label className={styles.check}>
-        <input type="checkbox" role="switch" checked={keep} disabled={status === 'asking'} onChange={(e) => void changeKeep(e.target.checked)} />
-        Keep this conversation
-      </label>
-      <p className={styles.note}>
-        {keep ? 'Kept — you can come back to this conversation.' : 'Not kept — this conversation ends when you leave.'}
-        {keep && request.subject === 'own' && !twoCharts && ' MAIA’s wider memory holds only what you choose: press “Keep with MAIA” on an answer.'}
-        {keep && request.subject !== 'own' && ' This stays with this chart only and never enters your own memory with MAIA.'}
-      </p>
+      {/* M8: one visible line carries what must always be seen (MAIA is an AI; whether this is kept,
+          with its switch). The longer explanation is one tap away, never removed. */}
+      <div className={styles.aboutLine}>
+        <span className={styles.note}>
+          {readsLine({ readsWhose, allSystems: stage && natal && whole, withMe })}
+        </span>
+        <label className={styles.check}>
+          <input type="checkbox" role="switch" checked={keep} disabled={status === 'asking'} onChange={(e) => void changeKeep(e.target.checked)} />
+          Keep this conversation · <strong>{keep ? 'Kept' : 'Not kept'}</strong>
+        </label>
+        <details className={styles.about}>
+          <summary>About this conversation</summary>
+          <p className={styles.note}>
+            {keep ? 'Kept — you can come back to this conversation.' : 'Not kept — this conversation ends when you leave.'}
+            {keep && request.subject === 'own' && !twoCharts && ' MAIA’s wider memory holds only what you choose: press “Keep with MAIA” on an answer.'}
+            {keep && request.subject !== 'own' && ' This stays with this chart only and never enters your own memory with MAIA.'}
+          </p>
+        </details>
+      </div>
 
       {natal && (
         <label className={styles.dateField}>
@@ -373,7 +430,7 @@ export function ProAskMaiaConversation({ request, readsWhose, mode = 'ask', stag
 
       <div className={stage ? styles.thread : undefined} aria-live="polite">
         {exchanges.map((e, i) => (
-          <div key={i} className={styles.exchange}>
+          <div key={i} className={styles.exchange} ref={i === exchanges.length - 1 ? lastExchangeRef : undefined}>
             <p className={styles.q}>{e.mentor ? 'Mentor · ' : ''}{splitSkyStamp(e.q).text}</p>
             {splitSkyStamp(e.q).at && (
               <p className={styles.skyMoment}>
@@ -397,6 +454,16 @@ export function ProAskMaiaConversation({ request, readsWhose, mode = 'ask', stag
                     onClick={() => void carry(i)}>
                     {carrying === i ? 'Keeping…' : 'Keep with MAIA'}
                   </button>
+                )
+            )}
+            {readingHere && !e.safety && (
+              addedToReading[`${i}:${e.a.length}`]?.startsWith('Added')
+                ? <p className={styles.provenance} role="status">{addedToReading[`${i}:${e.a.length}`]}</p>
+                : (
+                  <>
+                    <button type="button" className={styles.carry} onClick={() => void addToReading(i)}>Add to my reading</button>
+                    {addedToReading[`${i}:${e.a.length}`] && <p className={styles.provenance} role="status">{addedToReading[`${i}:${e.a.length}`]}</p>}
+                  </>
                 )
             )}
             {stage && e.show && e.show.length > 0 && setHighlights && (
@@ -437,7 +504,15 @@ export function ProAskMaiaConversation({ request, readsWhose, mode = 'ask', stag
       )}
 
       {/* The reading options sit by the ask box, so they are in view on a phone however long the thread (Kelly, phone witness 2026-11-24). */}
+      {/* M8: the options stay by the ask box (phone witness, 2026-11-24) but fold to one line that
+          states the current choices; "with what you know about me" still shows its note when on. */}
       {stage && (
+        <details className={styles.optionsFold}>
+          <summary>
+            Options · {depth === 'deep' ? 'In depth' : 'Brief'}
+            {natal && whole ? ' · all systems' : ''}
+            {canBePersonal && !mentor && personal ? ' · with what you know about me' : ''}
+          </summary>
         <div className={styles.options}>
           <div className={styles.segment} role="group" aria-label="How full an answer">
             <button type="button" aria-pressed={depth === 'brief'} onClick={() => setDepth('brief')}>Brief</button>
@@ -456,6 +531,7 @@ export function ProAskMaiaConversation({ request, readsWhose, mode = 'ask', stag
             </label>
           )}
         </div>
+        </details>
       )}
       {withMe && (
         <p className={styles.personalNote}>

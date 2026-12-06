@@ -19,6 +19,9 @@ const CONTRACT_PATH = 'docs/canon/CANONICAL_ADMISSION_CLASSIFICATION_CONTRACT.js
 const CUSTODIANS_PATH = 'docs/canon/CANONICAL_ADMISSION_CUSTODIANS.json';
 const CONTRACT_TEXT = fs.readFileSync(path.join(REPO, CONTRACT_PATH), 'utf8');
 const SHIPPED_CUSTODIANS_TEXT = fs.readFileSync(path.join(REPO, CUSTODIANS_PATH), 'utf8');
+// The candidate-only file as first shipped (placeholders, status candidate), frozen so the
+// bootstrap rows (F4, BS1, RD1) keep testing it after the live record is activated (A7).
+const CANDIDATE_CUSTODIANS_TEXT = fs.readFileSync(path.join(__dirname, 'custodians.candidate-shipped.json'), 'utf8');
 const CODEOWNERS_TEXT = fs.readFileSync(path.join(REPO, '.github/CODEOWNERS'), 'utf8');
 
 const H0 = '0'.repeat(39) + 'a';
@@ -150,7 +153,7 @@ const added = (filename) => ({ filename, status: 'added' });
 // The shipped custodian file with its interim record filled in and activated, as the founder's
 // activation edit would leave it (identity SoullabCovenant is the fixture's founder-only alias).
 function activatedShippedText(over = {}) {
-  const v = JSON.parse(SHIPPED_CUSTODIANS_TEXT);
+  const v = JSON.parse(CANDIDATE_CUSTODIANS_TEXT);
   Object.assign(v.records[0], { github_login: COVENANT.login, github_user_id: COVENANT.id, status: 'active', effective_at: '2026-12-07T00:00:00Z', exclusive_control_assertion: 'confirmed by the founder' }, over);
   return JSON.stringify(v);
 }
@@ -295,8 +298,18 @@ const FIXTURES = [
   },
   {
     id: 'F4', row: 'founder interim', scenario: 'The shipped custodian file (candidate, placeholders) with a SoullabCovenant approval: fails closed',
-    state: state({ custodians: { blob_sha: 'k-shipped', text: SHIPPED_CUSTODIANS_TEXT }, reviews: reviews(review(COVENANT)) }),
+    state: state({ custodians: { blob_sha: 'k-shipped', text: CANDIDATE_CUSTODIANS_TEXT }, reviews: reviews(review(COVENANT)) }),
     expect: REFUSE('CUSTODIAN_RECORD_ABSENT'),
+  },
+  {
+    id: 'F4-LIVE', row: 'founder interim · A7', scenario: 'The live custodian file (activated) with a SoullabCovenant approval: admitted, labelled interim',
+    state: state({ custodians: { blob_sha: 'k-live', text: SHIPPED_CUSTODIANS_TEXT }, reviews: reviews(review(COVENANT)) }),
+    expect: { decision: 'PASS', reason: 'FOUNDER_INTERIM_CUSTODY_SATISFIED', custody_mode: 'founder_interim', custody_label: FOUNDER_INTERIM_LABEL },
+  },
+  {
+    id: 'F3-LIVE', row: 'founder interim · A7', scenario: 'The live custodian file (activated); Soullab (agent account) approves',
+    state: state({ pr: { author: CONTRIBUTOR }, commits: commits(commit(H1, { author: CONTRIBUTOR, committer: CONTRIBUTOR })), custodians: { blob_sha: 'k-live', text: SHIPPED_CUSTODIANS_TEXT }, reviews: reviews(review(SOULLAB)) }),
+    expect: REFUSE('REVIEWER_UNGOVERNED'),
   },
   { id: 'F5', row: 'founder interim', scenario: 'Active founder_interim and active independent record coexist', state: state({ custodians: custodiansSrc([interimRecord(COVENANT), record(C1)]) }), expect: IE('AMBIGUOUS_ACTIVE_CUSTODIAN_RECORD') },
   { id: 'F6', row: 'founder interim', scenario: 'founder_interim record without the mandatory admission label', state: state({ custodians: custodiansSrc([interimRecord(COVENANT, { admission_label: 'independent concurrence' })]), reviews: reviews(review(COVENANT)) }), expect: IE('CUSTODIAN_RECORD_MALFORMED') },
@@ -407,7 +420,7 @@ const FIXTURES = [
   },
   {
     id: 'BS1', row: '#2574 review 4', scenario: 'Activation PR evaluated against the shipped candidate-only base: refused, so activation must land before the check is required',
-    state: state({ files: files('docs/canon/CANONICAL_ADMISSION_CUSTODIANS.json'), custodians: { blob_sha: 'k-shipped', text: SHIPPED_CUSTODIANS_TEXT }, custodians_head: { blob_sha: 'k-act', text: activatedShippedText() }, reviews: reviews(review(COVENANT)) }),
+    state: state({ files: files('docs/canon/CANONICAL_ADMISSION_CUSTODIANS.json'), custodians: { blob_sha: 'k-shipped', text: CANDIDATE_CUSTODIANS_TEXT }, custodians_head: { blob_sha: 'k-act', text: activatedShippedText() }, reviews: reviews(review(COVENANT)) }),
     expect: REFUSE('CUSTODIAN_RECORD_ABSENT'),
   },
   {
@@ -441,6 +454,7 @@ module.exports = {
   ids: { H0, H1, H2, BASE, SOULLAB, COVENANT, C1, C2, CONTRIBUTOR, PUSHER, BOT },
   CONTRACT_TEXT,
   SHIPPED_CUSTODIANS_TEXT,
+  CANDIDATE_CUSTODIANS_TEXT,
   CODEOWNERS_TEXT,
   FOUNDER_INTERIM_LABEL,
   REPO,
