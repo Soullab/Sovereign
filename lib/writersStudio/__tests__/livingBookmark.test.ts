@@ -114,8 +114,19 @@ describe('the Living Bookmark (Unit 3, founder 2026-12-06)', () => {
     s.setItem('beta_user', '{"id":"m1","v":1}');   // a session refresh still in flight at sign-out puts the old record back
     expect(m.saveLivingBookmark('m1', 'w1', 's1', place, T0 + 1, s)).toBe(false);
     expect(Object.keys(s.dump()).filter((k) => k.startsWith(BOOKMARK_PREFIX))).toEqual([]);
-    s.setItem('beta_user', '{"id":"m1","v":1,"signedInAt":2}');   // a genuine new sign-in writes its own record
-    expect(m.saveLivingBookmark('m1', 'w1', 's1', place, T0 + 2, s)).toBe(true);
+    s.setItem('beta_user', '{"id":"m1","v":2}');   // the record was rewritten in between (a profile save): still the account that left
+    expect(m.saveLivingBookmark('m1', 'w1', 's1', place, T0 + 2, s)).toBe(false);
+    expect(Object.keys(s.dump()).filter((k) => k.startsWith(BOOKMARK_PREFIX))).toEqual([]);
+    s.setItem('beta_user', '{"id":"m2"}');   // a different account (a repaired session with a new id) resumes
+    expect(m.saveLivingBookmark('m2', 'w1', 's1', place, T0 + 3, s)).toBe(true);
+  });
+
+  it('⛔ the account that left stays paused even if nothing was saved in this page before sign-out (review at 10be39718)', () => {
+    const m = fresh();
+    const s = memoryStorage();
+    m.onSignInRecordRemovedElsewhere({ key: 'beta_user', oldValue: '{"id":"m1","v":1}', newValue: null }, s);
+    s.setItem('beta_user', '{"id":"m1","v":9}');   // a late heal elsewhere writes a newer record for the same account
+    expect(m.saveLivingBookmark('m1', 'w1', 's1', place, T0, s)).toBe(false);
   });
 
   it('⛔ another tab signing out pauses and clears this tab (founder 2026-12-06: cross-tab protection)', () => {

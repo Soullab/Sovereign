@@ -55,13 +55,14 @@ const SEP = '|';
     followed by a sign-in in the same page, or a repaired session, keeps its bookmarks (re-review 2026-12-06). */
 let pausedBySignOut = false;
 const SIGN_IN_RECORD = 'beta_user';
-/** The sign-in record as last seen while signed in, and the one in place when the pause began (founder 2026-12-06:
-    "prevention of stale asynchronous session writes"). A late write that puts back the SAME record the account signed out
-    with (a heal or session refresh still in flight at sign-out) does not count as a sign-in, so it cannot resume saving.
-    A genuinely new sign-in writes its own record. If a re-sign-in writes a byte-identical record, saving stays paused until
-    the next page load: it fails closed. */
-let lastSignInRecord: string | null = null;
-let pausedRecord: string | null = null;
+/** The account that signed out (founder 2026-12-06: "prevention of stale asynchronous session writes"; security review at
+    10be39718). A session step still in flight at sign-out (a heal, a profile save, a refresh) can write that account's
+    sign-in record back AFTER the sign-out. So for the account that left, saving stays off for the rest of this page: no
+    later write of its record, stale or current, resumes it. Signing in again always loads a fresh page (the sign-in page
+    finishes with a full navigation), which starts this module anew. A different account (for example a repaired session
+    replacing a damaged id) resumes once its sign-in record is in place. */
+let lastMemberId: string | null = null;
+const pausedMembers = new Set<string>();
 
 function readRecord(storage: BookmarkStorage): string | null {
   try {
@@ -71,17 +72,26 @@ function readRecord(storage: BookmarkStorage): string | null {
   }
 }
 
-function pause(previousRecord: string | null): void {
-  pausedBySignOut = true;
-  pausedRecord = previousRecord ?? lastSignInRecord ?? pausedRecord;
+function memberIdOf(record: string | null): string | null {
+  if (!record) return null;
+  try {
+    const id = (JSON.parse(record) as { id?: unknown })?.id;
+    return typeof id === 'string' && id ? id : null;
+  } catch {
+    return null;
+  }
 }
 
-function signedInSinceSignOut(storage: BookmarkStorage): boolean {
+function pause(previousRecord: string | null): void {
+  pausedBySignOut = true;
+  for (const id of [memberIdOf(previousRecord), lastMemberId]) if (id) pausedMembers.add(id);
+}
+
+function signedInSinceSignOut(storage: BookmarkStorage, memberId: string): boolean {
+  if (pausedMembers.has(memberId)) return false;
   if (!pausedBySignOut) return true;
-  const now = readRecord(storage);
-  if (!now || (pausedRecord !== null && now === pausedRecord)) return false;
+  if (!readRecord(storage)) return false;
   pausedBySignOut = false;
-  pausedRecord = null;
   return true;
 }
 
@@ -98,9 +108,9 @@ export function onSignInRecordRemovedElsewhere(event: { key: string | null; newV
 
 if (typeof window !== 'undefined') {
   try {
-    lastSignInRecord = window.localStorage.getItem(SIGN_IN_RECORD);
+    lastMemberId = memberIdOf(window.localStorage.getItem(SIGN_IN_RECORD));
     window.addEventListener('storage', (e: StorageEvent) => {
-      if (e.storageArea && e.storageArea !== window.localStorage) return;
+      if (e.storageArea !== window.localStorage) return;
       onSignInRecordRemovedElsewhere(e);
     });
   } catch {
@@ -167,7 +177,7 @@ export function saveLivingBookmark(
   now: number = Date.now(), storage: BookmarkStorage | null = browserStorage(),
 ): boolean {
   if (!storage || !usableId(memberId) || !usableId(manuscriptId) || !usableId(sectionId)) return false;
-  if (!signedInSinceSignOut(storage)) return false;
+  if (!signedInSinceSignOut(storage, memberId)) return false;
   if (!count(place.caretStart) || !count(place.caretEnd) || !count(place.scrollTop) || !count(place.bodyLength)) return false;
   const kept: LivingBookmark = {
     caretStart: Math.floor(place.caretStart), caretEnd: Math.floor(place.caretEnd),
@@ -177,7 +187,7 @@ export function saveLivingBookmark(
   try {
     storage.setItem(bookmarkKey(memberId, manuscriptId, sectionId), JSON.stringify(kept));
     prune(memberId, now, storage);
-    lastSignInRecord = readRecord(storage) ?? lastSignInRecord;
+    lastMemberId = memberId;
     return true;
   } catch {
     return false;
