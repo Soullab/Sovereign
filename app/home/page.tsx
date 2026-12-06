@@ -1,10 +1,16 @@
-/* SOULLAB Living Field v3 — owner-review source candidate, not admitted. */
+/* SOULLAB Living Field v3 and Emergence Home — owner-review source candidates, not admitted. */
 import { randomBytes } from 'node:crypto';
 import { requireMemberId } from '@/lib/auth/session';
 import { query } from '@/lib/db/postgres';
 import { HouseExperience } from '@/app/house/page';
+import { cabinHousePreferences } from '@/app/house/houseData';
+import { readHousePreferences } from '@/lib/house/preferencesStore';
+import { visibleHouseCenter } from '@/lib/house/preferences';
+import { proRoomsForMember } from '@/lib/house/proRooms';
+import { arrangeMyStudios } from '@/lib/house/myStudios';
 import { HomeThreshold } from './HomeThreshold';
 import { FieldV3Shell } from './FieldV3Shell';
+import { EmergenceFieldShell } from './EmergenceFieldShell';
 
 export const dynamic = 'force-dynamic';
 
@@ -16,14 +22,10 @@ async function authenticatedMemberId(): Promise<string | null> {
   }
 }
 
-type HomeProps = { searchParams?: Promise<{ field?: string }> };
-export default async function HomePage({ searchParams }: HomeProps) {
-  const memberId = await authenticatedMemberId();
-  if (!memberId) return <HomeThreshold />;
-  const p = (await searchParams) || {};
-  if (p.field !== 'v3') return <HouseExperience current="home" />;
+/** Greeting name and the member's own Works, shared by both field candidates. */
+async function fieldMember(memberId: string): Promise<{ greetingName: string; works: string[] } | null> {
   const member = await query('SELECT name, preferred_name FROM members WHERE id = $1', [memberId]);
-  if (member.rows.length !== 1) return <HomeThreshold />;
+  if (member.rows.length !== 1) return null;
   // The member's chosen form of address is authoritative. A full preferred
   // name is intentional; only the fallback registered name uses a first word.
   // Never derive a name by stripping fictional/test labels or guessing identity.
@@ -50,9 +52,41 @@ export default async function HomePage({ searchParams }: HomeProps) {
   const displayTitles = (works.rows as {title?: string | null}[])
     .map(w => String(w.title || '').trim().slice(0,120))
     .filter(Boolean);
+  return { greetingName, works: displayTitles };
+}
+
+/** Emergence Home (#1875, accepted 2026-12-05): the same data House already reads, nothing new stored. */
+async function EmergenceHome({ memberId }: { memberId: string }) {
+  const fixture = await fieldMember(memberId);
+  if (!fixture) return <HomeThreshold />;
+  const cabinOffline = process.env.MAIA_CABIN_MODE === 'offline';
+  const snapshot = cabinOffline ? cabinHousePreferences(memberId) : await readHousePreferences(memberId, query);
+  // Each Pro room admits by its own grant (lib/house/proRooms.ts); a failed check admits no one.
+  const proRooms = cabinOffline ? [] : await proRoomsForMember(memberId);
+  const chosen = visibleHouseCenter(snapshot.preferences, snapshot.eligibleIds);
+  const { studios } = arrangeMyStudios(chosen, proRooms);
+  const nonce = randomBytes(16).toString('hex');
+  // No member IDs, tokens, raw conversation, or other-person data enter the iframe.
+  return <EmergenceFieldShell
+    firstName={fixture.greetingName}
+    work={fixture.works[0] ?? null}
+    studios={studios.map(({ key, label, href }) => ({ key, label, href }))}
+    nonce={nonce}/>;
+}
+
+type HomeProps = { searchParams?: Promise<{ field?: string }> };
+export default async function HomePage({ searchParams }: HomeProps) {
+  const memberId = await authenticatedMemberId();
+  if (!memberId) return <HomeThreshold />;
+  const p = (await searchParams) || {};
+  // Emergence is an owner-review candidate, not admitted: it renders only on an explicit ?field=emergence.
+  if (p.field === 'emergence') return <EmergenceHome memberId={memberId} />;
+  if (p.field !== 'v3') return <HouseExperience current="home" />;
+  const fixture = await fieldMember(memberId);
+  if (!fixture) return <HomeThreshold />;
   const nonce = randomBytes(16).toString('hex');
   // No member IDs, tokens, raw conversation, or
   // other-person data enter the iframe. Every destination is reauthorized by
   // the actual application when opened.
-  return <FieldV3Shell firstName={greetingName} works={displayTitles} nonce={nonce}/>;
+  return <FieldV3Shell firstName={fixture.greetingName} works={fixture.works} nonce={nonce}/>;
 }

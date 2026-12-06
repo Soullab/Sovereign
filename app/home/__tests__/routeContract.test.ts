@@ -19,6 +19,11 @@ describe('Soullab home route authority', () => {
     expect(HOME).toContain("if (p.field !== 'v3') return <HouseExperience current=\"home\" />;");
   });
 
+  it('the Emergence Home is opt-in only, before the v3 gate, and signed-in only', () => {
+    expect(HOME).toContain("if (p.field === 'emergence') return <EmergenceHome memberId={memberId} />;");
+    expect(HOME.indexOf("p.field === 'emergence'")).toBeGreaterThan(HOME.indexOf('if (!memberId) return <HomeThreshold />;'));
+  });
+
   it('/house retains the same organism with House identity', () => {
     expect(HOUSE).toContain('<HouseExperience current="house" />');
   });
