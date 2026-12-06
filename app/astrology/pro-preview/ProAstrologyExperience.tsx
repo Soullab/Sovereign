@@ -154,6 +154,21 @@ function Cockpit({ verifiedSessionMemberId, helpEnabled }: { verifiedSessionMemb
   // Under 900px, with MAIA open, the wheel is pinned above the conversation (M4). The member may tuck it away.
   const [wheelTucked, setWheelTucked] = useState(false);
   const bodyRef = useRef<HTMLDivElement>(null);
+  // The wheel column's rendered width and the most it can take, for the resize separator's
+  // screen-reader value (M8: a focusable separator must state where it is).
+  const [stageShown, setStageShown] = useState<{ now: number; max: number } | null>(null);
+  useEffect(() => {
+    const stage = document.getElementById('the-chart');
+    if (!stage || typeof ResizeObserver === 'undefined') return;
+    const measure = () => {
+      const room = bodyRef.current?.clientWidth ?? 1400;
+      setStageShown({ now: Math.round(stage.clientWidth), max: Math.max(STAGE_MIN, room - RAIL_WIDTH - WORK_MIN) });
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(stage);
+    measure();
+    return () => observer.disconnect();
+  }, []);
   useEffect(() => {
     try {
       const saved = Number(window.localStorage.getItem(STAGE_WIDTH_KEY));
@@ -881,6 +896,7 @@ function Cockpit({ verifiedSessionMemberId, helpEnabled }: { verifiedSessionMemb
 
       {methodOpen && privateChart && (
         <section className={cockpit.method} aria-label="Calculation method and limits">
+          <p>The calculation engine is tested on every code change against an independent Swiss Ephemeris reference, generated outside Soullab: planet positions (Sun to Pluto and the mean node) and house cusps, within about 0.025°, on a small set of public test charts. It tests the engine, not each chart, and it is not professional certification.</p>
           <p>Calculated using {calculationQuality?.method || 'a declared'} house method. Professional certification remains pending. Near-station motion is labelled uncertain rather than forced into direct or retrograde. Minor-body positions and motion are provisional.</p>
           <p>The displayed house uses a 5° pre-angular-cusp convention where applicable; geometric membership is distinct. Lunar nodes are approximate mean positions, not certified true nodes.</p>
           <p>The source and accuracy of the stored birth time have not been established by this service. A time written to the minute is not automatically accurate to the minute.</p>
@@ -1000,6 +1016,9 @@ function Cockpit({ verifiedSessionMemberId, helpEnabled }: { verifiedSessionMemb
 
         <div className={cockpit.divider} role="separator" aria-orientation="vertical" tabIndex={0}
           aria-label="Resize the chart and the work area"
+          aria-valuemin={STAGE_MIN} aria-valuemax={stageShown?.max ?? STAGE_MIN}
+          aria-valuenow={Math.min(stageShown?.now ?? STAGE_MIN, stageShown?.max ?? STAGE_MIN)}
+          aria-valuetext={stageWidth === null ? 'Default split' : `Chart column ${stageWidth} pixels`}
           title="Drag to resize · double-click to reset · arrow keys to nudge"
           onPointerDown={startDrag} onDoubleClick={() => resizeStage(null)}
           onKeyDown={(event) => {
