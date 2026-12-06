@@ -41,11 +41,12 @@ export async function listTasks(filters?: {
 }): Promise<OpsTask[]> {
   // Marketing planning rows live in ops_tasks but belong to their admin pages: roadmap progress
   // (lib/marketing/roadmapState.ts → /admin/marketing-roadmap) and saved income scenarios
-  // (lib/marketing/incomeModelState.ts → /admin/income-model). Keep them out of the founder's
+  // (lib/marketing/incomeModelState.ts → /admin/income-model), and team roles
+  // (lib/marketing/teamRolesState.ts → /admin/marketing-roadmap). Keep them out of the founder's
   // own task list.
   const conditions = [
     'deleted_at IS NULL',
-    `COALESCE(metadata->>'source', '') NOT IN ('marketing-roadmap', 'income-model')`,
+    `COALESCE(metadata->>'source', '') NOT IN ('marketing-roadmap', 'income-model', 'team-roles')`,
   ];
   const params: unknown[] = [];
   let idx = 1;
