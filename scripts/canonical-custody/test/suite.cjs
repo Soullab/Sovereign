@@ -8,7 +8,7 @@ const path = require('path');
 const { FIXTURES, helpers, ids, CONTRACT_TEXT, SHIPPED_CUSTODIANS_TEXT, FOUNDER_INTERIM_LABEL, REPO } = require('./fixtures.cjs');
 
 const { state, review, reviews, record, interimRecord, custodiansSrc, body, files, commit, commits, activatedShippedText } = helpers;
-const { H1, H2, C1, COVENANT, SOULLAB } = ids;
+const { H0, H1, H2, C1, COVENANT, SOULLAB } = ids;
 
 function load(libDir) {
   return {
@@ -67,6 +67,48 @@ function fakePorts(states, extra = {}) {
     log() {},
   };
   return ports;
+}
+
+// A fake GitHub for gatherState. over.pr(): fields merged into each pulls/7 read; over.pulls:
+// the commits/{sha}/pulls listing.
+function adapterFetch(over = {}) {
+  const PRH = 'f'.repeat(40);
+  const TIP = 'e'.repeat(40);
+  const json = (d) => ({ ok: true, status: 200, headers: { get: () => '' }, text: async () => JSON.stringify(d) });
+  return async (url) => {
+    if (/\/pulls\/7$/.test(url)) {
+      const extra = over.pr ? over.pr() : {};
+      return json(Object.assign({ number: 7, base: { ref: 'clean-main-no-secrets', sha: TIP }, head: { sha: PRH }, body: '', labels: [], user: SOULLAB, changed_files: 1, commits: 1 }, extra));
+    }
+    if (/branches\/clean-main-no-secrets$/.test(url)) return json({ commit: { sha: TIP } });
+    if (/\/files\?/.test(url)) return json([{ filename: 'lib/safety/x.ts', status: 'modified' }]);
+    if (/\/commits\?/.test(url)) return json([{ sha: PRH, commit: { message: 'x', author: {}, committer: {} }, author: SOULLAB, committer: SOULLAB }]);
+    if (/\/reviews\?/.test(url)) return json([]);
+    if (/\/pulls(\?|$)/.test(url)) return json(over.pulls || [{ state: 'open', base: { ref: 'clean-main-no-secrets' }, head: { sha: PRH } }]);
+    if (/\/contents\//.test(url)) return json({ type: 'file', sha: 'blob', encoding: 'base64', content: Buffer.from('{}').toString('base64') });
+    return { ok: false, status: 404, headers: { get: () => '' }, text: async () => '{"message":"nf"}' };
+  };
+}
+
+// Every input the admission judgment depends on moves the fingerprint (one check per field).
+function fingerprintChecks(D) {
+  const base = state();
+  const variants = {
+    pr: state({ pr: { number: 4243 } }),
+    base_sha: state({ pr: { base_sha: 'c'.repeat(40) } }),
+    head_sha: state({ pr: { head_sha: H2 } }),
+    contract_blob: state({ contract: { blob_sha: 'c-other', text: CONTRACT_TEXT } }),
+    custodians_blob: state({ custodians: custodiansSrc([record(C1)], 'k-other') }),
+    codeowners_blob: state({ codeowners: Object.assign({}, base.codeowners, { blob_sha: 'o-other' }) }),
+    custodians_head_blob: state({ custodians_head: custodiansSrc([record(C1)], 'k-head') }),
+    declaration: state({ pr: { body: body(['Class B']) } }),
+    trailers: state({ commits: commits(commit(H1, { message: 'feat: x\n\nCanonical-Class: A' })) }),
+    paths: state({ files: files('lib/safety/other.ts') }),
+    reviews: state({ reviews: reviews(review(C1), review(ids.C2, { state: 'COMMENTED' })) }),
+    commits: state({ commits: commits(commit(H0), commit(H1)) }),
+  };
+  const f0 = D.admissionFingerprint(base);
+  return Object.entries(variants).map(([k, s]) => [`FP·${k} · the admission fingerprint covers ${k}`, () => D.admissionFingerprint(s) !== f0]);
 }
 
 // A world of open canonical PRs whose latest custody results the sweep reads and its own
@@ -173,8 +215,9 @@ function asyncChecks(M) {
     ['C6 · PR into another base: no canonical-custody run at all', async () => {
       const p = fakePorts(state({ pr: { base_ref: 'feature/other' } }));
       const r1 = await O.runCheck(p, { prNumber: 4242 });
-      const r2 = await O.runAdmit(fakePorts(state({ pr: { base_ref: 'feature/other' } })), { prNumber: 4242, expectedHeadSha: H1 });
-      return p.calls.every(([k]) => k === 'getState') && r1.posted === null && r2.merged === false;
+      const pa = fakePorts(state({ pr: { base_ref: 'feature/other' } }));
+      const r2 = await O.runAdmit(pa, { prNumber: 4242, expectedHeadSha: H1 });
+      return p.calls.every(([k]) => k === 'getState') && pa.calls.every(([k]) => k === 'getState') && r1.posted === null && r2.merged === false && r2.reason === 'NON_CANONICAL_BASE';
     }],
     ['O11 · recovery sweep resets a Class A success left on an open PR', async () => {
       const p = fakePorts(state(), { openPrs: [{ number: 4242, head_sha: H1 }], latest: { [H1]: { status: 'completed', conclusion: 'success' } } });
@@ -301,6 +344,44 @@ function asyncChecks(M) {
       const atHead = seen.filter((u) => /\/contents\//.test(u) && u.includes(PRH));
       return atHead.length === 1 && atHead[0].includes('CANONICAL_ADMISSION_CUSTODIANS.json') && s.custodians.blob_sha === 'blob-base' && s.custodians_head.blob_sha === 'blob-head';
     }],
+    ['RR · security 2: the adapter re-reads the PR last and flags a head that moved during the read', async () => {
+      const run = async (heads) => {
+        let n = 0;
+        const s = await M.G.gatherState(M.G.client({ token: 't', fetchImpl: adapterFetch({ pr: () => ({ head: { sha: heads[Math.min(n++, heads.length - 1)] } }) }) }), { repo: 'o/r', prNumber: 7, canonicalBranch: 'clean-main-no-secrets' });
+        return s.read_consistent;
+      };
+      return (await run(['f'.repeat(40)])) === true && (await run(['f'.repeat(40), '9'.repeat(40)])) === false;
+    }],
+    ['AD2 · changed-file list shorter than pr.changed_files is incomplete', async () => {
+      const s = await M.G.gatherState(M.G.client({ token: 't', fetchImpl: adapterFetch({ pr: () => ({ changed_files: 2 }) }) }), { repo: 'o/r', prNumber: 7, canonicalBranch: 'clean-main-no-secrets' });
+      return s.files.complete === false;
+    }],
+    ['AD3 · pagination that hits its page cap reports incomplete', async () => {
+      const json = (d, link) => ({ ok: true, status: 200, headers: { get: () => link }, text: async () => JSON.stringify(d) });
+      const gh = M.G.client({ token: 't', fetchImpl: async (u) => json([{ n: 1 }], `<${u}&p=x>; rel="next"`) });
+      const r = await gh.paginate('/x', { maxPages: 3 });
+      return r.complete === false && r.items.length === 3;
+    }],
+    ['AD4 · the shared-head count counts only OPEN canonical PRs at this exact head', async () => {
+      const PRH = 'f'.repeat(40);
+      const pulls = [
+        { state: 'open', base: { ref: 'clean-main-no-secrets' }, head: { sha: PRH } },
+        { state: 'open', base: { ref: 'clean-main-no-secrets' }, head: { sha: PRH } },
+        { state: 'closed', base: { ref: 'clean-main-no-secrets' }, head: { sha: PRH } },
+        { state: 'open', base: { ref: 'other' }, head: { sha: PRH } },
+        { state: 'open', base: { ref: 'clean-main-no-secrets' }, head: { sha: '8'.repeat(40) } },
+      ];
+      const s = await M.G.gatherState(M.G.client({ token: 't', fetchImpl: adapterFetch({ pulls }) }), { repo: 'o/r', prNumber: 7, canonicalBranch: 'clean-main-no-secrets' });
+      return s.open_canonical_prs_with_head === 2;
+    }],
+    ['V17 · a short first-parent walk that reaches the previous tip is complete', async () => {
+      const json = (d) => ({ ok: true, status: 200, headers: { get: () => '' }, text: async () => JSON.stringify(d) });
+      const chain = { ['f'.repeat(40)]: 'e'.repeat(40), ['e'.repeat(40)]: 'd'.repeat(40), ['d'.repeat(40)]: 'a'.repeat(40) };
+      const gh = M.G.client({ token: 't', fetchImpl: async (u) => json({ parents: [{ sha: chain[u.split('/commits/')[1]] }] }) });
+      const w = await M.G.verifierPorts(gh, { repo: 'o/r', canonicalBranch: 'clean-main-no-secrets', before: 'a'.repeat(40), after: 'f'.repeat(40), issueNumber: 1913 }).listFirstParentCommits();
+      return w.incomplete === false && w.shas.length === 3;
+    }],
+    ...fingerprintChecks(D),
     ['#2574 review 9 · installation tokens are scoped per mode; only admit can write contents', async () => {
       const P = M.G.installationPermissions;
       const ro = { checks: 'write', contents: 'read', pull_requests: 'read' };
@@ -449,6 +530,16 @@ function lintChecks(M) {
       const v = WF('canonical-custody-verify.yml');
       return /\n\s+ref: \$\{\{ github\.event\.before \}\}\s*\n/.test(v) && !/ref: clean-main-no-secrets/.test(v) && !/vars\.CANONICAL_CUSTODY_APP_BOT_LOGIN/.test(v);
     }],
+    ['security 6 · lint FAILS a custody-environment job without the canonical github.ref guard', () => fails(custody.replace(/ && github\.ref == 'refs\/heads\/clean-main-no-secrets'/, ''), 'custody', 'REF_GUARD')],
+    ['security 4 · recovery sweep runs at least every 10 minutes', () => {
+      const m = /cron: '\*\/(\d+) \* \* \* \*'/.exec(custody);
+      return !!m && Number(m[1]) <= 10;
+    }],
+    ['security 1 · a verifier that did not complete opens an exception record itself', () => {
+      const v = WF('canonical-custody-verify.yml');
+      return /if: always\(\) && steps\.verify\.outputs\.completed != 'true'/.test(v) && /cae-verifier-failed/.test(v) && /id: verify/.test(v)
+        && /GITHUB_OUTPUT/.test(fs.readFileSync(path.join(REPO, 'scripts/canonical-custody/custody.cjs'), 'utf8'));
+    }],
     ['#2574 review 4 · lint FAILS a before-ref checkout in a workflow that is not push-only', () => fails(custody.replace('ref: clean-main-no-secrets', 'ref: ${{ github.event.before }}'), 'custody', 'PR_REF')],
     ['S25/S26 · triggers cover every metadata and review event (E2 §C6)', () => {
       const t = L.triggerTypes(custody, 'pull_request_target');
@@ -484,6 +575,8 @@ function contractChecks(M) {
     ['C9 · coverage falsifier passes on-floor, excluded and non-keyword additions', () => cov(['lib/safety/new.ts', 'docs/policy/consent.md', 'components/Button.tsx', 'database/migrations/20261206_memory.sql']).length === 0],
     ['C9 · coverage falsifier FAILS a new path under a CODEOWNERS Class A pattern', () => cov(['lib/vault/x.ts'], codeowners.replace('# Safety system', '/lib/vault/ @Soullab\n# Safety system')).length === 1],
     ['C9 · keyword match is token-based (phiAccessors yes, philosophy no)', () => K.keywordHits('lib/x/phiStore.ts', contract).includes('phi') && K.keywordHits('lib/x/philosophy.ts', contract).length === 0],
+    ['security LOW · keyword match covers plurals and stems (consents, memories, crises, consented, portraits)', () => ['lib/x/consents.ts', 'lib/x/memories.ts', 'lib/x/crises.ts', 'lib/x/consented-at.ts', 'lib/x/portraits.ts', 'lib/x/consentingParty.ts'].every((p) => K.keywordHits(p, contract).length === 1) && K.keywordHits('lib/x/consensus.ts', contract).length === 0],
+    ['security LOW · composite actions under .github/actions/ are on the Class A floor', () => K.floorOf(['.github/actions/setup/action.yml'], contract).floor_class === 'class-a'],
     ['C9 · keyword tokens split hyphenated names', () => cov(['lib/sanctuaryish/sanctuary-gate.ts']).length === 1],
     ['RD1 · #2574 review 4: the shipped custodian file is NOT bootstrap-ready (candidate only)', () => {
       const r = M.D.bootstrapReadiness({ contract: { text: CONTRACT_TEXT }, custodians: { text: SHIPPED_CUSTODIANS_TEXT } });

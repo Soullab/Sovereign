@@ -128,6 +128,7 @@ function state(over = {}) {
       author: SOULLAB,
     },
     open_canonical_prs_with_head: 1,
+    read_consistent: true,
     files: { complete: true, items: [{ filename: 'lib/safety/guard.ts', status: 'modified' }] },
     commits: { complete: true, items: [commit(H1)] },
     reviews: { complete: true, items: [review(C1)] },
@@ -368,6 +369,20 @@ const FIXTURES = [
     id: 'CV11', row: '#2574 review 1', scenario: 'PR excludes its own new path in the HEAD contract: the base contract governs, still a gap',
     state: state({ files: files(added('lib/consent-x/index.ts'), 'docs/canon/CANONICAL_ADMISSION_CLASSIFICATION_CONTRACT.json') }),
     expect: REFUSE('PATH_COVERAGE_GAP'),
+  },
+
+  // ── Security review of #2574 (d8990f126): read race and record selection ──
+  { id: 'RR1', row: '#2574 security 2', scenario: 'PR head or base moved while the state was being read', state: state({ read_consistent: false }), expect: IE('PR_STATE_MOVED_DURING_READ') },
+  { id: 'RR2', row: '#2574 security 2', scenario: 'Read consistency not established by the adapter', state: state({ read_consistent: undefined }), expect: IE('PR_STATE_MOVED_DURING_READ') },
+  {
+    id: 'DU1', row: '#2574 security LOW', scenario: 'A revoked record for the custodian is listed BEFORE its active successor (same immutable id): selection is order-independent',
+    state: state({ custodians: custodiansSrc([record(C1, { record_id: 'rec-old', status: 'revoked', revocation_or_supersession: 'superseded by rec-new' }), record(C1, { record_id: 'rec-new' })]) }),
+    expect: PASS_A,
+  },
+  {
+    id: 'DU2', row: '#2574 security LOW', scenario: 'Active record listed before a revoked one for the same id',
+    state: state({ custodians: custodiansSrc([record(C1, { record_id: 'rec-new' }), record(C1, { record_id: 'rec-old', status: 'revoked', revocation_or_supersession: 'superseded' })]) }),
+    expect: PASS_A,
   },
 
   // ── Review of #2574, item 4: activation and succession can never deadlock custody ──

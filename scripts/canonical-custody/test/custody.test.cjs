@@ -78,4 +78,6 @@ test('#2574 review 2 · census rules: ruling 3 stays closed, priority server cod
   assert.strictEqual(categorize('database/migrations/20260114000002_storage_consent.sql', c)[0], 'M');
   assert.strictEqual(categorize('tests/constitutional/sanctuary-s1-behavioral-proof.ts', c)[0], 'T');
   assert.strictEqual(categorize('docs/architecture/CONSENT_VOCABULARY_CONSOLIDATION.md', c)[0], 'X');
+  assert.strictEqual(categorize('app/api/sovereign/manuscripts/[id]/ask/route.ts', c)[0], 'A');
+  assert.strictEqual(categorize('app/api/caseload/[caseId]/memories/list/route.ts', c)[0], 'D');
 });
