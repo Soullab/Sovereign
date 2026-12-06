@@ -32,6 +32,13 @@ import {
   type WorkingPace,
 } from '@/lib/writersStudio/workingStyle';
 import { EDIT_STRENGTH_LABEL } from '@/lib/writersStudio/editStrength';
+import type { EarlierConversation } from '@/lib/writersStudio/earlierConversations';
+
+/** "Last spoke 5 Dec 2026" in the reader's own locale; empty when the date cannot be read. */
+function earlierConversationWhen(iso: string): string {
+  const at = new Date(iso);
+  return Number.isNaN(at.getTime()) ? '' : `Last spoke ${at.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}`;
+}
 
 type Props = {
   appearance: Appearance;
@@ -48,6 +55,9 @@ type Props = {
   onClose: () => void;
   /** Present only while a conversation is open for this passage. */
   onStartFresh?: () => void;
+  /** This chapter's earlier conversations whose words are no longer on the page. The writer opens one; the Studio never does. */
+  earlierConversations?: readonly EarlierConversation[];
+  onReopenEarlier?: (threadId: string) => void;
   /** Conversation-first step 5b (from Craftsman's Table): move to the next paragraph. */
   onNextPassage?: () => void;
   nextPassageLabel?: string | null;
@@ -153,6 +163,8 @@ export default function IsolatedEditorialRoom({
   onMayProposeImmediately,
   onClose,
   onStartFresh,
+  earlierConversations,
+  onReopenEarlier,
   onNextPassage,
   nextPassageLabel,
   onAskWhereNext,
@@ -598,6 +610,22 @@ export default function IsolatedEditorialRoom({
             <button type="button" disabled={busy} onClick={onStartFresh} title="The earlier conversation stays saved">
               Start a new conversation
             </button>
+          ) : null}
+          {onReopenEarlier && (earlierConversations?.length ?? 0) > 0 ? (
+            <>
+              {/* Direct children of the menu card, so they take its button styling. */}
+              <p className="p4r1-isolated-earlier" data-earlier-conversations>
+                <b>Earlier conversations in this chapter</b>
+                <span>Their words are no longer on your page. Open one to read it and go on talking; nothing in it can change your text.</span>
+              </p>
+              {(earlierConversations ?? []).map((c) => (
+                <button key={c.threadId} type="button" disabled={busy} data-earlier-conversation={c.threadId}
+                  onClick={() => onReopenEarlier(c.threadId)}>
+                  <b>“{c.excerpt}”</b>
+                  <span>{earlierConversationWhen(c.lastSpokeAt)}</span>
+                </button>
+              ))}
+            </>
           ) : null}
               </>
             );
