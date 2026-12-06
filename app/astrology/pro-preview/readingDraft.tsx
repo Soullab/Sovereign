@@ -18,7 +18,14 @@
  * the browser's leave warning is the only guard.
  *
  * A stale save (409) is never merged: the draft stays as it is, the astrologer
- * is told the reading changed elsewhere, and reloading is their choice.
+ * is told the reading changed elsewhere, and what happens next is their choice:
+ * reload the saved reading (theirs is replaced), or save theirs over it, which
+ * replaces exactly the version the server named in the 409 and nothing newer.
+ *
+ * READING-DESK-01a: every failed save (409, 404, 413, 503, network) keeps the
+ * draft on screen as it was. The draft is never written to browser storage:
+ * a reading kept outside the server would escape deletion with its chart and
+ * account erasure. Copying or printing is the astrologer's own act.
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, type ReactNode } from 'react';
 import { apiFetch } from '@/lib/http/apiBase';
@@ -38,6 +45,8 @@ interface State {
   /** The document as last loaded or saved, to tell whether the draft differs. */
   savedKey: string;
   version: number | null;
+  /** After a 409: the version the server holds now (null when it was deleted elsewhere). */
+  conflictVersion?: number | null;
 }
 
 type Action =
@@ -50,7 +59,7 @@ type Action =
   | { type: 'deleting' }
   | { type: 'deleted' }
   | { type: 'saved'; version: number; doc: ReadingDoc }
-  | { type: 'save_failed'; save: Exclude<SaveState, 'idle' | 'saving' | 'deleting'> };
+  | { type: 'save_failed'; save: Exclude<SaveState, 'idle' | 'saving' | 'deleting'>; conflictVersion?: number | null };
 
 const keyOf = (doc: ReadingDoc) => JSON.stringify(doc);
 const initial = (): State => ({ load: 'idle', save: 'idle', doc: emptyReadingDoc(), savedKey: keyOf(emptyReadingDoc()), version: null });
@@ -67,7 +76,7 @@ function reduce(state: State, action: Action): State {
     case 'deleted': return { load: 'ready', save: 'idle', doc: emptyReadingDoc(), savedKey: keyOf(emptyReadingDoc()), version: null };
     // What was saved is what the draft held when Save was pressed; later edits stay unsaved.
     case 'saved': return { ...state, save: 'idle', version: action.version, savedKey: keyOf(action.doc) };
-    case 'save_failed': return { ...state, save: action.save };
+    case 'save_failed': return { ...state, save: action.save, conflictVersion: action.save === 'conflict' ? action.conflictVersion ?? null : undefined };
   }
 }
 
@@ -89,6 +98,14 @@ export interface ReadingDraft {
   edit: (change: (doc: ReadingDoc) => ReadingDoc) => void;
   /** The astrologer pressed Save. */
   saveNow: () => Promise<void>;
+  /**
+   * After a conflict, the astrologer chose to keep theirs: replace the version the
+   * server named in the 409 (or recreate it, if it was deleted elsewhere). A newer
+   * change made meanwhile is still refused with another 409, never overwritten.
+   */
+  saveOver: () => Promise<void>;
+  /** After a conflict: true when the other copy was deleted rather than changed. */
+  conflictDeleted: boolean;
   /** Delete the stored reading (readable or not) and clear the draft. On failure the draft is kept. */
   remove: () => Promise<boolean>;
   /** Append a MAIA answer, as passages marked from MAIA, to the draft only. */
@@ -182,7 +199,7 @@ export function ReadingDraftProvider({ scope, subject, dirtyRef, children }: {
     apply({ type: 'edit', doc: next });
   }, [apply]);
 
-  const saveNow = useCallback(async () => {
+  const send = useCallback(async (expectedVersion: number | null) => {
     const startedIn = scopeRef.current;
     const current = live.current;
     if (!startedIn || current.load !== 'ready' || current.save === 'saving' || current.save === 'deleting') return;
@@ -191,7 +208,7 @@ export function ReadingDraftProvider({ scope, subject, dirtyRef, children }: {
     try {
       const reply = await apiFetch('/api/astrology/pro/readings', {
         method: 'PUT', cache: 'no-store', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ chart: chartParam(subjectRef.current), doc: sent, expectedVersion: current.version }),
+        body: JSON.stringify({ chart: chartParam(subjectRef.current), doc: sent, expectedVersion }),
       });
       if (scopeRef.current !== startedIn) return;
       if (reply.ok) {
@@ -199,7 +216,10 @@ export function ReadingDraftProvider({ scope, subject, dirtyRef, children }: {
         if (scopeRef.current !== startedIn) return;
         apply({ type: 'saved', version: Number(body.version), doc: sent });
       } else if (reply.status === 409) {
-        apply({ type: 'save_failed', save: 'conflict' });
+        const body = await reply.json().catch(() => null) as { version?: unknown } | null;
+        if (scopeRef.current !== startedIn) return;
+        const held = Number.isInteger(body?.version) ? Number(body?.version) : null;
+        apply({ type: 'save_failed', save: 'conflict', conflictVersion: held });
       } else if (reply.status === 413) {
         apply({ type: 'save_failed', save: 'too_large' });
       } else if (reply.status === 404) {
@@ -211,6 +231,13 @@ export function ReadingDraftProvider({ scope, subject, dirtyRef, children }: {
       if (scopeRef.current === startedIn) apply({ type: 'save_failed', save: 'failed' });
     }
   }, [apply]);
+
+  const saveNow = useCallback(() => send(live.current.version), [send]);
+  const saveOver = useCallback(async () => {
+    const now = live.current;
+    if (now.save !== 'conflict') return;
+    await send(now.conflictVersion ?? null);
+  }, [send]);
 
   const remove = useCallback(async (): Promise<boolean> => {
     const startedIn = scopeRef.current;
@@ -259,8 +286,9 @@ export function ReadingDraftProvider({ scope, subject, dirtyRef, children }: {
   }, [dirty]);
 
   const value = useMemo<ReadingDraft | null>(() => scope ? {
-    subject, own: subject === 'own', load: state.load, save: state.save, doc: state.doc, dirty, saved: state.version !== null, open, reload, edit, saveNow, remove, addMaia,
-  } : null, [scope, subject, state.load, state.save, state.doc, dirty, state.version, open, reload, edit, saveNow, remove, addMaia]);
+    subject, own: subject === 'own', load: state.load, save: state.save, doc: state.doc, dirty, saved: state.version !== null, open, reload, edit, saveNow, saveOver,
+    conflictDeleted: state.save === 'conflict' && state.conflictVersion === null, remove, addMaia,
+  } : null, [scope, subject, state.load, state.save, state.doc, dirty, state.version, state.conflictVersion, open, reload, edit, saveNow, saveOver, remove, addMaia]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
