@@ -84,6 +84,7 @@ describe('the Living Bookmark (Unit 3, founder 2026-12-06)', () => {
     m.clearLivingBookmarks(s);
     expect(Object.keys(s.dump()).filter((k) => k.startsWith(BOOKMARK_PREFIX))).toEqual([]);
     expect(s.getItem('beta_user')).toBe('{"id":"m1"}');
+    expect(s.getItem('press:returning:draft:x')).toBe('{}');
   });
 
   it('⛔ after sign-out, the page leaving cannot write a bookmark back (review 2026-12-06)', () => {
@@ -170,14 +171,23 @@ describe('where the Living Bookmark is wired (source pins)', () => {
     'app/house/AccountMenu.tsx', 'components/studio/AccountPopover.tsx', 'app/signout/page.tsx',
     'app/studio/account/page.tsx', 'components/account/AccountSettings.tsx',
   ])('⛔ sign-out clears the bookmarks, and cannot let them be written again: %s', (p) => {
-    const src = read(p);
-    const clear = src.indexOf('clearLivingBookmarks();');
-    expect(clear).toBeGreaterThan(0);
-    /* one account-lifecycle rule for every site (founder 2026-12-06): the sign-in record goes BEFORE the clear, so the pause the
-       clear sets holds until the next sign-in, and nothing on the page leaving can write a bookmark back */
-    const direct = src.lastIndexOf("removeItem('beta_user')", clear);
-    const viaList = /LOCAL_KEYS = \[[^\]]*'beta_user'/.test(src) ? src.lastIndexOf('of LOCAL_KEYS) localStorage.removeItem', clear) : -1;
-    expect(Math.max(direct, viaList)).toBeGreaterThan(-1);
+    /* comments removed, so a comment can never satisfy the rule */
+    const src = read(p).replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+    const calls = [...src.matchAll(/clearLivingBookmarks\(\);/g)].map((m) => m.index as number);
+    expect(calls.length).toBeGreaterThan(0);
+    /* one account-lifecycle rule for every site (founder 2026-12-06): the sign-in record goes BEFORE the clear, in the same
+       function and close by, so the pause the clear sets holds until the next sign-in and nothing on the page leaving can write a
+       bookmark back. Checked for EVERY call, against its own removal (review 2026-12-06: an earlier, unrelated removal elsewhere
+       in the file must not satisfy it). */
+    const viaList = /LOCAL_KEYS = \[[^\]]*'beta_user'/.test(src);
+    for (const clear of calls) {
+      const removal = Math.max(src.lastIndexOf("removeItem('beta_user')", clear),
+        viaList ? src.lastIndexOf('of LOCAL_KEYS) localStorage.removeItem', clear) : -1);
+      expect(removal).toBeGreaterThan(-1);
+      const between = src.slice(removal, clear);
+      expect(between.length).toBeLessThan(700);
+      expect(between).not.toMatch(/\bfunction\b|=>\s*\{|\n(export )?(async )?function|\n\s{0,2}\}\n/);
+    }
   });
 
   it('⛔ explicit navigation wins: the return restores only when no hand-off named where the writer should be', () => {
