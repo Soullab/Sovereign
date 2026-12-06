@@ -38,6 +38,16 @@ jobs:
       contents: read
       pull-requests: write
     steps:
+      # cae-classification-v1 (CAE-01 E2 §C1): read the sacred-path floor from the one contract
+      # file shared with auto-labeler and canonical-custody. No other behaviour change.
+      - name: Check out the classification contract
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            docs/canon/CANONICAL_ADMISSION_CLASSIFICATION_CONTRACT.json
+            scripts/canonical-custody/lib/contract.cjs
+          sparse-checkout-cone-mode: false
       - name: Enforce covenant gates
         uses: actions/github-script@v7
         with:
@@ -114,16 +124,14 @@ jobs:
             });
             const changedPaths = files.map(f => f.filename);
 
-            // Sacred paths require Class A — safety/consent/sovereignty ENFORCEMENT
-            // CODE only. Governance *documentation* is classified by real risk, not
-            // force-elevated (see COVENANT_GATES_REDESIGN + #556).
-            const sacredPaths = [
-              'lib/safety/',
-              'lib/memory/',
-              'lib/consciousness/',
-              'lib/session/',
-              'app/api/session/'
-            ];
+            // Sacred paths require Class A. The floor is read from the one classification
+            // contract (cae-classification-v1, E2 §C1; floor per ruling 3, #1913
+            // issuecomment-7451646766). Governance *documentation* is still classified by
+            // real risk (see COVENANT_GATES_REDESIGN + #556); only the admission files
+            // themselves are on the floor. A contract that cannot be read fails this gate.
+            const fs = require('fs');
+            const K = require(`${process.env.GITHUB_WORKSPACE}/scripts/canonical-custody/lib/contract.cjs`);
+            const sacredPaths = K.consumerVocabulary(K.parseContract(fs.readFileSync(`${process.env.GITHUB_WORKSPACE}/${K.CONTRACT_PATH}`, 'utf8'))).classA;
             const touchesSacred = changedPaths.some(p => sacredPaths.some(s => p.startsWith(s)));
             if (touchesSacred && effectiveClass !== 'class-a') {
               failures.push('Modifies Sacred Boundary code but is not classified Class A — update classification to Class A for files in: ' + sacredPaths.join(', '));
