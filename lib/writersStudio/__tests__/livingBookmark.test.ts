@@ -193,7 +193,20 @@ describe('the Living Bookmark (Unit 3, founder 2026-12-06)', () => {
     const s = memoryStorage({ beta_user: '{"id":"m1"}', memberId: 'm1' });
     m.onSignInRecordRemovedElsewhere({ key: bookmarkKey('m1', 'w9', 's9'), oldValue: '{}', newValue: null }, s);
     m.onSignInRecordRemovedElsewhere({ key: 'memberId', oldValue: null, newValue: 'm1' }, s);
+    m.onSignInRecordRemovedElsewhere({ key: 'explorerName', oldValue: 'Bea', newValue: null }, s);   // removing an unrelated key
     expect(m.saveLivingBookmark('m1', 'w1', 's1', place, T0, s)).toBe(true);
+    expect(Object.keys(s.dump()).filter((k) => k.startsWith(BOOKMARK_PREFIX))).toHaveLength(1);
+  });
+
+  it('⛔ another tab removing the legacy explorer id pauses this tab for that id too', () => {
+    const m = fresh();
+    const s = memoryStorage({ explorerId: 'mE' });
+    expect(m.saveLivingBookmark('mE', 'w1', 's1', place, T0, s)).toBe(true);
+    s.removeItem('explorerId');
+    m.onSignInRecordRemovedElsewhere({ key: 'explorerId', oldValue: 'mE', newValue: null }, s);
+    expect(Object.keys(s.dump()).filter((k) => k.startsWith(BOOKMARK_PREFIX))).toEqual([]);
+    s.setItem('beta_user', '{"id":"mE"}');   // a late write for the same account
+    expect(m.saveLivingBookmark('mE', 'w1', 's1', place, T0 + 1, s)).toBe(false);
   });
 
   it('ignores a damaged entry and survives a storage that throws', () => {
