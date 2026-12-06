@@ -62,6 +62,9 @@ HOME_DEV="$(stat -f %d "$HOME_DIR" 2>/dev/null || stat -c %d "$HOME_DIR" 2>/dev/
 # A root reached through a symlink to an external drive is still external.
 on_home_volume() {
     [ "$ALL_VOLUMES" -eq 1 ] && return 0
+    case "$1" in
+        "$HOME_DIR"/*|"$HOME_DIR") return 0 ;;
+    esac
     local dev
     dev="$(stat -f %d "$1" 2>/dev/null || stat -c %d "$1" 2>/dev/null)"
     [ -n "$dev" ] && [ "$dev" = "$HOME_DEV" ]
