@@ -662,6 +662,23 @@ it('D04g reopening the place restores an old conversation only when it holds an 
 // Production 2026-11-01 (9053eee20): after leaving one conversation, search params
 // still named its thread while the live address had dropped it, and Focus on the
 // next passage showed "not verified … nothing was sent" for a passage with none.
+// Unit 2 (founder 2026-12-06): the returned chapter's last conversation is OFFERED when nothing of it can be undone.
+// #2048 stands: it is not opened. The writer's click opens it.
+it('D04i reopening the place OFFERS an old conversation with no undoable edit, and opens it only on the writer\'s click', async () => {
+  readA2().mockImplementation(async()=>({ok:true,relationship:{...validB().relationship,latestEditorialThreadId:'fiction-thread'}}));
+  const discover=legacyModule().discoverEditorialRelationships;const prevDiscover=discover.getMockImplementation();
+  try{
+  discover.mockImplementation(async()=>({ok:true,relationships:[{
+    threadId:'fiction-thread',locusText:original,standingWording:null,openedAt:'2026-12-05T10:00:00.000Z',
+    lastSpokeAt:'2026-12-05T10:05:00.000Z',turnCount:3}]}));
+  await mountB();await React.act(async()=>{await settle(40)});
+  expect(mockViewProps.editorialThread).toBeNull();
+  expect(mockViewProps.returnOffer?.threadId).toBe('fiction-thread');
+  await React.act(async()=>{mockViewProps.onReopenEarlierConversation('fiction-thread');await settle(40)});
+  expect(mockViewProps.editorialThread?.threadId).toBe('fiction-thread');
+  expect(mockViewProps.returnOffer ?? null).toBeNull();
+  }finally{discover.mockImplementation(prevDiscover);}
+});
 it('D04h a thread the live address has already dropped raises no "not verified" notice', async () => {
   mockDeepLinkThreadId='fiction-old-url-thread';
   await mountB();

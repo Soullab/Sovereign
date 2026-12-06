@@ -1,5 +1,6 @@
 import {
   earlierConversationsOffPage, reopenedEarlierAllows, passageExcerpt, EARLIER_CONVERSATION_NOTE,
+  stillOffPage, returnOfferFor, writerMayOpen, RETURN_OFFER_HEADING, RETURN_OFFER_OPEN,
 } from '../earlierConversations';
 
 const listed = (over: Partial<Parameters<typeof earlierConversationsOffPage>[0][number]> = {}) => ({
@@ -12,7 +13,7 @@ describe('a chapter\'s earlier conversations whose words are no longer on the pa
 
   it('lists a conversation whose passage the page no longer reads (the hand-corrected passage, walk 2026-12-05)', () => {
     const out = earlierConversationsOffPage([listed()], page);
-    expect(out).toEqual([{ threadId: 't1', excerpt: 'The gate was shut.', lastSpokeAt: '2026-12-01T10:05:00.000Z', turnCount: 4 }]);
+    expect(out).toEqual([{ threadId: 't1', excerpt: 'The gate was shut.', lastSpokeAt: '2026-12-01T10:05:00.000Z', turnCount: 4, locusText: 'The gate was shut.' }]);
   });
 
   it('⛔ does not list a conversation whose passage IS on the page: selecting it offers it back, as before', () => {
@@ -81,8 +82,7 @@ describe('the surfaces use it as written (source pins)', () => {
     expect(controller).toContain("...(reopenedEarlier ? { proposalPolicy: 'reply_only' as const }");
   });
   it('only a conversation from the list for THIS chapter can be reopened', () => {
-    expect(controller).toContain('|| earlierConversations?.sectionId !== focusId');
-    expect(controller).toContain('|| !earlierConversations.items.some((c) => c.threadId === threadId)) return;');
+    expect(controller).toContain('|| !writerMayOpen(threadId, focusId, earlierConversations, returnOffer)) return;');
   });
   it('the panel says what it is, and "Use it" and "Change it" are off with the reason', () => {
     expect(panel).toContain('data-stage-earlier-note');
@@ -116,5 +116,75 @@ describe('the surfaces use it as written (source pins)', () => {
   it('the list is the writer\'s to open: a button per conversation, under More', () => {
     expect(room).toContain('data-earlier-conversation={c.threadId}');
     expect(room).toContain('onClick={() => onReopenEarlier(c.threadId)}');
+  });
+});
+
+describe('the list says only what is true of the page as it reads now (walk 2026-12-06)', () => {
+  const item = (locusText: string, threadId = 't1') =>
+    ({ threadId, excerpt: passageExcerpt(locusText), lastSpokeAt: '2026-12-06T10:00:00.000Z', turnCount: 2, locusText });
+  it('keeps a conversation whose words are still gone', () => {
+    expect(stillOffPage([item('with her mother')], 'with her late mother').map((c) => c.threadId)).toEqual(['t1']);
+  });
+  it('⛔ drops one whose words came back (an applied edit restored them): it is no longer "off your page"', () => {
+    expect(stillOffPage([item('caught the first light')], 'the rails caught the first light before')).toEqual([]);
+  });
+});
+
+describe('UNIT 2: the conversation is kept apart from Undo (founder 2026-12-06)', () => {
+  it('offers the returned chapter\'s last conversation when something was said in it', () => {
+    expect(returnOfferFor([listed({ threadId: 'last' })], 'last', 's1')).toEqual({
+      sectionId: 's1', threadId: 'last', excerpt: 'The gate was shut.', lastSpokeAt: '2026-12-01T10:05:00.000Z',
+    });
+  });
+  it('⛔ offers nothing for an empty conversation, an unknown one, or one with no passage', () => {
+    expect(returnOfferFor([listed({ turnCount: 0 })], 't1', 's1')).toBeNull();
+    expect(returnOfferFor([listed({ lastSpokeAt: null })], 't1', 's1')).toBeNull();
+    expect(returnOfferFor([listed({ locusText: '' })], 't1', 's1')).toBeNull();
+    expect(returnOfferFor([listed()], 'other', 's1')).toBeNull();
+  });
+  it('the offer offers whether or not the passage is still on the page: opening decides how it opens', () => {
+    expect(returnOfferFor([listed({ locusText: 'on the page' })], 't1', 's1')?.threadId).toBe('t1');
+  });
+  it('⛔ the writer may open only what the Studio listed or offered for THIS chapter', () => {
+    const offer = { sectionId: 's1', threadId: 'o', excerpt: 'x', lastSpokeAt: '2026-12-06T10:00:00.000Z' };
+    const list = { sectionId: 's1', items: [{ threadId: 'l', excerpt: 'y', lastSpokeAt: offer.lastSpokeAt, turnCount: 1, locusText: 'y' }] };
+    expect(writerMayOpen('o', 's1', null, offer)).toBe(true);
+    expect(writerMayOpen('l', 's1', list, null)).toBe(true);
+    expect(writerMayOpen('o', 's2', list, offer)).toBe(false);
+    expect(writerMayOpen('stranger', 's1', list, offer)).toBe(false);
+    expect(writerMayOpen('o', 's1', null, null)).toBe(false);
+  });
+  it('plain words, the writer\'s to take or leave', () => {
+    expect(RETURN_OFFER_HEADING).toBe('Your last conversation with MAIA here');
+    expect(RETURN_OFFER_OPEN).toBe('Open it');
+  });
+
+  const fs = require('fs') as typeof import('fs');
+  const read = (p: string) => fs.readFileSync(require('path').join(process.cwd(), p), 'utf8') as string;
+  const controller = read('app/dev/writers-studio-pc3-live/P4R1WriteEditController.tsx');
+  const view = read('app/dev/writers-studio-pc3-live/P4R1Pc3WriteEditView.tsx');
+  it('⭐ on return the undoable case opens as before (#2048); otherwise the conversation is OFFERED, never bound', () => {
+    expect(controller).toContain('const undoable = Boolean(app && !app.undone && app.canUndo);');
+    expect(controller).toContain('if (undoable) bindEditorialThread(out.thread);');
+    expect(controller).toContain('if (!undoable) setReturnOffer(returnOfferFor(found.relationships, out.thread.threadId, sectionAtRead));');
+    /* ⛔ The return effect calls bindEditorialThread in exactly one place, behind `undoable`. */
+    const effect = controller.slice(controller.indexOf('const candidate = editorialReturnCandidate;'),
+      controller.indexOf('const candidate = editorialReturnCandidate;') + 4000);
+    expect(effect.match(/bindEditorialThread\(/g)?.length).toBe(1);
+  });
+  it('the chapter\'s earlier conversations are read on return, so More lists them from the first act', () => {
+    expect(controller).toContain('const listing = discoverEditorialRelationships(sectionAtRead);');
+    expect(controller).toContain('items: earlierConversationsOffPage(found.relationships, bodyNow)');
+  });
+  it('the list is checked against the live page at every render', () => {
+    expect(controller).toContain('stillOffPage(earlierConversations.items, writingRef.current?.bodyOf(focusId)');
+  });
+  it('the offer is shown only while no conversation is open, and opening it goes through the same guarded path', () => {
+    expect(controller).toContain('returnOffer={returnOffer?.sectionId === focusId && !scopedEditorialThread ? returnOffer : null}');
+    expect(view).toContain('onClick={() => props.onReopenEarlierConversation?.(props.returnOffer!.threadId)}');
+    expect(controller).toContain('bindEditorialThread(out.thread, { reopenedEarlier: true });');
+  });
+  it('a bind or a Work switch ends the offer', () => {
+    expect(controller.match(/setReturnOffer\(null\);/g)?.length).toBe(3);
   });
 });

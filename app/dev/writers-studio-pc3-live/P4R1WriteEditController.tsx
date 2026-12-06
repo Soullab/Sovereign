@@ -38,7 +38,7 @@ import { chapterSpanFor, type RebuildSection } from '@/lib/writersStudio/rebuild
 import { locationForSection, replacePlaceAddress, resolveInitialSection, SECTION_PARAM } from '@/lib/writersStudio/placeInWork';
 import { passagePlaceAfterUndo } from '@/lib/writersStudio/passageAfterUndo';
 import { conversationIsAbout, standingAppliedWording, placeUnconfirmedBinding } from '@/lib/writersStudio/conversationPassage';
-import { EARLIER_CONVERSATION_NOTE, earlierConversationsOffPage, reopenedEarlierAllows, type EarlierConversation } from '@/lib/writersStudio/earlierConversations';
+import { EARLIER_CONVERSATION_NOTE, earlierConversationsOffPage, reopenedEarlierAllows, returnOfferFor, stillOffPage, writerMayOpen, type EarlierConversation, type ReturnOffer } from '@/lib/writersStudio/earlierConversations';
 import { nextHeldApplication } from '@/lib/writersStudio/heldApplication';
 import {
   adoptBoundEditorialVersion,
@@ -238,6 +238,8 @@ export default function FlagshipWriteEditController() {
      last lookup found them; and the one the writer reopened from that list, if any. */
   const [earlierConversations, setEarlierConversations] = useState<{ sectionId: string; items: readonly EarlierConversation[] } | null>(null);
   const [reopenedEarlierId, setReopenedEarlierId] = useState<string | null>(null);
+  /* Unit 2: MAIA's last conversation in a returned chapter, offered and never opened by the Studio (`earlierConversations.ts`). */
+  const [returnOffer, setReturnOffer] = useState<ReturnOffer | null>(null);
   const reopenedEarlierRef = useRef<string | null>(null);
   // A refusal notice is only safe to show under its originating Work scope,
   // even when no active A2 relationship remains in presentation state.
@@ -473,6 +475,7 @@ export default function FlagshipWriteEditController() {
     if (!workReentryRequired.current) return;
     reopenedEarlierRef.current = null;
     setReopenedEarlierId(null);
+    setReturnOffer(null);
     setEditorialThread(null);
     setHeldApplicationThread(null);
     setEditorialLivingWorkId(null);
@@ -771,6 +774,7 @@ export default function FlagshipWriteEditController() {
       // Clear all former Work context before lifting the presentation fence.
       reopenedEarlierRef.current = null;
       setReopenedEarlierId(null);
+      setReturnOffer(null);
       setEditorialThread(null);
       setHeldApplicationThread(null);
       setEditorialLivingWorkId(null);
@@ -1278,6 +1282,8 @@ export default function FlagshipWriteEditController() {
       return false;
     }
     reopenedEarlierRef.current = reopened ? thread.threadId : null;
+    /* A conversation is open now: the offer has done its work, or the writer chose another. */
+    setReturnOffer(null);
     setReopenedEarlierId(reopened ? thread.threadId : null);
     if (reopened) setSelectedPassage(null);
     if (returnBinding && (returnBinding.text !== live || returnBinding.source === 'active_application')) {
@@ -1352,11 +1358,29 @@ export default function FlagshipWriteEditController() {
         }
         return;
       }
-      // Return exists to keep an applied edit undoable (f0b2a6001). Without
-      // one, reopening the place must not reopen the old conversation.
+      /* The chapter's conversations, read once on return, so the earlier ones are listed under More from the first
+         act and not only after a new passage is chosen (walk 2026-12-06: the list was empty after a return).
+         Read-only: no MAIA call, nothing opened. */
+      const sectionAtRead = candidate.sectionId;
+      const listing = discoverEditorialRelationships(sectionAtRead);
+      // Return exists to keep an applied edit undoable (f0b2a6001, #2048). With one, it opens as before.
       const app = out.thread.application;
-      if (!app || app.undone || !app.canUndo) return;
-      bindEditorialThread(out.thread);
+      const undoable = Boolean(app && !app.undone && app.canUndo);
+      if (undoable) bindEditorialThread(out.thread);
+      void listing.then((found) => {
+        if (cancelled || !found.ok
+          || activeA2ScopeRef.current !== scopeAtRead
+          || a2AsyncGenerationRef.current !== generationAtRead
+          || a2RelationshipIdRef.current !== candidate.relationshipId
+          || workReentryRequired.current) return;
+        const bodyNow = writingRef.current?.bodyOf(sectionAtRead);
+        if (typeof bodyNow === 'string') {
+          setEarlierConversations({ sectionId: sectionAtRead, items: earlierConversationsOffPage(found.relationships, bodyNow) });
+        }
+        /* ⭐ Unit 2 (founder 2026-12-06): without an undoable edit the conversation is no longer dropped. It is
+           OFFERED. ⛔ Never opened here: #2048 stands, and opening is the writer's click. */
+        if (!undoable) setReturnOffer(returnOfferFor(found.relationships, out.thread.threadId, sectionAtRead));
+      });
     });
 
     return () => { cancelled = true; };
@@ -2618,8 +2642,8 @@ export default function FlagshipWriteEditController() {
   const reopenEarlierConversation = useCallback(async (threadId: string) => {
     if (!currentWorkGesture() || !focusId || workReentryRequired.current || !scopedA2Relationship
       || editorialBusy || adoptionBusy || memberVersionBusy
-      || earlierConversations?.sectionId !== focusId
-      || !earlierConversations.items.some((c) => c.threadId === threadId)) return;
+      /* Only a conversation the Studio listed or offered here, opened by the writer's click. */
+      || !writerMayOpen(threadId, focusId, earlierConversations, returnOffer)) return;
     const scopeAtRequest = editorialActScopeRef.current;
     const relationshipId = scopedA2Relationship.id;
     const out = await readBoundEditorialThread(threadId, focusId, relationshipId);
@@ -2630,7 +2654,7 @@ export default function FlagshipWriteEditController() {
       return;
     }
     bindEditorialThread(out.thread, { reopenedEarlier: true });
-  }, [focusId, scopedA2Relationship, editorialBusy, adoptionBusy, memberVersionBusy, earlierConversations,
+  }, [focusId, scopedA2Relationship, editorialBusy, adoptionBusy, memberVersionBusy, earlierConversations, returnOffer,
     bindEditorialThread, currentLivingWorkScope, workGestureEpoch]);
 
   /* The writer sets this passage's conversation aside. It stays saved and
@@ -3070,7 +3094,9 @@ export default function FlagshipWriteEditController() {
             onChoosePassage={chooseOwnPassage}
             onStartFreshConversation={startFreshConversation}
             earlierConversations={earlierConversations?.sectionId === focusId
-              ? earlierConversations.items.filter((c) => c.threadId !== scopedEditorialThread?.threadId) : []}
+              ? stillOffPage(earlierConversations.items, writingRef.current?.bodyOf(focusId) ?? focusSection?.body ?? '')
+                .filter((c) => c.threadId !== scopedEditorialThread?.threadId) : []}
+            returnOffer={returnOffer?.sectionId === focusId && !scopedEditorialThread ? returnOffer : null}
             onReopenEarlierConversation={reopenEarlierConversation}
             reopenedEarlier={reopenedEarlierId !== null && reopenedEarlierId === scopedEditorialThread?.threadId}
             onChooseRelationship={(threadId) => void chooseRelationship(threadId)}
