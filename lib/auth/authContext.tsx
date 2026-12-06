@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useState, useEffect, ReactNode, useMemo, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
+import { clearLivingBookmarks } from '@/lib/writersStudio/livingBookmark';
 
 interface User {
   id: string;
@@ -156,6 +157,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signOut = () => {
     setUser(null);
     localStorage.removeItem('beta_user');
+    clearLivingBookmarks();
     router.push('/');
   };
 
