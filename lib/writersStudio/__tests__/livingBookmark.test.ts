@@ -95,6 +95,15 @@ describe('the Living Bookmark (Unit 3, founder 2026-12-06)', () => {
     expect(s.length).toBe(0);
   });
 
+  it('after sign-out, the next sign-in in the same page keeps bookmarks again (re-review 2026-12-06)', () => {
+    const m = fresh();
+    const s = memoryStorage();
+    m.clearLivingBookmarks(s);
+    expect(m.saveLivingBookmark('m1', 'w1', 's1', place, T0, s)).toBe(false);
+    s.setItem('beta_user', '{"id":"m2"}');   // a sign-in, or a repaired session, writes the sign-in record
+    expect(m.saveLivingBookmark('m2', 'w1', 's1', place, T0, s)).toBe(true);
+  });
+
   it('ignores a damaged entry and survives a storage that throws', () => {
     const s = memoryStorage({ [bookmarkKey('m1', 'w1', 's1')]: '{not json' });
     expect(loadLivingBookmark('m1', 'w1', 's1', T0, s)).toBeNull();

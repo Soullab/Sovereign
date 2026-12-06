@@ -50,8 +50,22 @@ export const BOOKMARK_MAX_PER_ACCOUNT = 50;
 const SEP = '|';
 
 /** Set by sign-out. The page's own leave handlers run AFTER sign-out clears (pagehide, unmount), and must not write a
-    bookmark back (review 2026-12-06). Holds for the rest of this document; a new page load starts fresh. */
-let signedOutHere = false;
+    bookmark back (review 2026-12-06). Every sign-out removes the sign-in record (`beta_user`) before it clears, and every
+    sign-in or repaired session writes it again, so saving resumes only once an account has signed in since: a sign-out
+    followed by a sign-in in the same page, or a repaired session, keeps its bookmarks (re-review 2026-12-06). */
+let pausedBySignOut = false;
+const SIGN_IN_RECORD = 'beta_user';
+
+function signedInSinceSignOut(storage: BookmarkStorage): boolean {
+  if (!pausedBySignOut) return true;
+  try {
+    if (!storage.getItem(SIGN_IN_RECORD)) return false;
+  } catch {
+    return false;
+  }
+  pausedBySignOut = false;
+  return true;
+}
 
 function browserStorage(): BookmarkStorage | null {
   try {
@@ -111,7 +125,8 @@ export function saveLivingBookmark(
   place: { caretStart: number; caretEnd: number; scrollTop: number; bodyLength: number; draftRevision?: number | null },
   now: number = Date.now(), storage: BookmarkStorage | null = browserStorage(),
 ): boolean {
-  if (signedOutHere || !storage || !usableId(memberId) || !usableId(manuscriptId) || !usableId(sectionId)) return false;
+  if (!storage || !usableId(memberId) || !usableId(manuscriptId) || !usableId(sectionId)) return false;
+  if (!signedInSinceSignOut(storage)) return false;
   if (!count(place.caretStart) || !count(place.caretEnd) || !count(place.scrollTop) || !count(place.bodyLength)) return false;
   const kept: LivingBookmark = {
     caretStart: Math.floor(place.caretStart), caretEnd: Math.floor(place.caretEnd),
@@ -178,7 +193,7 @@ export function bookmarkRestorePlan(
 
 /** Sign-out: every account's bookmarks leave this device. */
 export function clearLivingBookmarks(storage: BookmarkStorage | null = browserStorage()): void {
-  signedOutHere = true;
+  pausedBySignOut = true;
   if (!storage) return;
   try {
     for (const k of allKeys(storage)) storage.removeItem(k);
