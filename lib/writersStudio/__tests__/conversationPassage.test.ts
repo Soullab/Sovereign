@@ -219,12 +219,13 @@ describe('the place is unconfirmed because the text around the passage changed',
       const src = read('app/dev/writers-studio-pc3-live/EditorialDancePanel.tsx');
       expect(src).toContain('{applied && placeUnconfirmedNow ? (');
       expect(src).toContain('data-stage-place-unconfirmed');
-      expect(src).toMatch(/disabled=\{props\.busy \|\| Boolean\(stageUsing\) \|\| !props\.onUseVersion \|\| postureBlocksEditorial \|\| placeUnconfirmedNow\}/);
+      /* Merged with #2550 (2026-12-06): the same expression also turns it off in a reopened earlier conversation. */
+      expect(src).toContain('disabled={props.busy || Boolean(stageUsing) || !props.onUseVersion || postureBlocksEditorial || placeUnconfirmedNow || props.reopenedEarlier === true}');
       expect(src).toContain("application.placeUnconfirmed === true && application.atItsPlace !== true");
     });
     it('"Change it" asks for another version, which cannot be offered in this state, so it is disabled too', () => {
       const src = read('app/dev/writers-studio-pc3-live/EditorialDancePanel.tsx');
-      expect(src).toContain('data-stage-change disabled={props.busy || props.revisionsPaused || placeUnconfirmedNow}');
+      expect(src).toContain('data-stage-change disabled={props.busy || props.revisionsPaused || placeUnconfirmedNow || props.reopenedEarlier === true}');
       /* ⛔ Talking and "Keep mine" stay open: the conversation is the writer's to continue. */
       expect(src).toContain('data-stage-talk disabled={props.busy}');
       expect(src).toContain('data-stage-keep disabled={props.busy}');
