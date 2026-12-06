@@ -96,9 +96,10 @@
   "keyword_match_semantics": "A path matches a keyword when one of its tokens equals the keyword. Tokens split the path on '/', '-', '_', '.', whitespace and lower-to-upper camelCase boundaries, compared lower-case.",
   "custody_app": {
     "note": "The custody GitHub App's bot identity, read by the post-admission verifier from the base branch (review of #2574, item 6), never from a repository variable. Null until the founder registers the App under a founder-only owner account and records its bot login and immutable user id here through a Class A change. While null, every Class A merge is recorded as an exception (CUSTODY_APP_UNCONFIGURED).",
-    "app_slug": null,
-    "bot_login": null,
-    "bot_user_id": null
+    "app_slug": "soullab-canonical-custody",
+    "bot_login": "soullab-canonical-custody[bot]",
+    "bot_user_id": 365647779,
+    "registered": "Founder registered the App on 2026-12-06 under the founder's account @Soullab (GitHub App ID 6086877, installed on Soullab/Sovereign only: checks and contents read/write, pull requests and metadata read). bot_user_id is the bot account's immutable user id (GitHub users API), distinct from the App ID; the App ID is what canonical-custody required-check pinning uses. Folded into the A7 bootstrap admission (#2585) by founder ruling so that no admission is verified against a base without it."
   },
   "codeowners_class_a_section": "CLASS A",
   "excluded": {

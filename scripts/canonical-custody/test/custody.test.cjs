@@ -60,11 +60,13 @@ test('CC-01 · states §C4 declares lawful are not refused (P22, P23)', () => {
   }
 });
 
-test('#2574 review 4 · B5 pre-flight: `custody.cjs readiness` refuses the shipped candidate-only base', () => {
+// Before A7 this asserted NOT READY on the candidate-only base; that case is now held at the
+// library level by RD1 against the frozen custodians.candidate-shipped.json.
+test('#2574 review 4 · B5 pre-flight · A7: `custody.cjs readiness` reports READY on the activated base', () => {
   const { spawnSync } = require('child_process');
   const r = spawnSync(process.execPath, [path.resolve(__dirname, '..', 'custody.cjs'), 'readiness'], { encoding: 'utf8', env: { PATH: process.env.PATH } });
-  assert.strictEqual(r.status, 1);
-  assert.match(r.stdout, /NOT READY \(NO_ACTIVE_CUSTODIAN\)/);
+  assert.strictEqual(r.status, 0);
+  assert.match(r.stdout, /readiness: READY\./);
 });
 
 test('#2574 review 2 · census rules: ruling 3 stays closed, priority server code proposed, docs unchanged', () => {
