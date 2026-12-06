@@ -138,6 +138,19 @@ function baseStarters(request: ProAskRequest, mode: ProAskMode, personal: boolea
 }
 
 /** The conversation about one subject: the thread, the ways in, and the box to ask. */
+/**
+ * The always-visible disclosure (founder decision 2026-12-06: kept visible, never folded).
+ * It must stay true for every option the member can turn on: other systems' facts and,
+ * by the member's choice, what they keep with MAIA, are named when they are sent.
+ */
+export function readsLine({ readsWhose, allSystems, withMe }: { readsWhose: string; allSystems: boolean; withMe: boolean }): string {
+  const facts = allSystems
+    ? 'this section’s calculated facts and those of the other systems (progressions, Four Pillars, Maya count)'
+    : 'only this section’s calculated facts';
+  const memory = withMe ? ' Because you turned it on, she also reads what you keep with her.' : '';
+  return `MAIA is an AI, not the astrologer. She reads ${readsWhose}: ${facts}, not names or birth details.${memory}`;
+}
+
 export function ProAskMaiaConversation({ request, readsWhose, mode = 'ask', stage = false }: {
   request: ProAskRequest;
   readsWhose: string;
@@ -359,7 +372,7 @@ export function ProAskMaiaConversation({ request, readsWhose, mode = 'ask', stag
           with its switch). The longer explanation is one tap away, never removed. */}
       <div className={styles.aboutLine}>
         <span className={styles.note}>
-          MAIA is an AI, not the astrologer. She reads {readsWhose}: only this section’s calculated facts, not names or birth details.
+          {readsLine({ readsWhose, allSystems: stage && natal && whole, withMe })}
         </span>
         <label className={styles.check}>
           <input type="checkbox" role="switch" checked={keep} disabled={status === 'asking'} onChange={(e) => void changeKeep(e.target.checked)} />
