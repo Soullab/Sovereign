@@ -55,6 +55,7 @@ const EXPECTED_ROUTES = [
   '/api/astrology/pro/ephemeris',
   '/api/astrology/pro/my-chart',
   '/api/astrology/pro/place',
+  '/api/astrology/pro/readings',
   '/api/astrology/pro/sky',
   '/api/astrology/pro/systems',
 ].sort();
