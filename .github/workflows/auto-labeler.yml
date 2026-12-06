@@ -23,11 +23,28 @@ jobs:
       contents: read
       pull-requests: write
     steps:
+      # cae-classification-v1 (CAE-01 E2 §C1): one classification vocabulary for all three
+      # layers. This step only reads the contract file and its reader; behaviour is unchanged.
+      - name: Check out the classification contract
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            docs/canon/CANONICAL_ADMISSION_CLASSIFICATION_CONTRACT.json
+            scripts/canonical-custody/lib/contract.cjs
+          sparse-checkout-cone-mode: false
       - name: Auto-label based on file paths
         uses: actions/github-script@v7
         with:
           script: |
             const pr = context.payload.pull_request;
+
+            // One vocabulary (cae-classification-v1): every path list below is read from
+            // docs/canon/CANONICAL_ADMISSION_CLASSIFICATION_CONTRACT.json via
+            // scripts/canonical-custody/lib/contract.cjs. A contract that cannot be read fails.
+            const fs = require('fs');
+            const K = require(`${process.env.GITHUB_WORKSPACE}/scripts/canonical-custody/lib/contract.cjs`);
+            const vocab = K.consumerVocabulary(K.parseContract(fs.readFileSync(`${process.env.GITHUB_WORKSPACE}/${K.CONTRACT_PATH}`, 'utf8')));
 
             // Get changed files
             const { data: files } = await github.rest.pulls.listFiles({
@@ -45,18 +62,10 @@ jobs:
             // CLASS A — SACRED BOUNDARIES
             // ═══════════════════════════════════════════════════════════════
 
-            // Class A = safety/consent/sovereignty ENFORCEMENT code only.
-            // Governance *documentation* is not auto-elevated to Class A; it is
-            // classified by the actual risk of the change (docs edits default to
-            // Class C, or Class B if structural). Keeps process/doc improvements
-            // off the heaviest governance path. See covenant-gates.yml sacredPaths.
-            const classAPaths = [
-              'lib/safety/',
-              'lib/memory/',
-              'lib/consciousness/',
-              'lib/session/',
-              'app/api/session/'
-            ];
+            // Class A floor from the contract (E2 §C3 + ruling 3, #1913 issuecomment-7451646766).
+            // Governance *documentation* is still classified by the actual risk of the change;
+            // only the admission files themselves are on the floor.
+            const classAPaths = vocab.classA;
 
             if (changedPaths.some(p => classAPaths.some(sacred => p.startsWith(sacred)))) {
               labelsToAdd.add('class-a');
@@ -69,13 +78,7 @@ jobs:
             // CLASS B — STRUCTURAL RISK
             // ═══════════════════════════════════════════════════════════════
 
-            const classBPaths = [
-              'database/migrations/',
-              'lib/auth/',
-              'app/api/auth/',
-              '.github/workflows/',
-              'scripts/deploy'
-            ];
+            const classBPaths = vocab.classB;
 
             if (changedPaths.some(p => classBPaths.some(risky => p.startsWith(risky)))) {
               if (!labelsToAdd.has('class-a')) {
@@ -88,12 +91,7 @@ jobs:
             // FRONTIER-DEPENDENT
             // ═══════════════════════════════════════════════════════════════
 
-            const frontierFiles = [
-              'lib/ai/ClaudeService.ts',
-              'lib/ai/modelService.ts',
-              'lib/sovereign/maiaService.ts',
-              'lib/ai/providers/'
-            ];
+            const frontierFiles = vocab.frontier;
 
             if (changedPaths.some(p => frontierFiles.some(f => p.includes(f) || p.startsWith(f)))) {
               labelsToAdd.add('frontier-dependent');
