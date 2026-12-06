@@ -17,53 +17,45 @@ import { NextRequest, NextResponse } from 'next/server';
 import { isOversize, validateReadingDoc } from '@/lib/astrology/proReading';
 import { deleteReading, getReading, saveReading } from '@/lib/astrology/proReadingStore';
 import { isSavedChartId } from '@/lib/astrology/proSavedCharts';
+import { createCalculatorObjectReader, type CalculatorFailure } from '@/lib/astrology/calculatorRequests';
 import { PRO_RESPONSE_HEADERS, proError, proOwnerStillCurrent, resolveProOwner } from '@/lib/astrology/proRouteAccess';
 
 /** Well above the largest valid reading (60,000 characters), so only abuse reaches it. */
 const MAX_BODY_BYTES = 400_000;
 
-type Body = { ok: true; text: string } | { ok: false; response: NextResponse };
-
 /**
- * Read the request body with the byte limit enforced while it streams. A
- * declared Content-Length is only a hint: a body with no length (chunked) or a
- * false one is still stopped at MAX_BODY_BYTES, never buffered whole first.
- * A malformed length is refused rather than skipped. Bytes, not characters,
- * are counted, and the text must be valid UTF-8.
+ * The body is read by the same governed reader as the astrology calculators
+ * (lib/astrology/calculatorRequests.ts): bytes are counted as they stream, so
+ * a chunked body or a false Content-Length is stopped at the limit rather than
+ * buffered whole; a read that stalls is answered at the 5-second deadline
+ * without waiting for the transport to cooperate; a client that disconnects
+ * stops the read; only a few bodies are read at once per process; the buffer
+ * is zeroed afterwards; and the text must be valid UTF-8 JSON. This route has
+ * its own instance, with its own ceiling and slots, so the calculators' reader
+ * is never widened or shared.
  */
-async function readCappedBody(request: NextRequest): Promise<Body> {
-  const header = request.headers.get('content-length');
-  if (header !== null) {
-    if (!/^\d+$/.test(header.trim())) return { ok: false, response: proError(400, 'invalid_request') };
-    if (Number(header.trim()) > MAX_BODY_BYTES) return { ok: false, response: proError(413, 'reading_too_large') };
+const READER_SYMBOL = Symbol.for('soullab.astrology.proReadingBodyReader.v1');
+function readReadingBody(request: Request) {
+  const registry = globalThis as typeof globalThis & Record<symbol, ReturnType<typeof createCalculatorObjectReader> | undefined>;
+  const reader = registry[READER_SYMBOL] ??
+    (registry[READER_SYMBOL] = createCalculatorObjectReader({
+      schedule: (callback, milliseconds) => setTimeout(callback, milliseconds),
+      clear: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+      maxBodyCeiling: MAX_BODY_BYTES,
+    }));
+  return reader(request, MAX_BODY_BYTES);
+}
+
+/** The reader's refusals, in this route's own words; no reader code reaches the browser. */
+function bodyRefusal(failure: CalculatorFailure): NextResponse {
+  if (failure.status === 413) return proError(413, 'reading_too_large');
+  if (failure.status === 408) return proError(408, 'reading_body_timeout');
+  if (failure.status === 429) {
+    const res = proError(429, 'reading_busy');
+    res.headers.set('Retry-After', String(failure.retryAfter ?? 1));
+    return res;
   }
-  const reader = request.body?.getReader();
-  if (!reader) return { ok: false, response: proError(400, 'invalid_request') };
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  try {
-    for (;;) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      if (!value) continue;
-      total += value.byteLength;
-      if (total > MAX_BODY_BYTES) {
-        await reader.cancel().catch(() => undefined);
-        return { ok: false, response: proError(413, 'reading_too_large') };
-      }
-      chunks.push(value);
-    }
-  } catch {
-    return { ok: false, response: proError(400, 'invalid_request') };
-  }
-  const bytes = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
-  try {
-    return { ok: true, text: new TextDecoder('utf-8', { fatal: true }).decode(bytes) };
-  } catch {
-    return { ok: false, response: proError(400, 'invalid_request') };
-  }
+  return proError(400, 'invalid_request');
 }
 
 type Chart = { ok: true; chartId: string | null } | { ok: false; response: NextResponse };
@@ -103,16 +95,15 @@ export async function PUT(request: NextRequest) {
   const owner = await resolveProOwner(request, true);
   if (!owner.ok) return owner.response;
 
-  const raw = await readCappedBody(request);
-  if (!raw.ok) return raw.response;
-  let body: unknown;
-  try {
-    body = JSON.parse(raw.text);
-  } catch {
-    return proError(400, 'invalid_request');
+  // A declared length over the limit is refused before any byte is read. The
+  // declared length is never trusted otherwise: the reader counts real bytes.
+  const declared = request.headers.get('content-length');
+  if (declared !== null && /^\d+$/.test(declared.trim()) && Number(declared.trim()) > MAX_BODY_BYTES) {
+    return proError(413, 'reading_too_large');
   }
-  if (!body || typeof body !== 'object' || Array.isArray(body)) return proError(400, 'invalid_request');
-  const input = body as Record<string, unknown>;
+  const body = await readReadingBody(request);
+  if (!body.ok) return bodyRefusal(body);
+  const input = body.value;
   // Exactly these fields: an owner, a member id or anything else is refused, never read.
   if (Object.keys(input).sort().join(',') !== 'chart,doc,expectedVersion') return proError(400, 'unexpected_field');
 

@@ -231,10 +231,14 @@ describe('readings — delete re-checks the session like read and write', () => 
 describe('readings — READING-DESK-01a: the body limit holds while the body streams', () => {
   const MB = 1024 * 1024;
   /** A body with no Content-Length (chunked), counting how much the route pulled. */
-  function streamed(totalBytes: number, chunk = 64 * 1024, headers: Record<string, string> = {}) {
+  function streamed(totalBytes: number, chunk = 64 * 1024, headers: Record<string, string> = {},
+    opts: { stall?: boolean; signal?: AbortSignal } = {}) {
     let sent = 0;
+    let cancelled = false;
     const body = new ReadableStream<Uint8Array>({
+      cancel() { cancelled = true; },
       pull(controller) {
+        if (opts.stall) return new Promise<void>(() => {}); // a client that sends nothing more
         if (sent >= totalBytes) { controller.close(); return; }
         const size = Math.min(chunk, totalBytes - sent);
         sent += size;
@@ -246,8 +250,9 @@ describe('readings — READING-DESK-01a: the body limit holds while the body str
       headers: { host: 'soullab.life', origin: 'https://soullab.life', 'sec-fetch-site': 'same-origin', 'content-type': 'application/json', ...headers },
       body,
       duplex: 'half',
+      signal: opts.signal,
     } as never);
-    return { request, pulled: () => sent };
+    return { request, pulled: () => sent, cancelled: () => cancelled };
   }
 
   it('stops a chunked body at the limit instead of buffering it whole', async () => {
@@ -258,11 +263,12 @@ describe('readings — READING-DESK-01a: the body limit holds while the body str
     expect(calls).toHaveLength(0);
   });
 
-  it('refuses a malformed Content-Length rather than skipping the check', async () => {
+  it('never trusts a malformed Content-Length: the real bytes decide', async () => {
     const calls = database({ chartOwner: A });
-    for (const value of ['abc', '-1', '1e9', '12 34']) {
-      const { request } = streamed(10, 10, { 'content-length': value });
-      expect((await PUT(request)).status).toBe(400);
+    for (const value of ['abc', '-1', '1e9']) {
+      const { request, pulled } = streamed(20 * MB, 64 * 1024, { 'content-length': value });
+      expect((await PUT(request)).status).toBe(413);
+      expect(pulled()).toBeLessThan(1 * MB);
     }
     expect(calls).toHaveLength(0);
   });
@@ -338,5 +344,60 @@ describe('readings — READING-DESK-01a: a chart deleted during the save is gone
       return { rows: [] };
     }) as never);
     expect((await put({ chart: CHART, doc: goodDoc, expectedVersion: null })).status).toBe(503);
+  });
+});
+
+describe('readings — READING-DESK-01a: a slow, abandoned or crowded body cannot hold the route', () => {
+  beforeEach(() => { jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] }); });
+  afterEach(async () => { await jest.runOnlyPendingTimersAsync(); jest.useRealTimers(); });
+
+  function stalled(signal?: AbortSignal) {
+    let cancelled = false;
+    const body = new ReadableStream<Uint8Array>({ cancel() { cancelled = true; }, pull() { return new Promise<void>(() => {}); } });
+    const request = new NextRequest('https://soullab.life/api/astrology/pro/readings', {
+      method: 'PUT',
+      headers: { host: 'soullab.life', origin: 'https://soullab.life', 'sec-fetch-site': 'same-origin', 'content-type': 'application/json' },
+      body, duplex: 'half', signal,
+    } as never);
+    return { request, cancelled: () => cancelled };
+  }
+
+  it('answers a body that stops arriving at the read deadline, and cancels it', async () => {
+    const calls = database({ chartOwner: A });
+    const { request, cancelled } = stalled();
+    const pending = PUT(request);
+    await jest.advanceTimersByTimeAsync(5_001);
+    const res = await pending;
+    expect(res.status).toBe(408);
+    expect(await res.json()).toEqual({ error: 'reading_body_timeout' });
+    expect(cancelled()).toBe(true);
+    expect(calls).toHaveLength(0);
+  });
+
+  it('stops reading when the astrologer’s browser goes away', async () => {
+    const calls = database({ chartOwner: A });
+    const controller = new AbortController();
+    const { request, cancelled } = stalled(controller.signal);
+    const pending = PUT(request);
+    await jest.advanceTimersByTimeAsync(10);
+    controller.abort();
+    const res = await pending;
+    expect(res.status).toBe(400);
+    expect(cancelled()).toBe(true);
+    expect(calls).toHaveLength(0);
+  });
+
+  it('reads only a few bodies at once, refuses the next with Retry-After, and frees the slots afterwards', async () => {
+    database({ chartOwner: A });
+    const held = Array.from({ length: 4 }, () => PUT(stalled().request));
+    await jest.advanceTimersByTimeAsync(10);
+    const busy = await PUT(stalled().request);
+    expect(busy.status).toBe(429);
+    expect(busy.headers.get('retry-after')).toBe('1');
+    await jest.advanceTimersByTimeAsync(5_001);
+    expect((await Promise.all(held)).map((r) => r.status)).toEqual([408, 408, 408, 408]);
+    // The stalled reads were cancelled and released: an ordinary save goes through.
+    jest.useRealTimers();
+    expect((await put({ chart: CHART, doc: goodDoc, expectedVersion: null })).status).toBe(200);
   });
 });
