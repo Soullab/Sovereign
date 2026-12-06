@@ -1,8 +1,10 @@
 ---
-room: Sign-out (House account menu, Studio account menu and /signout)
-human_activity: a member signing out of Soullab on this device
+room: Sign-out and account closing (House account menu, Studio account menu and page, /signout, account settings)
+human_activity: a member signing out of Soullab on this device, or closing their account
 surfaces:
   - app/house/AccountMenu.tsx
+  - app/studio/account/page.tsx
+  - components/account/AccountSettings.tsx
   - components/studio/AccountPopover.tsx
   - app/signout/page.tsx
 change_class: structural
@@ -13,6 +15,8 @@ principles:
 reference_surfaces:
   - app/house/AccountMenu.tsx — the House rail's account menu (Settings, Security, Sign out): the account menu members reach
   - components/studio/AccountPopover.tsx — the existing Studio account menu and its sign-out step
+  - app/studio/account/page.tsx — the Studio account page and its sign-out button
+  - components/account/AccountSettings.tsx — account settings (at /account/settings); the clear runs only after the server confirms the account is closed
   - app/signout/page.tsx — the existing sign-out page
   - lib/writersStudio/livingBookmark.ts — what is cleared and why (PR #2577, Unit 3 of WS-CONTINUOUS-EDITORIAL-01)
 shared_with_house: sign-out clears this device's member state through the same helpers everywhere
@@ -21,7 +25,7 @@ distinct_to_room: none; this contract adds no experience to any of these surface
 
 # Sign-out — Structural Experience Contract (Living Bookmark clearing)
 
-This contract places the House account menu, the Studio account menu and the `/signout` page under the design canon for one structural change. The founder authorized it on 2026-12-06, and added the House account menu the same day after review found the Studio account menu is not mounted.
+This contract places the House account menu, the Studio account menu and page, the `/signout` page and account settings' account closing under the design canon for one structural change. The founder authorized it on 2026-12-06. The same day the founder added the House account menu (the Studio account menu is not mounted), then the Studio account page's sign-out and account closing in account settings (security review).
 
 Each surface already removes its own sign-in keys when a member signs out. Each now also calls `clearLivingBookmarks()`, so the Writer's Studio's cursor and scroll positions leave the device at sign-out, as they already do through the shared sign-out helpers.
 
