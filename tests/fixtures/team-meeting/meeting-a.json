@@ -1,0 +1,16 @@
+{
+  "meetingId": "mtg-a-0001",
+  "teamId": "team-a",
+  "agreementVersion": "h1-synthetic-v1",
+  "generation": 1,
+  "participants": [
+    { "id": "a-ada",  "displayName": "Ada Quill",  "role": "vision and direction", "isHost": true },
+    { "id": "a-bram", "displayName": "Bram Holt",  "role": "creative direction",   "isHost": false },
+    { "id": "a-cleo", "displayName": "Cleo Marsh", "role": "production",           "isHost": false },
+    { "id": "a-dov",  "displayName": "Dov Reyes",  "role": "systems and strategy", "isHost": false }
+  ],
+  "materials": [
+    { "id": "mat-a-brief", "title": "Harbor Lantern campaign brief (synthetic)", "text": "TEAM-A-ONLY The Harbor Lantern campaign launches in spring with three short films." },
+    { "id": "mat-a-status", "title": "Readiness note (synthetic)", "text": "TEAM-A-ONLY The booking feature is designed, not live. Do not describe it as available." }
+  ]
+}
