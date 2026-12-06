@@ -8,7 +8,11 @@
  * and one MAIA dock follows whatever is open. Nothing is a long page to scroll.
  *
  * No billing, client records, developmental scoring, auto-interpretation,
- * persistence of member notes, or MAIA runtime modifications.
+ * persistence of member notes, or MAIA runtime modifications. One exception,
+ * founder ruling 2026-12-06 (R1, #1893): the astrologer's own reading text
+ * ("My reading" under Readings) may be kept, encrypted and owner-private, and
+ * only when they press Save. "My notes" stays unsaved. The reading is never
+ * sent to MAIA.
  *
  * Chart loading is an explicit member act. A dedicated owner-scoped server
  * route resolves the verified session and approved birth data privately; no
@@ -38,6 +42,9 @@ import ProComparePanel from './ProComparePanel';
 import ProDerivedPanel from './ProDerivedPanel';
 import ProSystemsPanel, { newSystemsWork, type SystemsWork } from './ProSystemsPanel';
 import { PanelMemoryProvider } from './panelMemory';
+import { ReadingDraftProvider } from './readingDraft';
+import ProMyReadingPanel from './ProMyReadingPanel';
+import { buildChartFacts } from '@/lib/astrology/proReading';
 import { askKey } from './ProAskMaiaPanel';
 import ProMaiaStage, { maiaSubjectInHand } from './ProMaiaDock';
 import { MaiaDockProvider, useMaiaDock, useMaiaSubject } from './maiaDock';
@@ -285,6 +292,13 @@ function Cockpit({ verifiedSessionMemberId, helpEnabled }: { verifiedSessionMemb
     return () => controller.abort();
   }, []);
 
+  // True while the reading draft holds unsaved changes (kept current by ReadingDraftProvider).
+  const readingDirty = useRef(false);
+  /** Before the astrologer leaves a chart: unsaved reading changes are not dropped without asking. */
+  function leaveReadingOk(): boolean {
+    return !readingDirty.current || window.confirm('You have unsaved changes to your reading. Leave without saving?');
+  }
+
   function closePrivateChart(reason: 'idle' | 'signed-out' | 'unavailable' = 'idle') {
     // Invalidate any in-flight reply before changing the visible subject.
     chartRequestEpoch.current += 1;
@@ -386,6 +400,7 @@ function Cockpit({ verifiedSessionMemberId, helpEnabled }: { verifiedSessionMemb
 
   async function loadMyChart() {
     if (chartStatus === 'loading') return;
+    if (!leaveReadingOk()) return;
     const epoch = ++chartRequestEpoch.current;
     pendingShareEpoch.current += 1;
     setChartError(null);
@@ -453,6 +468,7 @@ function Cockpit({ verifiedSessionMemberId, helpEnabled }: { verifiedSessionMemb
 
   async function loadSavedChart(saved: SavedChartSummary) {
     if (chartStatus === 'loading') return;
+    if (!leaveReadingOk()) return;
     const epoch = ++chartRequestEpoch.current;
     pendingShareEpoch.current += 1;
     setChartError(null);
@@ -518,6 +534,10 @@ function Cockpit({ verifiedSessionMemberId, helpEnabled }: { verifiedSessionMemb
   // The same chart with its aspects found under the astrologer's orbs.
   const orbChart = useMemo(() => privateChart ? withOrbSettings(privateChart, orbSettings) : null, [privateChart, orbSettings]);
   const bodies = useMemo(() => privateChart ? chartBodies(privateChart) : [], [privateChart]);
+  // The calculated facts My reading checks its evidence against: the chart as shown, aspects under the astrologer's orbs.
+  const readingFacts = useMemo(
+    () => privateChart ? buildChartFacts(privateChart, (orbChart ?? privateChart).aspects || []) : null,
+    [privateChart, orbChart]);
   const selected = bodies.find((body) => body.name === focusedBody) || bodies[0] || null;
   const relationships = useMemo(
     () => orbChart && selected ? selectedRelationships(orbChart, selected.name).filter(
@@ -729,6 +749,8 @@ function Cockpit({ verifiedSessionMemberId, helpEnabled }: { verifiedSessionMemb
           calculateNow={mayanLink === 'calculate'} onCalculated={() => setMayanLink(null)} /> },
     ] },
     { id: 'readings', label: 'Readings', icon: BookOpen, tabs: [
+      { id: 'mine', label: 'My reading',
+        render: () => <ProMyReadingPanel chartLabel={chartLabel} facts={readingFacts} /> },
       { id: 'deep', label: 'Deep reading',
         render: () => <ProDeepReadingPanel subject={subjectId} houseSystem={houseSystem} readsWhose={readsWhose} /> },
       { id: 'portrait', label: 'Soul Portrait', view: 'soul-portrait', withoutChart: true,
@@ -821,6 +843,7 @@ function Cockpit({ verifiedSessionMemberId, helpEnabled }: { verifiedSessionMemb
 
   return (
     <PanelMemoryProvider scope={panelScope}>
+        <ReadingDraftProvider scope={memberId && sourceRevision ? `${memberId}|${sourceRevision}` : null} subject={subjectId} dirtyRef={readingDirty}>
     <main className={`${styles.studio} ${cockpit.cockpit}`} id="astrology-pro-preview">
       <header className={cockpit.statusBar}>
         <Link href="/astrology" className={cockpit.brand} aria-label="Return to Soullab Astrology">
@@ -836,6 +859,7 @@ function Cockpit({ verifiedSessionMemberId, helpEnabled }: { verifiedSessionMemb
               onChange={(event) => {
                 const next = event.target.value as ProHouseSystem;
                 if (next === houseSystem) return;
+                if (!leaveReadingOk()) return;
                 closePrivateChart();
                 setHouseSystem(next);
                 setChartError(null);
@@ -861,7 +885,7 @@ function Cockpit({ verifiedSessionMemberId, helpEnabled }: { verifiedSessionMemb
                   <Send size={15} aria-hidden="true" /> Share with client
                 </button>
               )}
-              <button type="button" className={cockpit.quiet} onClick={() => closePrivateChart()}>Close chart</button>
+              <button type="button" className={cockpit.quiet} onClick={() => { if (leaveReadingOk()) closePrivateChart(); }}>Close chart</button>
             </>
           )}
         </div>
@@ -992,7 +1016,7 @@ function Cockpit({ verifiedSessionMemberId, helpEnabled }: { verifiedSessionMemb
             <div className={cockpit.invitation} role="status" aria-live="polite">
               <h2>Verifying private chart access…</h2>
               <p>Your chart and notes are hidden until your member session and saved chart revision have been checked.</p>
-              <button className={cockpit.quiet} onClick={() => closePrivateChart()}>Close chart</button>
+              <button className={cockpit.quiet} onClick={() => { if (leaveReadingOk()) closePrivateChart(); }}>Close chart</button>
             </div>
           ) : (
             <div className={cockpit.invitation}>
@@ -1115,6 +1139,7 @@ function Cockpit({ verifiedSessionMemberId, helpEnabled }: { verifiedSessionMemb
         </div>
       </div>
     </main>
+    </ReadingDraftProvider>
     </PanelMemoryProvider>
   );
 }
