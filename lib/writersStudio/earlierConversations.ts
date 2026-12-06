@@ -122,7 +122,11 @@ export function returnOfferFor(
 ): ReturnOffer | null {
   const c = listed.find((x) => x.threadId === threadId);
   if (!c || c.turnCount <= 0 || c.lastSpokeAt === null || c.locusText.length === 0) return null;
-  return { sectionId, threadId, excerpt: passageExcerpt(c.locusText), lastSpokeAt: c.lastSpokeAt };
+  /* Quoted by the words the writer will recognise: the wording its accepted edit put on the page, when the server
+     found it there, else the passage as it read when the conversation began (walk 2026-12-06: after an accepted edit
+     the offer quoted the wording from before it). */
+  const words = typeof c.standingWording === 'string' && c.standingWording.length > 0 ? c.standingWording : c.locusText;
+  return { sectionId, threadId, excerpt: passageExcerpt(words), lastSpokeAt: c.lastSpokeAt };
 }
 
 /** May this conversation be opened by the writer's click? Only one the Studio itself listed or offered here. */

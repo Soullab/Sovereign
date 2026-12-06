@@ -142,6 +142,10 @@ describe('UNIT 2: the conversation is kept apart from Undo (founder 2026-12-06)'
     expect(returnOfferFor([listed({ locusText: '' })], 't1', 's1')).toBeNull();
     expect(returnOfferFor([listed()], 'other', 's1')).toBeNull();
   });
+  it('quotes the accepted wording when it stands on the page, else the passage as it began', () => {
+    expect(returnOfferFor([listed({ standingWording: 'The gate stood shut.' })], 't1', 's1')?.excerpt).toBe('The gate stood shut.');
+    expect(returnOfferFor([listed({ standingWording: null })], 't1', 's1')?.excerpt).toBe('The gate was shut.');
+  });
   it('the offer offers whether or not the passage is still on the page: opening decides how it opens', () => {
     expect(returnOfferFor([listed({ locusText: 'on the page' })], 't1', 's1')?.threadId).toBe('t1');
   });
@@ -181,7 +185,10 @@ describe('UNIT 2: the conversation is kept apart from Undo (founder 2026-12-06)'
   });
   it('the offer is shown only while no conversation is open, and opening it goes through the same guarded path', () => {
     expect(controller).toContain('returnOffer={returnOffer?.sectionId === focusId && !scopedEditorialThread ? returnOffer : null}');
-    expect(view).toContain('onClick={() => props.onReopenEarlierConversation?.(props.returnOffer!.threadId)}');
+    expect(view).toContain('props.onReopenEarlierConversation?.(id);');
+    /* Once bound, its room opens with nothing sent (walk 2026-12-06: bound and nothing showed). */
+    expect(view).toContain('if (!openingOffered || props.editorialThread?.threadId !== openingOffered) return;');
+    expect(view).toMatch(/setOpeningOffered\(null\);\n    props\.onOpenWorkspace\(\);\n    setIsolatedEditorial\(true\);/);
     expect(controller).toContain('bindEditorialThread(out.thread, { reopenedEarlier: true });');
   });
   it('a bind or a Work switch ends the offer', () => {

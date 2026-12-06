@@ -1367,8 +1367,11 @@ export default function FlagshipWriteEditController() {
       const app = out.thread.application;
       const undoable = Boolean(app && !app.undone && app.canUndo);
       if (undoable) bindEditorialThread(out.thread);
+      /* ⛔ Not tied to this effect's `cancelled`: clearing the candidate above re-runs the effect, and its cleanup
+         would drop the answer (walk 2026-12-06: the offer never appeared). The Work, relationship and generation
+         checks below are what make an answer stale; a chapter change is caught where the offer is shown. */
       void listing.then((found) => {
-        if (cancelled || !found.ok
+        if (!found.ok
           || activeA2ScopeRef.current !== scopeAtRead
           || a2AsyncGenerationRef.current !== generationAtRead
           || a2RelationshipIdRef.current !== candidate.relationshipId

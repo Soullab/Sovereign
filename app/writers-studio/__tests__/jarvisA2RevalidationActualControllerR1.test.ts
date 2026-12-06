@@ -668,10 +668,11 @@ it('D04i reopening the place OFFERS an old conversation with no undoable edit, a
   readA2().mockImplementation(async()=>({ok:true,relationship:{...validB().relationship,latestEditorialThreadId:'fiction-thread'}}));
   const discover=legacyModule().discoverEditorialRelationships;const prevDiscover=discover.getMockImplementation();
   try{
-  discover.mockImplementation(async()=>({ok:true,relationships:[{
+  /* Answers LATE, as the network does: the offer must survive the return effect re-running (walk 2026-12-06). */
+  discover.mockImplementation(async()=>{await new Promise((r)=>setTimeout(r,15));return {ok:true,relationships:[{
     threadId:'fiction-thread',locusText:original,standingWording:null,openedAt:'2026-12-05T10:00:00.000Z',
-    lastSpokeAt:'2026-12-05T10:05:00.000Z',turnCount:3}]}));
-  await mountB();await React.act(async()=>{await settle(40)});
+    lastSpokeAt:'2026-12-05T10:05:00.000Z',turnCount:3}]};});
+  await mountB();await React.act(async()=>{await new Promise((r)=>setTimeout(r,60));await settle(40)});
   expect(mockViewProps.editorialThread).toBeNull();
   expect(mockViewProps.returnOffer?.threadId).toBe('fiction-thread');
   await React.act(async()=>{mockViewProps.onReopenEarlierConversation('fiction-thread');await settle(40)});

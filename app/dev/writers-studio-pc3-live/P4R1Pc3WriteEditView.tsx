@@ -367,6 +367,9 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
   const [passageNotice, setPassageNotice] = useState<string | null>(null);
   const [requestedPassageAct, setRequestedPassageAct] = useState<(PassageAct & { key: number }) | null>(null);
   const [isolatedEditorial, setIsolatedEditorial] = useState(false);
+  /* Unit 2: the conversation the writer chose to open from the return offer. Once it is bound, its room opens: the
+     writer sees it, with nothing sent (walk 2026-12-06: it was bound and nothing showed). Cleared on a chapter change. */
+  const [openingOffered, setOpeningOffered] = useState<string | null>(null);
   // Craftsman's Table is entered only by an author's explicit passage action.
   // Default Write and its already-authorized editorial room remain unchanged.
   const [craftOpen, setCraftOpen] = useState(false);
@@ -479,6 +482,14 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
   useEffect(() => {
     craftRevisionPauseRef.current = false;
   }, [currentCraftScope]);
+
+  useEffect(() => { setOpeningOffered(null); }, [props.focusId]);
+  useEffect(() => {
+    if (!openingOffered || props.editorialThread?.threadId !== openingOffered) return;
+    setOpeningOffered(null);
+    props.onOpenWorkspace();
+    setIsolatedEditorial(true);
+  }, [openingOffered, props.editorialThread?.threadId]);
 
   useEffect(() => {
     if (!craftScopeChanged) return;
@@ -1606,7 +1617,11 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
                 <span className="p4r1-return-offer-passage">“{props.returnOffer.excerpt}”</span>
                 <span className="p4r1-return-offer-when">{lastSpokeLabel(props.returnOffer.lastSpokeAt)}</span>
                 <button type="button" data-return-offer-open
-                  onClick={() => props.onReopenEarlierConversation?.(props.returnOffer!.threadId)}>
+                  onClick={() => {
+                    const id = props.returnOffer!.threadId;
+                    setOpeningOffered(id);
+                    props.onReopenEarlierConversation?.(id);
+                  }}>
                   {RETURN_OFFER_OPEN}
                 </button>
               </div>
