@@ -11,8 +11,6 @@ const routes = {
   // Home opens the explicit MAIA encounter route, never bare /maia (routeContract test).
   // It carries no text until secure first-message transfer qualifies (U2–U5, #1819).
   maia: '/maia/encounter?from=home',
-  // The sky line in the footer opens the member's astrology.
-  astrology: '/astrology?from=house',
   // Explore and Arrange open the full House, where every place and the Arrange control live.
   explore: '/house',
   arrange: '/house',
@@ -24,8 +22,12 @@ type Slot = keyof typeof routes;
 export type EmergencePlace = { key: string; label: string; href: string };
 /** The member's most recent declared Work, with the server-built Writer's Studio address. */
 export type EmergenceWork = { title: string; href: string };
-export type EmergenceDoors = { here: readonly EmergencePlace[]; studios: readonly EmergencePlace[]; work: EmergenceWork | null };
-type Props = { firstName: string; work: EmergenceWork | null; here: EmergencePlace[]; studios: EmergencePlace[]; nonce: string };
+/** `skyOpens`: the astrology room admits this member (the same check proxy.ts applies). */
+export type EmergenceDoors = { here: readonly EmergencePlace[]; studios: readonly EmergencePlace[]; work: EmergenceWork | null; skyOpens: boolean };
+type Props = { firstName: string; work: EmergenceWork | null; here: EmergencePlace[]; studios: EmergencePlace[]; skyOpens: boolean; nonce: string };
+
+// The sky line in the footer opens the member's astrology, for a member the room admits.
+const SKY_ROUTE = '/astrology?from=house';
 
 function scriptValue(value: unknown): string {
   // Member text (name, Work title) must not break out of the script literal.
@@ -46,6 +48,7 @@ function listed(places: readonly EmergencePlace[], key: string): string | null {
 export function resolveEmergenceSlot(slot: unknown, doors: EmergenceDoors): string | null {
   if (typeof slot !== 'string') return null;
   if (Object.prototype.hasOwnProperty.call(routes, slot)) return routes[slot as Slot];
+  if (slot === 'astrology') return doors.skyOpens ? SKY_ROUTE : null;
   if (slot === 'continue') return doors.work ? safePath(doors.work.href) : null;
   if (slot.startsWith('here:')) return listed(doors.here, slot.slice(5));
   if (slot.startsWith('studio:')) return listed(doors.studios, slot.slice(7));
@@ -60,14 +63,15 @@ export function EmergenceFieldShell(props: Props) {
     // Only keys and labels enter the iframe; hrefs and ids stay in the parent.
     here: props.here.map(({ key, label }) => ({ key, label })),
     studios: props.studios.map(({ key, label }) => ({ key, label })),
+    skyOpens: props.skyOpens,
     nonce: props.nonce,
-  }), [props.firstName, props.work, props.here, props.studios, props.nonce]);
+  }), [props.firstName, props.work, props.here, props.studios, props.skyOpens, props.nonce]);
   const srcDoc = useMemo(
     () => EMERGENCE_FIELD_HTML.replace('/*__FIXTURE__*/null', () => scriptValue(fixture)),
     [fixture],
   );
   useEffect(() => {
-    const doors: EmergenceDoors = { here: props.here, studios: props.studios, work: props.work };
+    const doors: EmergenceDoors = { here: props.here, studios: props.studios, work: props.work, skyOpens: props.skyOpens };
     const handler = (event: MessageEvent) => {
       if (event.source !== iframe.current?.contentWindow || event.origin !== 'null') return;
       const data = event.data;
@@ -77,7 +81,7 @@ export function EmergenceFieldShell(props: Props) {
     };
     window.addEventListener('message', handler);
     return () => window.removeEventListener('message', handler);
-  }, [props.nonce, props.here, props.studios, props.work]);
+  }, [props.nonce, props.here, props.studios, props.work, props.skyOpens]);
   return <main aria-label="Soullab Home" style={{ margin: 0, padding: 0, width: '100%', height: '100dvh', background: '#100d0a' }}>
     <iframe ref={iframe} title="Your Soullab Home" srcDoc={srcDoc}
       sandbox="allow-scripts" referrerPolicy="no-referrer"

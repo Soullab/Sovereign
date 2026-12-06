@@ -12,6 +12,7 @@ import { HomeThreshold } from './HomeThreshold';
 import { FieldV3Shell } from './FieldV3Shell';
 import { EmergenceFieldShell } from './EmergenceFieldShell';
 import { continueWorkHref } from './emergenceDoors';
+import { isTesterGatedAstrologyPage, memberIsAstrologyTester } from '@/lib/astrology/testerGate';
 
 export const dynamic = 'force-dynamic';
 
@@ -88,6 +89,8 @@ async function EmergenceHome({ memberId }: { memberId: string }) {
   // Here · Now is the member's own quick places, exactly as House shows them (HouseQuickAccess).
   const here = visibleHouseShortcuts(snapshot.preferences, snapshot.eligibleIds);
   const work = await continueWork(memberId);
+  // The sky line links to astrology only when proxy.ts would admit this member there (fails closed).
+  const skyOpens = !isTesterGatedAstrologyPage('/astrology') || await memberIsAstrologyTester(memberId);
   const nonce = randomBytes(16).toString('hex');
   // No member IDs, tokens, raw conversation, or other-person data enter the iframe.
   return <EmergenceFieldShell
@@ -95,6 +98,7 @@ async function EmergenceHome({ memberId }: { memberId: string }) {
     work={work}
     here={here.map(({ id, label, href }) => ({ key: id, label, href }))}
     studios={studios.map(({ key, label, href }) => ({ key, label, href }))}
+    skyOpens={skyOpens}
     nonce={nonce}/>;
 }
 

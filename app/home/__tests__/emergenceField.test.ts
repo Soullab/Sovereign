@@ -16,6 +16,7 @@ const DOORS: EmergenceDoors = {
     { key: 'evil', label: 'Evil', href: '//evil.example' },
   ],
   work: { title: 'A fictional work', href: continueWorkHref(WORK_ID, MS_ID)! },
+  skyOpens: true,
 };
 
 describe('Emergence Home — the parent alone turns slots into routes', () => {
@@ -24,7 +25,7 @@ describe('Emergence Home — the parent alone turns slots into routes', () => {
   });
 
   it('gives every fixed control in the template a destination', () => {
-    const fixed = [...EMERGENCE_FIELD_HTML.matchAll(/data-slot="([a-z-]+)"/g)].map((m) => m[1]);
+    const fixed = [...EMERGENCE_FIELD_HTML.matchAll(/data-slot="([a-z-]+)"/g), ...EMERGENCE_FIELD_HTML.matchAll(/dataset\.slot='([a-z-]+)'/g)].map((m) => m[1]);
     const cells = [...EMERGENCE_FIELD_HTML.matchAll(/cell\('([a-z-]+)'/g)].map((m) => m[1]);
     expect(fixed.length + cells.length).toBeGreaterThan(4);
     for (const slot of [...fixed, ...cells]) {
@@ -32,6 +33,11 @@ describe('Emergence Home — the parent alone turns slots into routes', () => {
       expect([slot, resolveEmergenceSlot(slot, DOORS)]).toEqual([slot, expect.stringMatching(/^\/[^/]/)]);
     }
     expect(resolveEmergenceSlot('astrology', DOORS)).toBe('/astrology?from=house');
+  });
+
+  it('opens astrology from the sky line only for a member the astrology room admits', () => {
+    expect(resolveEmergenceSlot('astrology', DOORS)).toBe('/astrology?from=house');
+    expect(resolveEmergenceSlot('astrology', { ...DOORS, skyOpens: false })).toBeNull();
   });
 
   it('opens only the Here · Now places and studios the server listed, and only same-site paths', () => {
@@ -105,6 +111,12 @@ describe('Emergence Home template', () => {
     // Content passing under the bar fades beneath it, never over it.
     expect(html).toMatch(/#home::after\{content:"";position:fixed;[^}]*pointer-events:none;z-index:5\}/);
     expect(html).toContain('z-index:6}');
+  });
+
+  it('shows the sky line as quiet text, and makes it a button only when the member may open astrology', () => {
+    expect(html).toContain('<span class="sky" id="sky"></span>');
+    expect(html).not.toMatch(/<button[^>]*id="sky"/);
+    expect(script).toContain("if(F.skyOpens){const b=el('button','sky');b.type='button';b.id='sky';b.dataset.slot='astrology';$('#sky').replaceWith(b)}");
   });
 
   it('keeps the accepted light through the day and the sky line', () => {
