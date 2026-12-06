@@ -544,6 +544,8 @@ export default function FlagshipWriteEditController() {
   }, []);
 
   const placeReturnHydrated = useRef<string | null>(null);
+  /* Unit 3: set only when the saved place chose the chapter and nothing else named where the writer should be */
+  const [livingBookmarkReturn, setLivingBookmarkReturn] = useState<{ sectionId: string; nonce: number } | null>(null);
 
   useEffect(() => {
     if (!context || workContext.kind !== 'work' || !work) return;
@@ -568,9 +570,18 @@ export default function FlagshipWriteEditController() {
       livingWorkId: work.id,
       manuscriptId: context.manuscriptId,
     }).then((saved) => {
-      if (cancelled || !saved.ok || !saved.sectionId) return;
+      if (cancelled || !saved.ok) return;
       if (planHandoffPlace.current) return;   // a plan hand-off already chose where the writer is
+      /* Unit 3: nothing named where the writer should be, so the Living Bookmark may put them back where they were in the
+         chapter this return lands on: the saved place's chapter, or (no place saved yet) the chapter the Studio opened on. */
+      const handedOff = Boolean(incomingReading || incomingObservation || incomingAction || hasDevelopReturn
+        || reviewReturnRun || attentionReturnItemId || lineageReturnChapterId || requestedEditorialThread);
+      if (!saved.sectionId) {
+        if (!handedOff && focusId) setLivingBookmarkReturn({ sectionId: focusId, nonce: Date.now() });
+        return;
+      }
       if (!context.sections.some((section) => section.draftSectionId === saved.sectionId)) return;
+      if (!handedOff) setLivingBookmarkReturn({ sectionId: saved.sectionId, nonce: Date.now() });
       setFocusId(saved.sectionId);
       writingRef.current?.goToSection(saved.sectionId);
       if (typeof window !== 'undefined') {
@@ -2956,6 +2967,7 @@ export default function FlagshipWriteEditController() {
             initialSearch={initialSearch}
             initial={focusId ?? ''}
             focusId={focusId}
+            livingBookmarkReturn={livingBookmarkReturn}
             held={selectedPassage}
             onFocusSection={focusWritingSection}
             onHoldPassage={holdPassage}

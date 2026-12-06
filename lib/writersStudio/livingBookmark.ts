@@ -1,0 +1,213 @@
+/**
+ * The Living Bookmark: where the writer was on the page, kept on this device.
+ *
+ * Founder decision 2026-12-06 ("Yes, build Unit 3", #1800 WS-CONTINUOUS-EDITORIAL-01). A return already brings the
+ * writer back to the right chapter (server place store, `app/api/writers-studio/return/place`). It did not bring back
+ * the scroll position or the cursor: scroll lived in memory for one visit, and the cursor was never restored in Write.
+ * This follows the Working Draft's pattern (`app/press/manuscript/returningState.ts`), with what that pattern lacked.
+ *
+ * What it keeps, per account, per manuscript, per chapter: two cursor offsets, a scroll offset, the chapter's length
+ * and the time. Nothing else.
+ * ⛔ NO TEXT. Not an excerpt, not a digest, not a fingerprint of the writer's words (founder 2026-12-06: "even
+ *    fingerprints need privacy and retention review"). The chapter's length is the only fact about the words.
+ * ⛔ PER ACCOUNT. The account id is part of the key; with no account, nothing is kept. Another account's entries are
+ *    removed the first time this one writes, so a shared device does not keep them.
+ * ⛔ BOUNDED. Thirty days, fifty chapters per account, and all of it cleared on sign-out (`clearLivingBookmarks`).
+ * ⛔ NEVER LOAD-BEARING. Every storage failure is swallowed; the writer's words are never touched by this file.
+ * ⛔ IT DECIDES NOTHING. It does not choose the chapter (the server place and any explicit link do), it opens no
+ *    conversation, and it gives MAIA nothing.
+ *
+ * Pure apart from the storage it is handed.
+ */
+
+export interface LivingBookmark {
+  readonly caretStart: number;
+  readonly caretEnd: number;
+  readonly scrollTop: number;
+  /** The chapter's length when this was kept. The cursor comes back only if it is the same now. */
+  readonly bodyLength: number;
+  readonly savedAt: number;
+}
+
+export interface BookmarkStorage {
+  readonly length: number;
+  key(index: number): string | null;
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+  removeItem(key: string): void;
+}
+
+export const BOOKMARK_PREFIX = 'ws:bookmark:v1:';
+export const BOOKMARK_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+export const BOOKMARK_MAX_PER_ACCOUNT = 50;
+
+const SEP = '|';
+
+function browserStorage(): BookmarkStorage | null {
+  try {
+    return typeof window !== 'undefined' && window.localStorage ? window.localStorage : null;
+  } catch {
+    return null;
+  }
+}
+
+function usableId(id: string | null | undefined): id is string {
+  return typeof id === 'string' && id.length > 0 && id.length <= 200 && !id.includes(SEP);
+}
+
+export function bookmarkKey(memberId: string, manuscriptId: string, sectionId: string): string {
+  return `${BOOKMARK_PREFIX}${memberId}${SEP}${manuscriptId}${SEP}${sectionId}`;
+}
+
+function memberOfKey(key: string): string | null {
+  if (!key.startsWith(BOOKMARK_PREFIX)) return null;
+  return key.slice(BOOKMARK_PREFIX.length).split(SEP)[0] ?? null;
+}
+
+function count(n: unknown): n is number {
+  return typeof n === 'number' && Number.isFinite(n) && n >= 0;
+}
+
+function parse(raw: string | null): LivingBookmark | null {
+  if (!raw) return null;
+  try {
+    const p = JSON.parse(raw) as Partial<LivingBookmark>;
+    if (!count(p.caretStart) || !count(p.caretEnd) || !count(p.scrollTop) || !count(p.bodyLength) || !count(p.savedAt)) {
+      return null;
+    }
+    return { caretStart: p.caretStart, caretEnd: p.caretEnd, scrollTop: p.scrollTop, bodyLength: p.bodyLength, savedAt: p.savedAt };
+  } catch {
+    return null;
+  }
+}
+
+/** Every bookmark key on this device. */
+function allKeys(storage: BookmarkStorage): string[] {
+  const keys: string[] = [];
+  for (let i = 0; i < storage.length; i++) {
+    const k = storage.key(i);
+    if (k && k.startsWith(BOOKMARK_PREFIX)) keys.push(k);
+  }
+  return keys;
+}
+
+/**
+ * Keep where the writer is. Only the five numbers are written: the object is rebuilt here, so nothing a caller
+ * passes beyond them can reach storage.
+ */
+export function saveLivingBookmark(
+  memberId: string | null, manuscriptId: string | null, sectionId: string | null,
+  place: { caretStart: number; caretEnd: number; scrollTop: number; bodyLength: number },
+  now: number = Date.now(), storage: BookmarkStorage | null = browserStorage(),
+): boolean {
+  if (!storage || !usableId(memberId) || !usableId(manuscriptId) || !usableId(sectionId)) return false;
+  if (!count(place.caretStart) || !count(place.caretEnd) || !count(place.scrollTop) || !count(place.bodyLength)) return false;
+  const kept: LivingBookmark = {
+    caretStart: Math.floor(place.caretStart), caretEnd: Math.floor(place.caretEnd),
+    scrollTop: Math.round(place.scrollTop), bodyLength: Math.floor(place.bodyLength), savedAt: now,
+  };
+  try {
+    storage.setItem(bookmarkKey(memberId, manuscriptId, sectionId), JSON.stringify(kept));
+    prune(memberId, now, storage);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Another account's entries go; this account's expired entries go; past fifty, the oldest go. */
+function prune(memberId: string, now: number, storage: BookmarkStorage): void {
+  const mine: Array<{ key: string; savedAt: number }> = [];
+  for (const k of allKeys(storage)) {
+    if (memberOfKey(k) !== memberId) { storage.removeItem(k); continue; }
+    const b = parse(storage.getItem(k));
+    if (!b || now - b.savedAt > BOOKMARK_TTL_MS) { storage.removeItem(k); continue; }
+    mine.push({ key: k, savedAt: b.savedAt });
+  }
+  if (mine.length <= BOOKMARK_MAX_PER_ACCOUNT) return;
+  mine.sort((a, b) => a.savedAt - b.savedAt);
+  for (const old of mine.slice(0, mine.length - BOOKMARK_MAX_PER_ACCOUNT)) storage.removeItem(old.key);
+}
+
+/** Where this account was in this chapter, if it was here in the last thirty days. */
+export function loadLivingBookmark(
+  memberId: string | null, manuscriptId: string | null, sectionId: string | null,
+  now: number = Date.now(), storage: BookmarkStorage | null = browserStorage(),
+): LivingBookmark | null {
+  if (!storage || !usableId(memberId) || !usableId(manuscriptId) || !usableId(sectionId)) return null;
+  try {
+    const key = bookmarkKey(memberId, manuscriptId, sectionId);
+    const b = parse(storage.getItem(key));
+    if (!b) return null;
+    if (now - b.savedAt > BOOKMARK_TTL_MS) { storage.removeItem(key); return null; }
+    return b;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * What to restore. The scroll always comes back, held inside the page as it is now. The cursor comes back only when
+ * the chapter is the same length it was: if the text changed (on another device, say), a cursor is never guessed
+ * into words that moved.
+ */
+export function bookmarkRestorePlan(
+  b: LivingBookmark, now: { bodyLength: number; editorTextLength: number; maxScrollTop: number },
+): { scrollTop: number; caret: { start: number; end: number } | null } {
+  const scrollTop = Math.max(0, Math.min(b.scrollTop, Math.max(0, now.maxScrollTop)));
+  if (b.bodyLength !== now.bodyLength) return { scrollTop, caret: null };
+  const clamp = (n: number) => Math.max(0, Math.min(n, now.editorTextLength));
+  const start = clamp(Math.min(b.caretStart, b.caretEnd));
+  const end = clamp(Math.max(b.caretStart, b.caretEnd));
+  return { scrollTop, caret: { start, end } };
+}
+
+/** Sign-out: every account's bookmarks leave this device. */
+export function clearLivingBookmarks(storage: BookmarkStorage | null = browserStorage()): void {
+  if (!storage) return;
+  try {
+    for (const k of allKeys(storage)) storage.removeItem(k);
+  } catch {
+    /* courtesy only */
+  }
+}
+
+/** The cursor's offsets inside an editor element, counted in its text. Null when the cursor is not in it. */
+export function caretOffsetsIn(editor: HTMLElement): { start: number; end: number } | null {
+  const selection = typeof window !== 'undefined' ? window.getSelection() : null;
+  if (!selection || selection.rangeCount === 0) return null;
+  const range = selection.getRangeAt(0);
+  if (!editor.contains(range.startContainer) || !editor.contains(range.endContainer)) return null;
+  const measure = (node: Node, offset: number) => {
+    const r = document.createRange();
+    r.selectNodeContents(editor);
+    r.setEnd(node, offset);
+    return r.toString().length;
+  };
+  return { start: measure(range.startContainer, range.startOffset), end: measure(range.endContainer, range.endOffset) };
+}
+
+/** Put the cursor back at text offsets inside an editor element. Does not move focus. */
+export function placeCaretIn(editor: HTMLElement, start: number, end: number): boolean {
+  const selection = typeof window !== 'undefined' ? window.getSelection() : null;
+  if (!selection) return false;
+  const locate = (target: number): { node: Node; offset: number } => {
+    const walker = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT);
+    let seen = 0;
+    let last: Text | null = null;
+    for (let n = walker.nextNode() as Text | null; n; n = walker.nextNode() as Text | null) {
+      if (seen + n.data.length >= target) return { node: n, offset: target - seen };
+      seen += n.data.length;
+      last = n;
+    }
+    return last ? { node: last, offset: last.data.length } : { node: editor, offset: 0 };
+  };
+  const a = locate(start);
+  const b = locate(end);
+  const range = document.createRange();
+  range.setStart(a.node, a.offset);
+  range.setEnd(b.node, b.offset);
+  selection.removeAllRanges();
+  selection.addRange(range);
+  return true;
+}
