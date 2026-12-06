@@ -167,7 +167,7 @@ describe('where the Living Bookmark is wired (source pins)', () => {
 
   it.each([
     'lib/http/apiBase.ts', 'lib/auth/authContext.tsx', 'lib/auth/betaSession.ts',
-    'components/studio/AccountPopover.tsx', 'app/signout/page.tsx',
+    'app/house/AccountMenu.tsx', 'components/studio/AccountPopover.tsx', 'app/signout/page.tsx',
   ])('⛔ sign-out clears the bookmarks: %s', (p) => {
     expect(read(p)).toMatch(/clearLivingBookmarks\(\);/);
   });
