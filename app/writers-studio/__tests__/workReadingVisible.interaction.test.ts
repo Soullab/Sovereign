@@ -106,7 +106,9 @@ describe('per-answer disclosure', () => {
   });
   test('with holdings hidden, the read-scope control is still mounted in compact form', () => {
     /* Founder ruling 2026-11-19 (laptop experience): hidden holdings keep compact; elsewhere the persistent status line. */
-    expect(src).toContain('? <ReadScopeControl manuscriptId={manuscriptId} compact />');
+    /* #2539 (907cf3946c) added `brief={hasTurns}`: once a conversation has turns the compact control shortens its line.
+       It is still the compact form, still mounted with holdings hidden. The pin names the line as it now reads. */
+    expect(src).toContain('? <ReadScopeControl manuscriptId={manuscriptId} compact brief={hasTurns} />');
     expect(src).toContain(": <ReadScopeControl manuscriptId={manuscriptId} status offerNow={carryScope === 'whole_book'} />");
     expect(src).not.toMatch(/!hideHoldings && manuscriptId \? <ReadScopeControl/);
   });
