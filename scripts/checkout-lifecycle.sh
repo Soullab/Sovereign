@@ -78,6 +78,9 @@ is_protected() {
         "$HOME_DIR"/Downloads/*|"$HOME_DIR"/Documents/*)  return 0 ;;
         /System/*|/private/*|/opt/*)                      return 0 ;;
         *.app/*)                                          return 0 ;;
+        # JARVIS Desktop's bound checkout: clean, detached and idle by design,
+        # so it would otherwise look reclaimable.
+        "$HOME_DIR"/.jarvis/runtime/*)                    return 0 ;;
     esac
     return 1
 }
