@@ -5434,6 +5434,9 @@
   .p4r1-root .fr-maia:has([data-write-conversation-beside='true']) .fr-mbody{padding-top:10px}
 }
 
+/* The continuing-thread card's heading is a sentence, not a title: it wraps. On one line it was cut off with an ellipsis
+   at the MAIA panel's default width, so the writer could not read it (walk 2026-12-04). */
+.p4r1-root .p4r1-maia-relationship .p4r1-context-head strong{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}
 /* Earlier conversations whose words are no longer on the page (lib/writersStudio/earlierConversations.ts). */
 .p4r1-root .p4r1-isolated-earlier{ margin:10px 0 2px; padding-top:10px; border-top:1px solid var(--fr-line, rgba(255,255,255,.12)); display:grid; gap:3px; }
 .p4r1-root .p4r1-isolated-earlier b{ font:600 12px var(--fr-sans-stack); color:var(--fr-title); }

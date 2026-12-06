@@ -86,8 +86,9 @@ describe('the surfaces use it as written (source pins)', () => {
   });
   it('the panel says what it is, and "Use it" and "Change it" are off with the reason', () => {
     expect(panel).toContain('data-stage-earlier-note');
-    expect(panel).toContain('postureBlocksEditorial || props.reopenedEarlier === true}');
-    expect(panel).toContain('props.revisionsPaused || props.reopenedEarlier === true}');
+    /* Merged with #2545 (2026-12-06): place-unconfirmed turns the same buttons off; both stay in one expression. */
+    expect(panel).toContain('disabled={props.busy || Boolean(stageUsing) || !props.onUseVersion || postureBlocksEditorial || placeUnconfirmedNow || props.reopenedEarlier === true}');
+    expect(panel).toContain('data-stage-change disabled={props.busy || props.revisionsPaused || placeUnconfirmedNow || props.reopenedEarlier === true}');
     expect(EARLIER_CONVERSATION_NOTE).toContain('nothing here can be applied');
   });
   it('⛔ the controller itself refuses to apply or save a version there, whatever surface asks', () => {

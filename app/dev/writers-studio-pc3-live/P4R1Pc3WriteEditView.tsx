@@ -14,6 +14,7 @@ import { WRITE_COPY } from '@/app/writers-studio/full-redesign/fixtures';
 import { WRITE_GEOMETRY, appearanceVars } from '@/app/writers-studio/full-redesign/tokens';
 import { EditorialLetterPanel, type PassIssueTarget } from './EditorialLetterPanel';
 import { CoverageLine, sessionReadFor, type PageReadReceipt, type SessionRead } from './CoverageLine';
+import { CONTINUING_THREAD_EXPLAINER, CONTINUING_THREAD_HEADLINE } from '@/lib/writersStudio/continuingThreadCopy';
 
 export const UNDO_RESTORED_MESSAGES = {
   complete: 'Undone. Your own wording is back.',
@@ -1079,7 +1080,7 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
           <span>Relationship with MAIA</span>
           <strong>
             {props.maiaRelationship
-              ? 'Continuing one relationship across this Work'
+              ? CONTINUING_THREAD_HEADLINE
               : 'Choose whether this Work should carry a continuing MAIA relationship'}
           </strong>
         </div>
@@ -1103,10 +1104,10 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
       ) : props.maiaRelationship ? (
         <div>
           <p className="p4r1-empty">
-            Editorial acts can carry this relationship without merging distinct passages or Review findings.
+            {CONTINUING_THREAD_EXPLAINER}
           </p>
-          <p className="p4r1-empty">
-            Started {new Date(props.maiaRelationship.createdAt).toLocaleString()} · {props.maiaRelationship.episodeCount} carried act{props.maiaRelationship.episodeCount === 1 ? '' : 's'}
+          <p className="p4r1-empty" data-continuing-thread-started>
+            Started {new Date(props.maiaRelationship.createdAt).toLocaleString()}
           </p>
           {maiaRelationshipChooserOpen ? (
             <div className="p4r1-relationships" data-p4r1-maia-relationship-chooser>
