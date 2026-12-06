@@ -94,6 +94,19 @@ describe('Emergence Home template', () => {
     expect(script).toContain("$('#workTitle').textContent=F.work");
   });
 
+  it('holds its content in one main landmark with one heading', () => {
+    expect(html.match(/<main id="home">/g)).toHaveLength(1);
+    expect(html.match(/<\/main>/g)).toHaveLength(1);
+    expect(html.match(/<h1[\s>]/g)).toHaveLength(1);
+  });
+
+  it('ends content above the docked MAIA bar, clear of the safe area', () => {
+    expect(html).toContain('#home{padding-bottom:calc(98px + env(safe-area-inset-bottom))!important}');
+    // Content passing under the bar fades beneath it, never over it.
+    expect(html).toMatch(/#home::after\{content:"";position:fixed;[^}]*pointer-events:none;z-index:5\}/);
+    expect(html).toContain('z-index:6}');
+  });
+
   it('keeps the accepted light through the day and the sky line', () => {
     expect(script).toMatch(/dawn:.*day:.*dusk:.*night:/);
     expect(script).toContain('Moon in ');
