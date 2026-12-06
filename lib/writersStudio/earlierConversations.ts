@@ -31,6 +31,8 @@ export interface EarlierConversation {
   /** When something was last said in it. */
   readonly lastSpokeAt: string;
   readonly turnCount: number;
+  /** The passage it was about, as it read then. Checked against the page as it reads NOW before it is shown. */
+  readonly locusText: string;
 }
 
 const EXCERPT_POINTS = 80;
@@ -58,7 +60,7 @@ export function earlierConversationsOffPage(
       && !(typeof c.standingWording === 'string' && c.standingWording.length > 0))
     .map((c) => ({
       threadId: c.threadId, excerpt: passageExcerpt(c.locusText), lastSpokeAt: c.lastSpokeAt as string,
-      turnCount: c.turnCount,
+      turnCount: c.turnCount, locusText: c.locusText,
     }))
     .sort((a, b) => b.lastSpokeAt.localeCompare(a.lastSpokeAt));
 }
@@ -80,3 +82,69 @@ export const EARLIER_CONVERSATION_NOTE =
   + 'It is yours to read and continue. For a new edit, select the passage as it reads now.';
 
 export const EARLIER_CONVERSATION_PASSAGE_LABEL = 'The passage this conversation was about';
+
+/**
+ * The listed conversations whose words are STILL off the page as it reads now.
+ *
+ * Walk 2026-12-06 (#2550 at `d7f21d6d0`): the list is made when the Studio reads the chapter's conversations. An edit
+ * applied afterwards put one listed conversation's words back on the page, and it was still listed as "no longer on
+ * your page". Checked again at every render against the live text, so the list says only what is true now.
+ * A conversation whose words came back is not lost: selecting them offers it back by the ordinary rule.
+ */
+export function stillOffPage(items: readonly EarlierConversation[], sectionBody: string): EarlierConversation[] {
+  return items.filter((c) => !sectionBody.includes(c.locusText));
+}
+
+/**
+ * ⭐ UNIT 2 (founder 2026-12-06, "Yes, build Unit 2"): the conversation is kept apart from Undo.
+ *
+ * On a return to a chapter, the Studio brought MAIA's last conversation there back ONLY when it still held an edit
+ * that could be undone (#2048, `f0b2a6001`); otherwise it was dropped without a word. Founder: "Losing an edit's
+ * validity must not by itself lose a conversation."
+ *
+ * ⭐ What this adds: that conversation is OFFERED, in one quiet line, when nothing of it can be undone.
+ * ⛔ It is never opened for the writer. #2048 (Academy walk, 2026-11-01) stands: a place that reopened its old
+ *    conversation by itself left the writer unable to begin again. Opening it is the writer's click.
+ * ⛔ The offer grants nothing. Opened, the conversation follows the rules that already exist: its words on the page
+ *    once, it is the ordinary conversation about them; otherwise it is read and continued with nothing to apply.
+ *
+ * Pure. `listed` is the server's listing of this chapter's conversations.
+ */
+export interface ReturnOffer {
+  readonly sectionId: string;
+  readonly threadId: string;
+  readonly excerpt: string;
+  readonly lastSpokeAt: string;
+}
+
+export function returnOfferFor(
+  listed: readonly ListedConversation[], threadId: string, sectionId: string,
+): ReturnOffer | null {
+  const c = listed.find((x) => x.threadId === threadId);
+  if (!c || c.turnCount <= 0 || c.lastSpokeAt === null || c.locusText.length === 0) return null;
+  /* Quoted by the words the writer will recognise: the wording its accepted edit put on the page, when the server
+     found it there, else the passage as it read when the conversation began (walk 2026-12-06: after an accepted edit
+     the offer quoted the wording from before it). */
+  const words = typeof c.standingWording === 'string' && c.standingWording.length > 0 ? c.standingWording : c.locusText;
+  return { sectionId, threadId, excerpt: passageExcerpt(words), lastSpokeAt: c.lastSpokeAt };
+}
+
+/** May this conversation be opened by the writer's click? Only one the Studio itself listed or offered here. */
+export function writerMayOpen(
+  threadId: string, sectionId: string,
+  listed: { sectionId: string; items: readonly EarlierConversation[] } | null,
+  offer: ReturnOffer | null,
+): boolean {
+  return (listed?.sectionId === sectionId && listed.items.some((c) => c.threadId === threadId))
+    || (offer?.sectionId === sectionId && offer.threadId === threadId);
+}
+
+/** "Last spoke 5 Dec 2026" in the reader's own locale; empty when the date cannot be read. */
+export function lastSpokeLabel(iso: string): string {
+  const at = new Date(iso);
+  return Number.isNaN(at.getTime()) ? '' : `Last spoke ${at.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}`;
+}
+
+/** The Studio's words for the offer. Plain, and the writer's to take or leave. */
+export const RETURN_OFFER_HEADING = 'Your last conversation with MAIA here';
+export const RETURN_OFFER_OPEN = 'Open it';

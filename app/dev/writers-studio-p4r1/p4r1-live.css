@@ -5443,3 +5443,10 @@
 .p4r1-root .p4r1-isolated-earlier span{ font:400 12px/1.45 var(--fr-sans-stack); color:var(--fr-ink2); }
 .p4r1-root .ws-stage-passage > p.ws-stage-studio-note{ margin-top:10px; padding:8px 10px; border-left:3px solid var(--fr-action); font:400 13px/1.5 var(--fr-sans-stack); color:var(--fr-ink2); white-space:normal; }
 .p4r1-root .p4r1-isolated-more-card > .p4r1-isolated-earlier{ order:2; }
+
+/* Unit 2: MAIA's last conversation in a returned chapter, offered in one quiet card (lib/writersStudio/earlierConversations.ts). */
+.p4r1-root .p4r1-return-offer{ display:grid; gap:4px; margin:6px 0 12px; padding:10px 12px; border:1px solid var(--fr-line, rgba(255,255,255,.12)); border-radius:10px; }
+.p4r1-root .p4r1-return-offer b{ font:600 12px var(--fr-sans-stack); color:var(--fr-title); }
+.p4r1-root .p4r1-return-offer-passage{ font:400 13px/1.45 var(--fr-serif-stack, Georgia, serif); color:var(--fr-ink); overflow-wrap:anywhere; }
+.p4r1-root .p4r1-return-offer-when{ font:400 12px var(--fr-sans-stack); color:var(--fr-ink2); }
+.p4r1-root .p4r1-return-offer button{ justify-self:start; min-height:36px; margin-top:4px; }
