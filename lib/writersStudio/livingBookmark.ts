@@ -49,6 +49,10 @@ export const BOOKMARK_MAX_PER_ACCOUNT = 50;
 
 const SEP = '|';
 
+/** Set by sign-out. The page's own leave handlers run AFTER sign-out clears (pagehide, unmount), and must not write a
+    bookmark back (review 2026-12-06). Holds for the rest of this document; a new page load starts fresh. */
+let signedOutHere = false;
+
 function browserStorage(): BookmarkStorage | null {
   try {
     return typeof window !== 'undefined' && window.localStorage ? window.localStorage : null;
@@ -107,7 +111,7 @@ export function saveLivingBookmark(
   place: { caretStart: number; caretEnd: number; scrollTop: number; bodyLength: number; draftRevision?: number | null },
   now: number = Date.now(), storage: BookmarkStorage | null = browserStorage(),
 ): boolean {
-  if (!storage || !usableId(memberId) || !usableId(manuscriptId) || !usableId(sectionId)) return false;
+  if (signedOutHere || !storage || !usableId(memberId) || !usableId(manuscriptId) || !usableId(sectionId)) return false;
   if (!count(place.caretStart) || !count(place.caretEnd) || !count(place.scrollTop) || !count(place.bodyLength)) return false;
   const kept: LivingBookmark = {
     caretStart: Math.floor(place.caretStart), caretEnd: Math.floor(place.caretEnd),
@@ -174,6 +178,7 @@ export function bookmarkRestorePlan(
 
 /** Sign-out: every account's bookmarks leave this device. */
 export function clearLivingBookmarks(storage: BookmarkStorage | null = browserStorage()): void {
+  signedOutHere = true;
   if (!storage) return;
   try {
     for (const k of allKeys(storage)) storage.removeItem(k);

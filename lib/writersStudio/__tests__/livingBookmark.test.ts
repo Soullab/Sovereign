@@ -1,5 +1,5 @@
 import {
-  saveLivingBookmark, loadLivingBookmark, bookmarkRestorePlan, clearLivingBookmarks, bookmarkKey,
+  saveLivingBookmark, loadLivingBookmark, bookmarkRestorePlan, bookmarkKey,
   BOOKMARK_PREFIX, BOOKMARK_TTL_MS, BOOKMARK_MAX_PER_ACCOUNT, type BookmarkStorage,
 } from '../livingBookmark';
 
@@ -69,13 +69,30 @@ describe('the Living Bookmark (Unit 3, founder 2026-12-06)', () => {
     expect(loadLivingBookmark('m1', 'w1', 's5', T0 + 100, s)).not.toBeNull();
   });
 
+  /* sign-out holds for the rest of the document, so these run on their own copy of the module */
+  const fresh = () => {
+    let m!: typeof import('../livingBookmark');
+    jest.isolateModules(() => { m = require('../livingBookmark'); });
+    return m;
+  };
+
   it('⛔ sign-out clears every bookmark and nothing else', () => {
+    const m = fresh();
     const s = memoryStorage({ beta_user: '{"id":"m1"}', 'press:returning:draft:x': '{}' });
-    saveLivingBookmark('m1', 'w1', 's1', place, T0, s);
-    saveLivingBookmark('m1', 'w1', 's2', place, T0, s);
-    clearLivingBookmarks(s);
+    m.saveLivingBookmark('m1', 'w1', 's1', place, T0, s);
+    m.saveLivingBookmark('m1', 'w1', 's2', place, T0, s);
+    m.clearLivingBookmarks(s);
     expect(Object.keys(s.dump()).filter((k) => k.startsWith(BOOKMARK_PREFIX))).toEqual([]);
     expect(s.getItem('beta_user')).toBe('{"id":"m1"}');
+  });
+
+  it('⛔ after sign-out, the page leaving cannot write a bookmark back (review 2026-12-06)', () => {
+    const m = fresh();
+    const s = memoryStorage();
+    m.clearLivingBookmarks(s);
+    /* pagehide and unmount run after the sign-out step, while an account id may still be readable */
+    expect(m.saveLivingBookmark('m1', 'w1', 's1', place, T0 + 1, s)).toBe(false);
+    expect(s.length).toBe(0);
   });
 
   it('ignores a damaged entry and survives a storage that throws', () => {
@@ -87,7 +104,7 @@ describe('the Living Bookmark (Unit 3, founder 2026-12-06)', () => {
     };
     expect(saveLivingBookmark('m1', 'w1', 's1', place, T0, broken)).toBe(false);
     expect(loadLivingBookmark('m1', 'w1', 's1', T0, broken)).toBeNull();
-    expect(() => clearLivingBookmarks(broken)).not.toThrow();
+    expect(() => fresh().clearLivingBookmarks(broken)).not.toThrow();
   });
 });
 
@@ -156,7 +173,7 @@ describe('where the Living Bookmark is wired (source pins)', () => {
       expect(before).toContain(named);
     }
     /* a chapter named in the link restores only when the page was the browser's own reload, and never over a hand-off */
-    const named = src.slice(src.indexOf('if (requestedSection) {'), src.indexOf('placeReturnHydrated.current = key;\n    let cancelled'));
+    const named = src.slice(src.indexOf('if (requestedSection) {'), src.indexOf('placeReturnHydrated.current = key;\n    reloadedAtArrival.current = false;\n    let cancelled'));
     const asks = named.split('setLivingBookmarkReturn(').length - 1;
     expect(asks).toBe(1);
     const guard = named.slice(0, named.indexOf('setLivingBookmarkReturn('));
@@ -171,7 +188,19 @@ describe('where the Living Bookmark is wired (source pins)', () => {
     const src = read('app/dev/writers-studio-pc3-live/P4R1WriteEditController.tsx');
     const fn = src.slice(src.indexOf('function pageWasReloaded'), src.indexOf('export default function FlagshipWriteEditController'));
     expect(fn).toMatch(/if \(reloadAnswered\) return false;\s*reloadAnswered = true;/);
-    expect(fn).toContain("nav?.type === 'reload'");
+    expect(fn).toContain("nav?.type !== 'reload'");
+    /* only a reload of the Studio's own address: its code can first load after an in-app link from another reloaded page */
+    expect(fn).toMatch(/strip\(nav\.name\) === strip\(window\.location\.href\)/);
+    /* and the answer is used by one arrival only */
+    const src2 = src.slice(src.indexOf('if (requestedSection) {'));
+    expect(src2.split('reloadedAtArrival.current = false').length - 1).toBe(2);
+  });
+
+  it('⛔ a hand-off that lands after the return was asked for still wins: each one withdraws it', () => {
+    const src = read('app/dev/writers-studio-pc3-live/P4R1WriteEditController.tsx');
+    const sets = src.match(/planHandoffPlace\.current = [^;]+;\n\s*setLivingBookmarkReturn\(null\)/g) ?? [];
+    expect(sets).toHaveLength(3);
+    expect((src.match(/planHandoffPlace\.current = (?!null)/g) ?? []).length).toBe(3);
   });
 
   it('⛔ the view keeps nothing before the writer acts, restores nothing after, and never focuses the editor to restore', () => {

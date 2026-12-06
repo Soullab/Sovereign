@@ -155,14 +155,18 @@ const BUSY_REFUSAL = 'I’m in the middle of something, so I haven’t sent this
 
 /** True only for the first Studio arrival of a document the browser loaded by reload (Navigation Timing). The navigation
     entry keeps saying "reload" for every in-app navigation after it, so it is answered once per document: a later link
-    inside the app is never mistaken for a reload. */
+    inside the app is never mistaken for a reload; and only a reload of the Studio's own address counts. */
 let reloadAnswered = false;
 function pageWasReloaded(): boolean {
   if (reloadAnswered) return false;
   reloadAnswered = true;
   try {
     const nav = typeof performance !== 'undefined' ? performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined : undefined;
-    return nav?.type === 'reload';
+    if (nav?.type !== 'reload') return false;
+    /* the Studio's code may first load after an in-app link from a page that was itself reloaded: the entry then names that
+       other page, so only a reload of this very address counts (review 2026-12-06) */
+    const strip = (u: string) => u.split('#')[0];
+    return strip(nav.name) === strip(window.location.href);
   } catch {
     return false;
   }
@@ -582,6 +586,7 @@ export default function FlagshipWriteEditController() {
         || hasDevelopReturn || reviewReturnRun || attentionReturnItemId || lineageReturnChapterId || requestedEditorialThread)) {
         setLivingBookmarkReturn({ sectionId: focusId, nonce: Date.now() });
       }
+      reloadedAtArrival.current = false;   // answers this arrival only: a later work or chapter link in this mount is not a reload
       void persistPlaceReturnOrdered(
         { livingWorkId: work.id, manuscriptId: context.manuscriptId },
         focusId,
@@ -590,6 +595,7 @@ export default function FlagshipWriteEditController() {
     }
 
     placeReturnHydrated.current = key;
+    reloadedAtArrival.current = false;
     let cancelled = false;
     void readPlaceReturnClient({
       livingWorkId: work.id,
@@ -1211,6 +1217,7 @@ export default function FlagshipWriteEditController() {
           if (d.focusSectionId) {
             // The editor follows its OWN active section: move it too, exactly as a rail click does (focus + goToSection).
             planHandoffPlace.current = d.focusSectionId;
+            setLivingBookmarkReturn(null);   // Unit 3: a hand-off that lands late still wins over the Living Bookmark
             C.focusWritingSection(d.focusSectionId);
             if (writingRef.current && writingRef.current.activeId !== d.focusSectionId) writingRef.current.goToSection(d.focusSectionId);
           }
@@ -1220,6 +1227,7 @@ export default function FlagshipWriteEditController() {
         setPlanHandoffNotice(null);
         const section = ctx.sections.find((x) => x.draftSectionId === d.sectionId)!;
         planHandoffPlace.current = d.sectionId;
+        setLivingBookmarkReturn(null);
         if (writingRef.current && writingRef.current.activeId !== d.sectionId) writingRef.current.goToSection(d.sectionId);
         C.holdPassage(section, d.start, d.end, d.text);
         // A change already applied on this thread before the hand-off is not this step's change.
@@ -1250,6 +1258,7 @@ export default function FlagshipWriteEditController() {
       const focus = d.kind === 'hold' ? d.sectionId : d.focusSectionId;
       if (focus) {
         planHandoffPlace.current = focus;
+        setLivingBookmarkReturn(null);
         L.focusWritingSection(focus);
         if (writingRef.current && writingRef.current.activeId !== focus) writingRef.current.goToSection(focus);
       }
