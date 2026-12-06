@@ -124,6 +124,13 @@ describe('Emergence Home template', () => {
     expect(script).toContain('Moon in ');
   });
 
+  it('leads My Studios with the member\'s studios, then a quiet "All studios", in balanced rows', () => {
+    expect(script).toContain("const all=cell('my-studios','my-studios','All studios',false);all.firstChild.classList.add('all');");
+    expect(script).toContain("st.replaceChildren(...F.studios.map(s=>cell('studio:'+s.key,STUDIO_GLYPH[s.key]||'studio',s.label,true)),all);");
+    expect(script).not.toContain("'My Studios',false)");
+    expect(script).toContain('function fitStudios(){');
+  });
+
   it('draws Here · Now from the member\'s places, then Explore and Arrange', () => {
     expect(script).not.toContain("['dream','Dream']");
     expect(script).toContain("F.here.map(p=>cell('here:'+p.key");
