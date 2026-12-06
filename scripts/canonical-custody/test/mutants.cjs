@@ -1,0 +1,129 @@
+'use strict';
+// Mutant catalogue for the E2 §I lethality run. Each mutant is one exact source patch.
+// family: E2 §I1 (the ratified operators), E3, E3R1, interim (founder interim custody),
+// orchestration, verifier, lint, coverage, adapter.
+
+const D = 'decision.cjs';
+const O = 'orchestrate.cjs';
+const L = 'lint.cjs';
+const K = 'contract.cjs';
+const G = 'github.cjs';
+const PASS_A = "pass('CLASS_A_CUSTODY_SATISFIED', { custody_mode: 'independent' })";
+
+module.exports = [
+  // ── E2 §I1 ──
+  { id: 'M01', family: 'E2 §I1', title: 'allow missing custodian record', file: D, find: "  if (records.length === 0) return refusal('CUSTODIAN_RECORD_ABSENT');", replace: `  if (records.length === 0) return ${PASS_A};` },
+  { id: 'M02', family: 'E2 §I1', title: 'convert record parse failure to PASS', file: D, find: "  if (reg.status === 'malformed') return ie('CUSTODIAN_RECORD_MALFORMED');", replace: `  if (reg.status === 'malformed') return ${PASS_A};` },
+  { id: 'M03', family: 'E2 §I1', title: 'ignore custodian status', file: D, find: "  if (record.status !== 'active') return fail('CUSTODIAN_NOT_ACTIVE', 4);\n", replace: '' },
+  { id: 'M04', family: 'E2 §I1', title: 'omit Founder exclusion', file: D, find: "  if (!interim && ctx.founderIds.has(u.id)) return fail('REVIEWER_IS_FOUNDER', 5);\n", replace: '' },
+  { id: 'M05', family: 'E2 §I1', title: 'omit PR-author exclusion', file: D, find: "  if (ctx.prAuthor && ctx.prAuthor.id === u.id) return fail('REVIEWER_IS_PR_AUTHOR', 6);\n", replace: '' },
+  { id: 'M06', family: 'E2 §I1', title: 'ignore governed-login mismatch', file: D, find: "  if (lc(record.github_login) !== lc(u.login)) return fail('CUSTODIAN_LOGIN_MISMATCH', 3);\n", replace: '' },
+  { id: 'M07', family: 'E2 §I1', title: 'accept login match without immutable-ID match', file: D, find: '  let record = ctx.records.find((r) => r.github_user_id === u.id);', replace: '  let record = ctx.records.find((r) => lc(r.github_login) === lc(u.login));' },
+  { id: 'M08', family: 'E2 §I1', title: 'accept predecessor-head approval', file: D, find: "  if (review.commit_id !== ctx.head) return fail('REVIEW_STALE_HEAD', 8);", replace: "  if (false) return fail('REVIEW_STALE_HEAD', 8);" },
+  {
+    id: 'M09', family: 'E2 §I1', title: 'accept equivalent-tree/carrier head', file: D,
+    find: "  if (review.commit_id !== ctx.head) return fail('REVIEW_STALE_HEAD', 8);",
+    replace: "  const trees = ctx.state.commit_trees || {};\n  if (review.commit_id !== ctx.head && !(trees[review.commit_id] && trees[review.commit_id] === trees[ctx.head])) return fail('REVIEW_STALE_HEAD', 8);",
+  },
+  { id: 'M10', family: 'E2 §I1', title: 'let mutable label determine/downgrade Class A', file: D, find: '  const effective = maxClass(rank, [floor.floor_class].concat(trailers.classes));', replace: '  const effective = classLabels.length ? classLabels.slice().sort((a, b) => rank[a] - rank[b])[0] : maxClass(rank, [floor.floor_class].concat(trailers.classes));' },
+  { id: 'M11', family: 'E2 §I1', title: 'ignore path-derived minimum', file: D, find: "  if (rank[declared.cls] < rank[floor.floor_class]) return { refusal: 'DECLARED_BELOW_PATH_MINIMUM' };", replace: "  if (false) return { refusal: 'DECLARED_BELOW_PATH_MINIMUM' };" },
+  { id: 'M12', family: 'E2 §I1', title: 'let a divergent label REFUSE admission (E2-A)', file: D, find: "    if (label !== effective) diagnostics.add('CLASS_LABEL_DIVERGENCE');", replace: "    if (label !== effective) return { refusal: 'CLASS_DECLARATION_CONFLICT' };" },
+  { id: 'M12a', family: 'E2 §I1', title: 'refuse only when the label ranks HIGHER', file: D, find: "    if (label !== effective) diagnostics.add('CLASS_LABEL_DIVERGENCE');", replace: "    if (label !== effective && rank[label] > rank[effective]) return { refusal: 'CLASS_DECLARATION_CONFLICT' };\n    if (label !== effective) diagnostics.add('CLASS_LABEL_DIVERGENCE');" },
+  {
+    id: 'M12b', family: 'E2 §I1', title: 'special-case frontier-dependent vs class-a', file: D,
+    find: "  for (const label of classLabels) {\n    if (label !== effective) diagnostics.add('CLASS_LABEL_DIVERGENCE');\n  }",
+    replace: "  for (const label of labels.filter((l) => contract.labels.class_labels.concat([contract.labels.frontier_label]).includes(l))) {\n    if (label !== effective && !(label === 'frontier-dependent' && effective === 'class-a')) return { refusal: 'CLASS_DECLARATION_CONFLICT' };\n  }",
+  },
+  { id: 'M12c', family: 'E2 §I1', title: 'frontier-dependent projection counted as class-label divergence', file: D, find: '  const classLabels = labels.filter((l) => contract.labels.class_labels.includes(l));', replace: '  const classLabels = labels.filter((l) => contract.labels.class_labels.concat([contract.labels.frontier_label]).includes(l));' },
+  { id: 'M12d', family: 'E2 §I1', title: 'frontier-dependent mutually exclusive with effective class-a', file: D, find: '  const frontierRequired = floor.frontier_touched;', replace: "  const frontierRequired = floor.frontier_touched && effective !== 'class-a';" },
+  { id: 'M13', family: 'E2 §I1', title: 'default missing classification to Class C', file: D, find: "  if (checked.size === 0 && !unrecognised) return { status: 'missing' };", replace: "  if (checked.size === 0 && !unrecognised) return { status: 'ok', cls: 'class-c' };" },
+  { id: 'M14', family: 'E2 §I1', title: 'resolver failure defaults PASS', file: D, find: "  if (!contract) return ie('CLASSIFICATION_RESOLVER_UNAVAILABLE');", replace: "  if (!contract) return pass('NON_CLASS_A');" },
+  { id: 'M15', family: 'E2 §I1', title: 'review API failure defaults PASS', file: D, find: "rv.complete !== true) return ie('REVIEW_API_UNAVAILABLE');", replace: `rv.complete !== true) return ${PASS_A};` },
+  { id: 'M16', family: 'E2 §I1', title: 'record I/O failure defaults PASS', file: D, find: "  if (reg.status === 'unreadable') return ie('CUSTODIAN_RECORD_UNREADABLE');", replace: `  if (reg.status === 'unreadable') return ${PASS_A};` },
+  {
+    id: 'M17', family: 'E2 §I1', title: 'accept approval-shaped comment', file: D,
+    find: '  const candidates = latestApprovals(rv.items);',
+    replace: "  const candidates = latestApprovals(rv.items.concat((state.issue_comments || []).filter((c) => /approve/i.test(c.body)).map((c) => ({ id: c.id, user: c.user, state: 'APPROVED', commit_id: ctx.head, submitted_at: c.created_at }))));",
+  },
+  { id: 'M18', family: 'E2 §I1', title: 'accept Bot/App concurrence as human', file: D, find: "  if (u.type !== 'User') return fail('REVIEWER_NOT_HUMAN_ACTOR', 1);\n", replace: '' },
+  { id: 'M19', family: 'E2 §I1', title: 'accept any second GitHub account as custodian', file: D, find: "    return fail('REVIEWER_UNGOVERNED', 2);", replace: "    record = { record_id: 'any-account', github_user_id: u.id, github_login: u.login, status: 'active', custody_mode: 'independent' };" },
+  { id: 'M20', family: 'E2 §I1', title: 'require custody for all classes', file: D, find: "  if (cls.effective_class !== 'class-a') return pass('NON_CLASS_A', base);", replace: "  if (false) return pass('NON_CLASS_A', base);" },
+  { id: 'M21', family: 'E2 §I1', title: 'reject a fully valid independent Class A approval', file: D, find: "  return pass('CLASS_A_CUSTODY_SATISFIED', { custody_mode: 'independent', reviewer, review_id: review.id });", replace: "  return fail('REVIEWER_UNGOVERNED', 9);" },
+  { id: 'M22', family: 'E2 §I1', title: 'make label PRESENCE a precondition of admission', file: D, find: "  if (declared.cls === 'class-a' && effective !== 'class-a') return { refusal: 'DECLARATION_NOT_HEAD_BOUND' };", replace: "  if (effective === 'class-a' && !labels.includes('class-a')) return { refusal: 'CLASS_DECLARATION_MISSING' };\n  if (declared.cls === 'class-a' && effective !== 'class-a') return { refusal: 'DECLARATION_NOT_HEAD_BOUND' };" },
+
+  // ── E3 §3/§4 ──
+  { id: 'M30', family: 'E3', title: 'ignore the previous name of a rename', file: D, find: '  const paths = files.flatMap((f) => [f.filename, f.previous_filename].filter(Boolean));', replace: '  const paths = files.map((f) => f.filename);' },
+  { id: 'M31', family: 'E3', title: 'accept a truncated changed-file list', file: D, find: "  if (files.complete !== true) return ie('CHANGED_PATHS_INCOMPLETE');\n", replace: '' },
+  { id: 'M32', family: 'E3', title: 'read custodians from the PR head', file: D, find: '  const reg = readCustodians(state.custodians);', replace: '  const reg = readCustodians(state.custodians_head || state.custodians);' },
+  { id: 'M32g', family: 'E3', title: 'adapter reads custodians at the PR head', file: G, find: '    state.custodians = await readFileAt(gh, repo, K.CUSTODIANS_PATH, state.pr.base_sha, { absentOk: true });', replace: '    state.custodians = await readFileAt(gh, repo, K.CUSTODIANS_PATH, pr.head.sha, { absentOk: true });' },
+
+  // ── E3R1 / ruling 2 ──
+  { id: 'MB1', family: 'E3R1', title: 'body Class A accepted without commit-bound class', file: D, find: "  if (declared.cls === 'class-a' && effective !== 'class-a') return { refusal: 'DECLARATION_NOT_HEAD_BOUND' };", replace: "  if (false) return { refusal: 'DECLARATION_NOT_HEAD_BOUND' };" },
+  { id: 'MB2', family: 'E3R1', title: 'ignore Canonical-Class trailers', file: D, find: '  const effective = maxClass(rank, [floor.floor_class].concat(trailers.classes));', replace: '  const effective = floor.floor_class;' },
+  { id: 'MB3', family: 'E3R1', title: 'let a trailer LOWER the class', file: D, find: '  const effective = maxClass(rank, [floor.floor_class].concat(trailers.classes));', replace: '  const effective = trailers.classes.length ? trailers.classes[trailers.classes.length - 1] : floor.floor_class;' },
+  { id: 'MB4', family: 'E3R1', title: 'ignore an unrecognised trailer value', file: D, find: "      if (!Object.prototype.hasOwnProperty.call(values, m[2])) return { status: 'conflict' };", replace: '      if (!Object.prototype.hasOwnProperty.call(values, m[2])) continue;' },
+  { id: 'MB5', family: 'E3R1', title: 'Class A green outside canonical-admit', file: D, find: "  if (merged.decision === 'PASS' && phase !== 'admit') {", replace: '  if (false) {' },
+  { id: 'MC5', family: 'E3R1', title: 'ignore a shared head', file: D, find: "  if (sharing > 1) return ie('AMBIGUOUS_PR_FOR_HEAD');\n", replace: '' },
+  { id: 'MC6', family: 'E3R1', title: 'evaluate PRs into any base', file: D, find: "  if (pr.base_ref !== contract.canonical_branch) return ie('NON_CANONICAL_BASE');\n", replace: '' },
+  { id: 'MCR', family: 'E3R1', title: 'accept a truncated commit range', file: D, find: "  if (commits.complete !== true) return ie('COMMIT_RANGE_INCOMPLETE');\n", replace: '' },
+
+  // ── supplementary decision operators ──
+  { id: 'MS23', family: 'E2 §H', title: 'accept duplicate active records', file: D, find: "  if (ambiguous(v.records)) return { status: 'ambiguous' };\n", replace: '' },
+  { id: 'MS27', family: 'E2 §F5', title: 'unresolved co-author treated as independent', file: D, find: "  if (part === 'unresolved-coauthor') return err('COAUTHOR_IDENTITY_UNRESOLVED', 7);\n", replace: '' },
+  { id: 'MX1', family: 'E2 §F3', title: 'omit commit-actor exclusion', file: D, find: "  if (part === 'actor') return fail('REVIEWER_IS_COMMIT_ACTOR', 7);\n", replace: '' },
+  { id: 'MX3', family: 'E2 §F5', title: 'ignore a resolved co-author', file: D, find: "        if (known.id === user.id || (known.id === undefined && lc(known.login) === lc(user.login))) return 'actor';", replace: "        if (false) return 'actor';" },
+  { id: 'MX4', family: 'E2 §F5', title: 'unlinked commit actor treated as independent', file: D, find: "  if (part === 'unresolved-actor') return err('COMMIT_ACTOR_IDENTITY_UNRESOLVED', 7);\n", replace: '' },
+  { id: 'MT3', family: 'E2 §C4', title: 'accept more than one checkbox', file: D, find: "  if (unrecognised || checked.size > 1) return { status: 'conflict' };", replace: "  if (unrecognised) return { status: 'conflict' };" },
+  { id: 'MG1', family: 'E2 §E4', title: 'count reviews from deleted accounts', file: D, find: '    .filter((r) => r && r.user && RELEVANT.has(r.state))', replace: '    .filter((r) => r && RELEVANT.has(r.state))' },
+  { id: 'ML1', family: 'E2 §E4', title: 'a COMMENTED review invalidates approval', file: D, find: "const RELEVANT = new Set(['APPROVED', 'CHANGES_REQUESTED', 'DISMISSED']);", replace: "const RELEVANT = new Set(['APPROVED', 'CHANGES_REQUESTED', 'DISMISSED', 'COMMENTED']);" },
+  { id: 'MD1', family: 'E2 §E4', title: 'a dismissed approval still counts', file: D, find: "  return [...byUser.values()].filter((r) => r.state === 'APPROVED');", replace: "  return [...byUser.values()].filter((r) => r.state === 'APPROVED' || r.state === 'DISMISSED');" },
+  { id: 'MEF', family: 'E2 §G', title: 'catch-all handler returns PASS', file: D, find: "    r = ie('EVALUATOR_FAULT', { detail: String((err && err.message) || err) });", replace: "    r = pass('NON_CLASS_A');" },
+  { id: 'MFN', family: 'E2 §G', title: 'unenumerated outcome passes through', file: D, find: '  const out = known ? r : ie(', replace: '  const out = true ? r : ie(' },
+
+  // ── founder interim custody ──
+  { id: 'MF1', family: 'interim', title: 'founder_interim record may name an agent-reachable identity', file: D, find: '      if (reg.agent_reachable_identities.some((a) => a.github_user_id === r.github_user_id || lc(a.github_login) === lc(r.github_login))) return false;\n', replace: '' },
+  { id: 'MF2', family: 'interim', title: 'interim admission presented as independent concurrence', file: D, find: "    return pass('FOUNDER_INTERIM_CUSTODY_SATISFIED',", replace: "    return pass('CLASS_A_CUSTODY_SATISFIED'," },
+  { id: 'MF3', family: 'interim', title: 'founder exclusion applied to the interim record (ruling not implemented)', file: D, find: '  if (!interim && ctx.founderIds.has(u.id)) return fail', replace: '  if (ctx.founderIds.has(u.id)) return fail' },
+  { id: 'MF4', family: 'interim', title: 'interim record need not be a governed founder identity', file: D, find: '      if (!reg.founder_identities.some((f) => f.github_user_id === r.github_user_id && lc(f.github_login) === lc(r.github_login))) return false;\n', replace: '' },
+  { id: 'MF5', family: 'interim', title: 'interim and independent custody may coexist', file: D, find: '  if (interim.length > 1 || (interim.length === 1 && active.length > 1)) return true;\n', replace: '' },
+  { id: 'MF6', family: 'interim', title: 'interim admission label optional', file: D, find: '    if (r.admission_label !== FOUNDER_INTERIM_LABEL || r.distinct_from_founder_assertion !== false) return false;\n', replace: '' },
+
+  // ── canonical-admit / check orchestration ──
+  { id: 'MO1', family: 'orchestration', title: 'skip the pre-merge fingerprint re-check', file: O, find: '    if (fp2 !== fp1) {', replace: '    if (false) {' },
+  { id: 'MO2', family: 'orchestration', title: 'merge not pinned to the approved head', file: O, find: '      await ports.merge({ prNumber: n, sha: expectedHeadSha,', replace: '      await ports.merge({ prNumber: n, sha: undefined,' },
+  { id: 'MO3', family: 'orchestration', title: 'no RED re-post after a failed merge', file: O, find: "      await red('ADMISSION_MERGE_FAILED', 'INSTRUMENT_ERROR', [", replace: "      await (async () => {})('ADMISSION_MERGE_FAILED', 'INSTRUMENT_ERROR', [" },
+  { id: 'MO4', family: 'orchestration', title: 'conclude without entering in_progress', file: O, find: '  const run = await ports.startCheck({ head_sha: state.pr.head_sha, external_id: D.checkExternalId(state) });', replace: '  const run = { id: 0 };' },
+  { id: 'MO5', family: 'orchestration', title: 'admit proceeds past a refused evaluation', file: O, find: "    if (r1.decision !== 'PASS') {", replace: '    if (false) {' },
+  { id: 'MO6', family: 'orchestration', title: 'admit ignores a moved head', file: O, find: '    if (s1.pr.head_sha !== expectedHeadSha) {', replace: '    if (false) {' },
+  { id: 'MO7', family: 'orchestration', title: 'admit treats non-Class-A as admissible', file: O, find: "    if (r1.reason === 'NON_CLASS_A') {", replace: '    if (false) {' },
+  { id: 'MO8', family: 'orchestration', title: 'sweep leaves a Class A success standing', file: O, find: "  return !latest || latest.status !== 'completed' || latest.conclusion === 'success';", replace: "  return !latest || latest.status !== 'completed';" },
+  { id: 'MO9', family: 'orchestration', title: 'post canonical-custody for PRs into other bases', file: O, find: "  if (!state || !state.pr || state.pr.base_ref !== ports.canonicalBranch || typeof state.pr.head_sha !== 'string') return { posted: null };", replace: "  if (!state || !state.pr || typeof state.pr.head_sha !== 'string') return { posted: null };" },
+  { id: 'MO10', family: 'orchestration', title: 'unreadable PR state posted green', file: O, find: "      await ports.postCompleted({ head_sha: headHint, conclusion: 'failure',", replace: "      await ports.postCompleted({ head_sha: headHint, conclusion: 'success'," },
+
+  // ── post-admission verifier ──
+  { id: 'MV1', family: 'verifier', title: 'any merger counts as canonical-admit', file: D, find: "    else if (!evidence.merged_by || evidence.merged_by.login !== appBotLogin) reasons.push('NOT_ADMITTED_BY_CANONICAL_ADMIT');\n", replace: '' },
+  { id: 'MV2', family: 'verifier', title: 'chain at merge time not re-derived', file: D, find: "    if (r.decision !== 'PASS') reasons.push('CHAIN_NOT_SATISFIED_AT_MERGE');\n", replace: '' },
+  { id: 'MV3', family: 'verifier', title: 'reviews after the merge counted', file: D, find: '    .filter((r) => r && Date.parse(r.submitted_at) <= t)', replace: '    .filter((r) => r)' },
+  { id: 'MV4', family: 'verifier', title: 'post-merge dismissal rewrites history', file: D, find: "      if (d && Date.parse(d.dismissed_at) > t && typeof d.original_state === 'string')", replace: '      if (false)' },
+  { id: 'MV5', family: 'verifier', title: 'interim record omits the not-independent label', file: O, find: '    `- **${v.custody_label}**`,', replace: "    '- custody recorded'," },
+  { id: 'MV6', family: 'verifier', title: 'exception posted twice', file: O, find: '      const marker = `<!-- cae-verifier:${sha} -->`;\n      if (!(await ports.hasIssueMarker(marker)))', replace: '      const marker = `<!-- cae-verifier:${sha} -->`;\n      if (true)' },
+  { id: 'MV7', family: 'verifier', title: 'unavailable evidence skipped silently', file: O, find: '      ev = { unavailable: true, error: String(e && e.message) };', replace: '      continue;' },
+  { id: 'MV8', family: 'verifier', title: 'unconfigured custody App accepted', file: D, find: "    if (!appBotLogin) reasons.push('CUSTODY_APP_UNCONFIGURED');", replace: "    if (false) reasons.push('CUSTODY_APP_UNCONFIGURED');" },
+  { id: 'MV9', family: 'verifier', title: 'direct push to the floor ignored', file: D, find: "return K.floorOf(evidence.paths, contract).floor_class === 'class-a' ? exception(['CLASS_A_WITHOUT_PR'])", replace: "return K.floorOf(evidence.paths, contract).floor_class === 'never' ? exception(['CLASS_A_WITHOUT_PR'])" },
+
+  // ── static lint falsifier ──
+  { id: 'MLb', family: 'lint', title: 'checkout ref pin not required', file: L, find: "        if (!new RegExp(`\\\\n\\\\s+ref:\\\\s*${BASE}\\\\s*(\\\\n|$)`).test(s)) add('CHECKOUT_NOT_BASE'", replace: "        if (false) add('CHECKOUT_NOT_BASE'" },
+  { id: 'MLc', family: 'lint', title: 'pull_request trigger allowed', file: L, find: "  if (trig.includes('pull_request') || trig.includes('pull_request_review')) add('PR_TRIGGER',", replace: "  if (false) add('PR_TRIGGER'," },
+  { id: 'MLd', family: 'lint', title: 'App secret allowed outside the environment', file: L, find: "    if (/secrets\\.CANONICAL_CUSTODY_/.test(body) && !hasEnv) add(", replace: '    if (false) add(' },
+  { id: 'MLe', family: 'lint', title: 'pull_request_target job not bound to the canonical base', file: L, find: "    if (trig.includes('pull_request_target') && /pull_request_target/.test(ifLine)", replace: '    if (false && /pull_request_target/.test(ifLine)' },
+  { id: 'MLf', family: 'lint', title: 'package install allowed', file: L, find: "    if (/\\b(npm (ci|install|i|run|exec)|npx|yarn|pnpm|pip install)\\b/.test(line)) add('INSTALL',", replace: "    if (false) add('INSTALL'," },
+  { id: 'MLg', family: 'lint', title: 'relay may check out or hold secrets', file: L, find: "    if (/actions\\/checkout|secrets\\.|environment:|uses:/.test(text)) add('RELAY_NOT_INERT'", replace: "    if (false) add('RELAY_NOT_INERT'" },
+  { id: 'MLh', family: 'lint', title: 'expression interpolation in scripts allowed', file: L, find: "    if (line.includes('${{') && (!EXPR_KEY_LINE.test(line) || /^\\s*(-\\s+)?run:/.test(line))) add('RUN_INTERPOLATION'", replace: "    if (false) add('RUN_INTERPOLATION'" },
+
+  // ── coverage falsifier ──
+  { id: 'MK2', family: 'coverage', title: 'excluded map ignored', file: K, find: '    if (excludedBy(p, contract)) continue;\n', replace: '' },
+  { id: 'MK3', family: 'coverage', title: 'sacred keywords ignored', file: K, find: '    if (kw.length || co.length) out.push(', replace: '    if (co.length) out.push(' },
+  { id: 'MK4', family: 'coverage', title: 'CODEOWNERS Class A patterns ignored', file: K, find: '    if (kw.length || co.length) out.push(', replace: '    if (kw.length) out.push(' },
+  { id: 'MK5', family: 'coverage', title: 'keyword match by substring', file: K, find: '  return contract.sacred_keywords.filter((k) => t.has(k.toLowerCase()));', replace: '  return contract.sacred_keywords.filter((k) => String(p).toLowerCase().includes(k.toLowerCase()));' },
+  { id: 'MK7', family: 'contract', title: 'floor lookup ignores Class A', file: K, find: "  if (hit('class-a')) floor = 'class-a';", replace: "  if (false) floor = 'class-a';" },
+];
