@@ -124,6 +124,45 @@ reviewed.
 
 **Still not covered:** `studio_people`, `encounters`, channel message senders, `studio_team_invites` (a second invitation
 table, read by `app/api/studio/teams/[teamId]/members/route.ts`), `members.admin_role`, and reads through runtime paths.
+*(Superseded in part by section 8 below: `encounters` is now covered.)*
+
+### Section 8 — encounters; reactions in a channel (added 2026-12-05, #1895 fix lane unit F5)
+
+Two asserted checks and two reported counts. They follow the fix units F4 (encounter participants) and F6 (a reaction needs
+write access to its channel).
+
+- **Encounters.** An encounter belongs to a Co-Lab (`encounters.team_id`, NOT NULL). On an active Co-Lab, its practitioner
+  is a member of that Co-Lab: the same rule section 3 applies to sessions. A practitioner with no member account fails
+  this check too. Encounters retained on legacy anchors are reported, not asserted, exactly as sessions are.
+- **Reactions.** Whoever reacted to a channel message is a member of that channel's Co-Lab. The departure semantics above
+  apply: a reaction left behind by someone who has left the Co-Lab fails until reviewed.
+  Reactions on soft-deleted messages are counted too, deliberately: the message is still stored, and section 7 applies the
+  same conservatism.
+- **Not asserted:**
+  - Encounter **participants**. A client need not be a member of the practitioner's Co-Lab.
+  - Reactions in a **private** channel by someone no longer in that channel. They are reported as information. Asserting
+    them would widen the held departure decision to channel membership, which needs its own ruling.
+  - Consent records. F4 stops a list edit from erasing them, but an erased record leaves no row behind, so no data check
+    can see that it happened. That stays a runtime property, pinned by the F4 route tests.
+
+**Counts.** The verifier now runs 2 more checks: 37 on the harness's synthetic schema, and 40 in production while the beta
+journey table is present.
+
+**Floor not changed.** It stays at 38. Raising it to 40 is a founder ruling, made after production runs this verifier from
+an image that carries section 8. Until then, a deploy from an image without section 8 reports 38 and passes the floor,
+as it does today.
+
+**Proof.** `harness.py`: baseline `37 passed · 0 failed · 0 warned`; 49 defeat fixtures (D46–D49 are new, D49 being the
+departure case), 5 positive fixtures (P4–P5 are new; P4 also asserts that the information line counts its row), 19 gate mutants (M15–M19 are new). The baseline carries an encounter
+on a legacy anchor, so a gate that drops the active-team filter on encounters fails the baseline (M17). Run 2026-12-05
+against the local `ws-local-pg` container: 0 not as expected.
+
+**Read-only production counts, 2026-12-05.** Each new query returned 0 violations: 1 encounter in total (on a legacy
+anchor), 0 reactions. These are counts from the queries inside a read-only transaction, not a run of this verifier in
+production. The sets are almost empty, so they say little yet about real use.
+
+**Still not covered after section 8:** `studio_people`, channel message senders, `studio_team_invites`,
+`members.admin_role`, and reads through runtime paths.
 
 ---
 
