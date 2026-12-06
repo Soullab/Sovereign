@@ -104,8 +104,18 @@ export default function ProMyReadingPanel({ chartLabel, facts }: {
     void reading?.remove();
   }
   function print() {
+    // The page is dark; the printed reading is on white paper. Restored after printing.
+    const root = document.documentElement;
+    const before = { html: root.style.background, body: document.body.style.background };
+    root.style.background = '#fff';
+    document.body.style.background = '#fff';
     document.body.setAttribute('data-print-reading', 'true');
-    const done = () => { document.body.removeAttribute('data-print-reading'); window.removeEventListener('afterprint', done); };
+    const done = () => {
+      document.body.removeAttribute('data-print-reading');
+      root.style.background = before.html;
+      document.body.style.background = before.body;
+      window.removeEventListener('afterprint', done);
+    };
     window.addEventListener('afterprint', done);
     window.print();
   }

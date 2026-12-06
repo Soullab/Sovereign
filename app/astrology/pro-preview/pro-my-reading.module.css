@@ -31,7 +31,6 @@
 .printRoot { display: none; }
 @media print {
   /* Only while the astrologer pressed Print here: everything else under <body> is left out. */
-  :global(html:has(body[data-print-reading])), :global(body[data-print-reading]) { background: #fff !important; }
   :global(body[data-print-reading]) > :not(.printRoot) { display: none !important; }
   :global(body[data-print-reading]) .printRoot { display: block; color: #111; background: #fff; font-family: Georgia, serif; padding: 0; }
   .printTitle { font-size: 1.4rem; font-weight: 400; margin: 0 0 14px; }
