@@ -124,11 +124,17 @@ function signedInSinceSignOut(storage: BookmarkStorage, memberId: string): boole
  * Another tab signed out (founder 2026-12-06: "cross-tab protection"). The browser tells every other tab when the sign-in
  * record is removed or storage is cleared; this tab then pauses as if it had signed out itself, and clears, so a Studio left
  * open elsewhere cannot keep or restore a bookmark for the account that left.
+ *
+ * If the sign-in record was already absent, removing it again changes nothing and the browser sends no event for it. The
+ * other tab's sign-out still removes the plain member ids (every place that removes them is a sign-out or a forced re-sign-in),
+ * so their removal counts too (founder 2026-12-06: the absent-record cross-tab case).
  */
 export function onSignInRecordRemovedElsewhere(event: { key: string | null; newValue: string | null; oldValue: string | null }, storage: BookmarkStorage | null = browserStorage()): void {
-  if (event.key !== null && !(event.key === SIGN_IN_RECORD && event.newValue === null)) return;
+  const plainId = event.key !== null && (PLAIN_ID_KEYS as readonly string[]).includes(event.key);
+  if (event.key !== null && !((event.key === SIGN_IN_RECORD || plainId) && event.newValue === null)) return;
+  if (plainId && event.oldValue) seenIds.add(event.oldValue);
   noteIds(storage);
-  pause(event.oldValue);
+  pause(plainId ? null : event.oldValue);
   clearStored(storage);
 }
 

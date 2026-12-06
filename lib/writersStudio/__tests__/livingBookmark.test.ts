@@ -166,6 +166,36 @@ describe('the Living Bookmark (Unit 3, founder 2026-12-06)', () => {
     expect(m.saveLivingBookmark('m2', 'w1', 's1', place, T0 + 2, s)).toBe(true);
   });
 
+  it('⛔ another tab signs out while the sign-in record is already absent: bookmarks still clear and this tab cannot recreate them (founder 2026-12-06)', () => {
+    /* Removing an absent key changes nothing, so the browser sends no beta_user event. This tab only hears what the other
+       tab's sign-out actually changed in shared storage: the plain member id going, and its clear removing bookmark keys. */
+    const m = fresh();
+    const s = memoryStorage({ memberId: 'mX', explorerId: 'mX' });   // signed in by plain id; no sign-in record in this storage
+    expect(m.saveLivingBookmark('mX', 'w1', 's1', place, T0, s)).toBe(true);
+    const keys = Object.keys(s.dump()).filter((k) => k.startsWith(BOOKMARK_PREFIX));
+    expect(keys).toHaveLength(1);
+    /* the other tab: removeItem('beta_user') (absent: no event), removeItem('memberId'), then its own clearLivingBookmarks() */
+    s.removeItem('memberId');
+    m.onSignInRecordRemovedElsewhere({ key: 'memberId', oldValue: 'mX', newValue: null }, s);
+    for (const k of keys) {
+      const old = s.getItem(k);
+      s.removeItem(k);
+      m.onSignInRecordRemovedElsewhere({ key: k, oldValue: old, newValue: null }, s);
+    }
+    expect(Object.keys(s.dump()).filter((k) => k.startsWith(BOOKMARK_PREFIX))).toEqual([]);
+    /* this tab's leave handlers, keyed by whatever id is still readable (explorerId lingers), must not write one back */
+    expect(m.saveLivingBookmark('mX', 'w1', 's1', place, T0 + 1, s)).toBe(false);
+    expect(Object.keys(s.dump()).filter((k) => k.startsWith(BOOKMARK_PREFIX))).toEqual([]);
+  });
+
+  it('another tab pruning an old bookmark, or writing ids, is normal use and does not pause this tab', () => {
+    const m = fresh();
+    const s = memoryStorage({ beta_user: '{"id":"m1"}', memberId: 'm1' });
+    m.onSignInRecordRemovedElsewhere({ key: bookmarkKey('m1', 'w9', 's9'), oldValue: '{}', newValue: null }, s);
+    m.onSignInRecordRemovedElsewhere({ key: 'memberId', oldValue: null, newValue: 'm1' }, s);
+    expect(m.saveLivingBookmark('m1', 'w1', 's1', place, T0, s)).toBe(true);
+  });
+
   it('ignores a damaged entry and survives a storage that throws', () => {
     const s = memoryStorage({ [bookmarkKey('m1', 'w1', 's1')]: '{not json' });
     expect(loadLivingBookmark('m1', 'w1', 's1', T0, s)).toBeNull();
