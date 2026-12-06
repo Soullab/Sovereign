@@ -28,6 +28,7 @@ import { Sparkles } from 'lucide-react';
 import { apiFetch } from '@/lib/http/apiBase';
 import type { ProAskDepth, ProAskMode, ProAskSection, ProAskView } from '@/lib/astrology/proAskMaiaSections';
 import { usePanelState } from './panelMemory';
+import { useReadingDraft } from './readingDraft';
 import { useMaiaDock, useMaiaSubject } from './maiaDock';
 import type { ProAskFocus, ProShowItem } from '@/lib/astrology/proAskFocus';
 import { describeShowItem, inHandStarters, mergeSuggestion, mergeTranscript, parseShowItems, plainForSpeech, requestFieldsFor, usesNatalSelection, type InHand } from './inHand';
@@ -177,6 +178,9 @@ export function ProAskMaiaConversation({ request, readsWhose, mode = 'ask', stag
   const [error, setError] = useState<string | null>(null);
   const end = useRef<HTMLDivElement>(null);
   const dock = useMaiaDock();
+  const reading = useReadingDraft();
+  // Which answers were added to the reading draft in this visit, and what that said.
+  const [addedToReading, setAddedToReading] = useState<Record<string, string>>({});
   const setHighlights = dock?.setHighlights;
   const [readAloud, setReadAloud] = usePanelState('dock.readAloud', false);
   const speech = useReadAloud();
@@ -191,6 +195,19 @@ export function ProAskMaiaConversation({ request, readsWhose, mode = 'ask', stag
   const canBePersonal = stage && request.subject === 'own' && !twoCharts;
   // Keep with MAIA (ASTRO-PRO-KEEP Phase 2): own chart alone, kept conversations only.
   const canCarry = request.subject === 'own' && !twoCharts && keep && !!threadId;
+  // "Add to my reading" belongs to the one open chart's reading: not a safety reply, and not a
+  // two-chart answer, which belongs to no single reading.
+  const readingHere = stage && !twoCharts && !!reading && reading.subject === request.subject;
+  async function addToReading(i: number) {
+    const e = exchanges[i];
+    if (!reading || !e) return;
+    const result = await reading.addMaia(e.a);
+    if (!mountedRef.current) return;
+    const message = result === 'added' ? 'Added to your reading draft. Press Save in My reading to keep it.'
+      : result === 'full' ? 'Your reading is full, so this was not added. Remove or shorten a section first.'
+        : 'Your reading could not be opened just now, so this was not added.';
+    setAddedToReading((current) => ({ ...current, [`${i}:${e.a.length}`]: message }));
+  }
   const [carrying, setCarrying] = useState<number | null>(null);
   const withMe = canBePersonal && personal && !mentor;
   // A question put to the box from Explore: filled for the astrologer to read and send, never sent.
@@ -437,6 +454,16 @@ export function ProAskMaiaConversation({ request, readsWhose, mode = 'ask', stag
                     onClick={() => void carry(i)}>
                     {carrying === i ? 'Keeping…' : 'Keep with MAIA'}
                   </button>
+                )
+            )}
+            {readingHere && !e.safety && (
+              addedToReading[`${i}:${e.a.length}`]?.startsWith('Added')
+                ? <p className={styles.provenance} role="status">{addedToReading[`${i}:${e.a.length}`]}</p>
+                : (
+                  <>
+                    <button type="button" className={styles.carry} onClick={() => void addToReading(i)}>Add to my reading</button>
+                    {addedToReading[`${i}:${e.a.length}`] && <p className={styles.provenance} role="status">{addedToReading[`${i}:${e.a.length}`]}</p>}
+                  </>
                 )
             )}
             {stage && e.show && e.show.length > 0 && setHighlights && (
