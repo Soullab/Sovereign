@@ -88,7 +88,7 @@ import type { EditorialLatitude } from '@/lib/manuscript/editorialScope/contract
 import type { CurrentPostureRead } from '@/lib/sanctuary/currentClientPosture';
 import type { Appearance } from '@/app/writers-studio/full-redesign/types';
 import { focusPassageShown } from '@/lib/writersStudio/heldPassageContinuity';
-import type { EarlierConversation } from '@/lib/writersStudio/earlierConversations';
+import { lastSpokeLabel, RETURN_OFFER_HEADING, RETURN_OFFER_OPEN, type EarlierConversation, type ReturnOffer } from '@/lib/writersStudio/earlierConversations';
 import { resolveEditorialReturnBinding, type A2RelationshipSummary, type EligibleCarrySource } from '@/lib/writersStudio/rebuild/relationshipOrchestration';
 import type { CraftWorkingSaveDraft } from '@/lib/writersStudio/craftSaveContractR1';
 import { teachingQuestion, type TeachingAnchor } from '@/lib/writersStudio/teachingTurn';
@@ -230,6 +230,8 @@ export type P4R1Pc3WriteEditViewProps = {
   /** This chapter's earlier conversations whose words are no longer on the page (`earlierConversations.ts`). */
   earlierConversations?: readonly EarlierConversation[];
   onReopenEarlierConversation?: (threadId: string) => void;
+  /** Unit 2: MAIA's last conversation in a returned chapter, offered; opened only by the writer's click. */
+  returnOffer?: ReturnOffer | null;
   /** The conversation on the stage is one of those, reopened by the writer: readable, nothing applicable. */
   reopenedEarlier?: boolean;
   /** Design 1B: open a Develop place for this Work (navigation only). */
@@ -365,6 +367,9 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
   const [passageNotice, setPassageNotice] = useState<string | null>(null);
   const [requestedPassageAct, setRequestedPassageAct] = useState<(PassageAct & { key: number }) | null>(null);
   const [isolatedEditorial, setIsolatedEditorial] = useState(false);
+  /* Unit 2: the conversation the writer chose to open from the return offer. Once it is bound, its room opens: the
+     writer sees it, with nothing sent (walk 2026-12-06: it was bound and nothing showed). Cleared on a chapter change. */
+  const [openingOffered, setOpeningOffered] = useState<string | null>(null);
   // Craftsman's Table is entered only by an author's explicit passage action.
   // Default Write and its already-authorized editorial room remain unchanged.
   const [craftOpen, setCraftOpen] = useState(false);
@@ -477,6 +482,14 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
   useEffect(() => {
     craftRevisionPauseRef.current = false;
   }, [currentCraftScope]);
+
+  useEffect(() => { setOpeningOffered(null); }, [props.focusId]);
+  useEffect(() => {
+    if (!openingOffered || props.editorialThread?.threadId !== openingOffered) return;
+    setOpeningOffered(null);
+    props.onOpenWorkspace();
+    setIsolatedEditorial(true);
+  }, [openingOffered, props.editorialThread?.threadId]);
 
   useEffect(() => {
     if (!craftScopeChanged) return;
@@ -1597,6 +1610,22 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
                   : 'Choose a chapter or section at left and I’ll orient to that place immediately. Or select exact words in the manuscript for passage-level work.'}
               </p>
             </div>
+            {/* Unit 2 (founder 2026-12-06): the conversation is kept apart from Undo. Offered here; never opened for the writer. */}
+            {props.returnOffer && props.onReopenEarlierConversation ? (
+              <div className="p4r1-return-offer" data-return-offer={props.returnOffer.threadId}>
+                <b>{RETURN_OFFER_HEADING}</b>
+                <span className="p4r1-return-offer-passage">“{props.returnOffer.excerpt}”</span>
+                <span className="p4r1-return-offer-when">{lastSpokeLabel(props.returnOffer.lastSpokeAt)}</span>
+                <button type="button" data-return-offer-open
+                  onClick={() => {
+                    const id = props.returnOffer!.threadId;
+                    setOpeningOffered(id);
+                    props.onReopenEarlierConversation?.(id);
+                  }}>
+                  {RETURN_OFFER_OPEN}
+                </button>
+              </div>
+            ) : null}
             {/* Named for what it opens (the conversation about the whole Work), so it is never confused with the passage door's
                 "Talk with MAIA" now that this column is always beside the manuscript. */}
             {(() => {
