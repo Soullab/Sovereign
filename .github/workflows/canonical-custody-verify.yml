@@ -38,6 +38,7 @@ jobs:
           sparse-checkout: |
             scripts/canonical-custody
       - name: Verify every Class A admission in this push
+        id: verify
         env:
           GH_TOKEN: ${{ github.token }}
           BEFORE_SHA: ${{ github.event.before }}
@@ -45,3 +46,16 @@ jobs:
           FORCED: ${{ github.event.forced }}
           EXCEPTION_ISSUE: '1913'
         run: node scripts/canonical-custody/custody.cjs verify
+      - name: A verifier that did not complete is itself an exception (#2574 security review, item 1)
+        if: always() && steps.verify.outputs.completed != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AFTER_SHA: ${{ github.sha }}
+          RUN_URL: ${{ format('{0}/{1}/actions/runs/{2}', github.server_url, github.repository, github.run_id) }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/issues/1913/comments" -f body="<!-- cae-verifier-failed:$AFTER_SHA -->
+          ### CAE-01 · post-admission verifier · EXCEPTION · \`$AFTER_SHA\`
+
+          - reasons: \`VERIFIER_DID_NOT_COMPLETE\`
+          - the verifier could not judge this push (missing code at the previous tip, API failure or crash); the push is unverified, not admitted
+          - run: $RUN_URL"

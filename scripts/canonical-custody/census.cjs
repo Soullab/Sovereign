@@ -57,8 +57,8 @@ const CATEGORIES = [
 // Returns [category, why]. `why` is shown for disputed rows.
 function categorize(p, contract) {
   const t = new Set(K.tokens(p));
-  const has = (list) => list.some((w) => t.has(w));
-  const priority = has(PRIORITY) || has(REVOCATION) || (t.has('memory') && has(PERMISSION));
+  const has = (list) => list.some((w) => K.inflections(w).some((f) => t.has(f)));
+  const priority = has(PRIORITY) || has(REVOCATION) || (has(['memory']) && has(PERMISSION));
   if (/^docs\//.test(p) || /\.md$/i.test(p) || /^Community-Commons\//.test(p) || /^data\//.test(p)) return ['X', ''];
   if (INERT.test(p)) return ['I', ''];
   if (/^(database\/migrations|db)\//.test(p)) return [priority ? 'M' : 'X', ''];
@@ -68,7 +68,7 @@ function categorize(p, contract) {
   const serverSide = /^(lib|app\/api|middleware|scripts|services)\b/.test(p) || /(^|\/)route\.(ts|js)$/.test(p);
   if (priority && serverSide) return ['A', ''];
   if (priority) return ['D', 'priority term on a client or page surface: enforcement may live elsewhere'];
-  if (t.has('memory')) return ['D', 'memory without a permission term: may be storage policy or may be recall plumbing'];
+  if (has(['memory'])) return ['D', 'memory without a permission term: may be storage policy or may be recall plumbing'];
   if (has(['portrait', 'crisis'])) return ['D', t.has('crisis') ? 'crisis handling: safety-critical, but lib/safety/ (already floored) may own the decision' : 'Soul Portrait surface outside the floored portrait directories'];
   return ['C', ''];
 }

@@ -43,6 +43,7 @@
       { "path": "tests/constitutional/writers-studio", "source": "ruling 3 (Writer's Studio, E3 section 3; prefix)" },
       { "path": ".github/workflows/", "source": "ruling 3 (admission mechanism, E3 section 3; moved up from E2 Class B)" },
       { "path": ".github/CODEOWNERS", "source": "ruling 3 (admission mechanism, E3 section 3)" },
+      { "path": ".github/actions/", "source": "#2574 security review (LOW): composite actions execute inside workflows, so they carry the .github/workflows/ ruling 3 class. Prospective: the directory does not exist yet. Revertible by founder ruling." },
       { "path": "scripts/canonical-custody/", "source": "ruling 3 (the check's own source, E3 section 3)" },
       { "path": "lib/manuscript/", "source": "ruling 3 (shared sacred paths, E3R1 C4)" },
       { "path": "lib/sanctuary/", "source": "ruling 3 (shared sacred paths, E3R1 C4)" },

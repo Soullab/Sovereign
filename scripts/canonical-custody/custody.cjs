@@ -96,6 +96,9 @@ async function main() {
   if (mode === 'verify') {
     const vp = G.verifierPorts(gh, { repo, canonicalBranch: CANONICAL, before: env('BEFORE_SHA'), after: need('AFTER_SHA', /^[0-9a-f]{40}$/), issueNumber: Number(need('EXCEPTION_ISSUE', /^\d+$/)) });
     const r = await O.runVerify(vp, { issueNumber: Number(env('EXCEPTION_ISSUE')), forced: env('FORCED') === 'true' });
+    // completed=true tells the workflow's always() step that judgment happened (exceptions
+    // included); without it the step records VERIFIER_DID_NOT_COMPLETE on #1913.
+    if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, 'completed=true\n');
     summary(`post-admission verifier: ${r.exceptions.length} exception(s), ${r.records.length} interim record(s)${r.exceptions.map((x) => `\n- ${x.sha}: ${x.reasons.join(', ')}`).join('')}`);
     return r.exceptions.length ? 1 : 0;
   }

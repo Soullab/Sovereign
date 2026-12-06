@@ -40,6 +40,7 @@ const REASONS = Object.freeze({
   INSTRUMENT_ERROR: Object.freeze([
     'CLASSIFICATION_RESOLVER_UNAVAILABLE',
     'CURRENT_PR_STATE_UNAVAILABLE',
+    'PR_STATE_MOVED_DURING_READ',
     'NON_CANONICAL_BASE',
     'AMBIGUOUS_PR_FOR_HEAD',
     'CHANGED_PATHS_UNAVAILABLE',
@@ -102,6 +103,8 @@ function evaluate(state, phase) {
   const pr = state.pr;
   if (!pr || pr.unavailable || typeof pr.head_sha !== 'string' || !(typeof pr.body === 'string' || pr.body === null)) return ie('CURRENT_PR_STATE_UNAVAILABLE');
   if (pr.base_ref !== contract.canonical_branch) return ie('NON_CANONICAL_BASE');
+  // the adapter re-reads the PR last; a head or base that moved mid-read voids the state
+  if (state.read_consistent !== true) return ie('PR_STATE_MOVED_DURING_READ');
   const sharing = state.open_canonical_prs_with_head;
   if (!Number.isInteger(sharing) || sharing < 1) return ie('CURRENT_PR_STATE_UNAVAILABLE');
   if (sharing > 1) return ie('AMBIGUOUS_PR_FOR_HEAD');
@@ -427,7 +430,10 @@ function evaluateCandidate(review, ctx) {
   // 1 · a human actor
   if (u.type !== 'User') return fail('REVIEWER_NOT_HUMAN_ACTOR', 1);
   // 2 · a governed record: immutable id first, then login (E2 §D4)
-  let record = ctx.records.find((r) => r.github_user_id === u.id);
+  // order-independent: an active record for this id wins over its revoked or superseded
+  // predecessors (two ACTIVE records for one id are rejected as ambiguous)
+  const forId = ctx.records.filter((r) => r.github_user_id === u.id);
+  let record = forId.find((r) => r.status === 'active') || forId[0];
   if (!record) {
     if (ctx.records.some((r) => lc(r.github_login) === lc(u.login))) return fail('CUSTODIAN_ID_MISMATCH', 2);
     return fail('REVIEWER_UNGOVERNED', 2);

@@ -91,9 +91,20 @@ function tokens(p) {
     .filter(Boolean);
 }
 
+// A token names a keyword when it is the keyword or a regular inflection of it: consents,
+// consented, consenting, memories, crises. Whole tokens only (philosophy is not phi).
+function inflections(k) {
+  const w = k.toLowerCase();
+  const out = [w, `${w}s`, `${w}es`, `${w}ed`, `${w}ing`];
+  if (w.endsWith('y')) out.push(`${w.slice(0, -1)}ies`);
+  if (w.endsWith('is')) out.push(`${w.slice(0, -2)}es`);
+  if (w.endsWith('e')) out.push(`${w}d`, `${w.slice(0, -1)}ing`);
+  return out;
+}
+
 function keywordHits(p, contract) {
   const t = new Set(tokens(p));
-  return contract.sacred_keywords.filter((k) => t.has(k.toLowerCase()));
+  return contract.sacred_keywords.filter((k) => inflections(k).some((f) => t.has(f)));
 }
 
 function globToRegex(glob) {
@@ -165,6 +176,7 @@ module.exports = {
   consumerVocabulary,
   tokens,
   keywordHits,
+  inflections,
   globToRegex,
   excludedBy,
   codeownersClassAPatterns,

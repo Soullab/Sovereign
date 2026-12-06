@@ -129,6 +129,10 @@ async function gatherState(gh, { repo, prNumber, canonicalBranch, baseSha, shari
     state.custodians = { unavailable: true };
     state.codeowners = { unavailable: true };
   }
+  // Read consistency (#2574 security review, item 2): re-read the PR last. If its head or base
+  // moved while files, commits and reviews were being read, the state is void.
+  const again = await capture(async () => gh.get(`/repos/${repo}/pulls/${prNumber}`));
+  state.read_consistent = !again.unavailable && again.head && again.head.sha === pr.head.sha && again.base && again.base.sha === pr.base.sha && again.base.ref === pr.base.ref;
   // The head copy of the custodian file, only when the PR changes it, only for the succession
   // refusal (review of #2574, item 4). It never supplies authority.
   const items = state.files && Array.isArray(state.files.items) ? state.files.items : [];

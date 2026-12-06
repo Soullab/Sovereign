@@ -121,6 +121,7 @@ function lintWorkflow(text, { role } = {}) {
     const ifLine = job.lines.find((l) => /^ {4}if:/.test(l)) || '';
     if (trig.includes('pull_request_target') && /pull_request_target/.test(ifLine) && !ifLine.includes(`github.event.pull_request.base.ref == '${BASE}'`)) add('BASE_CONDITION', `job ${job.name}: pull_request_target job must be bound to the ${BASE} base`);
     if (!ifLine && trig.length > 1) add('BASE_CONDITION', `job ${job.name}: route each job explicitly by event`);
+    if (hasEnv && !ifLine.includes(`github.ref == 'refs/heads/${BASE}'`)) add('REF_GUARD', `job ${job.name}: a canonical-custody environment job must be guarded by github.ref == refs/heads/${BASE} (defence in depth; the environment branch policy is the control)`);
     for (const st of steps(job)) {
       const s = st.join('\n');
       if (/uses:\s*actions\/checkout@/.test(s)) {

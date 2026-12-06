@@ -6,7 +6,7 @@ on:
     workflows: ["Canonical Custody Review Relay"]
     types: [completed]
   schedule:
-    - cron: '*/30 * * * *'
+    - cron: '*/10 * * * *'
   workflow_dispatch:
 
 # CANONICAL-ADMISSION-ENFORCEMENT-01 · E3 B3 · the canonical-custody required check.
@@ -23,6 +23,9 @@ on:
 #    canonical-custody environment (E3 T3, E3R1 C1). Absent credentials → the job fails RED.
 # ⛔ Class A is RED here by default (CLASS_A_AWAITING_ADMISSION). It turns green only inside
 #    canonical-admit (E3R1 B).
+# ⛔ Every job carries a github.ref guard. This is defence in depth only: a dispatch on another
+#    branch runs that branch's copy of this file. The real control is the canonical-custody
+#    environment's deployment-branch policy (clean-main-no-secrets only, admin bypass off).
 # ⛔ Path coverage (E3R1 C4) is a decision input of the custody check itself (PATH_COVERAGE_GAP),
 #    not a separate advisory job (review of #2574, item 1).
 # The static lint falsifier (scripts/canonical-custody/lib/lint.cjs) enforces these properties.
@@ -35,7 +38,7 @@ concurrency:
 
 jobs:
   custody:
-    if: github.event_name == 'pull_request_target' && github.event.pull_request.base.ref == 'clean-main-no-secrets'
+    if: github.event_name == 'pull_request_target' && github.event.pull_request.base.ref == 'clean-main-no-secrets' && github.ref == 'refs/heads/clean-main-no-secrets'
     runs-on: ubuntu-latest
     environment: canonical-custody
     permissions:
@@ -56,7 +59,7 @@ jobs:
         run: node scripts/canonical-custody/custody.cjs check
 
   review-relay:
-    if: github.event_name == 'workflow_run'
+    if: github.event_name == 'workflow_run' && github.ref == 'refs/heads/clean-main-no-secrets'
     runs-on: ubuntu-latest
     environment: canonical-custody
     permissions:
@@ -77,7 +80,7 @@ jobs:
         run: node scripts/canonical-custody/custody.cjs relay
 
   recovery-sweep:
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/clean-main-no-secrets'
     runs-on: ubuntu-latest
     environment: canonical-custody
     permissions:
