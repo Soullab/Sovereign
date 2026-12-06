@@ -55,14 +55,18 @@ const SEP = '|';
     followed by a sign-in in the same page, or a repaired session, keeps its bookmarks (re-review 2026-12-06). */
 let pausedBySignOut = false;
 const SIGN_IN_RECORD = 'beta_user';
-/** The account that signed out (founder 2026-12-06: "prevention of stale asynchronous session writes"; security review at
-    10be39718). A session step still in flight at sign-out (a heal, a profile save, a refresh) can write that account's
-    sign-in record back AFTER the sign-out. So for the account that left, saving stays off for the rest of this page: no
-    later write of its record, stale or current, resumes it. Signing in again always loads a fresh page (the sign-in page
-    finishes with a full navigation), which starts this module anew. A different account (for example a repaired session
-    replacing a damaged id) resumes once its sign-in record is in place. */
-let lastMemberId: string | null = null;
+/** The account that signed out (founder 2026-12-06: "prevention of stale asynchronous session writes"; security reviews at
+    10be39718 and 463d5cf9a). A session step still in flight at sign-out (a heal, a profile save, a refresh) can write that
+    account's sign-in record back AFTER the sign-out. So every account id this page has seen (the sign-in record's id and the
+    member ids saves are keyed by) stays paused for the rest of the page: no later write of its record, stale or current,
+    resumes it. If the page saw no id at all, saving stays off until the next page load. Signing in again always loads a fresh
+    page (the sign-in page finishes with a full navigation), which starts this module anew. A different account never seen in
+    this page (for example a repaired session replacing a damaged id) resumes once its sign-in record is in place. */
+const seenIds = new Set<string>();
 const pausedMembers = new Set<string>();
+let pausedWithoutId = false;
+/** Where the page keeps who is signed in: the sign-in record, and the plain ids saves are keyed by (lib/http/apiBase.ts). */
+const PLAIN_ID_KEYS = ['memberId', 'explorerId'] as const;
 
 function readRecord(storage: BookmarkStorage): string | null {
   try {
@@ -82,15 +86,36 @@ function memberIdOf(record: string | null): string | null {
   }
 }
 
+function noteIds(storage: BookmarkStorage | null): void {
+  if (!storage) return;
+  const id = memberIdOf(readRecord(storage));
+  if (id) seenIds.add(id);
+  for (const k of PLAIN_ID_KEYS) {
+    try {
+      const v = storage.getItem(k);
+      if (v) seenIds.add(v);
+    } catch {
+      /* unreadable: nothing to note */
+    }
+  }
+}
+
 function pause(previousRecord: string | null): void {
   pausedBySignOut = true;
-  for (const id of [memberIdOf(previousRecord), lastMemberId]) if (id) pausedMembers.add(id);
+  const id = memberIdOf(previousRecord);
+  if (id) seenIds.add(id);
+  for (const seen of seenIds) pausedMembers.add(seen);
+  if (pausedMembers.size === 0) pausedWithoutId = true;
 }
 
 function signedInSinceSignOut(storage: BookmarkStorage, memberId: string): boolean {
   if (pausedMembers.has(memberId)) return false;
-  if (!pausedBySignOut) return true;
-  if (!readRecord(storage)) return false;
+  if (!pausedBySignOut) {
+    seenIds.add(memberId);
+    noteIds(storage);
+    return true;
+  }
+  if (pausedWithoutId || !readRecord(storage)) return false;
   pausedBySignOut = false;
   return true;
 }
@@ -102,13 +127,14 @@ function signedInSinceSignOut(storage: BookmarkStorage, memberId: string): boole
  */
 export function onSignInRecordRemovedElsewhere(event: { key: string | null; newValue: string | null; oldValue: string | null }, storage: BookmarkStorage | null = browserStorage()): void {
   if (event.key !== null && !(event.key === SIGN_IN_RECORD && event.newValue === null)) return;
+  noteIds(storage);
   pause(event.oldValue);
   clearStored(storage);
 }
 
 if (typeof window !== 'undefined') {
   try {
-    lastMemberId = memberIdOf(window.localStorage.getItem(SIGN_IN_RECORD));
+    noteIds(window.localStorage);
     window.addEventListener('storage', (e: StorageEvent) => {
       if (e.storageArea !== window.localStorage) return;
       onSignInRecordRemovedElsewhere(e);
@@ -187,7 +213,6 @@ export function saveLivingBookmark(
   try {
     storage.setItem(bookmarkKey(memberId, manuscriptId, sectionId), JSON.stringify(kept));
     prune(memberId, now, storage);
-    lastMemberId = memberId;
     return true;
   } catch {
     return false;
@@ -245,6 +270,7 @@ export function bookmarkRestorePlan(
 
 /** Sign-out: every account's bookmarks leave this device. */
 export function clearLivingBookmarks(storage: BookmarkStorage | null = browserStorage()): void {
+  noteIds(storage);
   pause(null);
   clearStored(storage);
 }

@@ -96,13 +96,27 @@ describe('the Living Bookmark (Unit 3, founder 2026-12-06)', () => {
     expect(s.length).toBe(0);
   });
 
-  it('after sign-out, the next sign-in in the same page keeps bookmarks again (re-review 2026-12-06)', () => {
+  it('⛔ a sign-out in a page that saw no account keeps saving off until the next page load (review at 463d5cf9a)', () => {
     const m = fresh();
     const s = memoryStorage();
     m.clearLivingBookmarks(s);
-    expect(m.saveLivingBookmark('m1', 'w1', 's1', place, T0, s)).toBe(false);
-    s.setItem('beta_user', '{"id":"m2"}');   // a sign-in, or a repaired session, writes the sign-in record
-    expect(m.saveLivingBookmark('m2', 'w1', 's1', place, T0, s)).toBe(true);
+    s.setItem('beta_user', '{"id":"m2"}');   // signing in always loads a fresh page, so this is only ever a late write
+    expect(m.saveLivingBookmark('m2', 'w1', 's1', place, T0, s)).toBe(false);
+  });
+
+  it('⛔ saves keyed by a plain member id stay paused even when the sign-in record carries another id, or none (review at 463d5cf9a)', () => {
+    const m = fresh();
+    const s = memoryStorage({ memberId: 'mX', beta_user: '{"id":"mY"}' });
+    m.clearLivingBookmarks(s);   // nothing saved in this page yet
+    s.setItem('beta_user', '{"id":"mY","v":2}');   // a late heal
+    expect(m.saveLivingBookmark('mX', 'w1', 's1', place, T0, s)).toBe(false);
+    expect(m.saveLivingBookmark('mY', 'w1', 's1', place, T0, s)).toBe(false);
+    const m2 = fresh();
+    const s2 = memoryStorage({ explorerId: 'mZ' });
+    m2.onSignInRecordRemovedElsewhere({ key: null, oldValue: null, newValue: null }, s2);   // storage cleared in another tab
+    s2.setItem('beta_user', '{"id":"mZ"}');
+    expect(m2.saveLivingBookmark('mZ', 'w1', 's1', place, T0, s2)).toBe(false);
+    expect(Object.keys(s2.dump()).filter((k) => k.startsWith(BOOKMARK_PREFIX))).toEqual([]);
   });
 
   it('⛔ a late write of the SAME sign-in record the account left with does not resume saving (founder 2026-12-06: stale asynchronous session writes)', () => {
