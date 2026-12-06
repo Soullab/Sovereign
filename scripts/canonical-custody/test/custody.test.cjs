@@ -66,3 +66,16 @@ test('#2574 review 4 · B5 pre-flight: `custody.cjs readiness` refuses the shipp
   assert.strictEqual(r.status, 1);
   assert.match(r.stdout, /NOT READY \(NO_ACTIVE_CUSTODIAN\)/);
 });
+
+test('#2574 review 2 · census rules: ruling 3 stays closed, priority server code proposed, docs unchanged', () => {
+  const { categorize } = require(path.resolve(__dirname, '..', 'census.cjs'));
+  const K = require(path.join(LIB, 'contract.cjs'));
+  const c = K.parseContract(require('./fixtures.cjs').CONTRACT_TEXT);
+  assert.strictEqual(categorize('app/api/auth/session/revoke/route.ts', c)[0], 'D');
+  assert.strictEqual(categorize('lib/encounters/consentDecision.ts', c)[0], 'A');
+  assert.strictEqual(categorize('app/api/sovereignty/delete-my-memory/route.ts', c)[0], 'A');
+  assert.strictEqual(categorize('lib/maia/memoryAtomsLoader.ts', c)[0], 'D');
+  assert.strictEqual(categorize('database/migrations/20260114000002_storage_consent.sql', c)[0], 'M');
+  assert.strictEqual(categorize('tests/constitutional/sanctuary-s1-behavioral-proof.ts', c)[0], 'T');
+  assert.strictEqual(categorize('docs/architecture/CONSENT_VOCABULARY_CONSOLIDATION.md', c)[0], 'X');
+});
