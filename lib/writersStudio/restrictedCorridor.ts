@@ -69,8 +69,11 @@ export function isWriterStudioRestrictedPath(pathname: string): boolean {
  * are gated separately by `pressCreationAdmissionForMember`, which also admits
  * a member who already has a Work.
  *
- * Only creation is classified. Reading, exporting, editing and erasing a
- * member's own Work (GET, PATCH, DELETE, /[id]/**) are never matched here.
+ * Only the creation endpoints are classified. The /press/manuscript PAGE is
+ * deliberately not gated: it is the whole Press room (manuscript, draft,
+ * keeps, collections, export), and every new Work it starts goes through one
+ * of these POSTs. Reading, exporting, editing and erasing a member's own Work
+ * (GET, PATCH, DELETE, /[id]/**) are never matched here.
  */
 const PRESS_CREATION_ENDPOINTS = new Set([
   '/api/sovereign/living-works',
@@ -78,6 +81,7 @@ const PRESS_CREATION_ENDPOINTS = new Set([
 ]);
 
 export function isPressCreationPath(pathname: string, method: string): boolean {
-  if (pathname === '/press/manuscript') return true;
-  return method.toUpperCase() === 'POST' && PRESS_CREATION_ENDPOINTS.has(pathname);
+  if (method.toUpperCase() !== 'POST') return false;
+  const normalized = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname;
+  return PRESS_CREATION_ENDPOINTS.has(normalized);
 }

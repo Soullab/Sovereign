@@ -44,7 +44,8 @@ describe('Press creation classifier', () => {
     ['POST', '/api/sovereign/living-works'],
     ['POST', '/api/sovereign/manuscripts'],
     ['post', '/api/sovereign/manuscripts'],
-    ['GET', '/press/manuscript'],
+    ['POST', '/api/sovereign/manuscripts/'],        // trailing slash cannot slip past
+    ['POST', '/api/sovereign/living-works//'],
   ])('gates %s %s', (method, pathname) => {
     expect(isPressCreationPath(pathname, method)).toBe(true);
   });
@@ -60,6 +61,11 @@ describe('Press creation classifier', () => {
     ['POST', '/api/sovereign/manuscripts/m1/render'],// export own manuscript
     ['POST', '/api/sovereign/manuscripts/ingest'],  // self-gated, outside the proxy matcher
     ['GET', '/press/studio'],
+    ['GET', '/press/manuscript'],                   // the Press room itself: read/export stay open
+    ['GET', '/press/manuscript/'],
+    ['PUT', '/api/sovereign/manuscripts'],          // not a creator
+    ['HEAD', '/api/sovereign/living-works'],
+    ['OPTIONS', '/api/sovereign/living-works'],
   ])('leaves author operation %s %s ungated', (method, pathname) => {
     expect(isPressCreationPath(pathname, method)).toBe(false);
   });
