@@ -153,6 +153,21 @@ function addressStillNames(threadId: string): boolean {
    is never dropped in silence. Neutral about WHY it is busy, and withdrawn when the in-flight request lands. */
 const BUSY_REFUSAL = 'I’m in the middle of something, so I haven’t sent this. Ask me again in a moment.';
 
+/** True only for the first Studio arrival of a document the browser loaded by reload (Navigation Timing). The navigation
+    entry keeps saying "reload" for every in-app navigation after it, so it is answered once per document: a later link
+    inside the app is never mistaken for a reload. */
+let reloadAnswered = false;
+function pageWasReloaded(): boolean {
+  if (reloadAnswered) return false;
+  reloadAnswered = true;
+  try {
+    const nav = typeof performance !== 'undefined' ? performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined : undefined;
+    return nav?.type === 'reload';
+  } catch {
+    return false;
+  }
+}
+
 export default function FlagshipWriteEditController() {
   const params = useSearchParams();
   const router = useRouter();
@@ -544,6 +559,9 @@ export default function FlagshipWriteEditController() {
   }, []);
 
   const placeReturnHydrated = useRef<string | null>(null);
+  /* asked once, when the Studio first mounts in this document, so a later in-app link can never inherit the reload */
+  const reloadedAtArrival = useRef<boolean | null>(null);
+  if (reloadedAtArrival.current === null && typeof window !== 'undefined') reloadedAtArrival.current = pageWasReloaded();
   /* Unit 3: set only when the saved place chose the chapter and nothing else named where the writer should be */
   const [livingBookmarkReturn, setLivingBookmarkReturn] = useState<{ sectionId: string; nonce: number } | null>(null);
 
@@ -557,6 +575,13 @@ export default function FlagshipWriteEditController() {
     if (requestedSection) {
       if (!focusId || !context.sections.some((section) => section.draftSectionId === focusId)) return;
       placeReturnHydrated.current = key;
+      /* Unit 3: a browser reload of the page the writer was already on is not a new instruction about where to be. The
+         chapter in the link is the one the Studio itself wrote there, so the writer's place in it comes back. Any hand-off
+         still wins, and a link followed from elsewhere (not a reload) restores nothing (founder 2026-12-06, "Reload"). */
+      if (reloadedAtArrival.current && !planHandoffPlace.current && !(incomingReading || incomingObservation || incomingAction
+        || hasDevelopReturn || reviewReturnRun || attentionReturnItemId || lineageReturnChapterId || requestedEditorialThread)) {
+        setLivingBookmarkReturn({ sectionId: focusId, nonce: Date.now() });
+      }
       void persistPlaceReturnOrdered(
         { livingWorkId: work.id, manuscriptId: context.manuscriptId },
         focusId,

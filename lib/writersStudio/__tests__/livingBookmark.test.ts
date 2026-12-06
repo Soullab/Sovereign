@@ -16,7 +16,7 @@ function memoryStorage(seed: Record<string, string> = {}): BookmarkStorage & { d
 }
 
 const T0 = Date.UTC(2026, 11, 6, 9, 0, 0);
-const place = { caretStart: 120, caretEnd: 120, scrollTop: 840, bodyLength: 3000 };
+const place = { caretStart: 120, caretEnd: 120, scrollTop: 840, bodyLength: 3000, draftRevision: 17 };
 
 describe('the Living Bookmark (Unit 3, founder 2026-12-06)', () => {
   it('keeps where the writer was and gives it back', () => {
@@ -32,7 +32,7 @@ describe('the Living Bookmark (Unit 3, founder 2026-12-06)', () => {
     const stored = Object.values(s.dump());
     expect(stored).toHaveLength(1);
     expect(stored[0]).not.toContain('harbour');
-    expect(Object.keys(JSON.parse(stored[0])).sort()).toEqual(['bodyLength', 'caretEnd', 'caretStart', 'savedAt', 'scrollTop']);
+    expect(Object.keys(JSON.parse(stored[0])).sort()).toEqual(['bodyLength', 'caretEnd', 'caretStart', 'draftRevision', 'savedAt', 'scrollTop']);
     for (const v of Object.values(JSON.parse(stored[0]))) expect(typeof v).toBe('number');
   });
 
@@ -94,24 +94,43 @@ describe('the Living Bookmark (Unit 3, founder 2026-12-06)', () => {
 describe('what comes back on return', () => {
   const kept = { ...place, savedAt: T0 };
 
-  it('the chapter unchanged: scroll and cursor both come back', () => {
-    expect(bookmarkRestorePlan(kept, { bodyLength: 3000, editorTextLength: 3000, maxScrollTop: 2000 }))
-      .toEqual({ scrollTop: 840, caret: { start: 120, end: 120 } });
+  const now = (over: Partial<{ bodyLength: number; editorTextLength: number; maxScrollTop: number; draftRevision: number | null }> = {}) =>
+    ({ bodyLength: 3000, editorTextLength: 3000, maxScrollTop: 2000, draftRevision: 17, ...over });
+
+  it('the draft unchanged: scroll and cursor both come back', () => {
+    expect(bookmarkRestorePlan(kept, now())).toEqual({ scrollTop: 840, caret: { start: 120, end: 120 } });
   });
 
   it('⛔ the chapter changed length: the scroll comes back, the cursor does not', () => {
-    expect(bookmarkRestorePlan(kept, { bodyLength: 3012, editorTextLength: 3012, maxScrollTop: 2000 }))
+    expect(bookmarkRestorePlan(kept, now({ bodyLength: 3012, editorTextLength: 3012, draftRevision: 18 })))
       .toEqual({ scrollTop: 840, caret: null });
   });
 
+  it('⛔ an edit of exactly the same length: the scroll comes back, the cursor does not (founder 2026-12-06, cursor fidelity)', () => {
+    // "gate was shut" → "gate was open" style edit: same length, different words, so the saved revision moved
+    expect(bookmarkRestorePlan(kept, now({ draftRevision: 18 }))).toEqual({ scrollTop: 840, caret: null });
+  });
+
+  it('⛔ a revision that is not known, then or now, never restores the cursor', () => {
+    expect(bookmarkRestorePlan({ ...kept, draftRevision: null }, now()).caret).toBeNull();
+    expect(bookmarkRestorePlan(kept, now({ draftRevision: null })).caret).toBeNull();
+  });
+
+  it('an entry kept before the revision was recorded reads back with no revision, so it restores scroll only', () => {
+    const s = memoryStorage({ [bookmarkKey('m1', 'w1', 's1')]: JSON.stringify({ caretStart: 5, caretEnd: 5, scrollTop: 40, bodyLength: 10, savedAt: T0 }) });
+    const b = loadLivingBookmark('m1', 'w1', 's1', T0, s)!;
+    expect(b.draftRevision).toBeNull();
+    expect(bookmarkRestorePlan(b, now({ bodyLength: 10, editorTextLength: 10 })).caret).toBeNull();
+  });
+
   it('the scroll is held inside the page as it is now', () => {
-    expect(bookmarkRestorePlan(kept, { bodyLength: 3000, editorTextLength: 3000, maxScrollTop: 300 }).scrollTop).toBe(300);
-    expect(bookmarkRestorePlan(kept, { bodyLength: 3000, editorTextLength: 3000, maxScrollTop: -5 }).scrollTop).toBe(0);
+    expect(bookmarkRestorePlan(kept, now({ maxScrollTop: 300 })).scrollTop).toBe(300);
+    expect(bookmarkRestorePlan(kept, now({ maxScrollTop: -5 })).scrollTop).toBe(0);
   });
 
   it('the cursor is held inside the editor\'s text, and a backward selection is put in order', () => {
     const back = { ...kept, caretStart: 3500, caretEnd: 100 };
-    expect(bookmarkRestorePlan(back, { bodyLength: 3000, editorTextLength: 2990, maxScrollTop: 2000 }).caret)
+    expect(bookmarkRestorePlan(back, now({ editorTextLength: 2990 })).caret)
       .toEqual({ start: 100, end: 2990 });
   });
 });
@@ -135,15 +154,31 @@ describe('where the Living Bookmark is wired (source pins)', () => {
       'reviewReturnRun', 'attentionReturnItemId', 'lineageReturnChapterId', 'requestedEditorialThread']) {
       expect(before).toContain(named);
     }
-    /* a chapter named in the link takes the other branch, which never asks for a restore */
+    /* a chapter named in the link restores only when the page was the browser's own reload, and never over a hand-off */
     const named = src.slice(src.indexOf('if (requestedSection) {'), src.indexOf('placeReturnHydrated.current = key;\n    let cancelled'));
-    expect(named).not.toContain('setLivingBookmarkReturn');
+    const asks = named.split('setLivingBookmarkReturn(').length - 1;
+    expect(asks).toBe(1);
+    const guard = named.slice(0, named.indexOf('setLivingBookmarkReturn('));
+    expect(guard).toContain('reloadedAtArrival.current');
+    for (const handOff of ['planHandoffPlace.current', 'incomingReading', 'incomingObservation', 'incomingAction', 'hasDevelopReturn',
+      'reviewReturnRun', 'attentionReturnItemId', 'lineageReturnChapterId', 'requestedEditorialThread']) {
+      expect(guard).toContain(handOff);
+    }
+  });
+
+  it('⛔ the reload answer is given once per document, so an in-app link after a reload is never treated as one', () => {
+    const src = read('app/dev/writers-studio-pc3-live/P4R1WriteEditController.tsx');
+    const fn = src.slice(src.indexOf('function pageWasReloaded'), src.indexOf('export default function FlagshipWriteEditController'));
+    expect(fn).toMatch(/if \(reloadAnswered\) return false;\s*reloadAnswered = true;/);
+    expect(fn).toContain("nav?.type === 'reload'");
   });
 
   it('⛔ the view keeps nothing before the writer acts, restores nothing after, and never focuses the editor to restore', () => {
     const src = read('app/dev/writers-studio-pc3-live/P4R1Pc3WriteEditView.tsx');
     const keep = src.slice(src.indexOf('const keepBookmark = '), src.indexOf('const keepBookmarkNow'));
     expect(keep).toContain('!writerActed.current');
+    /* walk 2026-12-06: inserted text with no key or pointer (dictation, IME) left the bookmark behind the edit */
+    expect(src).toMatch(/const gestures = \[[^\]]*'beforeinput'/);
     const restore = src.slice(src.indexOf('const ask = props.livingBookmarkReturn;'), src.indexOf('props.livingBookmarkReturn?.nonce'));
     expect(restore).toContain('writerActed.current');
     expect(restore).not.toMatch(/\.focus\(/);

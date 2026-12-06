@@ -470,6 +470,16 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
   const lastCaret = useRef<{ sectionId: string; start: number; end: number } | null>(null);
   const bodyOfNow = useRef(props.writing.bodyOf);
   bodyOfNow.current = props.writing.bodyOf;
+  const savedRevisionNow = useRef(props.writing.currentRevisionId);
+  savedRevisionNow.current = props.writing.currentRevisionId;
+  const savedRevision = (): number | null => {
+    try {
+      const r = savedRevisionNow.current();
+      return Number.isSafeInteger(r) && r >= 0 ? r : null;
+    } catch {
+      return null;
+    }
+  };
   const bookmarkManuscript = useRef(props.context.manuscriptId);
   bookmarkManuscript.current = props.context.manuscriptId;
   const bookmarkSurface = (sectionId: string) => {
@@ -493,6 +503,8 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
     const caret = lastCaret.current?.sectionId === sectionId ? lastCaret.current : { start: 0, end: 0 };
     saveLivingBookmark(getValidMemberId(), bookmarkManuscript.current, sectionId, {
       caretStart: caret.start, caretEnd: caret.end, scrollTop: scroller.scrollTop, bodyLength: bodyOfNow.current(sectionId).length,
+      /* only when nothing is waiting to save: then the acknowledged revision describes the words on the page */
+      draftRevision: props.writing.hasUnsavedWork() ? null : savedRevision(),
     });
   };
   const keepBookmarkNow = useRef(keepBookmark);
@@ -505,7 +517,8 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
     };
     const acted = () => { writerActed.current = true; soon(); };
     const leave = () => keepBookmarkNow.current(focusNow.current ?? null);
-    const gestures = ['pointerdown', 'keydown', 'wheel', 'touchstart'] as const;
+    /* beforeinput: dictation, IME and other input that arrives without a key or pointer still counts as the writer acting */
+    const gestures = ['pointerdown', 'keydown', 'beforeinput', 'wheel', 'touchstart'] as const;
     gestures.forEach((g) => document.addEventListener(g, acted, { capture: true, passive: true }));
     document.addEventListener('scroll', soon, true);
     document.addEventListener('selectionchange', soon);
@@ -522,6 +535,12 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
       document.removeEventListener('visibilitychange', hidden);
     };
   }, []);
+  /* when a save is acknowledged, the kept place takes the new revision, so a cursor kept just after typing can still return */
+  const revisionShown = savedRevision();
+  const unsavedShown = props.writing.hasUnsavedWork();
+  useEffect(() => {
+    if (!unsavedShown) keepBookmarkNow.current(focusNow.current ?? null);
+  }, [revisionShown, unsavedShown]);
   /* the chapter the writer is leaving keeps its place before the next one shows */
   const bookmarkedFocus = useRef(props.focusId);
   if (bookmarkedFocus.current !== props.focusId) {
@@ -549,7 +568,10 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
         return;
       }
       const textLength = editor ? (editor.textContent ?? '').length : area ? area.value.length : 0;
-      const plan = bookmarkRestorePlan(kept, { bodyLength: body.length, editorTextLength: textLength, maxScrollTop: reach });
+      const plan = bookmarkRestorePlan(kept, {
+        bodyLength: body.length, editorTextLength: textLength, maxScrollTop: reach,
+        draftRevision: props.writing.hasUnsavedWork() ? null : savedRevision(),
+      });
       scroller.scrollTop = plan.scrollTop;
       if (plan.caret) {
         lastCaret.current = { sectionId: ask.sectionId, ...plan.caret };

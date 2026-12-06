@@ -6,8 +6,8 @@
  * the scroll position or the cursor: scroll lived in memory for one visit, and the cursor was never restored in Write.
  * This follows the Working Draft's pattern (`app/press/manuscript/returningState.ts`), with what that pattern lacked.
  *
- * What it keeps, per account, per manuscript, per chapter: two cursor offsets, a scroll offset, the chapter's length
- * and the time. Nothing else.
+ * What it keeps, per account, per manuscript, per chapter: two cursor offsets, a scroll offset, the chapter's length,
+ * the draft's saved revision number and the time. Nothing else.
  * ⛔ NO TEXT. Not an excerpt, not a digest, not a fingerprint of the writer's words (founder 2026-12-06: "even
  *    fingerprints need privacy and retention review"). The chapter's length is the only fact about the words.
  * ⛔ PER ACCOUNT. The account id is part of the key; with no account, nothing is kept. Another account's entries are
@@ -24,8 +24,14 @@ export interface LivingBookmark {
   readonly caretStart: number;
   readonly caretEnd: number;
   readonly scrollTop: number;
-  /** The chapter's length when this was kept. The cursor comes back only if it is the same now. */
+  /** The chapter's length when this was kept. */
   readonly bodyLength: number;
+  /**
+   * The draft's saved revision number when this was kept (the server-acknowledged version, whole draft). The cursor comes
+   * back only if it is the same now: an edit of the same length changes it, so equal length is never taken as proof that
+   * the words are unchanged (founder 2026-12-06, "cursor fidelity"). Null when it was not known.
+   */
+  readonly draftRevision: number | null;
   readonly savedAt: number;
 }
 
@@ -75,7 +81,8 @@ function parse(raw: string | null): LivingBookmark | null {
     if (!count(p.caretStart) || !count(p.caretEnd) || !count(p.scrollTop) || !count(p.bodyLength) || !count(p.savedAt)) {
       return null;
     }
-    return { caretStart: p.caretStart, caretEnd: p.caretEnd, scrollTop: p.scrollTop, bodyLength: p.bodyLength, savedAt: p.savedAt };
+    const draftRevision = count(p.draftRevision) ? p.draftRevision : null;
+    return { caretStart: p.caretStart, caretEnd: p.caretEnd, scrollTop: p.scrollTop, bodyLength: p.bodyLength, draftRevision, savedAt: p.savedAt };
   } catch {
     return null;
   }
@@ -92,19 +99,20 @@ function allKeys(storage: BookmarkStorage): string[] {
 }
 
 /**
- * Keep where the writer is. Only the five numbers are written: the object is rebuilt here, so nothing a caller
+ * Keep where the writer is. Only these numbers are written: the object is rebuilt here, so nothing a caller
  * passes beyond them can reach storage.
  */
 export function saveLivingBookmark(
   memberId: string | null, manuscriptId: string | null, sectionId: string | null,
-  place: { caretStart: number; caretEnd: number; scrollTop: number; bodyLength: number },
+  place: { caretStart: number; caretEnd: number; scrollTop: number; bodyLength: number; draftRevision?: number | null },
   now: number = Date.now(), storage: BookmarkStorage | null = browserStorage(),
 ): boolean {
   if (!storage || !usableId(memberId) || !usableId(manuscriptId) || !usableId(sectionId)) return false;
   if (!count(place.caretStart) || !count(place.caretEnd) || !count(place.scrollTop) || !count(place.bodyLength)) return false;
   const kept: LivingBookmark = {
     caretStart: Math.floor(place.caretStart), caretEnd: Math.floor(place.caretEnd),
-    scrollTop: Math.round(place.scrollTop), bodyLength: Math.floor(place.bodyLength), savedAt: now,
+    scrollTop: Math.round(place.scrollTop), bodyLength: Math.floor(place.bodyLength),
+    draftRevision: count(place.draftRevision) ? Math.floor(place.draftRevision) : null, savedAt: now,
   };
   try {
     storage.setItem(bookmarkKey(memberId, manuscriptId, sectionId), JSON.stringify(kept));
@@ -147,15 +155,17 @@ export function loadLivingBookmark(
 }
 
 /**
- * What to restore. The scroll always comes back, held inside the page as it is now. The cursor comes back only when
- * the chapter is the same length it was: if the text changed (on another device, say), a cursor is never guessed
- * into words that moved.
+ * What to restore. The scroll always comes back, held inside the page as it is now. The cursor comes back only when the
+ * draft is at the same saved revision it was AND the chapter is the same length: any edit since (on another device, in
+ * another chapter, or one of exactly the same length) means a cursor is never guessed into words that may have moved.
  */
 export function bookmarkRestorePlan(
-  b: LivingBookmark, now: { bodyLength: number; editorTextLength: number; maxScrollTop: number },
+  b: LivingBookmark,
+  now: { bodyLength: number; editorTextLength: number; maxScrollTop: number; draftRevision: number | null },
 ): { scrollTop: number; caret: { start: number; end: number } | null } {
   const scrollTop = Math.max(0, Math.min(b.scrollTop, Math.max(0, now.maxScrollTop)));
-  if (b.bodyLength !== now.bodyLength) return { scrollTop, caret: null };
+  const sameRevision = b.draftRevision !== null && now.draftRevision !== null && b.draftRevision === now.draftRevision;
+  if (!sameRevision || b.bodyLength !== now.bodyLength) return { scrollTop, caret: null };
   const clamp = (n: number) => Math.max(0, Math.min(n, now.editorTextLength));
   const start = clamp(Math.min(b.caretStart, b.caretEnd));
   const end = clamp(Math.max(b.caretStart, b.caretEnd));
