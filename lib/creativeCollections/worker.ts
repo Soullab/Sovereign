@@ -25,7 +25,7 @@ import { constants as fsc, promises as fs } from 'fs';
 import path from 'path';
 import { promisify } from 'util';
 
-import type { GateResult } from './resourceGate';
+import { safeGate, type GateResult } from './resourceGate';
 import {
   openContext,
   openManifest,
@@ -83,7 +83,15 @@ export interface StagingStore {
   hasPiece(id: string, index: number): Promise<boolean>;
   piece(id: string, index: number): Promise<Uint8Array>;
   stagedAt(id: string): Promise<Date | null>;
-  release(id: string): Promise<void>;
+  /** Called only after custody is verified; the proof lets a remote staging check it too. */
+  release(id: string, proof?: CustodyProof): Promise<void>;
+}
+
+export interface CustodyProof {
+  sha256: string;
+  vaultSha256: string;
+  backupSha256: string;
+  bytes: number;
 }
 
 export interface FolderStaging extends StagingStore {
@@ -307,7 +315,7 @@ export async function runCustodyJob(id: string, deps: CustodyDeps): Promise<Cust
   if (!b.ok) return refuse(deps, id, [`backup: ${b.reason ?? 'unavailable'}`]);
 
   // 2. The machine has room.
-  const g = await deps.gate();
+  const g = await safeGate(deps.gate);
   if (!g.ok) return refuse(deps, id, g.reasons);
 
   // 3. Everything staged?
@@ -398,7 +406,7 @@ export async function runCustodyJob(id: string, deps: CustodyDeps): Promise<Cust
     backupSha256: backupCheck.sha256,
     bytes: m.bytes,
   });
-  await deps.staging.release(id);
+  await deps.staging.release(id, { sha256: m.sha256, vaultSha256: vaultCheck.sha256, backupSha256: backupCheck.sha256, bytes: m.bytes });
   await deps.events.append({ event: 'preserved', id });
   return { status: 'preserved', sha256: m.sha256, bytes: m.bytes, vaultName, mediaType: m.type };
 }

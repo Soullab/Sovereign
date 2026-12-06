@@ -22,6 +22,12 @@ const HEAD_SIGNATURES: Array<[string, (b: Buffer) => boolean]> = [
 ];
 const ANYWHERE = ['Exif\0\0', 'http://ns.adobe.com/xap/', '<x:xmpmeta'];
 
+/** The media format an open file starts with, or null. Used to refuse unsealed uploads. */
+export function headSignature(b: Buffer): string | null {
+  for (const [what, test] of HEAD_SIGNATURES) if (test(b)) return what;
+  return null;
+}
+
 export interface PlaintextFinding {
   file: string;
   what: string;

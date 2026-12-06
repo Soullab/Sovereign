@@ -69,7 +69,7 @@ export const MUTANTS: Mutant[] = [
   { name: 'one SHA-256 round constant wrong', scenario: 'sha256Matches', file: 'sha256',
     find: '0x428a2f98', replace: '0x428a2f99' },
   { name: 'a member-media import', scenario: 'separation', file: 'worker', textOnly: true,
-    find: "import type { GateResult } from './resourceGate';", replace: "import type { GateResult } from './resourceGate';\nimport { listMedia } from '@/lib/media/store';" },
+    find: "import { safeGate, type GateResult } from './resourceGate';", replace: "import { safeGate, type GateResult } from './resourceGate';\nimport { listMedia } from '@/lib/media/store';" },
 ];
 
 async function buildMutant(mu: Mutant): Promise<{ dir: string; mods: Mods }> {

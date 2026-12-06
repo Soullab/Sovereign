@@ -1,0 +1,27 @@
+-- Rollback for 20261207000001_creative_collections_2c.sql (Soullab/Sovereign#2417).
+-- Refuses while any original has been recorded: dropping the tables would erase the custody
+-- record of real material. Empty schema only.
+BEGIN;
+SET LOCAL lock_timeout = '5s';
+
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'creative_originals')
+     AND EXISTS (SELECT 1 FROM creative_originals) THEN
+    RAISE EXCEPTION 'creative_originals holds rows; refusing to roll back Creative Collections 2C';
+  END IF;
+END $$;
+
+DROP TABLE IF EXISTS creative_events;
+DROP TABLE IF EXISTS creative_review_copies;
+DROP TABLE IF EXISTS creative_worker_tokens CASCADE;
+DROP TABLE IF EXISTS creative_custody_jobs;
+DROP TABLE IF EXISTS creative_upload_pieces;
+DROP TABLE IF EXISTS creative_originals;
+DROP TABLE IF EXISTS creative_collection_members;
+DROP TABLE IF EXISTS creative_collections;
+DROP FUNCTION IF EXISTS creative_events_refuse_change();
+DROP FUNCTION IF EXISTS creative_originals_guard();
+DROP FUNCTION IF EXISTS creative_originals_refuse_delete();
+
+COMMIT;

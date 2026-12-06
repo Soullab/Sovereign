@@ -15,6 +15,8 @@ import { ArrowLeft, Map as MapIcon, Palette, RefreshCw } from 'lucide-react';
 import { adminFetch } from '@/lib/admin/adminFetch';
 import type { CreativeFieldPayload, CreativeTool } from '@/lib/creative/toolRegistry';
 
+import CollectionsPanel from './CollectionsPanel';
+
 const KIND_LABEL: Record<CreativeTool['kind'], string> = { image: 'Image', video: 'Video', assembly: 'Assembly' };
 
 const COMMERCIAL_LABEL: Record<CreativeTool['license']['commercialUse'], { text: string; cls: string }> = {
@@ -200,6 +202,8 @@ export default function CreativeFieldAdminPage() {
                 <ToolCard key={tool.id} tool={tool} obligationText={payload.obligationText} />
               ))}
             </section>
+
+            <CollectionsPanel />
 
             <p className="text-xs text-white/35">Owner record: {payload.standing.ownerIssue}</p>
           </>
