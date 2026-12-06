@@ -5,7 +5,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { FIXTURES, helpers, ids, CONTRACT_TEXT, SHIPPED_CUSTODIANS_TEXT, FOUNDER_INTERIM_LABEL, REPO } = require('./fixtures.cjs');
+const { FIXTURES, helpers, ids, CONTRACT_TEXT, SHIPPED_CUSTODIANS_TEXT, CANDIDATE_CUSTODIANS_TEXT, FOUNDER_INTERIM_LABEL, REPO } = require('./fixtures.cjs');
 
 const { state, review, reviews, record, interimRecord, custodiansSrc, body, files, commit, commits, activatedShippedText } = helpers;
 const { H0, H1, H2, C1, COVENANT, SOULLAB } = ids;
@@ -578,13 +578,20 @@ function contractChecks(M) {
     ['security LOW · keyword match covers plurals and stems (consents, memories, crises, consented, portraits)', () => ['lib/x/consents.ts', 'lib/x/memories.ts', 'lib/x/crises.ts', 'lib/x/consented-at.ts', 'lib/x/portraits.ts', 'lib/x/consentingParty.ts'].every((p) => K.keywordHits(p, contract).length === 1) && K.keywordHits('lib/x/consensus.ts', contract).length === 0],
     ['security LOW · composite actions under .github/actions/ are on the Class A floor', () => K.floorOf(['.github/actions/setup/action.yml'], contract).floor_class === 'class-a'],
     ['C9 · keyword tokens split hyphenated names', () => cov(['lib/sanctuaryish/sanctuary-gate.ts']).length === 1],
-    ['RD1 · #2574 review 4: the shipped custodian file is NOT bootstrap-ready (candidate only)', () => {
-      const r = M.D.bootstrapReadiness({ contract: { text: CONTRACT_TEXT }, custodians: { text: SHIPPED_CUSTODIANS_TEXT } });
+    ['RD1 · #2574 review 4: the candidate-only custodian file as first shipped is NOT bootstrap-ready', () => {
+      const r = M.D.bootstrapReadiness({ contract: { text: CONTRACT_TEXT }, custodians: { text: CANDIDATE_CUSTODIANS_TEXT } });
       return r.ready === false && r.reasons.includes('NO_ACTIVE_CUSTODIAN');
     }],
     ['RD2 · #2574 review 4: once the founder fills and activates the interim record, it is ready', () => {
       const r = M.D.bootstrapReadiness({ contract: { text: CONTRACT_TEXT }, custodians: { text: activatedShippedText() } });
       return r.ready === true && r.reasons.length === 0;
+    }],
+    ['RD5 · A7: the live custodian file is bootstrap-ready and names SoullabCovenant (297414131), never an agent-reachable identity', () => {
+      const r = M.D.bootstrapReadiness({ contract: { text: CONTRACT_TEXT }, custodians: { text: SHIPPED_CUSTODIANS_TEXT } });
+      const v = JSON.parse(SHIPPED_CUSTODIANS_TEXT);
+      const act = v.records.filter((x) => x.status === 'active');
+      return r.ready === true && act.length === 1 && act[0].github_login === 'SoullabCovenant' && act[0].github_user_id === 297414131
+        && act[0].custody_mode === 'founder_interim' && !v.agent_reachable_identities.some((a) => a.github_user_id === act[0].github_user_id);
     }],
     ['RD3 · #2574 review 4: an invalid contract is not ready', () => M.D.bootstrapReadiness({ contract: { text: '{}' }, custodians: { text: activatedShippedText() } }).reasons.includes('CONTRACT_INVALID')],
     ['RD4 · #2574 review 4: a placeholder identity marked active is malformed, not ready', () => M.D.bootstrapReadiness({ contract: { text: CONTRACT_TEXT }, custodians: { text: activatedShippedText({ github_login: '<PENDING_FOUNDER_CONFIRMATION>', github_user_id: 0 }) } }).reasons.includes('CUSTODIANS_MALFORMED')],
