@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { checkAdminAuth, adminUnauthorized, type AdminRole } from '@/lib/admin/adminAuth';
+import { checkAdminAuth, adminUnauthorized } from '@/lib/admin/adminAuth';
+import { MARKETING_WORKSPACE_ROLES } from '@/lib/admin/marketingWorkspaceRoles';
 import { INCOME_PRESETS, parseIncomeInputs } from '@/lib/marketing/incomeModel';
 import {
   createScenario,
@@ -21,8 +22,9 @@ export const runtime = 'nodejs';
  * Income model (SOULLAB-MARKETING-01 #2422). Same audience as the marketing roadmap:
  * internal planning is not for testers or practitioner admins. Actuals are production
  * aggregates only (counts, no member data). Saved scenarios are planning notes only.
+ * Admin support is included by founder ruling 2026-12-05 ("Full marketing workspace", #2422).
  */
-const INCOME_MODEL_ROLES: AdminRole[] = ['founder', 'cto', 'operations'];
+const INCOME_MODEL_ROLES = MARKETING_WORKSPACE_ROLES;
 
 const NO_STORE = { 'Cache-Control': 'no-store' };
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
