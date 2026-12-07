@@ -1,0 +1,68 @@
+'use strict';
+// The JARVIS conversation, kept on this Mac so it survives closing the app
+// (founder direction 2026-12-06, R3 on #1913: "remember and resume").
+//
+// Owner-only by construction (#1980): the folder is 0700, the file is 0600,
+// written to a temp file and renamed into place. A symlink in either place is
+// refused. Nothing here leaves the Mac. "Start over" deletes the file.
+//
+// What is stored is display data plus the model's conversation context. It is
+// re-validated on every load by the controller, so an edited file cannot add
+// an action, a URL or an approval.
+
+const fs = require('node:fs');
+const path = require('node:path');
+
+const FILE = 'conversation.v1.json';
+const MAX_BYTES = 2 * 1024 * 1024;
+
+function createConversationStore(dir) {
+  const file = path.join(dir, FILE);
+
+  function ensureDir() {
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    const st = fs.lstatSync(dir);
+    if (st.isSymbolicLink() || !st.isDirectory()) throw new Error('conversation folder refused');
+    if ((st.mode & 0o077) !== 0) fs.chmodSync(dir, 0o700);
+  }
+
+  function load() {
+    try {
+      const st = fs.lstatSync(file);
+      if (st.isSymbolicLink() || !st.isFile() || st.size > MAX_BYTES) return null;
+      const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
+      return parsed && parsed.schema === 'jarvis-conversation.v1' ? parsed : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function save(data) {
+    ensureDir();
+    const text = JSON.stringify({ schema: 'jarvis-conversation.v1', saved_at: new Date().toISOString(), ...data });
+    if (Buffer.byteLength(text) > MAX_BYTES) return false;
+    const tmp = `${file}.${process.pid}.tmp`;
+    try { fs.unlinkSync(tmp); } catch { /* none */ }
+    fs.writeFileSync(tmp, text, { mode: 0o600, flag: 'wx' });
+    try {
+      const st = fs.lstatSync(file);
+      if (st.isSymbolicLink()) fs.unlinkSync(file);
+    } catch { /* no previous file */ }
+    fs.renameSync(tmp, file);
+    return true;
+  }
+
+  function clear() {
+    try { fs.unlinkSync(file); } catch { /* nothing to clear */ }
+  }
+
+  return { load, save, clear, file };
+}
+
+// A store that keeps nothing: used when no folder is given (tests, dev).
+function memoryStore() {
+  let data = null;
+  return { load: () => data, save: (d) => { data = JSON.parse(JSON.stringify(d)); return true; }, clear: () => { data = null; } };
+}
+
+module.exports = { createConversationStore, memoryStore, FILE };

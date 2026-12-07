@@ -21,6 +21,8 @@ const SHAPE = require('./reply-shape.js');
 
 const MAX_TEXT = 2000;
 const MAX_BRIEFS = 20;
+const MAX_HISTORY = 24;
+const MAX_TURNS = 200;
 const CLAUDE_CODE_NEW = 'claude://code/new';
 
 function createTalkController(deps) {
@@ -31,12 +33,59 @@ function createTalkController(deps) {
   const emit = deps.emit || (() => {});
   const stopTimeoutMs = deps.stopTimeoutMs ?? 1500;
   const setTimer = deps.setTimeout || setTimeout;
+  const store = deps.store || null;   // conversation-store.js; null keeps nothing
 
   let child = null;            // the live playback process, if any
-  let history = [];            // this window's conversation, in memory only
+  let history = [];            // the model's view of the conversation
+  let turns = [];              // what Kelly sees: the same conversation, in order
   let note = null;             // a plain-language note about the last voice attempt
   const briefs = new Map();    // brief_id -> brief (main-composed)
   let briefSeq = 0;
+
+  // ---- the conversation survives closing the app (2026-12-06, R3) ----------
+  // Everything loaded is re-validated, so an edited file cannot add an action.
+  function restore() {
+    const saved = store ? store.load() : null;
+    if (!saved) return;
+    for (const [id, b] of Array.isArray(saved.briefs) ? saved.briefs.slice(-MAX_BRIEFS) : []) {
+      const brief = SHAPE.validateBrief(b);
+      if (typeof id === 'string' && /^b\d+-[a-z0-9]+$/.test(id) && brief) briefs.set(id, brief);
+    }
+    briefSeq = briefs.size;
+    history = (Array.isArray(saved.history) ? saved.history : [])
+      .filter((m) => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string')
+      .map((m) => ({ role: m.role, content: m.content.slice(0, 8000) }))
+      .slice(-MAX_HISTORY);
+    turns = [];
+    for (const t of Array.isArray(saved.turns) ? saved.turns.slice(-MAX_TURNS) : []) {
+      if (!t || typeof t !== 'object') continue;
+      if (t.who === 'kelly' && typeof t.text === 'string') {
+        turns.push({ who: 'kelly', text: t.text.slice(0, MAX_TEXT), heard: Boolean(t.heard) });
+      } else if (t.who === 'jarvis' && t.reply) {
+        let reply;
+        try { reply = SHAPE.validateReply(t.reply); } catch { continue; }
+        const briefId = typeof t.brief_id === 'string' && briefs.has(t.brief_id) ? t.brief_id : null;
+        turns.push({ who: 'jarvis', reply, brief_id: briefId, opened: Boolean(t.opened) && Boolean(briefId) });
+      } else if (t.who === 'jarvis' && typeof t.text === 'string') {
+        turns.push({ who: 'jarvis', text: t.text.slice(0, 600) });
+      }
+    }
+  }
+
+  function persist() {
+    if (!store) return;
+    try { store.save({ turns, history, briefs: [...briefs.entries()] }); } catch { /* keep talking even if saving fails */ }
+  }
+
+  function addTurn(t) {
+    turns = [...turns, t].slice(-MAX_TURNS);
+  }
+
+  function conversation() {
+    return { turns: JSON.parse(JSON.stringify(turns)) };
+  }
+
+  restore();
 
   const publish = () => {
     const s = { ...gate.snapshot(), note };
@@ -129,26 +178,37 @@ function createTalkController(deps) {
   // THE one door for words, whether Kelly spoke or typed them (V-2).
   async function ask(req) {
     const text = String(req && typeof req === 'object' ? req.text || '' : '').trim().slice(0, MAX_TEXT);
+    const heard = Boolean(req && typeof req === 'object' && req.heard);
     if (!text) return { ok: false, reason: 'Say or type something first.' };
     if (SHAPE.isStopUtterance(text)) { stop(); return { ok: true, stopped: true }; }
 
     const began = gate.beginThinking();
     if (!began.ok) return { ok: false, reason: began.reason };
+    addTurn({ who: 'kelly', text, heard });
+    persist();
     note = null;
     publish();
     let result;
     try {
       const standing = await getStanding(text);
       result = await thinker.think({ text, history, standing });
+    } catch {
+      result = { ok: false, reason: 'JARVIS could not answer.' };
     } finally {
       gate.endThinking();
       publish();
     }
-    if (!result.ok) return { ok: false, reason: result.reason, code: result.code };
+    if (!result.ok) {
+      addTurn({ who: 'jarvis', text: `I couldn't answer that just now. ${result.reason || ''}`.trim() });
+      persist();
+      return { ok: false, reason: result.reason, code: result.code };
+    }
 
     const reply = result.reply;
-    history = [...history, { role: 'user', content: `Kelly says: ${text}` }, { role: 'assistant', content: JSON.stringify(reply) }].slice(-24);
+    history = [...history, { role: 'user', content: `Kelly says: ${text}` }, { role: 'assistant', content: JSON.stringify(reply) }].slice(-MAX_HISTORY);
     const briefId = rememberBrief(reply.brief);
+    addTurn({ who: 'jarvis', reply, brief_id: briefId, opened: false });
+    persist();
     const willSpeak = began.generation === gate.generation;
     if (willSpeak) speak(reply, began.generation).catch(() => { note = 'George\'s voice failed for this reply.'; publish(); });
     return { ok: true, reply, brief_id: briefId, spoken: willSpeak ? 'starting' : 'stopped' };
@@ -167,12 +227,17 @@ function createTalkController(deps) {
     const url = briefUrl(brief);
     if (!url.startsWith(`${CLAUDE_CODE_NEW}?q=`)) return { ok: false, reason: 'Refused.' };
     await openExternal(url);
+    turns = turns.map((t) => (t.brief_id === id ? { ...t, opened: true } : t));
+    persist();
     return { ok: true, markdown: SHAPE.briefMarkdown(brief) };
   }
 
   function forget() {
     history = [];
+    turns = [];
     briefs.clear();
+    briefSeq = 0;
+    if (store) { try { store.clear(); } catch { /* nothing to clear */ } }
     return publish();
   }
 
@@ -182,7 +247,7 @@ function createTalkController(deps) {
     if (child) { try { child.kill('SIGKILL'); } catch { /* ignore */ } }
   }
 
-  return { state, availability, listenBegin, listenEnd, listenCancel, ask, stop, openBrief, forget, shutdown, briefUrl, gate };
+  return { state, availability, listenBegin, listenEnd, listenCancel, ask, stop, openBrief, forget, conversation, shutdown, briefUrl, gate };
 }
 
 module.exports = { createTalkController, CLAUDE_CODE_NEW };
