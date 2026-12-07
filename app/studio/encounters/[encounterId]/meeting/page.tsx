@@ -11,7 +11,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { ArrowLeft, Check, Loader2, Lock, Users } from 'lucide-react';
 import { apiFetch } from '@/lib/http/apiBase';
-import type { MeetingView, OwnAnswer, MeetingPurpose, TurnView, ContributionView } from '@/lib/meetingReview/policy';
+import type { MeetingView, OwnAnswer, MeetingPurpose, TurnView, ContributionView, SinceLastMet } from '@/lib/meetingReview/policy';
 
 const PURPOSE_COPY: Record<MeetingPurpose, { title: string; detail: string }> = {
   join: { title: 'Take part in this review', detail: 'You see the meeting record and can work on it with the others.' },
@@ -33,6 +33,7 @@ const REFUSAL_COPY: Record<string, string> = {
   record_too_large: 'That record is longer than one meeting review holds.',
   unknown_participant: 'That person is not in this meeting’s Co-Lab.',
   grant_exists: 'That person already has a request open.',
+  note_not_found: 'That note is already gone.',
   not_permitted: 'That change belongs to someone else.',
 };
 
@@ -109,6 +110,8 @@ export default function MeetingReviewPage() {
         <div role="status" className="mb-4 rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-2 text-sm text-amber-200">{notice}</div>
       )}
 
+      <HowThisWorks />
+
       {me && <ChoicesCard meeting={meeting} busy={busy} act={act} />}
 
       {meeting.viewer.kind === 'grantee' && (
@@ -117,6 +120,8 @@ export default function MeetingReviewPage() {
 
       {(meeting.viewer.kind === 'grantee' || me?.joined) && (
         <>
+          {meeting.sinceLastMet && <SinceWeLastMet since={meeting.sinceLastMet} />}
+          <IntentionCard meeting={meeting} busy={busy} act={act} />
           <WhoHasAnswered meeting={meeting} />
           {me && !meeting.hasRecord && <BringMeeting busy={busy} act={act} />}
           {meeting.hasRecord && (
@@ -164,6 +169,88 @@ function Button({ children, onClick, disabled, tone = 'plain' }: { children: Rea
     <button type="button" onClick={onClick} disabled={disabled} className={`rounded-lg px-3 py-1.5 text-sm transition-colors disabled:opacity-50 ${tones[tone]}`}>
       {children}
     </button>
+  );
+}
+
+// ─── How this review works (S2 disclosure) ───────────────────────────────────
+
+/**
+ * Every line here is checked against the code (meeting store, policy, account deletion).
+ * Keep it to what the code does today; widen it only with the code.
+ */
+function HowThisWorks() {
+  const [open, setOpen] = useState(false);
+  return (
+    <Card
+      title="How this review works"
+      aside={<button onClick={() => setOpen(!open)} className="text-xs text-slate-400 hover:text-slate-200">{open ? 'Hide' : 'Show'}</button>}
+    >
+      <p className="text-xs text-slate-400">A people-only review: the people who were there read the record and decide together.</p>
+      {open && (
+        <ul className="mt-3 space-y-1.5 text-xs text-slate-400 list-disc pl-4">
+          <li>The record is for the people who were there, plus anyone from your Co-Lab you all agree to invite.</li>
+          <li>The meeting is kept as lines, one per speaker. A line joins the shared record once someone matches it to its speaker and that speaker says yes to keeping their words.</li>
+          <li>You can withdraw your words at any time. The lines matched to you leave the record for everyone, along with anything that rested on them.</li>
+          <li>Your notes stay private until you share one, and you can delete any note you wrote.</li>
+          <li>When you close your Soullab account, your words are withdrawn from every meeting in the same way, and your notes are removed.</li>
+        </ul>
+      )}
+    </Card>
+  );
+}
+
+// ─── Since we last met, and the intention ────────────────────────────────────
+
+const SINCE_KIND_COPY = { decision: 'Decided', commitment: 'Committed', open_question: 'Still open' } as const;
+
+function SinceWeLastMet({ since }: { since: SinceLastMet }) {
+  return (
+    <Card title="Since we last met">
+      <p className="mb-2 text-xs text-slate-500">From “{since.title}”: what the group accepted, and the questions it left open.</p>
+      <ul className="space-y-2">
+        {since.items.map((i) => (
+          <li key={i.id} className="rounded-lg border border-slate-800 px-3 py-2">
+            <p className="text-xs text-slate-500">
+              {SINCE_KIND_COPY[i.kind]}
+              {i.acceptedByName && <> · accepted by <span className="text-slate-300">{i.acceptedByName}</span></>}
+            </p>
+            <p className="mt-1 text-sm text-slate-100">{i.text}</p>
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
+}
+
+function IntentionCard({ meeting, busy, act }: { meeting: MeetingView; busy: boolean; act: Act }) {
+  const me = meeting.viewer.kind === 'participant' ? meeting.viewer : null;
+  const [editing, setEditing] = useState(false);
+  const [text, setText] = useState(meeting.intention?.text ?? '');
+  if (!me && !meeting.intention) return null;
+  return (
+    <Card title="Our intention">
+      {meeting.intention && !editing && (
+        <>
+          <p className="whitespace-pre-wrap text-sm text-slate-100">{meeting.intention.text}</p>
+          <p className="mt-1 text-xs text-slate-500">Set by {meeting.intention.setByName}</p>
+        </>
+      )}
+      {!meeting.intention && !editing && (
+        <p className="text-xs text-slate-500">Say in a sentence what the group means to do with this meeting.</p>
+      )}
+      {me && !editing && (
+        <div className="mt-2"><Button tone="quiet" disabled={busy} onClick={() => { setText(meeting.intention?.text ?? ''); setEditing(true); }}>{meeting.intention ? 'Change it' : 'Add an intention'}</Button></div>
+      )}
+      {me && editing && (
+        <div className="space-y-2">
+          <textarea value={text} onChange={(e) => setText(e.target.value)} rows={2} maxLength={500} placeholder="What we mean to do with this meeting" className="w-full rounded-lg border border-slate-700 bg-slate-950/60 p-2 text-sm text-slate-200" />
+          <div className="flex justify-end gap-2">
+            <Button tone="quiet" onClick={() => setEditing(false)}>Close</Button>
+            <Button tone="primary" disabled={busy} onClick={async () => { if (await act({ action: 'intention', text }, text.trim() ? 'Intention saved.' : 'Intention cleared.')) setEditing(false); }}>Save</Button>
+          </div>
+        </div>
+      )}
+    </Card>
   );
 }
 
@@ -284,7 +371,7 @@ function RecordSection({ meeting, busy, act, selected, setSelected }: { meeting:
     <Card title="The record">
       {me && unmatched.length > 0 && (
         <div className="mb-4 rounded-lg border border-slate-700 p-3 space-y-2">
-          <p className="text-xs text-slate-400">Match each speaker name to a person. Nothing is matched for you.</p>
+          <p className="text-xs text-slate-400">Match each speaker name to a person yourselves.</p>
           {unmatched.map(([label, ids]) => (
             <div key={label} className="flex flex-wrap items-center gap-2 text-sm">
               <span className="text-slate-300">“{label}”</span>
@@ -520,7 +607,10 @@ function NotesSection({ meeting, busy, act }: { meeting: MeetingView; busy: bool
             {mine.map((n) => (
               <li key={n.id} className="rounded-lg border border-slate-800 px-3 py-2">
                 <p className="whitespace-pre-wrap text-sm text-slate-200">{n.body}</p>
-                <div className="mt-1"><Button tone="quiet" disabled={busy} onClick={() => act({ action: 'share_note', noteId: n.id }, 'Shared with the group as your note.')}>Share with the group</Button></div>
+                <div className="mt-1 flex flex-wrap gap-2">
+                  <Button tone="quiet" disabled={busy} onClick={() => act({ action: 'share_note', noteId: n.id }, 'Shared with the group as your note.')}>Share with the group</Button>
+                  <DeleteNote noteId={n.id} busy={busy} act={act} />
+                </div>
               </li>
             ))}
           </ul>
@@ -537,12 +627,25 @@ function NotesSection({ meeting, busy, act }: { meeting: MeetingView; busy: bool
               <li key={n.id} className="rounded-lg border border-slate-800 px-3 py-2">
                 <p className="text-xs text-slate-500">{n.authorName}</p>
                 <p className="whitespace-pre-wrap text-sm text-slate-200">{n.body}</p>
+                {me && n.mine && <div className="mt-1"><DeleteNote noteId={n.id} busy={busy} act={act} /></div>}
               </li>
             ))}
           </ul>
         </Card>
       )}
     </>
+  );
+}
+
+function DeleteNote({ noteId, busy, act }: { noteId: string; busy: boolean; act: Act }) {
+  const [confirming, setConfirming] = useState(false);
+  if (!confirming) return <Button tone="quiet" disabled={busy} onClick={() => setConfirming(true)}>Delete</Button>;
+  return (
+    <span className="inline-flex flex-wrap items-center gap-2 text-xs text-slate-400">
+      This removes the note from the meeting.
+      <Button tone="primary" disabled={busy} onClick={async () => { if (await act({ action: 'delete_note', noteId }, 'Note deleted.')) setConfirming(false); }}>Delete note</Button>
+      <Button tone="quiet" onClick={() => setConfirming(false)}>Keep it</Button>
+    </span>
   );
 }
 

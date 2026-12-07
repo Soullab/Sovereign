@@ -1,6 +1,7 @@
 ---
 # v2 RATIFIED as design intent and limits by the founder, 2026-12-06 ("Yes, as recommended").
 # v2.1 (2026-12-06): founder refinement of Q3 (no paraphrase survival); clarifications from the M1 continuity packet. No settled decision reopened.
+# 2026-12-07: founder adopted Living Encounter meeting principles 1, 3, 4, 5, 6, 8 and 11 (section "Founder rulings"). Principle only.
 # Experiential contract incomplete until a lived walk: screenshots and experience_verification are added by the Stage 1b build.
 # Authority to draft: founder ruling 1, "yes", 2026-12-05, recorded on #1895.
 # v2 (2026-12-06): reviewed against canonical 52afdd1af. Changes are listed at the end.
@@ -44,6 +45,14 @@ experience_verification: >
   produced by scripts/rehearse-meeting-review.ts (62 checks passed, including
   six gate negative controls). Not observed: any real member, any real meeting,
   a phone, or a second person acting at the same time in the browser.
+  S2a additions (2026-12-07, founder ruling decision 6): "How this review works"
+  disclosure, "Our intention", "Since we last met", "Delete" on one's own notes,
+  and account closing withdrawing the person from every meeting. These were
+  verified by scripts/rehearse-meeting-review.ts on a disposable local database
+  (98 checks, steps 16-19, gate section 9 at 0 before and after an account
+  closes). The disclosure copy was reviewed line by line against the code. The
+  additions have NOT yet been walked in a browser; the screenshots above predate
+  them.
 
 # ── Governing law ───────────────────────────────────────────────────────────
 principles:
@@ -277,6 +286,20 @@ When a live room arrives, this contract is revised to cover it and supersedes `s
 12. **The primary test:** after ten minutes, are the people still talking about their meeting, or about the tool?
 
 ---
+
+## Founder rulings: Living Encounter meeting principles (2026-12-07)
+
+The founder (Kelly) adopted Living Encounter principles 1, 3, 4, 5, 6, 8 and 11 on 2026-12-07 ("Rule as recommended", decision 6 of the consolidated founder decision queue). They hold for every gathering that includes MAIA, under #1895. They are rulings of principle only. They authorize no build, release or hold change.
+
+1. **Live consent comes from everyone present.** When MAIA is present in a live meeting, she attends only while every participant present holds a current `maia_attendance` grant. She leaves the moment anyone declines or revokes. A late joiner is asked before MAIA hears them. This extends Q1 to the live room unchanged.
+3. **Developmental memory is per person and off by default.** Something from a meeting enters a person's long-term MAIA memory only through that person's own `retain_developmental_memory` grant. The question is asked only inside their private review. The shared record is never a memory source for anyone.
+4. **No spoken MAIA until her voice is witnessed.** Spoken MAIA stays off in every gathering until her voice provider has been witnessed at runtime to be local, or to be a disclosed choice made by each person. Meeting and Sanctuary text must be shown never to reach a third-party voice provider.
+5. **One MAIA.** Every MAIA reading on an Encounter goes only through the canonical MAIA turn. No direct model call, generic provider route or separate persona speaks as MAIA in a meeting.
+6. **The elements are design language only.** Fire, Water, Earth, Air and Aether may organize how the meeting page is designed: purpose, relationship, integration, reflection, and continuity within consent. They are never shown as a label on a person or a contribution, and never computed.
+8. **Group continuity comes only from what people accepted.** Continuity across a group's encounters is drawn only from what the group explicitly accepted to carry forward, each item keeping its provenance, consent and withdrawal. That covers decisions and commitments, shared insights and discoveries, open questions and creative possibilities, unresolved differences worth exploring, and emerging intentions. An unresolved difference is carried only in wording that each person whose position it describes has accepted. There is no team-level MAIA memory and no inferred pattern about the group or any person.
+11. **MAIA contributes understanding without appropriating meaning.** She supports the group's own capacity to discover and decide its direction. She preserves human authorship and authority throughout, with no fixed reply formula. Sometimes a clear answer is enough, sometimes a question opens something deeper, and sometimes silence is the right contribution.
+
+*Wording of 8 and 11:* both follow the refinements the founder ratified on 2026-12-07 ("Yes, ratify"). The earlier wording, "every reply hands the matter back to the people", was withdrawn by that refinement.
 
 ## Changes in v2 (2026-12-06)
 

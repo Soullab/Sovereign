@@ -109,6 +109,14 @@ export interface MeetingSnapshot {
   contributions: Contribution[];
   notes: MeetingNote[];
   grants: ReviewGrant[];
+  /** What the group means to do with this meeting (S2a). Set by a participant. */
+  intention: MeetingIntention | null;
+}
+
+export interface MeetingIntention {
+  text: string;
+  setBy: string;
+  setAt: number;
 }
 
 export type Viewer =
@@ -147,6 +155,7 @@ export const LIMITS = Object.freeze({
   contributionChars: 2_000,
   basisNoteChars: 1_000,
   noteChars: 10_000,
+  intentionChars: 500,
 });
 
 // ─── Consent (the EXP-21 law, per person, per purpose) ───────────────────────
@@ -286,6 +295,20 @@ export interface MeetingView {
   notes: Array<{ id: string; authorName: string; mine: boolean; visibility: 'private' | 'shared'; body: string; createdAt: number }>;
   grants: Array<{ id: string; recipientName: string; proposedByName: string; active: boolean; myApproval: 'approve' | 'decline' | null; approvedCount: number; participantCount: number }>;
   maia: { eligible: boolean; reason: MaiaIneligibility | null };
+  intention: { text: string; setByName: string; setAt: number } | null;
+  /** The previous meeting of the same Co-Lab, as this person may see it. Filled by the store. */
+  sinceLastMet: SinceLastMet | null;
+}
+
+/**
+ * "Since we last met" (S2a): what the group accepted, and the questions it left open, in its
+ * previous meeting. Built from that meeting's own view for this person, so it shows nothing
+ * they could not see there: nothing private, nothing withdrawn or quarantined.
+ */
+export interface SinceLastMet {
+  encounterId: string;
+  title: string;
+  items: Array<{ id: string; kind: ContributionKind; text: string; acceptedByName: string | null }>;
 }
 
 function nameOf(snap: MeetingSnapshot, id: string | null): string {
@@ -394,6 +417,10 @@ export function meetingView(snap: MeetingSnapshot, viewer: Viewer): MeetingView 
 
   const maia = maiaEligibility(snap, { stopped: false });
 
+  const intention = canSeeRecord && snap.intention
+    ? { text: snap.intention.text, setByName: nameOf(snap, snap.intention.setBy), setAt: snap.intention.setAt }
+    : null;
+
   return {
     encounterId: snap.encounterId,
     title: snap.title,
@@ -410,7 +437,25 @@ export function meetingView(snap: MeetingSnapshot, viewer: Viewer): MeetingView 
     notes,
     grants,
     maia: { eligible: maia.eligible, reason: maia.reason },
+    intention,
+    sinceLastMet: null,
   };
+}
+
+/**
+ * Carry-forward from the previous meeting, for one person. They see it only if they may open
+ * that meeting; what they see is exactly what that meeting shows them, narrowed to accepted
+ * items and open questions. Returns null when there is nothing for them.
+ */
+export function sinceWeLastMet(prev: MeetingSnapshot, memberId: string): SinceLastMet | null {
+  const viewer = resolveViewer(prev, memberId);
+  if (!viewer) return null;
+  const view = meetingView(prev, viewer);
+  const items = view.contributions
+    .filter((c) => c.text !== null && (c.status === 'accepted' || (c.kind === 'open_question' && c.status === 'proposed')))
+    .map((c) => ({ id: c.id, kind: c.kind, text: c.text as string, acceptedByName: c.acceptedByName }));
+  if (items.length === 0) return null;
+  return { encounterId: prev.encounterId, title: prev.title, items };
 }
 
 // ─── MAIA eligibility (Q1). Nothing calls MAIA in 1b. ────────────────────────
@@ -665,6 +710,56 @@ export function canShareNote(snap: MeetingSnapshot, actorId: string, noteId: str
   if (!n || n.authorId !== actorId) return no('note_not_found');
   if (n.visibility !== 'private') return no('not_permitted');
   return ok(undefined);
+}
+
+/** A note belongs to its author alone: only they may remove it, private or shared. */
+export function canDeleteNote(snap: MeetingSnapshot, actorId: string, noteId: string): Result<undefined> {
+  const n = snap.notes.find((x) => x.id === noteId);
+  if (!n || n.authorId !== actorId) return no('note_not_found');
+  return ok(undefined);
+}
+
+// ─── Intention ───────────────────────────────────────────────────────────────
+
+/** Any participant who has joined may set or change the intention; an empty text clears it. */
+export function canSetIntention(snap: MeetingSnapshot, actorId: string, text: string): Result<string | null> {
+  if (!joined(snap, actorId)) return no('not_joined');
+  const t = typeof text === 'string' ? text.trim() : '';
+  if (t.length > LIMITS.intentionChars) return no('invalid_text');
+  return ok(t === '' ? null : t);
+}
+
+// ─── Account erasure (B3a) ───────────────────────────────────────────────────
+
+export interface AccountErasurePlan {
+  /** Purposes the person currently holds a yes for: each is revoked in their own name. */
+  revoke: MeetingPurpose[];
+  /** The same withdrawal a retain_transcript revoke performs (Q3 + Q3.1). */
+  withdrawal: WithdrawalPlan;
+  /** Items they accepted that still stand: they return to proposals, for someone else to accept. */
+  releaseAcceptance: string[];
+  /** Open review grants they proposed. */
+  withdrawGrants: string[];
+  /** Every note they wrote, private or shared. */
+  deleteNotes: string[];
+  clearIntention: boolean;
+}
+
+/**
+ * What erasing a member's account does to one meeting they took part in. Their words leave
+ * the record exactly as a withdrawal would remove them, and nothing they alone stood behind
+ * (an acceptance, a grant, a note, the intention) is left standing in their name.
+ */
+export function accountErasurePlan(snap: MeetingSnapshot, participantId: string): AccountErasurePlan {
+  const revoke = MEETING_PURPOSES.filter((p) => ownAnswer(snap, participantId, p) === 'yes');
+  const withdrawal = withdrawalPlan(snap, participantId);
+  const goneItems = new Set(withdrawal.contributionIds);
+  const releaseAcceptance = snap.contributions
+    .filter((c) => c.status === 'accepted' && c.acceptedBy === participantId && !goneItems.has(c.id))
+    .map((c) => c.id);
+  const withdrawGrants = snap.grants.filter((g) => g.withdrawnAt === null && g.proposedBy === participantId).map((g) => g.id);
+  const deleteNotes = snap.notes.filter((n) => n.authorId === participantId).map((n) => n.id);
+  return { revoke, withdrawal, releaseAcceptance, withdrawGrants, deleteNotes, clearIntention: snap.intention?.setBy === participantId };
 }
 
 // ─── Consent changes ─────────────────────────────────────────────────────────

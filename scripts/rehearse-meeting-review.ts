@@ -269,6 +269,123 @@ async function main() {
   await refusedBySchema('a consent decision made for someone else',
     `INSERT INTO encounter_consent_events (encounter_id, participant_id, actor_participant_id, purpose, action, agreement_version, generation)
      VALUES ($1, $2, $3, 'maia_attendance', 'grant', 'exp21-r3a-v1', 1)`, [encounterId, pid.Dov, pid.Ada]);
+
+  // ── S2a additions (founder ruling 2026-12-07, decision 6) ──────────────────
+
+  step('16', 'An intention for the meeting (B6c)');
+  check('Esme, a reviewer, cannot set it', !(await change(esme, (c) => store.setIntention(c, 'x'))).ok);
+  const setI = await change(ada, (c) => store.setIntention(c, 'Settle the launch order and who carries each part.'));
+  check('Ada sets it', setI.ok);
+  const iv = (await viewOk(bram)).intention;
+  check('Bram sees it, with who set it', iv?.text === 'Settle the launch order and who carries each part.' && iv.setByName === 'Ada', iv);
+  check('Esme, a reviewer, sees it too', (await viewOk(esme)).intention?.text?.startsWith('Settle the launch') === true);
+  const iRow = (await q.query(`SELECT meeting_intention_enc AS e FROM encounters WHERE id = $1`, [encounterId])).rows[0];
+  check('it is stored encrypted only', typeof iRow.e === 'string' && !iRow.e.includes('launch order'));
+  check('too long an intention is refused', !(await change(ada, (c) => store.setIntention(c, 'x'.repeat(501)))).ok);
+
+  step('17', 'Delete my note (B3b)');
+  const bramNoteId = (await q.query(`SELECT id FROM encounter_reflections WHERE encounter_id = $1 AND author_participant_id = $2`, [encounterId, pid.Bram])).rows[0].id;
+  check('Ada cannot delete Bram’s note', !(await change(ada, (c) => store.deleteNote(c, bramNoteId))).ok);
+  check('Bram deletes his private note', (await change(bram, (c) => store.deleteNote(c, bramNoteId))).ok);
+  const cleoNoteId = (cleoNote as { value: { id: string } }).value.id;
+  check('Cleo deletes her shared note', (await change(cleo, (c) => store.deleteNote(c, cleoNoteId))).ok);
+  const left = await q.query(`SELECT count(*)::int AS n FROM encounter_reflections WHERE id = ANY($1::uuid[])`, [[bramNoteId, cleoNoteId]]);
+  check('both rows are gone from the database', left.rows[0].n === 0);
+  check('the group no longer sees Cleo’s note', !(await viewOk(dov)).notes.some((n) => n.body.startsWith('Reader circle')));
+
+  step('18', 'The next meeting: since we last met (B6b)');
+  const encounter2 = randomUUID();
+  await q.query(
+    `INSERT INTO encounters (id, practitioner_id, team_id, title, encounter_type, created_at) VALUES ($1, $2, $3, $4, 'meeting', NOW() + interval '1 second')`,
+    [encounter2, practitionerId, teamId, 'The Unfolding Story — week two'],
+  );
+  const pid2: Record<string, string> = {};
+  for (const p of [ada, bram, cleo, dov]) {
+    pid2[p.name] = randomUUID();
+    await q.query(
+      `INSERT INTO encounter_participants (id, encounter_id, display_name, role, member_id) VALUES ($1, $2, $3, 'participant', $4)`,
+      [pid2[p.name], encounter2, p.name, p.id],
+    );
+  }
+  const change2 = (who: { id: string }, fn: Parameters<typeof store.changeMeeting>[2]) => store.changeMeeting(encounter2, who.id, fn);
+  const view2Ok = async (who: { id: string }) => { const v = await store.readMeeting(q, encounter2, who.id); if (!v.ok) throw new Error(`view2 refused ${JSON.stringify(v)}`); return v.value; };
+  const since = (await view2Ok(ada)).sinceLastMet;
+  const sinceText = JSON.stringify(since);
+  check('Ada sees what week one accepted, and its open question', !!since && since.encounterId === encounterId
+    && sinceText.includes('production schedule') && sinceText.includes('Announcement ready') && sinceText.includes('Who designs the cover'), since);
+  check('nothing withdrawn, private or merely proposed comes along', !sinceText.includes('narrated section') && !sinceText.includes('BRAM-PRIVATE'));
+  check('Esme, who is not in week two, cannot open it', !(await store.readMeeting(q, encounter2, esme.id)).ok);
+
+  step('19', 'Cleo closes her Soullab account (B3a)');
+  for (const p of [ada, bram, cleo, dov]) {
+    for (const purpose of ['join', 'retain_transcript', 'share_artifact']) await change2(p, (c) => store.answerConsent(c, purpose, 'grant'));
+  }
+  await change2(ada, (c) => store.importRecord(c, 'Ada: Week two.\nCleo: The reader circle meets on Thursdays.', 'manual'));
+  const ids2 = (await view2Ok(ada)).turns.map((t) => t.id);
+  await change2(ada, (c) => store.setSpeaker(c, [ids2[0]], pid2.Ada));
+  await change2(ada, (c) => store.setSpeaker(c, [ids2[1]], pid2.Cleo));
+  const onCleo = await change2(dov, (c) => store.propose(c, 'decision', { text: 'Thursday it is.', basis: 'derived', dependsOn: [ids2[1]] }));
+  const onCleoId = (onCleo as { value: { id: string } }).value.id;
+  await change2(bram, (c) => store.accept(c, onCleoId));
+  const byCleo = await change2(dov, (c) => store.propose(c, 'commitment', { text: 'Dov drafts the invitation.', basis: 'independent', dependsOn: [], basisNote: 'Dov offered after the call.' }));
+  const byCleoId = (byCleo as { value: { id: string } }).value.id;
+  await change2(cleo, (c) => store.accept(c, byCleoId));
+  await change2(cleo, (c) => store.setIntention(c, 'CLEO-INTENTION: plan the reader circle.'));
+  await change2(cleo, (c) => store.writeNote(c, 'CLEO-PRIVATE: bring snacks.', 'private'));
+  const cleoGrant = await change2(cleo, (c) => store.proposeGrant(c, esme.username));
+  check('week two is ready: Cleo spoke, accepted, set the intention, wrote a note and asked for a reviewer',
+    cleoGrant.ok && (await view2Ok(ada)).intention?.text.startsWith('CLEO-INTENTION') === true);
+  for (const g9 of MEETING_GATE_CHECKS) {
+    const n = (await q.query(g9.sql)).rows[0].n;
+    check(`${g9.id} passes before the account closes`, n === 0, n);
+  }
+
+  // The same order the account-deletion route uses: withdrawal first, then the member row.
+  const del = await pool.connect();
+  try {
+    await del.query('BEGIN');
+    const res = await store.withdrawFromAllMeetings(del, cleo.id);
+    check('the withdrawal reaches both of Cleo’s meetings', res.meetings === 2, res);
+    await del.query(`DELETE FROM members WHERE id = $1`, [cleo.id]);
+    await del.query('COMMIT');
+  } catch (e) {
+    await del.query('ROLLBACK');
+    check('the account closes', false, String(e));
+  } finally {
+    del.release();
+  }
+  check('the member row is gone', (await q.query(`SELECT 1 FROM members WHERE id = $1`, [cleo.id])).rows.length === 0);
+  const cleoTurns = await q.query(
+    `SELECT count(*)::int AS n FROM transcript_turns WHERE id = ANY($1::uuid[]) AND (text_enc IS NOT NULL OR withdrawn_at IS NULL)`,
+    [[ids[2], ids2[1]]],
+  );
+  check('her lines in both meetings are empty and marked withdrawn', cleoTurns.rows[0].n === 0);
+  const after2 = await view2Ok(ada);
+  const after2Json = JSON.stringify(after2);
+  check('the decision resting on her line is set aside', after2.contributions.find((x) => x.id === onCleoId)?.status === 'quarantined');
+  check('what she alone accepted returns to a proposal, for someone else to accept',
+    after2.contributions.find((x) => x.id === byCleoId)?.status === 'proposed' && after2.contributions.find((x) => x.id === byCleoId)?.acceptedByName === null);
+  check('her intention is cleared', after2.intention === null);
+  check('her review request is withdrawn', after2.grants.length === 0
+    && (await q.query(`SELECT count(*)::int AS n FROM encounter_review_grants WHERE encounter_id = $1 AND withdrawn_at IS NULL`, [encounter2])).rows[0].n === 0);
+  check('her notes are gone from the database',
+    (await q.query(`SELECT count(*)::int AS n FROM encounter_reflections WHERE author_participant_id = ANY($1::uuid[])`, [[pid.Cleo, pid2.Cleo]])).rows[0].n === 0);
+  check('she appears as “A former participant”, and none of her words remain in the view',
+    after2.participants.some((p) => p.displayName === 'A former participant') && !after2Json.includes('Thursdays')
+    && !after2Json.includes('CLEO-') && !after2Json.includes('"Cleo"'));
+  const revokes = await q.query(
+    `SELECT count(*)::int AS n FROM encounter_consent_events WHERE participant_id = ANY($1::uuid[]) AND action = 'revoke' AND actor_participant_id = participant_id`,
+    [[pid.Cleo, pid2.Cleo]],
+  );
+  check('each yes she had given is revoked in her own name', revokes.rows[0].n === 7, revokes.rows[0]);
+  for (const g9 of MEETING_GATE_CHECKS) {
+    const n = (await q.query(g9.sql)).rows[0].n;
+    check(`${g9.id} still passes after the account closes`, n === 0, n);
+  }
+  // Reported, not fixed here: the speaker LABEL the importer typed, and revisions she authored.
+  const labels = await q.query(`SELECT count(*)::int AS n FROM transcript_turns WHERE id = ANY($1::uuid[]) AND speaker IS NOT NULL`, [[ids[2], ids2[1]]]);
+  const authored = await q.query(`SELECT count(*)::int AS n FROM encounter_contribution_revisions WHERE authored_by_participant_id = ANY($1::uuid[]) AND body_enc IS NOT NULL`, [[pid.Cleo, pid2.Cleo]]);
+  console.log(`   ℹ residual (reported): withdrawn lines still carrying the typed speaker label: ${labels.rows[0].n}; readable revisions she authored: ${authored.rows[0].n}`);
   client.release();
   await pool.end();
 

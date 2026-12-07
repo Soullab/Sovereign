@@ -41,6 +41,19 @@ ALTER TABLE encounters DROP CONSTRAINT IF EXISTS encounters_review_mode_check;
 ALTER TABLE encounters ADD CONSTRAINT encounters_review_mode_check
   CHECK (review_mode IS NULL OR (review_mode = 'participants' AND encounter_type = 'meeting'));
 
+-- ── The meeting's intention (S2a, #1895): set by a participant, stored encrypted ──
+-- Cleared when the participant who set it erases their account.
+ALTER TABLE encounters
+  ADD COLUMN IF NOT EXISTS meeting_intention_enc TEXT NULL,
+  ADD COLUMN IF NOT EXISTS meeting_intention_enc_meta JSONB NULL,
+  ADD COLUMN IF NOT EXISTS meeting_intention_set_by_participant_id UUID NULL,
+  ADD COLUMN IF NOT EXISTS meeting_intention_set_at TIMESTAMPTZ NULL;
+ALTER TABLE encounters DROP CONSTRAINT IF EXISTS encounters_meeting_intention_shape;
+ALTER TABLE encounters ADD CONSTRAINT encounters_meeting_intention_shape
+  CHECK ((meeting_intention_enc IS NULL AND meeting_intention_enc_meta IS NULL AND meeting_intention_set_by_participant_id IS NULL)
+         OR (meeting_intention_enc IS NOT NULL AND meeting_intention_enc_meta IS NOT NULL
+             AND meeting_intention_set_by_participant_id IS NOT NULL AND encounter_type = 'meeting'));
+
 -- ── A meeting participant is a 'participant', not a practitioner or a client ──
 ALTER TABLE encounter_participants DROP CONSTRAINT IF EXISTS encounter_participants_role_check;
 ALTER TABLE encounter_participants ADD CONSTRAINT encounter_participants_role_check
@@ -227,6 +240,12 @@ CREATE TABLE IF NOT EXISTS encounter_review_grant_approvals (
   FOREIGN KEY (encounter_id, grant_id) REFERENCES encounter_review_grants (encounter_id, id) ON DELETE CASCADE,
   FOREIGN KEY (encounter_id, participant_id) REFERENCES encounter_participants (encounter_id, id) ON DELETE CASCADE
 );
+
+-- The intention's author must be a participant of the same meeting.
+ALTER TABLE encounters DROP CONSTRAINT IF EXISTS encounters_meeting_intention_setter_fk;
+ALTER TABLE encounters ADD CONSTRAINT encounters_meeting_intention_setter_fk
+  FOREIGN KEY (id, meeting_intention_set_by_participant_id)
+  REFERENCES encounter_participants (encounter_id, id) ON DELETE RESTRICT;
 
 -- ── Post-create shape check ─────────────────────────────────────────────────
 DO $$

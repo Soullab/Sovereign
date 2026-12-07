@@ -84,6 +84,10 @@ export async function POST(request: NextRequest, { params }: Params) {
           return store.writeNote(ctx, str(body.body), body.visibility === 'shared' ? 'shared' : 'private');
         case 'share_note':
           return store.shareNote(ctx, str(body.noteId));
+        case 'delete_note':
+          return store.deleteNote(ctx, str(body.noteId));
+        case 'intention':
+          return store.setIntention(ctx, str(body.text));
         case 'grant':
           return store.proposeGrant(ctx, str(body.username));
         case 'grant_decision':

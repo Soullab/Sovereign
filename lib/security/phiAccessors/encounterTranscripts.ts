@@ -336,6 +336,31 @@ export function encryptContributionBody(body: ContributionBody, revisionId: stri
   return { body_enc: ciphertext, body_enc_meta: JSON.stringify(meta) };
 }
 
+// ============================================================================
+// encounters — meeting intention, meeting review S2a (#1895)
+// ============================================================================
+
+export function encryptMeetingIntention(text: string, encounterId: string): { intention_enc: string; intention_enc_meta: string } {
+  const ctx = buildCtx('encounters', 'meeting_intention', encounterId, encounterId);
+  const { ciphertext, meta } = encryptForDB(text, ctx);
+  return { intention_enc: ciphertext, intention_enc_meta: JSON.stringify(meta) };
+}
+
+/** Null when there is no intention, or when it cannot be read (never a guess). */
+export function decryptMeetingIntention(
+  row: { meeting_intention_enc?: string | null; meeting_intention_enc_meta?: string | PHIEncryptionMeta | null },
+  encounterId: string,
+): string | null {
+  if (!row.meeting_intention_enc || !row.meeting_intention_enc_meta) return null;
+  try {
+    const ctx = buildCtx('encounters', 'meeting_intention', encounterId, encounterId);
+    return decryptFromDB(row.meeting_intention_enc, parseMeta(row.meeting_intention_enc_meta), ctx);
+  } catch {
+    console.warn(`[EncounterPHI] meeting intention decryption failed for encounter ${encounterId}`);
+    return null;
+  }
+}
+
 /**
  * Returns null for a quarantined (emptied) revision, and null — never a guess — when the
  * ciphertext cannot be read: an unreadable decision is not shown.

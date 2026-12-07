@@ -10,9 +10,11 @@ import { transaction } from '@/lib/db/postgres';
 import type { EncounterConsentEvent } from '@/lib/encounters/consentDecision';
 import {
   decryptContributionBody,
+  decryptMeetingIntention,
   decryptReflectionRow,
   decryptTurnRows,
   encryptContributionBody,
+  encryptMeetingIntention,
   encryptReflectionBody,
   encryptTurnText,
 } from '@/lib/security/phiAccessors/encounterTranscripts';
@@ -35,7 +37,8 @@ const msOrNull = (v: unknown): number | null => (v == null ? null : ms(v));
  */
 export async function loadSnapshot(q: Queryable, encounterId: string, opts: { lock?: boolean } = {}): Promise<MeetingSnapshot | null> {
   const enc = await q.query(
-    `SELECT id, title, team_id, consent_agreement_version, consent_generation
+    `SELECT id, title, team_id, consent_agreement_version, consent_generation,
+            meeting_intention_enc, meeting_intention_enc_meta, meeting_intention_set_by_participant_id, meeting_intention_set_at
        FROM encounters WHERE id = $1 AND encounter_type = 'meeting'${opts.lock ? ' FOR UPDATE' : ''}`,
     [encounterId],
   );
@@ -111,6 +114,7 @@ export async function loadSnapshot(q: Queryable, encounterId: string, opts: { lo
   }));
 
   const decryptedTurns = decryptTurnRows(turns.rows, encounterId);
+  const intentionText = decryptMeetingIntention(e, encounterId);
 
   return {
     encounterId,
@@ -173,6 +177,9 @@ export async function loadSnapshot(q: Queryable, encounterId: string, opts: { lo
       withdrawnAt: msOrNull(g.withdrawn_at),
       approvals: Object.fromEntries(approvals.rows.filter((a) => a.grant_id === g.id).map((a) => [a.participant_id, a.decision])),
     })),
+    intention: intentionText && e.meeting_intention_set_by_participant_id
+      ? { text: intentionText, setBy: e.meeting_intention_set_by_participant_id, setAt: ms(e.meeting_intention_set_at) }
+      : null,
   };
 }
 
@@ -204,7 +211,26 @@ export async function readMeeting(q: Queryable, encounterId: string, memberId: s
   if (!snap) return NOT_FOUND;
   const viewer = policy.resolveViewer(snap, memberId);
   if (!viewer) return NOT_FOUND;
-  return { ok: true, value: policy.meetingView(snap, viewer) };
+  const view = policy.meetingView(snap, viewer);
+  const prevId = await previousMeetingId(q, encounterId);
+  if (prevId) {
+    const prev = await loadSnapshot(q, prevId);
+    if (prev) view.sinceLastMet = policy.sinceWeLastMet(prev, memberId);
+  }
+  return { ok: true, value: view };
+}
+
+/** The meeting of the same Co-Lab created just before this one, if any. */
+async function previousMeetingId(q: Queryable, encounterId: string): Promise<string | null> {
+  const r = await q.query(
+    `SELECT p.id FROM encounters cur
+       JOIN encounters p ON p.team_id = cur.team_id AND p.encounter_type = 'meeting' AND p.id <> cur.id
+                        AND (p.created_at, p.id) < (cur.created_at, cur.id)
+      WHERE cur.id = $1 AND cur.encounter_type = 'meeting' AND cur.team_id IS NOT NULL
+      ORDER BY p.created_at DESC, p.id DESC LIMIT 1`,
+    [encounterId],
+  );
+  return r.rows[0]?.id ?? null;
 }
 
 // ─── Changing ────────────────────────────────────────────────────────────────
@@ -462,4 +488,110 @@ export async function decideGrant(ctx: Ctx, grantId: string, decision: 'approve'
     [ctx.snap.encounterId, grantId, ctx.me, decision],
   );
   return done({ decided: true });
+}
+
+/** Remove one of your own notes, private or shared. The row goes; nothing is kept. */
+export async function deleteNote(ctx: Ctx, noteId: string): Promise<Outcome<{ deleted: true }>> {
+  const allowed = policy.canDeleteNote(ctx.snap, ctx.me, noteId);
+  if (!allowed.ok) return refused(allowed.refusal);
+  await ctx.tx.query(
+    `DELETE FROM encounter_reflections WHERE encounter_id = $1 AND id = $2 AND author_participant_id = $3 AND author_role = 'participant'`,
+    [ctx.snap.encounterId, noteId, ctx.me],
+  );
+  return done({ deleted: true });
+}
+
+/** Set, change or clear (empty text) what the group means to do with this meeting. */
+export async function setIntention(ctx: Ctx, text: string): Promise<Outcome<{ set: boolean }>> {
+  const allowed = policy.canSetIntention(ctx.snap, ctx.me, text);
+  if (!allowed.ok) return refused(allowed.refusal);
+  const id = ctx.snap.encounterId;
+  if (allowed.value === null) {
+    await ctx.tx.query(
+      `UPDATE encounters SET meeting_intention_enc = NULL, meeting_intention_enc_meta = NULL,
+              meeting_intention_set_by_participant_id = NULL, meeting_intention_set_at = NULL, updated_at = NOW()
+        WHERE id = $1`,
+      [id],
+    );
+    return done({ set: false });
+  }
+  const { intention_enc, intention_enc_meta } = encryptMeetingIntention(allowed.value, id);
+  await ctx.tx.query(
+    `UPDATE encounters SET meeting_intention_enc = $2, meeting_intention_enc_meta = $3::jsonb,
+            meeting_intention_set_by_participant_id = $4, meeting_intention_set_at = clock_timestamp(), updated_at = NOW()
+      WHERE id = $1`,
+    [id, intention_enc, intention_enc_meta, ctx.me],
+  );
+  return done({ set: true });
+}
+
+// ─── Account erasure (B3a) ───────────────────────────────────────────────────
+
+/**
+ * Run inside the account-deletion transaction, BEFORE the member row is deleted. For every
+ * meeting the member took part in, it performs the same withdrawal they could perform
+ * themselves (each yes revoked in their own name, their words emptied, everything resting on
+ * them quarantined), then releases what stood in their name alone and removes their notes.
+ * Their participant row stays, renamed, so the ledger keeps its shape.
+ *
+ * A no-op on a database without the meeting-review tables.
+ */
+export async function withdrawFromAllMeetings(tx: Queryable, memberId: string): Promise<{ meetings: number }> {
+  const present = await tx.query(`SELECT to_regclass('public.encounter_contributions') IS NOT NULL AS present`);
+  if (!present.rows[0]?.present) return { meetings: 0 };
+  const rows = await tx.query(
+    `SELECT ep.id AS participant_id, ep.encounter_id
+       FROM encounter_participants ep JOIN encounters e ON e.id = ep.encounter_id
+      WHERE ep.member_id = $1 AND ep.role = 'participant' AND e.encounter_type = 'meeting'
+      ORDER BY ep.encounter_id`,
+    [memberId],
+  );
+  for (const r of rows.rows) {
+    const snap = await loadSnapshot(tx, r.encounter_id, { lock: true });
+    if (!snap) continue;
+    const pid: string = r.participant_id;
+    const plan = policy.accountErasurePlan(snap, pid);
+    const id = snap.encounterId;
+    for (const purpose of plan.revoke) {
+      await tx.query(
+        `INSERT INTO encounter_consent_events
+           (encounter_id, participant_id, actor_participant_id, kind, purpose, action, agreement_version, generation, decided_at, legacy_provenance)
+         VALUES ($1, $2, $2, NULL, $3, 'revoke', $4, $5, clock_timestamp(), FALSE)`,
+        [id, pid, purpose, snap.agreementVersion, snap.generation],
+      );
+    }
+    await applyWithdrawal(tx, id, pid, plan.withdrawal);
+    if (plan.releaseAcceptance.length > 0) {
+      await tx.query(
+        `UPDATE encounter_contributions
+            SET status = 'proposed', accepted_revision = NULL, accepted_by_participant_id = NULL, accepted_at = NULL,
+                updated_at = clock_timestamp()
+          WHERE encounter_id = $1 AND id = ANY($2::uuid[]) AND status = 'accepted'`,
+        [id, plan.releaseAcceptance],
+      );
+    }
+    if (plan.withdrawGrants.length > 0) {
+      await tx.query(
+        `UPDATE encounter_review_grants SET withdrawn_at = clock_timestamp()
+          WHERE encounter_id = $1 AND id = ANY($2::uuid[]) AND withdrawn_at IS NULL`,
+        [id, plan.withdrawGrants],
+      );
+    }
+    if (plan.deleteNotes.length > 0) {
+      await tx.query(
+        `DELETE FROM encounter_reflections WHERE encounter_id = $1 AND id = ANY($2::uuid[]) AND author_participant_id = $3`,
+        [id, plan.deleteNotes, pid],
+      );
+    }
+    if (plan.clearIntention) {
+      await tx.query(
+        `UPDATE encounters SET meeting_intention_enc = NULL, meeting_intention_enc_meta = NULL,
+                meeting_intention_set_by_participant_id = NULL, meeting_intention_set_at = NULL, updated_at = NOW()
+          WHERE id = $1`,
+        [id],
+      );
+    }
+    await tx.query(`UPDATE encounter_participants SET display_name = 'A former participant' WHERE id = $1`, [pid]);
+  }
+  return { meetings: rows.rows.length };
 }

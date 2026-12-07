@@ -139,6 +139,35 @@ describe('the authorized path', () => {
     expect(revokeAt).toBeLessThan(deleteAt);
   });
 
+  it('11. meeting withdrawal (#1895 B3a) runs inside the transaction, before the member row goes', async () => {
+    mockResolve.mockResolvedValue(ME);
+    const statements = captureTx();
+    await POST(req({ confirmUsername: 'my-name' }));
+
+    const withdrawAt = statements.findIndex((s) => /to_regclass\('public\.encounter_contributions'\)/.test(s));
+    const deleteAt = statements.findIndex((s) => /DELETE FROM members/.test(s));
+    expect(withdrawAt).toBeGreaterThanOrEqual(0);
+    expect(withdrawAt).toBeLessThan(deleteAt);
+  });
+
+  it('12. a meeting withdrawal that fails aborts the whole deletion (it is not savepointed)', async () => {
+    mockResolve.mockResolvedValue(ME);
+    const statements: string[] = [];
+    mockTx.mockImplementation(async (cb: never) => {
+      const tx = {
+        query: async (sql: string) => {
+          statements.push(sql);
+          if (/to_regclass\('public\.encounter_contributions'\)/.test(sql)) throw new Error('meeting store unavailable');
+          return { rows: [] };
+        },
+      };
+      return (cb as unknown as (c: unknown) => Promise<unknown>)(tx);
+    });
+    const res = await POST(req({ confirmUsername: 'my-name' }));
+    expect(res.status).toBe(500);
+    expect(statements.some((s) => /DELETE FROM members/.test(s))).toBe(false);
+  });
+
   it('8. a failure propagates so the transaction rolls back — no partial deletion', async () => {
     mockResolve.mockResolvedValue(ME);
     mockTx.mockRejectedValue(new Error('db exploded'));

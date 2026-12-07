@@ -37,6 +37,7 @@ function base(): MeetingSnapshot {
     contributions: [],
     notes: [],
     grants: [],
+    intention: null,
   };
 }
 
@@ -414,5 +415,117 @@ describe('Importing', () => {
     ] });
     expect(P.parseRecord('   ')).toEqual({ ok: false, refusal: 'empty_record' });
     expect(P.parseRecord('x'.repeat(P.LIMITS.recordChars + 1))).toEqual({ ok: false, refusal: 'record_too_large' });
+  });
+});
+
+// ─── S2a additions (founder ruling 2026-12-07, decision 6) ───────────────────
+
+describe('Delete my note (B3b)', () => {
+  it('only the author may remove a note, private or shared', () => {
+    const s = withRecord(base());
+    everyoneSays(s, ['join', 'retain_transcript']);
+    s.notes.push({ id: 'n-b', authorId: BRAM, visibility: 'private', body: 'mine', createdAt: 1 });
+    s.notes.push({ id: 'n-c', authorId: CLEO, visibility: 'shared', body: 'ours', createdAt: 2 });
+    expect(P.canDeleteNote(s, BRAM, 'n-b').ok).toBe(true);
+    expect(P.canDeleteNote(s, CLEO, 'n-c').ok).toBe(true);
+    expect(P.canDeleteNote(s, CLEO, 'n-b')).toEqual({ ok: false, refusal: 'note_not_found' });
+    expect(P.canDeleteNote(s, ADA, 'n-c')).toEqual({ ok: false, refusal: 'note_not_found' });
+    expect(P.canDeleteNote(s, BRAM, 'n-missing')).toEqual({ ok: false, refusal: 'note_not_found' });
+  });
+});
+
+describe('Intention (B6c)', () => {
+  it('a joined participant sets it; an empty text clears it; length is bounded', () => {
+    const s = base();
+    answer(s, ADA, 'join', 'grant');
+    expect(P.canSetIntention(s, ADA, '  Settle the launch date.  ')).toEqual({ ok: true, value: 'Settle the launch date.' });
+    expect(P.canSetIntention(s, ADA, '   ')).toEqual({ ok: true, value: null });
+    expect(P.canSetIntention(s, ADA, 'x'.repeat(P.LIMITS.intentionChars + 1))).toEqual({ ok: false, refusal: 'invalid_text' });
+    expect(P.canSetIntention(s, BRAM, 'Not joined yet.')).toEqual({ ok: false, refusal: 'not_joined' });
+  });
+
+  it('is shown, with who set it, to those who may see the record', () => {
+    const s = base();
+    everyoneSays(s, ['join']);
+    s.intention = { text: 'Settle the launch date.', setBy: ADA, setAt: 5 };
+    expect(viewOf(s, BRAM).intention).toEqual({ text: 'Settle the launch date.', setByName: 'Ada', setAt: 5 });
+    const t = base();
+    t.intention = { text: 'Settle the launch date.', setBy: ADA, setAt: 5 };
+    answer(t, ADA, 'join', 'grant');
+    expect(viewOf(t, BRAM).intention).toBeNull();
+  });
+});
+
+describe('Since we last met (B6b)', () => {
+  function previous() {
+    const s = withRecord(base());
+    everyoneSays(s, ['join', 'retain_transcript', 'share_artifact']);
+    addContribution(s, 'c-acc', CLEO, { text: 'Open a reader circle in January.', basis: 'derived', dependsOn: ['t3'] });
+    acceptIn(s, 'c-acc', BRAM);
+    addContribution(s, 'c-pending', DOV, { text: 'Launch on a Monday.', basis: 'derived', dependsOn: ['t4'] });
+    addContribution(s, 'q-open', ADA, { text: 'Who designs the cover?', basis: 'independent', dependsOn: [], basisNote: 'nobody said' }, 'open_question');
+    s.notes.push({ id: 'n-priv', authorId: BRAM, visibility: 'private', body: 'BRAM-PRIVATE', createdAt: 9 });
+    return s;
+  }
+
+  it('carries accepted items and open questions, and nothing private or merely proposed', () => {
+    const s = previous();
+    const since = P.sinceWeLastMet(s, 'm-ada')!;
+    expect(since.items.map((i) => i.id).sort()).toEqual(['c-acc', 'q-open']);
+    expect(since.items.find((i) => i.id === 'c-acc')).toMatchObject({ text: 'Open a reader circle in January.', acceptedByName: 'Bram' });
+    expect(JSON.stringify(since)).not.toContain('BRAM-PRIVATE');
+    expect(JSON.stringify(since)).not.toContain('Launch on a Monday');
+  });
+
+  it('shows nothing to someone who may not open the earlier meeting', () => {
+    expect(P.sinceWeLastMet(previous(), OUTSIDER)).toBeNull();
+  });
+
+  it('shows nothing that a withdrawal has since quarantined', () => {
+    const s = previous();
+    answer(s, CLEO, 'retain_transcript', 'revoke');
+    applyPlan(s, P.withdrawalPlan(s, CLEO));
+    const since = P.sinceWeLastMet(s, 'm-ada')!;
+    expect(since.items.map((i) => i.id)).toEqual(['q-open']);
+  });
+});
+
+describe('Account erasure (B3a)', () => {
+  it('revokes each yes in the person’s name and removes what stood in their name alone', () => {
+    const s = withRecord(base());
+    everyoneSays(s, ['join', 'retain_transcript', 'share_artifact']);
+    // Bram accepts a decision resting on Cleo's line: it survives Bram's erasure, unaccepted.
+    addContribution(s, 'c-cleo', ADA, { text: 'Open a reader circle in January.', basis: 'derived', dependsOn: ['t3'] });
+    acceptIn(s, 'c-cleo', BRAM);
+    // A decision resting on Bram's own line goes with his words.
+    addContribution(s, 'c-bram', CLEO, { text: 'Release waits for the narrated section.', basis: 'derived', dependsOn: ['t2'] });
+    acceptIn(s, 'c-bram', BRAM);
+    s.notes.push({ id: 'n-b', authorId: BRAM, visibility: 'shared', body: 'note', createdAt: 1 });
+    s.notes.push({ id: 'n-a', authorId: ADA, visibility: 'shared', body: 'note', createdAt: 2 });
+    s.grants.push({ id: 'g-b', recipientMemberId: 'm-esme', recipientName: 'Esme', proposedBy: BRAM, withdrawnAt: null, approvals: { [BRAM]: 'approve' } });
+    s.grants.push({ id: 'g-a', recipientMemberId: 'm-finn', recipientName: 'Finn', proposedBy: ADA, withdrawnAt: null, approvals: { [ADA]: 'approve' } });
+    s.intention = { text: 'Settle the launch.', setBy: BRAM, setAt: 3 };
+
+    const plan = P.accountErasurePlan(s, BRAM);
+    expect(plan.revoke.sort()).toEqual(['join', 'retain_transcript', 'share_artifact']);
+    expect(plan.withdrawal.turnIds).toEqual(['t2']);
+    expect(plan.withdrawal.contributionIds).toContain('c-bram');
+    expect(plan.releaseAcceptance).toEqual(['c-cleo']);
+    expect(plan.withdrawGrants).toEqual(['g-b']);
+    expect(plan.deleteNotes).toEqual(['n-b']);
+    expect(plan.clearIntention).toBe(true);
+  });
+
+  it('leaves the meeting untouched for someone who said nothing and stood behind nothing', () => {
+    const s = withRecord(base());
+    everyoneSays(s, ['join']);
+    s.turns = s.turns.filter((t) => t.id !== 't4');
+    s.attributions = s.attributions.filter((a) => a.turnId !== 't4');
+    const plan = P.accountErasurePlan(s, DOV);
+    expect(plan).toEqual({
+      revoke: ['join'],
+      withdrawal: { turnIds: [], revisionIds: [], contributionIds: [] },
+      releaseAcceptance: [], withdrawGrants: [], deleteNotes: [], clearIntention: false,
+    });
   });
 });

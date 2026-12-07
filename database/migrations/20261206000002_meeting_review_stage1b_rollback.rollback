@@ -8,6 +8,7 @@ SET LOCAL lock_timeout = '5s';
 DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM encounters WHERE review_mode IS NOT NULL)
+     OR EXISTS (SELECT 1 FROM encounters WHERE meeting_intention_enc IS NOT NULL)
      OR (to_regclass('public.encounter_contributions') IS NOT NULL AND EXISTS (SELECT 1 FROM encounter_contributions))
      OR (to_regclass('public.encounter_review_grants') IS NOT NULL AND EXISTS (SELECT 1 FROM encounter_review_grants))
      OR (to_regclass('public.transcript_turn_attributions') IS NOT NULL AND EXISTS (SELECT 1 FROM transcript_turn_attributions))
@@ -51,6 +52,14 @@ ALTER TABLE encounter_transcripts
 ALTER TABLE encounter_participants DROP CONSTRAINT IF EXISTS encounter_participants_role_check;
 ALTER TABLE encounter_participants ADD CONSTRAINT encounter_participants_role_check
   CHECK (role IN ('practitioner','client','supervisor','observer'));
+
+ALTER TABLE encounters
+  DROP CONSTRAINT IF EXISTS encounters_meeting_intention_setter_fk,
+  DROP CONSTRAINT IF EXISTS encounters_meeting_intention_shape,
+  DROP COLUMN IF EXISTS meeting_intention_set_at,
+  DROP COLUMN IF EXISTS meeting_intention_set_by_participant_id,
+  DROP COLUMN IF EXISTS meeting_intention_enc_meta,
+  DROP COLUMN IF EXISTS meeting_intention_enc;
 
 ALTER TABLE encounters
   DROP CONSTRAINT IF EXISTS encounters_review_mode_check,
