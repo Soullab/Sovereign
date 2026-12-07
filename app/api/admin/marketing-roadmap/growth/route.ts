@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { checkAdminAuth, adminUnauthorized, type AdminRole } from '@/lib/admin/adminAuth';
+import { checkAdminAuth, adminUnauthorized } from '@/lib/admin/adminAuth';
+import { MARKETING_WORKSPACE_ROLES } from '@/lib/admin/marketingWorkspaceRoles';
 import {
   GROWTH_METRICS,
   GROWTH_NOT_TARGETS,
@@ -15,10 +16,11 @@ export const runtime = 'nodejs';
 
 /**
  * Writer's Studio growth panel (MKT-CC-02 R1). Same audience as the roadmap it extends:
- * founder, CTO and operations. Planning targets and observed counts only; no member data,
- * and no costs, compensation, debt or cash (those stay founder-only, outside this surface).
+ * the marketing workspace (founder, CTO, operations, admin support). Planning targets and
+ * observed counts only; no member data, and no costs, compensation, debt or cash (those
+ * stay founder-only, outside this surface).
  */
-const GROWTH_ROLES: AdminRole[] = ['founder', 'cto', 'operations'];
+const GROWTH_ROLES = MARKETING_WORKSPACE_ROLES;
 
 const NO_STORE = { 'Cache-Control': 'no-store' };
 
