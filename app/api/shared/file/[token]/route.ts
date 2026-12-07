@@ -12,6 +12,7 @@ import db from '@/lib/db/postgres';
 import { readFile } from 'fs/promises';
 import { existsSync } from 'fs';
 import path from 'path';
+import { sharedFileHeaders } from '@/lib/studio/sharedFileHeaders';
 
 const STORAGE_BASE = process.env.FILE_STORAGE_PATH || '/app/data/vault';
 
@@ -81,15 +82,14 @@ export async function GET(
       [share.file_id, ip.substring(0, 100), userAgent.substring(0, 500)]
     );
 
-    // Determine content disposition based on share type
-    const disposition = share.share_type === 'view' ? 'inline' : 'attachment';
-
+    // #1819: only plain media and PDF may show inline; everything else downloads, sandboxed.
     return new NextResponse(fileBuffer, {
-      headers: {
-        'Content-Type': share.mime_type,
-        'Content-Disposition': `${disposition}; filename="${share.original_name}"`,
-        'Content-Length': share.size_bytes.toString(),
-      },
+      headers: sharedFileHeaders({
+        shareType: share.share_type,
+        mimeType: share.mime_type,
+        originalName: share.original_name,
+        sizeBytes: share.size_bytes,
+      }),
     });
   } catch (error) {
     console.error('[Shared File] Download error:', error);
