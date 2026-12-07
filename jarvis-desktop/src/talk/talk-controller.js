@@ -1,7 +1,8 @@
 'use strict';
 // JARVIS talk controller — the only place that joins ears, mind, voice and the
 // brief hand-off. Everything privileged happens here in MAIN; the renderer sends
-// words, audio bytes, a listen id, or a brief id, and nothing else.
+// words, audio bytes, or an id MAIN issued (listen, brief, work item, decision),
+// and nothing else.
 //
 // Rules held here:
 //   V-2  Spoken and typed words enter through ONE door: ask({ text }). Listening
@@ -62,15 +63,19 @@ function createTalkController(deps) {
   // that pass the reply shape go back to Claude.
   function validHistoryEntry(m) {
     if (!m || typeof m !== 'object' || typeof m.content !== 'string') return null;
-    if (m.role === 'user') return m.content.startsWith('Kelly says: ') ? { role: 'user', content: m.content.slice(0, MAX_TEXT + 20) } : null;
+    // A user entry must be exactly one of Kelly's restored, visible turns.
+    if (m.role === 'user') return m.content.startsWith('Kelly says: ') && kellySaid.has(m.content.slice('Kelly says: '.length)) ? { role: 'user', content: m.content } : null;
     if (m.role === 'assistant') {
       try { return { role: 'assistant', content: JSON.stringify(SHAPE.validateReply(JSON.parse(m.content))) }; } catch { return null; }
     }
     return null;
   }
 
+  let kellySaid = new Set();
   function restoreFrom(saved) {
     if (!saved || typeof saved !== 'object') return;
+    kellySaid = new Set((Array.isArray(saved.turns) ? saved.turns : [])
+      .filter((t) => t && t.who === 'kelly' && typeof t.text === 'string').map((t) => t.text.slice(0, MAX_TEXT)));
     for (const entry of Array.isArray(saved.briefs) ? saved.briefs.slice(-MAX_BRIEFS) : []) {
       if (!Array.isArray(entry) || entry.length !== 2) continue;
       const [id, b] = entry;
@@ -78,10 +83,17 @@ function createTalkController(deps) {
       if (typeof id === 'string' && /^b\d+-[a-z0-9]+$/.test(id) && brief) briefs.set(id, brief);
     }
     briefSeq = briefs.size;
-    history = (Array.isArray(saved.history) ? saved.history : [])
-      .map(validHistoryEntry)
-      .filter(Boolean)
-      .slice(-MAX_HISTORY);
+    // Only whole exchanges survive: Kelly's turn followed by JARVIS's reply,
+    // so what goes back to the model never starts or ends mid-exchange.
+    const checked = (Array.isArray(saved.history) ? saved.history : []).map(validHistoryEntry);
+    const pairs = [];
+    for (let i = 0; i + 1 < checked.length; i += 1) {
+      if (checked[i] && checked[i].role === 'user' && checked[i + 1] && checked[i + 1].role === 'assistant') {
+        pairs.push(checked[i], checked[i + 1]);
+        i += 1;
+      }
+    }
+    history = pairs.slice(-MAX_HISTORY);
     turns = [];
     for (const t of Array.isArray(saved.turns) ? saved.turns.slice(-MAX_TURNS) : []) {
       if (!t || typeof t !== 'object') continue;
@@ -97,7 +109,9 @@ function createTalkController(deps) {
         turns.push({
           who: 'jarvis', reply, brief_id: briefId, opened: Boolean(t.opened) && Boolean(briefId),
           decision_id: decisionId,
-          decision_words: decisionId && typeof t.decision_words === 'string' ? t.decision_words.slice(0, MAX_TEXT) : '',
+          // Kelly's words for a decision are always the visible turn just
+          // before it, never a hidden field from the file (security review).
+          decision_words: decisionId && turns.length && turns[turns.length - 1].who === 'kelly' ? turns[turns.length - 1].text : '',
           recorded: Boolean(decisionId && t.recorded),
         });
       } else if (t.who === 'jarvis' && typeof t.text === 'string') {
@@ -109,7 +123,7 @@ function createTalkController(deps) {
   function persist() {
     if (!store) return;
     try {
-      store.save({ turns, history, briefs: [...briefs.entries()] });
+      if (store.save({ turns, history, briefs: [...briefs.entries()] }) === false) throw new Error('not saved');
     } catch {
       // Keep talking, but say so: the conversation may not survive closing.
       note = 'This conversation could not be saved on this Mac, so it may be lost when JARVIS closes.';
@@ -280,17 +294,22 @@ function createTalkController(deps) {
   }
 
   const sameWords = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  // Offered once: a decision is not offered again while it is still the latest
+  // one offered here or the latest one kept. Going back to an earlier decision
+  // (A, then B, then A again) is a real change of mind and is offered again
+  // (review of #2595: "Continuity must remain open to correction").
   function alreadyOffered(decision) {
     const d = sameWords(decision);
     if (!d) return true;
-    if (turns.some((t) => t.decision_id && t.reply && sameWords(t.reply.decision) === d)) return true;
+    const lastOffered = [...turns].reverse().find((t) => t.decision_id && t.reply);
+    if (lastOffered && sameWords(lastOffered.reply.decision) === d) return true;
     let kept = [];
     try { kept = shared ? shared.read().decisions : []; } catch { kept = []; }
-    // A kept line reads "date · <decision> (Kelly: …" — compare the decision part.
-    return kept.some((line) => {
-      const m = /·\s(.*?)\s\((?:Kelly|JARVIS)/.exec(line);
-      return sameWords(m ? m[1] : line) === d;
-    });
+    const line = kept[kept.length - 1];
+    if (!line) return false;
+    // A kept line reads "date · <decision> (JARVIS's wording…" — compare the decision part.
+    const m = /·\s(.*)\s\((?:Kelly[: ]|JARVIS's)/.exec(line);
+    return sameWords(m ? m[1] : line) === d;
   }
 
   // "Record this": Kelly's click is the only thing that writes a decision down.
@@ -335,6 +354,7 @@ function createTalkController(deps) {
   function work() {
     const unread = { now: [], decisions: [], items: [], status: { now: 'unreadable', decisions: 'unreadable' } };
     if (!shared) return unread;
+    if (watchOpts && !watcher) watchWork(watchOpts);
     let w;
     try { w = shared.read(); } catch { return unread; }
     // The screen is told which items Resolve may hand over, decided here by
@@ -388,12 +408,42 @@ function createTalkController(deps) {
   }
 
   // Window closing / app quitting: nothing keeps speaking or listening.
+  // Live work list (founder, 2026-12-06: "yes add"): when the shared folder
+  // changes, MAIN re-reads it through the same checked path and pushes it out
+  // on the existing one-way state channel. The renderer gains no new verb.
+  // The window's focus refresh stays as a fallback for a missed event.
+  let watcher = null;
+  let watchTimer = null;
+  let watchOpts = null;   // set once MAIN asks to watch; a later read retries if the folder was missing
+  function watchWork(opts = {}) {
+    watchOpts = opts;
+    if (!shared || watcher) return false;
+    const watch = opts.watch || require('node:fs').watch;
+    const delay = opts.delay ?? 300;
+    try {
+      watcher = watch(shared.dir, { persistent: false }, () => {
+        if (watchTimer) clearTimeout(watchTimer);
+        watchTimer = setTimeout(() => { watchTimer = null; emit({ ...state(), work: work() }); }, delay);
+      });
+      if (watcher && typeof watcher.on === 'function') watcher.on('error', () => { stopWatching(); });
+      return true;
+    } catch {
+      watcher = null;   // no folder yet: the focus refresh still works
+      return false;
+    }
+  }
+  function stopWatching() {
+    if (watchTimer) { clearTimeout(watchTimer); watchTimer = null; }
+    if (watcher) { try { watcher.close(); } catch { /* ignore */ } watcher = null; }
+  }
+
   function shutdown() {
     gate.requestStop();
+    stopWatching();
     if (child) { try { child.kill('SIGKILL'); } catch { /* ignore */ } }
   }
 
-  return { state, availability, listenBegin, listenEnd, listenCancel, ask, stop, openBrief, forget, conversation, work, resolveItem, recordDecision, shutdown, briefUrl, gate };
+  return { state, availability, listenBegin, listenEnd, listenCancel, ask, stop, openBrief, forget, conversation, work, resolveItem, recordDecision, watchWork, stopWatching, shutdown, briefUrl, gate };
 }
 
 module.exports = { createTalkController, CLAUDE_CODE_NEW };

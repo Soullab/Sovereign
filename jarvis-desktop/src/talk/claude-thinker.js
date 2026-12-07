@@ -9,8 +9,9 @@
 //
 // What crosses to Anthropic on each turn: the founder's words, recent turns of
 // this conversation (including turns restored from the copy saved on this Mac),
-// and a bounded summary of project standing (programme names, work-unit
-// states, open asks, the top of the priority thread log). No member data, no
+// a bounded summary of project standing (programme names, work-unit states,
+// open asks, the top of the priority thread log), and the shared JARVIS work
+// list and decisions from this Mac (up to 40 items each). No member data, no
 // tools.
 
 const os = require('node:os');

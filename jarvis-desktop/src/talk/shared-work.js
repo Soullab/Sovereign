@@ -7,6 +7,9 @@
 //   decisions.md  decisions Kelly made in conversation, NOT YET RECORDED in
 //                 the owner record until posted with Kelly's yes
 //
+// The folder is created owner-only (0700, files 0600). When reading, anything
+// writable by others or owned by someone else is refused.
+//
 // Desktop only READS now.md. It APPENDS to decisions.md only when Kelly clicks
 // "Record this" (founder decision 2026-12-06: "Yes, click to record"). It never
 // starts, changes or deletes work.
@@ -29,8 +32,10 @@ const os = require('node:os');
 const NOW = 'now.md';
 const DECISIONS = 'decisions.md';
 const MAX_READ = 64 * 1024;
-const MAX_ITEM = 2000;
-const MAX_SHOWN = 400;
+// What is shown is what Resolve hands over: the same length, the same text
+// apart from ** emphasis (security review of #2595).
+const MAX_ITEM = 1000;
+const MAX_SHOWN = 1000;
 const MAX_DECISION = 400;
 const MAX_WORDS = 300;
 
@@ -44,10 +49,17 @@ function ownedAndPrivate(st) {
   return (st.mode & 0o022) === 0;   // nobody else may write to it
 }
 
-// Control characters (including a lone \r and Unicode line separators) become
-// spaces, so one item is always one line.
+// Control characters (C0 and C1, a lone \r, Unicode line separators) become
+// spaces, so one item is always one line; invisible characters (zero-width,
+// bidi controls, soft hyphen, BOM, Unicode tags) are removed, so nothing can
+// reach the model or Claude Code that Kelly cannot see (security review).
 function clean(s) {
-  return String(s ?? '').replace(/[\u0000-\u001f\u007f\u2028\u2029]/g, ' ').replace(/ {2,}/g, ' ').trim();
+  return String(s ?? '')
+    .replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, ' ')
+    .replace(/[\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]/g, '')
+    .replace(/[\u{e0000}-\u{e007f}]/gu, '')
+    .replace(/ {2,}/g, ' ')
+    .trim();
 }
 
 // For text that goes into the model's <project_standing> block.
@@ -70,7 +82,11 @@ function createSharedWork(dir = defaultDir()) {
     fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
     const st = fs.lstatSync(dir);
     if (st.isSymbolicLink() || !st.isDirectory() || (myUid !== null && st.uid !== myUid)) throw new Error('work folder refused');
-    if ((st.mode & 0o077) !== 0) fs.chmodSync(dir, 0o700);
+    if ((st.mode & 0o077) !== 0) {
+      const again = fs.lstatSync(dir);   // never chmod through a link swapped in
+      if (again.isSymbolicLink() || again.ino !== st.ino) throw new Error('work folder refused');
+      fs.chmodSync(dir, 0o700);
+    }
   }
 
   // Open a regular file that belongs to this user, without following links or
@@ -80,14 +96,15 @@ function createSharedWork(dir = defaultDir()) {
     if (!pre.isFile() || !ownedAndPrivate(pre)) { const e = new Error('refused'); e.code = 'EREFUSED'; throw e; }
     const fd = fs.openSync(file, flags | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
     const st = fs.fstatSync(fd);
-    if (!st.isFile() || st.ino !== pre.ino || st.dev !== pre.dev) { fs.closeSync(fd); const e = new Error('refused'); e.code = 'EREFUSED'; throw e; }
+    // A hard link could point decisions.md at another file: refuse it.
+    if (!st.isFile() || st.ino !== pre.ino || st.dev !== pre.dev || st.nlink !== 1) { fs.closeSync(fd); const e = new Error('refused'); e.code = 'EREFUSED'; throw e; }
     return { fd, st };
   }
 
   // Returns { status, text }. "missing" means there is no list yet;
   // "unreadable" means one exists (or should) but could not be read. Neither
   // may ever be shown as an empty, calm list (founder review, 2026-12-06).
-  function readText(name) {
+  function readText(name, fromEnd = false) {
     const ds = dirState();
     if (ds !== 'ok') return { status: ds, text: '' };
     let opened;
@@ -95,9 +112,14 @@ function createSharedWork(dir = defaultDir()) {
       opened = openRegular(path.join(dir, name), fs.constants.O_RDONLY);
       const len = Math.min(opened.st.size, MAX_READ);
       const buf = Buffer.alloc(len);
-      const got = fs.readSync(opened.fd, buf, 0, len, 0);   // the top of the list, where active work is
+      // The work list is read from the top, where active work is; decisions
+      // from the end, where the newest are. Never a cut-off line.
+      const from = fromEnd ? opened.st.size - len : 0;
+      const got = fs.readSync(opened.fd, buf, 0, len, from);
       let text = buf.subarray(0, got).toString('utf8');
-      if (opened.st.size > MAX_READ) text = text.slice(0, Math.max(0, text.lastIndexOf('\n')));   // never a cut-off line
+      if (opened.st.size > MAX_READ) {
+        text = fromEnd ? text.slice(text.indexOf('\n') + 1) : text.slice(0, Math.max(0, text.lastIndexOf('\n')));
+      }
       return { status: 'ok', text };
     } catch (e) {
       return { status: e && e.code === 'ENOENT' ? 'missing' : 'unreadable', text: '' };
@@ -124,7 +146,7 @@ function createSharedWork(dir = defaultDir()) {
 
   function read() {
     const n = readText(NOW);
-    const d = readText(DECISIONS);
+    const d = readText(DECISIONS, true);
     const raws = rawItems(n.text).slice(0, 40);
     return {
       now: raws.map(shown),
@@ -141,8 +163,10 @@ function createSharedWork(dir = defaultDir()) {
   }
 
   // One decision, one line, appended only on Kelly's click. Kelly's own words
-  // are kept with it where there are any. A decision already written down is
-  // not written twice. Returns { line, duplicate }.
+  // are kept with it where there are any. A decision that is already the last
+  // one written is not written twice; going back to an earlier decision is
+  // written again, so the newest line is always the one that stands.
+  // Returns { line, duplicate }.
   function appendDecision(text, kellyWords, date = new Date()) {
     const t = clean(text).replace(/\*\*/g, '').slice(0, MAX_DECISION);
     if (!t) return null;
@@ -150,9 +174,11 @@ function createSharedWork(dir = defaultDir()) {
     ensureDir();
     const file = path.join(dir, DECISIONS);
     const day = date.toISOString().slice(0, 10);
+    // The decision sentence is JARVIS's wording; Kelly's own words are quoted
+    // separately, so the two are never confused (security review of #2595).
     const who = words
-      ? `(Kelly: "${words}", recorded by Kelly's click in JARVIS Desktop.)`
-      : '(JARVIS\'s note of the decision, recorded by Kelly\'s click in JARVIS Desktop.)';
+      ? `(JARVIS's wording; Kelly said: "${words}"; recorded by Kelly's click in JARVIS Desktop.)`
+      : '(JARVIS\'s wording, recorded by Kelly\'s click in JARVIS Desktop.)';
     const line = `- ${day} · ${t} ${who} **NOT YET RECORDED.**`;
     let fd;
     try {
@@ -167,7 +193,8 @@ function createSharedWork(dir = defaultDir()) {
       const existing = st.size > 0 ? Buffer.alloc(Math.min(st.size, MAX_READ)) : Buffer.alloc(0);
       if (existing.length) fs.readSync(fd, existing, 0, existing.length, st.size - existing.length);
       const before = existing.toString('utf8');
-      if (rawItems(before).some((l) => l.includes(` · ${t} (`))) return { line, duplicate: true };
+      const last = rawItems(before).pop();
+      if (last && last.includes(` · ${t} (`)) return { line, duplicate: true };
       const lead = st.size > 0 && !before.endsWith('\n') ? '\n' : '';
       fs.writeSync(fd, `${lead}${line}\n`);
     } finally {

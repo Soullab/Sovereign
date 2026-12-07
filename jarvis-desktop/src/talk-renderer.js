@@ -28,7 +28,7 @@
     pending: null,     // Kelly's words while JARVIS is thinking about them
     lastCount: -1,
     loaded: false,
-    work: { now: [], decisions: [], items: [], status: { now: 'unknown', decisions: 'unknown' } },   // shared with JARVIS in Claude Code (read-only here)
+    work: { now: [], decisions: [], items: [], status: { now: 'unknown', decisions: 'unknown' } },   // shared with JARVIS in Claude Code; changed only by MAIN
     resolved: new Set(),                          // item ids handed to Claude Code in this window
   };
 
@@ -45,7 +45,8 @@
   }
 
   // The shared work list, kept by JARVIS in Claude Code. Each item once, with
-  // its state (founder, 2026-12-06: "organize this better"). Read-only here.
+  // its state (founder, 2026-12-06: "organize this better"). The renderer
+  // never writes it; Resolve and Record this send only ids MAIN issued.
   function workHtml() {
     const w = T.work || { now: [], decisions: [], items: [], status: {} };
     // Not knowing is never shown as calm (founder review, 2026-12-06).
@@ -131,6 +132,8 @@
     const el = document.getElementById('talkPanel');
     if (!el) return;
     const hadFocus = document.activeElement && document.activeElement.id === 'talkTyped';
+    const selStart = hadFocus ? document.activeElement.selectionStart : 0;
+    const selEnd = hadFocus ? document.activeElement.selectionEnd : 0;
     const listening = Boolean(T.rec);
     const canPress = !T.busy || listening;
     const speaking = T.gate.state === 'speaking' || T.gate.speech_alive;
@@ -149,7 +152,11 @@
       </div>
       <div class="talkFoot"><span class="muted">Enter sends · Shift+Enter for a new line · This conversation is kept on this Mac.</span><button class="btn subtle" data-talk="forget">Start over</button></div>
     </section>`;
-    if (hadFocus) { const ta = document.getElementById('talkTyped'); if (ta) { ta.focus(); ta.selectionStart = ta.selectionEnd = ta.value.length; } }
+    if (hadFocus) {
+      // A redraw never moves Kelly's caret or selection (review of #2595).
+      const ta = document.getElementById('talkTyped');
+      if (ta) { ta.focus(); try { ta.setSelectionRange(selStart, selEnd); } catch { /* ignore */ } }
+    }
     if (count !== T.lastCount) {
       T.lastCount = count;
       const c = el.querySelector('.talkComposer');
@@ -164,17 +171,19 @@
     } catch { /* keep what is shown */ }
   }
 
+  function applyWork(w) {
+    if (!w || !Array.isArray(w.now) || !Array.isArray(w.decisions)) return;
+    const items = Array.isArray(w.items)
+      ? w.items.filter((it) => it && typeof it.id === 'string' && typeof it.text === 'string').map((it) => ({ id: it.id, text: it.text, resolvable: it.resolvable === true }))
+      : [];
+    const st = w.status && typeof w.status === 'object' ? w.status : {};
+    const ok = (v) => (['ok', 'missing', 'unreadable'].includes(v) ? v : 'unreadable');
+    T.work = { now: w.now.map(String), decisions: w.decisions.map(String), items, status: { now: ok(st.now), decisions: ok(st.decisions) } };
+  }
+
   async function loadWork() {
     try {
-      const w = await api.talk('work');
-      if (w && Array.isArray(w.now) && Array.isArray(w.decisions)) {
-        const items = Array.isArray(w.items)
-          ? w.items.filter((it) => it && typeof it.id === 'string' && typeof it.text === 'string').map((it) => ({ id: it.id, text: it.text, resolvable: it.resolvable === true }))
-          : [];
-        const st = w.status && typeof w.status === 'object' ? w.status : {};
-        const ok = (v) => (['ok', 'missing', 'unreadable'].includes(v) ? v : 'unreadable');
-        T.work = { now: w.now.map(String), decisions: w.decisions.map(String), items, status: { now: ok(st.now), decisions: ok(st.decisions) } };
-      }
+      applyWork(await api.talk('work'));
     } catch { T.work = { ...T.work, status: { now: 'unreadable', decisions: 'unreadable' } }; }
   }
 
@@ -385,6 +394,7 @@
   });
 
   api.onTalkState(async (s) => {
+    if (s && s.work) applyWork(s.work);   // a live work-list update from MAIN
     T.gate = s || T.gate;
     if (T.waitingForStop && s?.listen_allowed) {
       T.waitingForStop = false;

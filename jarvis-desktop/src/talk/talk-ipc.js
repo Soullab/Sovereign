@@ -82,6 +82,7 @@ function registerTalk({ ipcMain, shell, systemPreferences, getWindow, getStandin
     }
   });
 
+  talk.watchWork();   // the Work list updates as soon as a session changes it
   return talk;
 }
 

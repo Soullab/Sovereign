@@ -9,8 +9,10 @@
 // over" deletes the file.
 //
 // What is stored is display data plus the model's conversation context. It is
-// re-validated on every load by the controller, so an edited file cannot add
-// an action, a URL or an approval.
+// re-validated on every load by the controller: an edited file cannot add an
+// action, a URL or an approval, and a decision's quoted words always come from
+// the visible turn before it. A decision is only ever written down by Kelly's
+// click.
 
 const fs = require('node:fs');
 const path = require('node:path');
@@ -32,7 +34,17 @@ function createConversationStore(dir) {
     try {
       const st = fs.lstatSync(file);
       if (st.isSymbolicLink() || !st.isFile() || st.size > MAX_BYTES) return null;
-      const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
+      if (typeof process.getuid === 'function' && st.uid !== process.getuid()) return null;
+      if ((st.mode & 0o022) !== 0) return null;
+      // Open without following links or blocking on a FIFO swapped in.
+      const fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
+      let raw;
+      try {
+        const fst = fs.fstatSync(fd);
+        if (!fst.isFile() || fst.ino !== st.ino) return null;
+        raw = fs.readFileSync(fd, 'utf8');
+      } finally { fs.closeSync(fd); }
+      const parsed = JSON.parse(raw);
       return parsed && parsed.schema === 'jarvis-conversation.v1' ? parsed : null;
     } catch {
       return null;

@@ -220,7 +220,15 @@ function resolveMarkdown(itemText) {
 
 // Which work-list items Resolve may hand over: ready, needs you, or unmarked.
 function isResolvable(itemText) {
-  const m = /^\[([^\]]*)\]/.exec(String(itemText ?? '').trim());
+  // Judge the item as it is drawn: emphasis marks and invisible characters
+  // are ignored, so "**[running]**" counts as running (security review).
+  const t = String(itemText ?? '')
+    .replace(/[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2028-\u202f\u2060-\u206f\ufeff]/g, '')
+    .replace(/[\u{e0000}-\u{e007f}]/gu, '')
+    .replace(/[*_`~]/g, '')
+    .trim();
+  if (t.startsWith('[') && !t.includes(']')) return false;   // an unclosed state is not "no state"
+  const m = /^\[([^\]]*)\]/.exec(t);
   if (!m) return true;
   const state = m[1].trim().toLowerCase().replace(/\s+/g, ' ');
   return state === 'ready' || state === 'needs you';
