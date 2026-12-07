@@ -188,4 +188,27 @@ describe('POST /api/sovereignty/delete-my-memory', () => {
     expect(json.error).toBe(NOT_DELETED);
     expect(json.error).not.toMatch(/nothing was removed/i);
   });
+
+  it.each<[string, () => void, unknown]>([
+    ['no session (401)', () => (requireMemberId as jest.Mock).mockRejectedValue(new Error('AUTH_REQUIRED')), { confirmationPhrase: PHRASE }],
+    ['session infrastructure error (503)', () => (requireMemberId as jest.Mock).mockRejectedValue(new Error('db down')), { confirmationPhrase: PHRASE }],
+    ['invalid body (400)', () => {}, []],
+    ['mismatched userId (403)', () => {}, { userId: OTHER, confirmationPhrase: PHRASE }],
+    ['wrong phrase (400)', () => {}, { confirmationPhrase: 'delete it' }],
+    ['service unavailable', () => { serviceLoadable = false; }, { confirmationPhrase: PHRASE }],
+    ['service failure', () => mockDeleteUserMemory.mockRejectedValue(new Error('boom')), { confirmationPhrase: PHRASE }],
+    ['not confirmed', () => mockDeleteUserMemory.mockResolvedValue(undefined), { confirmationPhrase: PHRASE }],
+    [
+      'success (200)',
+      () =>
+        mockDeleteUserMemory.mockImplementation(async (_req: unknown, res: any) => {
+          res.json({ success: true, deletion_complete: true, records_deleted: counts });
+        }),
+      { confirmationPhrase: PHRASE },
+    ],
+  ])('every answer is private, no-store: %s', async (_label, arrange, body) => {
+    arrange();
+    const res = await POST(post(body));
+    expect(res.headers.get('Cache-Control')).toBe('private, no-store');
+  });
 });

@@ -20,6 +20,8 @@ import { requireMemberId } from '@/lib/auth/session';
 export const revalidate = false;
 
 const CONFIRMATION_PHRASE = 'DELETE ALL MY CONSCIOUSNESS DATA';
+// Every answer is about one member's own data: never cache it anywhere.
+const NO_STORE = { 'Cache-Control': 'private, no-store' };
 // Honest by construction: on failure we cannot always know whether some rows were
 // removed (e.g. a failure after commit), so we say only that deletion was not confirmed.
 const NOT_DELETED_MESSAGE =
@@ -32,7 +34,7 @@ function notDeleted(status: number) {
       error: NOT_DELETED_MESSAGE,
       timestamp: new Date().toISOString(),
     },
-    { status }
+    { status, headers: NO_STORE }
   );
 }
 
@@ -45,12 +47,12 @@ export async function POST(request: NextRequest) {
     if (error instanceof Error && error.message === 'AUTH_REQUIRED') {
       return NextResponse.json(
         { success: false, error: 'Authentication required.', code: 'AUTH_REQUIRED' },
-        { status: 401 }
+        { status: 401, headers: NO_STORE }
       );
     }
     return NextResponse.json(
       { success: false, error: 'Your session could not be verified. Nothing was removed.' },
-      { status: 503 }
+      { status: 503, headers: NO_STORE }
     );
   }
 
@@ -64,7 +66,7 @@ export async function POST(request: NextRequest) {
   } catch {
     return NextResponse.json(
       { success: false, error: 'Request body must be valid JSON. Nothing was removed.' },
-      { status: 400 }
+      { status: 400, headers: NO_STORE }
     );
   }
 
@@ -75,7 +77,7 @@ export async function POST(request: NextRequest) {
         success: false,
         error: 'You can only delete your own memory. Nothing was removed.',
       },
-      { status: 403 }
+      { status: 403, headers: NO_STORE }
     );
   }
 
@@ -89,7 +91,7 @@ export async function POST(request: NextRequest) {
         required_phrase: CONFIRMATION_PHRASE,
         timestamp: new Date().toISOString(),
       },
-      { status: 400 }
+      { status: 400, headers: NO_STORE }
     );
   }
 
@@ -148,7 +150,7 @@ export async function POST(request: NextRequest) {
       message: 'The memory records listed here have been deleted.',
       records_deleted: capturedBody.records_deleted,
       timestamp: new Date().toISOString(),
-    });
+    }, { headers: NO_STORE });
   } catch (error) {
     console.error('Delete memory: service unavailable or threw:', error instanceof Error ? error.message : 'unknown');
     return notDeleted(503);
