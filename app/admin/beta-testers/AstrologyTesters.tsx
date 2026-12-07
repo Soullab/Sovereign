@@ -21,6 +21,7 @@ const BUTTON =
 export default function AstrologyTesters() {
   const [standings, setStandings] = useState<Standing[] | null>(null);
   const [canManage, setCanManage] = useState(false);
+  const [testerAccessOn, setTesterAccessOn] = useState<boolean | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -39,6 +40,7 @@ export default function AstrologyTesters() {
       const body = await res.json();
       setStandings(body.standings ?? []);
       setCanManage(body.canManage === true);
+      setTesterAccessOn(typeof body.testerAccessOn === 'boolean' ? body.testerAccessOn : null);
       setError(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not load Astrology Studio testers');
@@ -102,9 +104,18 @@ export default function AstrologyTesters() {
       <div className="border-b border-slate-800 p-4">
         <h2 id="astro-testers-heading" className="font-medium text-white">Astrology Studio testers</h2>
         <p className="mt-1 text-sm leading-6 text-slate-400">
-          Who has been given tester access to Astrology Studio. Opening access here does not let anyone in until
-          the deployment setting for tester access is switched on.
+          Who has been given tester access to Astrology Studio.
         </p>
+        {testerAccessOn === true && (
+          <p className="mt-1 text-sm leading-6 text-amber-200/90">
+            Tester access is switched on, so opening access here lets the person into Astrology Studio straight away.
+          </p>
+        )}
+        {testerAccessOn === false && (
+          <p className="mt-1 text-sm leading-6 text-slate-400">
+            Tester access is switched off, so opening access here lets no one in until it is switched on.
+          </p>
+        )}
       </div>
 
       <div className="space-y-4 p-4">
@@ -117,30 +128,33 @@ export default function AstrologyTesters() {
           <p className="text-sm text-slate-500">No one has been given or removed from Astrology Studio access yet.</p>
         ) : standings ? (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[480px] text-left text-sm">
+            <table className="w-full text-left text-sm">
               <thead className="border-b border-slate-800 text-xs uppercase tracking-wide text-slate-500">
                 <tr>
                   <th className="px-3 py-2 font-medium">Username</th>
                   <th className="px-3 py-2 font-medium">Access</th>
-                  <th className="px-3 py-2 font-medium">Since</th>
+                  <th className="hidden px-3 py-2 font-medium sm:table-cell">Since</th>
                   {canManage && <th className="px-3 py-2 font-medium"></th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/80">
                 {standings.map((s) => (
                   <tr key={`${s.username ?? ''}-${s.occurredAt}`} className="align-top">
-                    <td className="px-3 py-3 text-slate-200">{s.username ? `@${s.username}` : 'No username'}</td>
+                    <td className="px-3 py-3 text-slate-200">
+                      {s.username ? `@${s.username}` : 'No username'}
+                      <span className="mt-0.5 block text-xs text-slate-500 sm:hidden">{when(s.occurredAt)}</span>
+                    </td>
                     <td className="px-3 py-3">
                       <span className={s.action === 'grant' ? 'text-emerald-300' : 'text-slate-400'}>
                         {s.action === 'grant' ? 'Open' : 'Closed'}
                       </span>
                     </td>
-                    <td className="px-3 py-3 text-slate-400">{when(s.occurredAt)}</td>
+                    <td className="hidden px-3 py-3 text-slate-400 sm:table-cell">{when(s.occurredAt)}</td>
                     {canManage && (
                       <td className="px-3 py-3">
                         {s.action === 'grant' && s.memberId &&
                           (closing === s.memberId ? (
-                            <div className="space-y-2">
+                            <div className="max-w-[16rem] space-y-2">
                               <p className="text-sm text-slate-300">
                                 Close Astrology Studio access for {s.username ? `@${s.username}` : 'this member'}?
                               </p>

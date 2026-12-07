@@ -10,6 +10,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { listProTesterStandings } from '@/lib/astrology/proTesterGrants';
 import { requireProAdmin } from '@/lib/astrology/proTesterAdminAuth';
+import { proPreviewEnabled } from '@/lib/astrology/proAccess';
 
 export const dynamic = 'force-dynamic';
 
@@ -19,8 +20,12 @@ export async function GET(req: NextRequest) {
   try {
     const standings = await listProTesterStandings();
     const canManage = gate.founderMemberId !== null;
+    // Whether a grant takes effect now: the same deploy settings proAccess reads.
+    const testerAccessOn =
+      proPreviewEnabled(process.env) && process.env.ASTRO_PRO_ACCESS_PHASE === 'tester-grant';
     return NextResponse.json({
       canManage,
+      testerAccessOn,
       // Member ids go only to the founder, who needs them to close access.
       standings: standings.map((s) => ({
         ...(canManage ? { memberId: s.memberId } : {}),

@@ -124,6 +124,17 @@ describe('astrology tester admin: who may do what', () => {
     expect(events).toHaveLength(0);
   });
 
+  it('says whether tester access is switched on, from the same deploy settings', async () => {
+    process.env.ASTRO_PRO_PREVIEW_ENABLED = 'true';
+    process.env.ASTRO_PRO_ACCESS_PHASE = 'tester-grant';
+    expect((await (await GET(req('', { session: 'admin-session' }))).json()).testerAccessOn).toBe(true);
+    process.env.ASTRO_PRO_ACCESS_PHASE = 'founder-only';
+    expect((await (await GET(req('', { session: 'admin-session' }))).json()).testerAccessOn).toBe(false);
+    delete process.env.ASTRO_PRO_PREVIEW_ENABLED;
+    delete process.env.ASTRO_PRO_ACCESS_PHASE;
+    expect((await (await GET(req('', { session: 'admin-session' }))).json()).testerAccessOn).toBe(false);
+  });
+
   it('tells the founder they can manage', async () => {
     const res = await GET(req('', { session: 'founder-session' }));
     expect(res.status).toBe(200);
