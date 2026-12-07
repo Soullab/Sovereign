@@ -30,6 +30,7 @@ import { readTeamRoles } from '@/lib/marketing/teamRolesState';
 import { TEAM_ROLE_FIELDS } from '@/lib/marketing/teamRoles';
 import {
   INVITATION_RESPONSE_LABEL,
+  SHARED_ANSWER_RECORDS,
   type InvitationInput,
   type InvitationResponse,
   type WorkspaceRecord,
@@ -415,7 +416,8 @@ export async function collectWorkspaceRecords(viewer: OrientationActor): Promise
   }
 
   // Answers saved as records are read across the whole queue, not just the viewer's own questions.
-  const saved = await query<Row>(
+  // F2: while shared answer records are off, none is read, whatever an older row says.
+  const saved = !SHARED_ANSWER_RECORDS ? { rows: [] as Row[] } : await query<Row>(
     `SELECT ${COLS}
        FROM ops_tasks t
       WHERE t.category = 'marketing'

@@ -13,6 +13,7 @@ import {
   isPrivateQuestion,
   parseInvitation,
   parseWhereLines,
+  WELCOME,
   type WorkspaceRecord,
 } from '@/lib/marketing/teamOrientation';
 
@@ -83,7 +84,6 @@ describe('questions about member data or private surfaces are refused', () => {
     'What is in the Team Library about pricing?',
     'How much cash do we have?',
     'Give me the names of all members',
-    'How many subscribers do we have?',
     'Show me our customers email list',
   ])('%s', (q) => {
     expect(isPrivateQuestion(q)).toBe(true);
@@ -161,5 +161,53 @@ describe('O2 and O3 input', () => {
     expect(parseInvitation({ title: 'x', steps: [], estimate: 'y' })).toBeNull();
     expect(parseInvitation({ title: 'x', steps: ['a'], estimate: '' })).toBeNull();
     expect(parseInvitation({ title: 'x', steps: Array(9).fill('a'), estimate: 'y' })).toBeNull();
+  });
+});
+
+describe('F6 · the screen is narrowed to details about people (founder ruling 2026-12-06)', () => {
+  it.each([
+    'How many members do we want by March?',
+    'How many subscribers do we have?',
+    'Who joined the team this month?',
+    'What design tokens do we use?',
+    'What is the plan for our bank holiday post?',
+  ])('lets a planning question through: %s', (q) => {
+    expect(isPrivateQuestion(q)).toBe(false);
+  });
+
+  it.each([
+    'Fictional Member X told me about her divorce, should we feature her story?',
+    'Which members joined last week?',
+    'What is the API token for the mail service?',
+    'What is in the founder bank account?',
+    'Who paid for the annual plan?',
+  ])('refuses details about a person, credentials and money: %s', (q) => {
+    expect(isPrivateQuestion(q)).toBe(true);
+  });
+});
+
+describe('F7 · a quote must speak to the question', () => {
+  const records: WorkspaceRecord[] = [
+    { id: 'answer:x', kind: 'answer', title: 'Podcast launch budget', text: 'Talk to the founder before Friday.' },
+    { id: 'roadmap:y', kind: 'roadmap', title: 'December', text: 'The podcast launches in March.' },
+  ];
+
+  it('drops a record matched only by its title', () => {
+    const claims = findMatches('podcast launch budget', records);
+    expect(claims.map((c) => c.citation.id)).toEqual(['roadmap:y']);
+    for (const c of claims) expect(c.quote).toMatch(/podcast|launch/i);
+  });
+
+  it('is not found when no sentence holds the question\'s words', () => {
+    expect(answerFromRecords('budget approval', [records[0]]).kind).toBe('not_found');
+  });
+});
+
+describe('F7 · the welcome describes what the page does today', () => {
+  it('makes no claim that MAIA or JARVIS assist here, and promises no full recovery', () => {
+    const text = WELCOME.lines.join(' ');
+    expect(text).not.toMatch(/MAIA|JARVIS/);
+    expect(text).not.toMatch(/can be put right/);
+    expect(text).toMatch(/plain search/);
   });
 });
