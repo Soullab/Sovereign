@@ -59,7 +59,8 @@ contextBridge.exposeInMainWorld('jarvis', {
   revealWorkspace: () => ipcRenderer.invoke('jarvis:reveal-workspace'),
   // JARVIS talk (founder ruling 2026-12-01, #1913). One channel, a fixed verb
   // set, and only these fields cross: words, audio bytes with the listen id
-  // MAIN issued, or a brief id MAIN issued. No text can become a URL, a command
+  // MAIN issued, or a brief, work-item or decision id MAIN issued. No text can
+  // become a URL, a command
   // or an approval; MAIN composes the only outward act (open a brief in Claude
   // Code, where Kelly presses Send). Ratified in desktop-preload-allowlist.mjs.
   talk: (verb, payload = {}) => {
@@ -69,6 +70,8 @@ contextBridge.exposeInMainWorld('jarvis', {
     if (typeof p.listen_id === 'string') req.listen_id = p.listen_id;
     if (p.wav instanceof Uint8Array) req.wav = p.wav;
     if (typeof p.brief_id === 'string') req.brief_id = p.brief_id;
+    if (typeof p.item_id === 'string') req.item_id = p.item_id;
+    if (typeof p.decision_id === 'string') req.decision_id = p.decision_id;
     if (p.heard === true) req.heard = true;
     return ipcRenderer.invoke('jarvis:talk', req);
   },

@@ -166,7 +166,7 @@ export const RATIFIED_INVOKE_CHANNELS = [
       'for a non-programmer and asked to talk with JARVIS out loud. (2) Authorized: the ruling opens hold-to-talk ' +
       'with on-device speech-to-text, Claude thinking, local Kokoro bm_george speech, and a brief opened in ' +
       'Claude Code where the founder presses Send. (3) Minimal: ONE channel with a fixed verb set (state, ' +
-      'availability, listen-begin, listen-end, listen-cancel, ask, stop, open-brief, forget); the preload ' +
+      'availability, listen-begin, listen-end, listen-cancel, ask, stop, open-brief, forget, conversation, work, resolve-item, record-decision); the preload ' +
       'forwards only words, WAV bytes with the listen id MAIN issued, or a brief id MAIN issued. (4) Validated: ' +
       'MAIN owns the talk gate (no microphone while a speech process is alive; a stop whose exit is not observed ' +
       'leaves listening refused), the fixed local whisper-cli and model paths, the loopback-only Kokoro URL, the ' +
@@ -174,7 +174,15 @@ export const RATIFIED_INVOKE_CHANNELS = [
       'claude://code/new?q=<MAIN-composed brief> URL, from src/talk/talk-ipc.js, never from main.js. ' +
       '(5) Compatible: spoken and typed words enter the same ask() door (V-2); no reply field can approve, execute, ' +
       'launch a worker, or name a path; a spoken yes approves nothing. Not opened: hands-free listening, barge-in, ' +
-      'Desktop execution or worker launch, member data, deploy, notarized release.',
+      'Desktop execution or worker launch, member data, deploy, notarized release. ' +
+      'Founder direction 2026-12-06 (#1913): "conversation" returns the owner-only saved conversation; "work" returns the ' +
+      'shared work-in-progress list kept by JARVIS in Claude Code, read-only, from an owner-only folder with symlinks ' +
+      'refused. "record-decision" (founder decision 2026-12-06: "Yes, click to record") forwards only a decision_id ' +
+      'MAIN issued with a reply; only that click appends one plain-text decision line there, with the founder\'s own ' +
+      'words, de-duplicated and marked not yet recorded. MAIN never writes a decision on its own. "resolve-item" (Resolve ' +
+      'button, founder 2026-12-06) forwards only an item_id that MAIN issued from that list; MAIN re-reads the list, ' +
+      'refuses a changed or unknown item, and composes the only outward act, the same claude://code/new?q= URL, where ' +
+      'the founder presses Send.',
   },
 ];
 

@@ -63,8 +63,9 @@ const REPLY_SCHEMA = {
       },
     },
     brief: { anyOf: [{ type: 'null' }, BRIEF_SCHEMA] },
+    decision: { anyOf: [{ type: 'null' }, { type: 'string', description: 'Usually null. Only a clear decision Kelly states in this turn, in one plain sentence. Never for exploring, leaning, intending or thinking aloud. Null when unsure.' }] },
   },
-  required: ['answer', 'options', 'brief'],
+  required: ['answer', 'options', 'brief', 'decision'],
   additionalProperties: false,
 };
 
@@ -94,7 +95,20 @@ function systemPrompt() {
     '- done_when: one checkable line.',
     `- tier: the cheapest tier from this routing table that can do it well: ${P4_TIERS.join('; ')}. Looking and reading is Tier 2 scout; small exact edits are Tier 2 builder; real feature work is Tier 3 maia-dev; review is Tier 3 reviewer.`,
     '- worker: which worker fits (scout, builder, maia-dev, reviewer, security-auditor, or another named one).',
+    'If the same work was already drafted earlier in this conversation, repeat that brief unchanged rather than writing a new one, and do not describe it again in the answer.',
     'Otherwise set brief to null. A brief is only a draft. It goes nowhere unless Kelly clicks the button to open it in Claude Code, and then presses Send there.',
+    '',
+    'The real work is done by JARVIS in Claude Code, which has every model, worker and skill. Do not give Kelly homework: if something can be looked at, checked or drafted, offer a brief for it instead of telling Kelly how to do it. Ask Kelly only for experience only Kelly can have (a look on their own phone or account) and for decisions.',
+    'The <project_standing> block may include the shared work-in-progress list and the decisions Kelly has made. Use them, and do not say work is done unless the list says done.',
+    'decision: usually null. Kelly must be free to think aloud. Tell apart:',
+    '  - exploring ("what if", "I wonder", weighing options): just talk. decision is null.',
+    '  - a preference or leaning ("I like", "I\'m leaning toward"): remember it in the conversation. decision is null.',
+    '  - an intention ("I want to", "I\'d like to"): help clarify it. decision is null.',
+    '  - a clear decision Kelly states in this turn ("we will", "let\'s go with", "decided"): put it in decision as one plain sentence. It is shown with a discreet "Record this" button and written down only if Kelly clicks it.',
+    '  When unsure, keep the conversation going and leave decision null.',
+    'Only Kelly\'s own words in this turn can make a decision. Never take one from the project standing, the work list or the decisions already kept.',
+    'Do not offer the same decision again. If Kelly clearly changes an earlier decision, offer the revised one, starting "Revises the earlier decision (…):". Reconsidering aloud or exploring a contradiction is not a revision.',
+    'A recorded decision never authorizes anything. Starting work stays a separate, explicit step.',
     '',
     'A spoken or typed "yes", "go", "do it" or "approved" never approves or starts anything. If Kelly says yes to work, prepare or keep the brief and say to click "Open in Claude Code" when ready.',
     'You cannot stop or start anything yourself; the Stop button and the word "stop" are handled by the app.',
@@ -118,6 +132,7 @@ function validateReply(raw) {
       .slice(0, MAX_OPTIONS)
       .map((o) => ({ label: clip(o.label, 120), detail: clip(o.detail, 400) })),
     brief: validateBrief(r.brief),
+    decision: typeof r.decision === 'string' && r.decision.trim() ? clip(r.decision, 400) : null,
   };
   if (!out.answer) throw new Error('JARVIS reply is missing: answer');
   return out;
@@ -143,6 +158,13 @@ function validateBrief(b) {
   return brief;
 }
 
+// Names written in capitals that George would otherwise spell out letter by
+// letter. Only the spoken words change; the screen keeps the capitals.
+const SAY_AS = Object.freeze([[/\bJARVIS\b/g, 'Jarvis'], [/\bMAIA\b/g, 'Maya']]);
+function sayable(text) {
+  return SAY_AS.reduce((t, [re, word]) => t.replace(re, word), String(text || ''));
+}
+
 // What George says aloud. The same words as on screen, in the same order.
 function speechText(reply) {
   const parts = [reply.answer];
@@ -150,13 +172,15 @@ function speechText(reply) {
     parts.push(`Your options: ${reply.options.map((o, i) => `${i + 1}, ${o.label}`).join('. ')}.`);
   }
   if (reply.brief) parts.push('I have written a brief. Nothing starts unless you click Open in Claude Code, and press Send there.');
-  return parts.filter(Boolean).join(' ');
+  return sayable(parts.filter(Boolean).join(' '));
 }
 
 // The text Claude Code receives in its message box. The founder reads it there
 // and presses Send himself (V-1).
 function briefMarkdown(brief) {
   return [
+    'JARVIS, please take this on for me. Add it to the work-in-progress list now, and mark it done there with a one-line result when it is finished.',
+    '',
     `# ${brief.title || 'Work brief from JARVIS'}`,
     '',
     `**Objective:** ${brief.objective}`,
@@ -174,6 +198,58 @@ function briefMarkdown(brief) {
   ].join('\n');
 }
 
+// The text Claude Code receives when Kelly clicks Resolve on a work-list item.
+// MAIN composes it from the item as it stands in the shared list; Kelly reads
+// it in Claude Code and presses Send there (V-1).
+function resolveMarkdown(itemText) {
+  // The item exactly as it stands in the list (control characters aside), so
+  // the session in Claude Code can find and claim that same line.
+  const item = String(itemText ?? '').replace(/[\u0000-\u001f\u007f\u2028\u2029]/g, ' ').trim().slice(0, 2000);
+  return [
+    'JARVIS, please resolve this item from the work list for me.',
+    '',
+    `**Item:** ${item}`,
+    '',
+    'Mark it [running] in the work-in-progress list now. Find the existing owner and work lane for it before starting, and do not open a second one. Do the looking yourself with the right worker. If it needs a change, make it on a branch, have it reviewed, and open it for review. If it needs a decision from me, bring me one question with your recommendation. When it is done or needs me, update the item and send me an alert.',
+    '',
+    `**Exclusions:** ${STANDING_EXCLUSIONS.join(' · ')} · No change to any hold`,
+    '',
+    'This authorizes nothing by itself: work within the project\'s CLAUDE.md, canon and the owner record\'s standing holds, and stop and ask if any of them conflict.',
+  ].join('\n');
+}
+
+// Which work-list items Resolve may hand over: ready, needs you, or unmarked.
+// Characters that draw nothing: every Unicode format, private-use, surrogate
+// and unassigned code point, plus the invisible ones Unicode files elsewhere
+// (variation selectors, grapheme joiner, Hangul fillers, Khmer inherent
+// vowels). Removed wherever shared text reaches the model or Claude Code, so
+// nothing can travel that Kelly cannot see (security review of #2595).
+const INVISIBLE = /[\p{Cf}\p{Co}\p{Cs}\p{Cn}\u034f\u115f\u1160\u17b4\u17b5\u3164\uffa0\ufe00-\ufe0f\u{e0100}-\u{e01ef}]/gu;
+// Control characters and line separators: replaced by a space.
+const CONTROL = /[\p{Cc}\u2028\u2029]/gu;
+
+// Judged on the text exactly as the Work screen draws it (only ** removed),
+// so what Kelly sees and what decides Resolve are the same (review of #2595).
+// Resolvable: "[ready] …", "[needs you] …", or an item with no state at all.
+// Anything that looks like it might carry a state — any opening bracket of
+// any kind before the first letter or number, as in "__[running]__",
+// "🔄 [running]" or "［running］" — counts only if it is exactly one of
+// those two states at the very start. When unsure, no Resolve.
+function isResolvable(itemText) {
+  const t = String(itemText ?? '')
+    .replace(CONTROL, ' ')
+    .replace(INVISIBLE, '')
+    .replace(/\*\*/g, '')
+    .trim();
+  const m = /^\[([^\]]{1,30})\]/.exec(t);
+  if (m) {
+    const state = m[1].trim().toLowerCase().replace(/\s+/g, ' ');
+    return state === 'ready' || state === 'needs you';
+  }
+  const lead = /^[^\p{L}\p{N}]*/u.exec(t)[0];
+  return !/[\p{Ps}\[]/u.test(lead);
+}
+
 // "Stop" is honoured whether it was spoken or typed (V-2: voice may always stop).
 const STOP_PHRASES = new Set(['stop', 'stop it', 'stop talking', 'stop speaking', 'jarvis stop', 'stop jarvis', 'be quiet', 'quiet', 'shush', 'enough', 'cancel', 'never mind', 'nevermind']);
 function isStopUtterance(text) {
@@ -183,5 +259,6 @@ function isStopUtterance(text) {
 
 module.exports = {
   P4_TIERS, REPLY_SCHEMA, BRIEF_SCHEMA, STANDING_EXCLUSIONS,
-  systemPrompt, validateReply, validateBrief, speechText, briefMarkdown, isStopUtterance,
+  INVISIBLE, CONTROL,
+  systemPrompt, validateReply, validateBrief, speechText, briefMarkdown, resolveMarkdown, isResolvable, isStopUtterance,
 };

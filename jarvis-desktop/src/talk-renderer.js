@@ -13,6 +13,20 @@
 (function () {
   const api = window.jarvis;
   const TARGET_RATE = 16000;
+  // The most one message may hold. Must equal MAX_TEXT in talk/talk-controller.js
+  // (a test checks). Nothing is ever cut: longer text is not sent, and Kelly is
+  // told before sending (founder, 2026-12-07).
+  const MAX_TEXT = 150000;
+  const SHOW_COUNT_FROM = 2000;
+  const LONG_TURN = 1500;      // a longer turn shows its start, with "Show all"
+  const n = (v) => Number(v).toLocaleString('en-US');
+  const overLimit = (text) => String(text || '').trim().length > MAX_TEXT;
+  function countNotice(text) {
+    const len = String(text || '').trim().length;
+    if (len > MAX_TEXT) return { bad: true, text: `This is ${n(len)} characters. JARVIS can take up to ${n(MAX_TEXT)} at once, so it won't send. Shorten it or send it in parts.` };
+    if (len > SHOW_COUNT_FROM) return { bad: false, text: `${n(len)} characters. All of it will be sent; nothing is cut.` };
+    return { bad: false, text: '' };
+  }
 
   const T = {
     gate: { state: 'idle', listen_allowed: true, speech_alive: false, note: null },
@@ -28,6 +42,8 @@
     pending: null,     // Kelly's words while JARVIS is thinking about them
     lastCount: -1,
     loaded: false,
+    work: { now: [], decisions: [], items: [], status: { now: 'unknown', decisions: 'unknown' } },   // shared with JARVIS in Claude Code; changed only by MAIN
+    resolved: new Set(),                          // item ids handed to Claude Code in this window
   };
 
   const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -42,18 +58,61 @@
     return out.map((m) => `<div class="callout slate">${esc(m)}</div>`).join('');
   }
 
+  // The shared work list, kept by JARVIS in Claude Code. Each item once, with
+  // its state (founder, 2026-12-06: "organize this better"). The renderer
+  // never writes it; Resolve and Record this send only ids MAIN issued.
+  function workHtml() {
+    const w = T.work || { now: [], decisions: [], items: [], status: {} };
+    // Not knowing is never shown as calm (founder review, 2026-12-06).
+    if (w.status?.now === 'unknown') return '';   // still loading
+    if (w.status?.now === 'unreadable') {
+      return `<div class="callout bad talkWork">I can't read the shared work list right now, so I don't know what is in progress. This is not the same as nothing happening.</div>`;
+    }
+    if (!w.now.length && !w.decisions.length) return '';
+    // Resolve hands one item to JARVIS in Claude Code (founder, 2026-12-06).
+    // Running and done items have nothing to resolve.
+    const item = (it) => {
+      const m = /^\[([^\]]{1,30})\]\s*(.*)$/.exec(it.text);
+      const state = m ? m[1].trim().toLowerCase().replace(/[^a-z]+/g, '-') : '';
+      const label = m ? `<span class="workState ${esc(state)}">${esc(m[1])}</span> ${esc(m[2])}` : esc(it.text);
+      // Only work not yet started can be resolved: ready, needs you, or no
+      // state. MAIN applies the same rule (review of #2595).
+      const canResolve = Boolean(it.id && it.resolvable === true);
+      const action = !canResolve ? ''
+        : T.resolved.has(it.id)
+          ? '<span class="workSent">Opened in Claude Code: press Send there</span>'
+          : `<button class="btn subtle workResolve" data-talk="resolve" data-item="${esc(it.id)}">Resolve</button>`;
+      return `<li><span class="workText">${label}</span>${action}</li>`;
+    };
+    const list = (w.items && w.items.length ? w.items : w.now.map((text) => ({ id: null, text })));
+    const now = list.length ? `<ul class="workList">${list.map(item).join('')}</ul>` : '<div class="muted">Nothing in progress.</div>';
+    const dec = w.decisions.length
+      ? `<details class="talkBriefMore" data-keep="decisions"><summary>Your decisions not yet recorded (${w.decisions.length})</summary><ul class="workList">${w.decisions.map((x) => `<li>${esc(x.replace(/\s*NOT YET RECORDED\.?\s*$/i, ''))}</li>`).join('')}</ul></details>`
+      : '';
+    return `<details class="talkWork" ${T.workOpen ? 'open' : ''}><summary><b>Work in progress</b> <span class="muted">· ${w.now.length} item${w.now.length === 1 ? '' : 's'} · shared with JARVIS in Claude Code</span></summary>${now}${dec}</details>`;
+  }
+
   // One reply is one plain answer (2026-12-06). Choices show only when JARVIS
-  // offers a real one; a brief shows only when one was written.
-  function replyHtml(t) {
+  // offers a real one; a brief card shows once, on the latest reply that has it.
+  function replyHtml(t, showBrief = true) {
     const r = t.reply;
     const answer = esc(r.answer).split(/\n{2,}/).map((p) => `<p>${p}</p>`).join('');
     const opts = r.options.length
-      ? `<div class="talkOptions">${r.options.map((o, i) => `<button class="btn ${i === 0 ? 'primary' : ''}" data-talk="choose" data-label="${esc(o.label)}" title="${esc(o.detail)}">${esc(o.label)}</button>`).join('')}</div>`
+      ? `<div class="talkOptions">${r.options.map((o, i) => `<button class="btn ${i === 0 ? 'primary' : ''}" data-talk="choose" data-label="${esc(o.label)}" title="${esc(o.detail)}" ${T.busy ? 'disabled' : ''}>${esc(o.label)}</button>`).join('')}</div>`
       : '';
-    const brief = r.brief && t.brief_id
+    // A decision is only written down when Kelly clicks "Record this"
+    // (founder decision 2026-12-06: "Yes, click to record").
+    const decision = r.decision && t.decision_id
+      ? `<div class="talkDecision"><span class="talkLabel">Decision heard</span> ${esc(r.decision)}
+          ${t.recorded
+            ? '<div class="rowMeta">Written down on this Mac. Not yet in the project record.</div>'
+            : `<div class="actions"><button class="btn subtle" data-talk="record" data-decision="${esc(t.decision_id)}" ${T.busy ? 'disabled' : ''}>Record this</button></div>`}
+        </div>`
+      : '';
+    const brief = r.brief && t.brief_id && showBrief
       ? `<div class="talkBrief"><b>Ready for Claude Code: ${esc(r.brief.title)}</b>
           <div>${esc(r.brief.objective)}</div>
-          <details class="talkBriefMore"><summary>Details</summary>
+          <details class="talkBriefMore" data-keep="brief-${esc(t.brief_id)}"><summary>Details</summary>
             <div><span class="talkLabel">Scope</span> ${esc(r.brief.scope)}</div>
             <div><span class="talkLabel">Will not</span> ${esc(r.brief.exclusions.join(' · '))}</div>
             <div><span class="talkLabel">Done when</span> ${esc(r.brief.done_when)}</div>
@@ -63,46 +122,103 @@
           <div class="rowMeta">${t.opened ? '<b>Opened in Claude Code.</b> Read it there and press Send when you are ready.' : 'Nothing runs until you press Send in Claude Code.'}</div>
         </div>`
       : '';
-    return `<div class="talkAnswer">${answer}</div>${opts}${brief}`;
+    return `<div class="talkAnswer">${answer}</div>${decision}${opts}${brief}`;
   }
 
-  function turnHtml(t) {
-    if (t.who === 'kelly') return `<div class="turn kelly"><div class="turnText">${esc(t.text)}</div>${t.heard ? '<div class="turnWho">heard by voice</div>' : ''}</div>`;
-    if (t.reply) return `<div class="turn jarvis"><div class="turnWho">JARVIS</div><div class="turnText">${replyHtml(t)}</div></div>`;
+  // A long turn draws only its start until opened, so the panel stays quick.
+  // It is always kept whole, and JARVIS received all of it.
+  function kellyText(t, key, answered) {
+    const text = String(t.text || '');
+    if (text.length <= LONG_TURN || !key) return esc(text);
+    const open = openNow.has(key);
+    const said = answered ? 'JARVIS read all of it' : 'kept whole';
+    return `${open ? '' : `${esc(text.slice(0, 600))}…`}<details class="talkLong" data-keep="${esc(key)}"${open ? ' open' : ''}><summary>${open ? 'Show less' : 'Show all'} · ${n(text.length)} characters, ${said}</summary>${open ? `<div class="talkLongText" data-scroll="${esc(key)}">${esc(text)}</div>` : ''}</details>`;
+  }
+
+  function turnHtml(t, showBrief = true, key = null, answered = false) {
+    if (t.who === 'kelly') return `<div class="turn kelly"><div class="turnText">${kellyText(t, key, answered)}</div>${t.heard ? '<div class="turnWho">heard by voice</div>' : ''}</div>`;
+    if (t.reply) return `<div class="turn jarvis"><div class="turnWho">JARVIS</div><div class="turnText">${replyHtml(t, showBrief)}</div></div>`;
     return `<div class="turn jarvis"><div class="turnWho">JARVIS</div><div class="turnText">${esc(t.text)}</div></div>`;
   }
 
   function threadHtml() {
-    const parts = T.turns.map(turnHtml);
-    if (T.pending) parts.push(turnHtml({ who: 'kelly', text: T.pending.text, heard: T.pending.heard }));
+    const lastFor = new Map();
+    T.turns.forEach((t, i) => { if (t.brief_id) lastFor.set(t.brief_id, i); });
+    // Kelly's long turn says "JARVIS read all of it" only when a reply follows it.
+    const parts = T.turns.map((t, i) => turnHtml(t, !t.brief_id || lastFor.get(t.brief_id) === i, `long-${i}-${String(t.text || '').length}`, Boolean(T.turns[i + 1]?.reply)));
+    // The pending turn has the key it will keep once saved, so an open one stays open.
+    if (T.pending) parts.push(turnHtml({ who: 'kelly', text: T.pending.text, heard: T.pending.heard }, true, `long-${T.turns.length}-${T.pending.text.length}`));
     const thinking = T.pending || ['transcribing', 'thinking'].includes(T.gate.state);
     if (thinking) parts.push(`<div class="turn jarvis pending"><div class="turnWho">JARVIS</div><div class="turnText muted">${T.gate.state === 'transcribing' ? 'Writing down what you said…' : 'Thinking…'}</div></div>`);
     if (!parts.length) return '<div class="empty">Ask anything. For example: “Bring me up to date.” or “Where are we with Writer\'s Studio?”</div>';
     return parts.join('');
   }
 
+  // A redraw keeps what Kelly was doing: open sections stay open, the focused
+  // control keeps focus, and the caret and selection stay put. A redraw never
+  // happens in the middle of typing with an input method (review of #2595).
+  let composing = false;
+  let renderAfterComposing = false;
+  let openNow = new Set();     // details[data-keep] open at this redraw
+  const focusKey = (n) => {
+    if (!n || !n.getAttribute) return null;
+    if (n.id) return `#${n.id}`;
+    const d = n.dataset || {};
+    return d.talk ? `${d.talk}|${d.item || d.decision || d.brief || d.label || ''}` : null;
+  };
+  function findByKey(root, key) {
+    if (!key) return null;
+    if (key.startsWith('#')) return document.getElementById(key.slice(1));
+    return [...root.querySelectorAll('[data-talk]')].find((n) => focusKey(n) === key) || null;
+  }
+
   function render() {
     const el = document.getElementById('talkPanel');
     if (!el) return;
-    const hadFocus = document.activeElement && document.activeElement.id === 'talkTyped';
+    // Listening, speaking, busy and errors always draw at once, so Stop is
+    // never hidden (V-2); only a quiet update waits for the input method.
+    const urgent = Boolean(T.rec || T.busy || T.error || T.gate.state === 'speaking' || T.gate.speech_alive);
+    if (composing && !urgent) { renderAfterComposing = true; return; }
+    const active = el.contains(document.activeElement) ? document.activeElement : null;
+    const activeKey = focusKey(active);
+    const hadFocus = Boolean(active && active.id === 'talkTyped');
+    const selStart = hadFocus ? active.selectionStart : 0;
+    const selEnd = hadFocus ? active.selectionEnd : 0;
+    const openKeys = new Set([...el.querySelectorAll('details[data-keep][open]')].map((d) => d.dataset.keep));
+    openNow = openKeys;
+    const typedBox = document.getElementById('talkTyped');
+    const typedScroll = typedBox ? typedBox.scrollTop : 0;
+    const longScroll = new Map([...el.querySelectorAll('.talkLongText[data-scroll]')].map((d) => [d.dataset.scroll, d.scrollTop]));
+    const notice = countNotice(T.typed);
     const listening = Boolean(T.rec);
     const canPress = !T.busy || listening;
     const speaking = T.gate.state === 'speaking' || T.gate.speech_alive;
     const count = T.turns.length + (T.pending ? 1 : 0);
     el.innerHTML = `<section class="talkPanel talkSimple">
+      ${workHtml()}
       <div class="workTurns">${threadHtml()}</div>
       ${T.error ? `<div class="callout bad">${esc(T.error)}</div>` : ''}
       ${T.gate.note ? `<div class="callout slate">${esc(T.gate.note)}</div>` : ''}
       ${problemsHtml()}
       ${listening ? '<div class="talkListening"><span class="micLight on" aria-hidden="true"></span>Listening… let go when you are done.</div>' : ''}
       <div class="talkComposer">
-        <textarea id="talkTyped" rows="2" maxlength="2000" placeholder="Talk to JARVIS…" aria-label="Message to JARVIS">${esc(T.typed)}</textarea>
+        <textarea id="talkTyped" rows="2" placeholder="Talk to JARVIS…" aria-label="Message to JARVIS" aria-describedby="talkCount">${esc(T.typed)}</textarea>
         <button class="talkMic ${listening ? 'on' : ''}" data-talk="hold" ${canPress ? '' : 'disabled'} aria-pressed="${listening}" title="Hold to talk">${listening ? 'Listening' : 'Hold to talk'}</button>
-        ${speaking || T.busy ? '<button class="btn talkStop" data-talk="stop">Stop</button>' : `<button class="btn primary" data-talk="send" ${T.busy ? 'disabled' : ''}>Send</button>`}
+        ${speaking || T.busy ? '<button class="btn talkStop" data-talk="stop">Stop</button>' : `<button class="btn primary" data-talk="send" ${T.busy || notice.bad ? 'disabled' : ''}>Send</button>`}
       </div>
+      <div id="talkCount" class="talkCount${notice.bad ? ' bad' : ''}" aria-live="polite">${esc(notice.text)}</div>
       <div class="talkFoot"><span class="muted">Enter sends · Shift+Enter for a new line · This conversation is kept on this Mac.</span><button class="btn subtle" data-talk="forget">Start over</button></div>
     </section>`;
-    if (hadFocus) { const ta = document.getElementById('talkTyped'); if (ta) { ta.focus(); ta.selectionStart = ta.selectionEnd = ta.value.length; } }
+    for (const d of el.querySelectorAll('details[data-keep]')) if (openKeys.has(d.dataset.keep)) d.open = true;
+    for (const d of el.querySelectorAll('.talkLongText[data-scroll]')) if (longScroll.has(d.dataset.scroll)) d.scrollTop = longScroll.get(d.dataset.scroll);
+    const again = findByKey(el, activeKey);
+    if (again && !again.disabled) {
+      again.focus({ preventScroll: true });
+      if (hadFocus) { try { again.setSelectionRange(selStart, selEnd); } catch { /* ignore */ } }
+    }
+    // After the caret, so a long text in the box stays where Kelly was reading.
+    const typedAgain = document.getElementById('talkTyped');
+    if (typedAgain) typedAgain.scrollTop = typedScroll;
     if (count !== T.lastCount) {
       T.lastCount = count;
       const c = el.querySelector('.talkComposer');
@@ -115,6 +231,22 @@
       const c = await api.talk('conversation');
       if (c && Array.isArray(c.turns)) T.turns = c.turns;
     } catch { /* keep what is shown */ }
+  }
+
+  function applyWork(w) {
+    if (!w || !Array.isArray(w.now) || !Array.isArray(w.decisions)) return;
+    const items = Array.isArray(w.items)
+      ? w.items.filter((it) => it && typeof it.id === 'string' && typeof it.text === 'string').map((it) => ({ id: it.id, text: it.text, resolvable: it.resolvable === true }))
+      : [];
+    const st = w.status && typeof w.status === 'object' ? w.status : {};
+    const ok = (v) => (['ok', 'missing', 'unreadable'].includes(v) ? v : 'unreadable');
+    T.work = { now: w.now.map(String), decisions: w.decisions.map(String), items, status: { now: ok(st.now), decisions: ok(st.decisions) } };
+  }
+
+  async function loadWork() {
+    try {
+      applyWork(await api.talk('work'));
+    } catch { T.work = { ...T.work, status: { now: 'unreadable', decisions: 'unreadable' } }; }
   }
 
   async function refreshAvailability() {
@@ -131,10 +263,14 @@
     try {
       const r = await api.talk('ask', { text: words, heard: Boolean(heard) });
       if (r && r.ok === false && !r.code) T.error = r.reason || 'JARVIS could not answer.';
+      // Refused before anything was sent (too long, or JARVIS busy): the typed
+      // words go back in the box, never lost (review of the long-text change).
+      if (r && r.ok === false && !r.code && !heard && !T.typed) T.typed = words;
     } catch (e) {
       T.error = 'JARVIS could not answer.';
     } finally {
       await loadConversation();
+      await loadWork();
       T.pending = null;
       T.busy = false; render();
     }
@@ -281,7 +417,25 @@
     if (act === 'send') {
       const ta = document.getElementById('talkTyped');
       const text = ta ? ta.value : T.typed;
+      if (overLimit(text)) { T.typed = text; updateCount(); return; }
       T.typed = ''; await ask(text, false); return;
+    }
+    if (act === 'record') {
+      // Kelly's click is the only thing that writes a decision down.
+      b.disabled = true;
+      let r;
+      try { r = await api.talk('record-decision', { decision_id: b.dataset.decision }); } catch { r = { ok: false }; }
+      if (!r?.ok) T.error = r?.reason || 'That decision could not be written down.';
+      await loadConversation(); await loadWork(); render(); return;
+    }
+    if (act === 'resolve') {
+      // One click hands the item to JARVIS in Claude Code; Kelly presses Send there (V-1).
+      const id = b.dataset.item;
+      b.disabled = true;
+      let r;
+      try { r = await api.talk('resolve-item', { item_id: id }); } catch { r = { ok: false }; }
+      if (r?.ok) T.resolved.add(id); else T.error = r?.reason || 'Could not open Claude Code.';
+      await loadWork(); render(); return;
     }
     if (act === 'choose') { await ask(`I choose: ${b.dataset.label}`, false); return; }
     if (act === 'forget') {
@@ -295,17 +449,44 @@
       render();
     }
   });
-  document.addEventListener('input', (e) => { if (e.target?.id === 'talkTyped') T.typed = String(e.target.value || ''); });
+  document.addEventListener('compositionstart', (e) => { if (e.target?.id === 'talkTyped') composing = true; });
+  document.addEventListener('compositionend', (e) => {
+    if (e.target?.id !== 'talkTyped') return;
+    composing = false;
+    if (renderAfterComposing) { renderAfterComposing = false; render(); }
+  });
+  document.addEventListener('focusout', (e) => {
+    if (e.target?.id !== 'talkTyped' || !composing) return;
+    composing = false;   // a missed compositionend never freezes the panel
+    if (renderAfterComposing) { renderAfterComposing = false; render(); }
+  });
+  // Typing never redraws the panel; only the character notice and Send change.
+  function updateCount() {
+    const c = document.getElementById('talkCount');
+    const notice = countNotice(T.typed);
+    if (c) { c.textContent = notice.text; c.classList.toggle('bad', notice.bad); }
+    const send = document.querySelector('[data-talk="send"]');
+    if (send) send.disabled = T.busy || notice.bad;
+  }
+  document.addEventListener('input', (e) => { if (e.target?.id === 'talkTyped') { T.typed = String(e.target.value || ''); updateCount(); } });
+  // Opening or closing a long turn draws its full text only while open.
+  // A redraw that only restores the same state never redraws again.
+  document.addEventListener('toggle', (e) => {
+    const d = e.target;
+    if (d?.classList?.contains('talkLong') && d.open !== openNow.has(d.dataset.keep)) render();
+  }, true);
   // Enter sends; Shift+Enter makes a new line.
   document.addEventListener('keydown', (e) => {
     if (e.target?.id !== 'talkTyped' || e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
     e.preventDefault();
     const text = e.target.value;
     if (!String(text).trim() || T.busy) return;
+    if (overLimit(text)) { T.typed = text; updateCount(); return; }
     T.typed = ''; ask(text, false);
   });
 
   api.onTalkState(async (s) => {
+    if (s && s.work) applyWork(s.work);   // a live work-list update from MAIN
     T.gate = s || T.gate;
     if (T.waitingForStop && s?.listen_allowed) {
       T.waitingForStop = false;
@@ -318,8 +499,12 @@
     mount() {
       render();
       if (!T.avail) refreshAvailability();
-      if (!T.loaded) { T.loaded = true; loadConversation().then(render); }
+      if (!T.loaded) { T.loaded = true; Promise.all([loadConversation(), loadWork()]).then(render); }
+      else loadWork().then(render);
     },
   };
+  // Work finished in Claude Code shows up when Kelly comes back to the window.
+  window.addEventListener('focus', () => { if (document.getElementById('talkPanel')) loadWork().then(render); });
+  document.addEventListener('toggle', (e) => { if (e.target?.classList?.contains('talkWork')) T.workOpen = e.target.open; }, true);
   api.talk('state').then((s) => { if (s) T.gate = s; render(); }).catch(() => {});
 })();

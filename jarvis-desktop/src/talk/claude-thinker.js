@@ -7,11 +7,15 @@
 // ANTHROPIC_API_KEY when Desktop is started from a shell that has it. The value
 // is held only for the call. It is never logged, returned, shown or written.
 //
-// What crosses to Anthropic on each turn: the founder's words, recent turns of
-// this conversation (including turns restored from the copy saved on this Mac),
-// and a bounded summary of project standing (programme names, work-unit
-// states, open asks, the top of the priority thread log). No member data, no
-// tools.
+// What crosses to Anthropic on each turn: the founder's words (up to 150,000
+// characters, whatever Kelly types or pastes), recent turns of this
+// conversation (whole exchanges, up to 200,000 characters, including turns
+// restored from the copy saved on this Mac; so a long paste is sent again on
+// later turns until it leaves that window), a bounded summary of project
+// standing (programme names, work-unit states, open asks, the top of the
+// priority thread log), and the shared JARVIS work list and decisions from this
+// Mac (up to 40 items each). JARVIS reads no member data itself; pasted text is
+// whatever Kelly chooses to paste. No tools.
 
 const os = require('node:os');
 const { execFileSync } = require('node:child_process');
@@ -100,7 +104,9 @@ async function think({ text, history = [], standing = '' }, opts = {}) {
     const reason = status === 401 ? 'The Anthropic key in the Keychain was refused.'
       : status === 429 ? 'Claude is busy right now (rate limit). Try again in a minute.'
       : status >= 500 ? 'Claude is having trouble right now. Try again shortly.'
+      : status === 400 || status === 413 ? 'That was too much for Claude to take in at once, with the conversation so far. Try a shorter piece, or Start over and send it again.'
       : e?.name === 'SyntaxError' ? 'Claude\'s answer came back in the wrong shape.'
+      : /timeout/i.test(String(e?.name || '')) ? 'Claude took too long to answer. With very long text, try a shorter piece.'
       : 'JARVIS could not reach Claude. Check the internet connection.';
     return { ok: false, code: 'API_ERROR', reason };
   }
