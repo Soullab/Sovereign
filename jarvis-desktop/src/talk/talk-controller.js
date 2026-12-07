@@ -42,20 +42,43 @@ function createTalkController(deps) {
   let note = null;             // a plain-language note about the last voice attempt
   const briefs = new Map();    // brief_id -> brief (main-composed)
   let briefSeq = 0;
+  let epoch = 0;               // bumped by Start over; a reply begun before it is dropped
 
   // ---- the conversation survives closing the app (2026-12-06, R3) ----------
   // Everything loaded is re-validated, so an edited file cannot add an action.
+  // A damaged file never stops the app from opening: anything that does not
+  // validate is dropped, and if the file cannot be used at all JARVIS starts
+  // fresh (review of #2591, 2026-12-06).
   function restore() {
-    const saved = store ? store.load() : null;
-    if (!saved) return;
-    for (const [id, b] of Array.isArray(saved.briefs) ? saved.briefs.slice(-MAX_BRIEFS) : []) {
+    try { restoreFrom(store ? store.load() : null); } catch {
+      history = []; turns = []; briefs.clear(); briefSeq = 0;
+      note = 'The saved conversation could not be read, so JARVIS started fresh.';
+    }
+  }
+
+  // The model's context is re-checked too: only "Kelly says" turns and replies
+  // that pass the reply shape go back to Claude.
+  function validHistoryEntry(m) {
+    if (!m || typeof m !== 'object' || typeof m.content !== 'string') return null;
+    if (m.role === 'user') return m.content.startsWith('Kelly says: ') ? { role: 'user', content: m.content.slice(0, MAX_TEXT + 20) } : null;
+    if (m.role === 'assistant') {
+      try { return { role: 'assistant', content: JSON.stringify(SHAPE.validateReply(JSON.parse(m.content))) }; } catch { return null; }
+    }
+    return null;
+  }
+
+  function restoreFrom(saved) {
+    if (!saved || typeof saved !== 'object') return;
+    for (const entry of Array.isArray(saved.briefs) ? saved.briefs.slice(-MAX_BRIEFS) : []) {
+      if (!Array.isArray(entry) || entry.length !== 2) continue;
+      const [id, b] = entry;
       const brief = SHAPE.validateBrief(b);
       if (typeof id === 'string' && /^b\d+-[a-z0-9]+$/.test(id) && brief) briefs.set(id, brief);
     }
     briefSeq = briefs.size;
     history = (Array.isArray(saved.history) ? saved.history : [])
-      .filter((m) => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string')
-      .map((m) => ({ role: m.role, content: m.content.slice(0, 8000) }))
+      .map(validHistoryEntry)
+      .filter(Boolean)
       .slice(-MAX_HISTORY);
     turns = [];
     for (const t of Array.isArray(saved.turns) ? saved.turns.slice(-MAX_TURNS) : []) {
@@ -75,7 +98,13 @@ function createTalkController(deps) {
 
   function persist() {
     if (!store) return;
-    try { store.save({ turns, history, briefs: [...briefs.entries()] }); } catch { /* keep talking even if saving fails */ }
+    try {
+      store.save({ turns, history, briefs: [...briefs.entries()] });
+    } catch {
+      // Keep talking, but say so: the conversation may not survive closing.
+      note = 'This conversation could not be saved on this Mac, so it may be lost when JARVIS closes.';
+      publish();
+    }
   }
 
   function addTurn(t) {
@@ -190,6 +219,7 @@ function createTalkController(deps) {
 
     const began = gate.beginThinking();
     if (!began.ok) return { ok: false, reason: began.reason };
+    const myEpoch = epoch;
     addTurn({ who: 'kelly', text, heard });
     persist();
     note = null;
@@ -204,6 +234,9 @@ function createTalkController(deps) {
       gate.endThinking();
       publish();
     }
+    // Start over while this was being answered: the reply belongs to a
+    // conversation that no longer exists, so nothing is kept or saved.
+    if (myEpoch !== epoch) return { ok: false, reason: 'Started over.' };
     if (!result.ok) {
       addTurn({ who: 'jarvis', text: `I couldn't answer that just now. ${result.reason || ''}`.trim() });
       persist();
@@ -281,6 +314,7 @@ function createTalkController(deps) {
   }
 
   function forget() {
+    epoch += 1;
     history = [];
     turns = [];
     briefs.clear();

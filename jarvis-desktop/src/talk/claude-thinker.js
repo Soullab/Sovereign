@@ -7,9 +7,11 @@
 // ANTHROPIC_API_KEY when Desktop is started from a shell that has it. The value
 // is held only for the call. It is never logged, returned, shown or written.
 //
-// What crosses to Anthropic: the founder's words in this conversation, a bounded
-// summary of project standing (programme names, work-unit states, open asks,
-// the top of the priority thread log). No member data, no files, no tools.
+// What crosses to Anthropic on each turn: the founder's words, recent turns of
+// this conversation (including turns restored from the copy saved on this Mac),
+// and a bounded summary of project standing (programme names, work-unit
+// states, open asks, the top of the priority thread log). No member data, no
+// tools.
 
 const os = require('node:os');
 const { execFileSync } = require('node:child_process');
@@ -58,8 +60,9 @@ function extractJson(message) {
   return JSON.parse(text);
 }
 
-// history: [{ role: 'user'|'assistant', content: string }] — this window's
-// conversation only, held in memory, never written to disk.
+// history: [{ role: 'user'|'assistant', content: string }] — this conversation's
+// recent turns. They are also saved, owner-only, on this Mac
+// (conversation-store.js) and are sent to Anthropic as context each turn.
 async function think({ text, history = [], standing = '' }, opts = {}) {
   const { key } = resolveKey(opts);
   if (!key) return { ok: false, code: 'NO_KEY', reason: keyAvailability(opts).reason };
