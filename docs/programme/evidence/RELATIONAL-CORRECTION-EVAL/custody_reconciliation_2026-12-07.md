@@ -1,6 +1,6 @@
 # Custody reconciliation — duplicate local copies (2026-12-07)
 
-Founder-authorized (2026-12-07). Untracked duplicates in the main checkout (`/Users/soullab/MAIA-SOVEREIGN`, on another session's branch `chore/lifecycle-relocated-roots`) were compared byte-for-byte with the pushed PR #2601 head `078ab7682` (`origin/chore/j3-rc-relational-correction-candidate-20261207`). Only the nine files below were removed. No reset, clean, stash or branch switch; no other file touched.
+Founder-authorized (2026-12-07). Untracked duplicates in the main local checkout (on another session's branch `chore/lifecycle-relocated-roots`) were compared byte-for-byte with the pushed PR #2601 head `078ab7682` (`origin/chore/j3-rc-relational-correction-candidate-20261207`). Only the nine files below were removed. No reset, clean, stash or branch switch; no other file touched.
 
 | Local file | sha256 (local) | Result |
 |---|---|---|
@@ -24,3 +24,10 @@ line 185: > **G1 offline acts done, 2026-12-07 (uncommitted):** `tests/constitut
 ```
 
 No unique work was present in any removed copy.
+
+## Restricted custody
+
+Reduced 2026-12-07 under the public-repository disclosure standard (founder ruling 2026-12-06, #1913): one local path was removed from this public record. The complete record is held in restricted custody, created before this reduction:
+
+- `custody_reconciliation_2026-12-07.FULL.md`, SHA-256 `dbf4d004adef8f6b765918e9491941ca09fc039dff8f1bc23abac9f3c20c7607`
+- This file before reduction (`15e8f8ae3`), SHA-256 `7faf0fbe21abfce8a6e097b66398e58c23ba590f4c3fa675d7909ca3ed56133a`
