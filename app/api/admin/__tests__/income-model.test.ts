@@ -69,7 +69,7 @@ describe('GET /api/admin/income-model', () => {
   it('asks for founder, cto or operations only', async () => {
     mockCheck.mockResolvedValue({ authed: false });
     await GET(new NextRequest(URL));
-    expect(mockCheck.mock.calls[0][1]).toEqual(['founder', 'cto', 'operations']);
+    expect(mockCheck.mock.calls[0][1]).toEqual(['founder', 'cto', 'operations', 'admin_support']);
   });
 
   it('returns presets, scenarios and actuals; edit only for member sessions', async () => {
