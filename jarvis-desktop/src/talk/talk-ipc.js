@@ -13,8 +13,10 @@ const THINK = require('./claude-thinker.js');
 const VOICE = require('./kokoro-speaker.js');
 const { createConversationStore } = require('./conversation-store.js');
 const { createSharedWork } = require('./shared-work.js');
+const { createBriefLibrary } = require('./brief-library.js');
+const { createBriefLibraryStore } = require('./brief-library-store.js');
 
-const VERBS = Object.freeze(['state', 'availability', 'listen-begin', 'listen-end', 'listen-cancel', 'ask', 'stop', 'open-brief', 'forget', 'conversation', 'work', 'resolve-item', 'record-decision']);
+const VERBS = Object.freeze(['state', 'availability', 'listen-begin', 'listen-end', 'listen-cancel', 'ask', 'stop', 'open-brief', 'forget', 'conversation', 'work', 'library', 'resolve-item', 'record-decision']);
 const MAX_WAV_BYTES = 44 + STT.MAX_SECONDS * STT.SAMPLE_RATE * 2;
 const MAX_ASK_CHARS = 2 * require('./talk-controller.js').MAX_TEXT;
 
@@ -26,6 +28,9 @@ function registerTalk({ ipcMain, shell, systemPreferences, getWindow, getStandin
     // The bridge to JARVIS in Claude Code (founder, 2026-12-06): read the shared
     // work list, append decisions. Desktop still starts no work itself.
     shared: sharedWorkDir ? createSharedWork(sharedWorkDir) : null,
+    // Every brief drafted, kept owner-only beside the conversation but apart
+    // from it, so "Start over" does not remove it (founder request 2026-12-07).
+    library: conversationDir ? createBriefLibrary({ store: createBriefLibraryStore(conversationDir) }) : null,
     stt: STT,
     thinker: THINK,
     speaker: VOICE,
@@ -83,6 +88,7 @@ function registerTalk({ ipcMain, shell, systemPreferences, getWindow, getStandin
       case 'forget': return talk.forget();
       case 'conversation': return talk.conversation();
       case 'work': return talk.work();
+      case 'library': return talk.library();
       case 'record-decision': return talk.recordDecision({ decision_id: typeof r.decision_id === 'string' ? r.decision_id : null });
       case 'resolve-item': return talk.resolveItem({ item_id: typeof r.item_id === 'string' ? r.item_id : null });
       default: return { ok: false, reason: 'Unknown talk request.' };

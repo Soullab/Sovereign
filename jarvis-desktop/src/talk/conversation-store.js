@@ -33,25 +33,34 @@ function createConversationStore(dir) {
     if ((st.mode & 0o077) !== 0) fs.chmodSync(dir, 0o700);
   }
 
-  function load() {
+  // What loading found: 'ok' with the data, 'missing' when there is truly no
+  // file (ENOENT), or 'unreadable' when a file is there but refused (symlink,
+  // other owner, writable by others, too big, damaged). load() below is the
+  // same as before: data or null. read() lets a caller tell the two apart; the
+  // Library uses it so a file that could not be read leaves its seeding pending.
+  function read() {
     try {
       const st = fs.lstatSync(file);
-      if (st.isSymbolicLink() || !st.isFile() || st.size > MAX_BYTES) return null;
-      if (typeof process.getuid === 'function' && st.uid !== process.getuid()) return null;
-      if ((st.mode & 0o022) !== 0) return null;
+      if (st.isSymbolicLink() || !st.isFile() || st.size > MAX_BYTES) return { status: 'unreadable', data: null };
+      if (typeof process.getuid === 'function' && st.uid !== process.getuid()) return { status: 'unreadable', data: null };
+      if ((st.mode & 0o022) !== 0) return { status: 'unreadable', data: null };
       // Open without following links or blocking on a FIFO swapped in.
       const fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
       let raw;
       try {
         const fst = fs.fstatSync(fd);
-        if (!fst.isFile() || fst.ino !== st.ino) return null;
+        if (!fst.isFile() || fst.ino !== st.ino) return { status: 'unreadable', data: null };
         raw = fs.readFileSync(fd, 'utf8');
       } finally { fs.closeSync(fd); }
       const parsed = JSON.parse(raw);
-      return parsed && parsed.schema === 'jarvis-conversation.v1' ? parsed : null;
-    } catch {
-      return null;
+      return parsed && parsed.schema === 'jarvis-conversation.v1' ? { status: 'ok', data: parsed } : { status: 'unreadable', data: null };
+    } catch (e) {
+      return { status: e && e.code === 'ENOENT' ? 'missing' : 'unreadable', data: null };
     }
+  }
+
+  function load() {
+    return read().data;
   }
 
   function save(data) {
@@ -84,13 +93,13 @@ function createConversationStore(dir) {
     } catch { /* no folder */ }
   }
 
-  return { load, save, clear, file };
+  return { load, read, save, clear, file };
 }
 
 // A store that keeps nothing: used when no folder is given (tests, dev).
 function memoryStore() {
   let data = null;
-  return { load: () => data, save: (d) => { data = JSON.parse(JSON.stringify(d)); return true; }, clear: () => { data = null; } };
+  return { load: () => data, read: () => ({ status: data ? 'ok' : 'missing', data }), save: (d) => { data = JSON.parse(JSON.stringify(d)); return true; }, clear: () => { data = null; } };
 }
 
 module.exports = { createConversationStore, memoryStore, FILE };
