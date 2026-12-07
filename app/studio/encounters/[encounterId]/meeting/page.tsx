@@ -442,10 +442,10 @@ function TurnRow({ turn, meeting, busy, act, selectable, checked, onToggle }: { 
   }
   const mineToConfirm = me && turn.speaker?.participantId === me.participantId && turn.speaker.status !== 'confirmed';
   // F4: someone once named for this line, now matched to another person, can say so themselves.
-  const myName = me ? meeting.participants.find((p) => p.id === me.participantId)?.displayName : undefined;
+  const myId = me?.participantId;
   const lastEntry = turn.history[turn.history.length - 1];
-  const canRelease = !!me && !!turn.speaker && turn.speaker.participantId !== me.participantId && !!myName
-    && turn.history.some((h) => h.speakerName === myName) && !(lastEntry && lastEntry.byName === myName && lastEntry.speakerName !== myName);
+  const canRelease = !!myId && !!turn.speaker && turn.speaker.participantId !== myId
+    && turn.history.some((h) => h.speakerId === myId) && !(lastEntry && lastEntry.byId === myId && lastEntry.speakerId !== myId);
   return (
     <li className={`rounded-lg border px-3 py-2 ${checked ? 'border-amber-500/50 bg-amber-500/5' : 'border-slate-800'}`}>
       <div className="flex items-start gap-3">

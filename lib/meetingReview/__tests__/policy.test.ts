@@ -701,6 +701,14 @@ describe('A wrongly matched line (F4)', () => {
     expect(P.attributionChange(s, ADA, ['t1'], DOV).ok).toBe(true);
   });
 
+  it('a line cannot be matched to someone who declined to take part (re-review N2)', () => {
+    const s = withRecord(base());
+    everyoneSays(s, ['join', 'retain_transcript'], { [DOV]: ['join', 'retain_transcript'] });
+    expect(P.attributionChange(s, ADA, ['t1'], DOV).ok).toBe(true);   // not answered yet: may still join
+    answer(s, DOV, 'join', 'refuse');
+    expect(P.attributionChange(s, ADA, ['t1'], DOV).ok).toBe(false);
+  });
+
   it('the wrongly named person can release the line themselves; nobody else can', () => {
     const s = misattributed();
     expect(P.everAttributed(s, 't4').has(CLEO)).toBe(true);

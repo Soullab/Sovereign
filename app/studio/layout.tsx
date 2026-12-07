@@ -175,6 +175,7 @@ export default function StudioLayout({
 
         if (data.isPractitioner) {
           setIsPractitioner(true);
+          setMeetingGuest(false); // e.g. a guest who has just set up a practice
           setPractitionerName(data.identity?.name ?? null);
           setCoLabName(data.identity?.coLabName ?? null);
           setCoLabRole(data.identity?.coLabRole ?? null);

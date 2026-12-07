@@ -293,7 +293,7 @@ export interface TurnView {
   label: string | null;
   text: string | null;
   speaker: { participantId: string; displayName: string; status: AttributionStatus } | null;
-  history: Array<{ speakerName: string; status: AttributionStatus; byName: string; at: number }>;
+  history: Array<{ speakerId: string; speakerName: string; status: AttributionStatus; byId: string; byName: string; at: number }>;
 }
 
 export interface ContributionView {
@@ -433,7 +433,7 @@ export function meetingView(snap: MeetingSnapshot, viewer: Viewer): MeetingView 
     for (const t of [...snap.turns].sort((a, b) => a.index - b.index)) {
       const sp = currentSpeaker(snap, t.id);
       const speaker = sp ? { participantId: sp.speakerId, displayName: nameOf(snap, sp.speakerId), status: sp.status } : null;
-      const hist = attributionHistory(snap, t.id).map((a) => ({ speakerName: nameOf(snap, a.speakerId), status: a.status, byName: nameOf(snap, a.byId), at: a.at }));
+      const hist = attributionHistory(snap, t.id).map((a) => ({ speakerId: a.speakerId, speakerName: nameOf(snap, a.speakerId), status: a.status, byId: a.byId, byName: nameOf(snap, a.byId), at: a.at }));
       if (t.withdrawnAt !== null) {
         turns.push({ id: t.id, index: t.index, state: 'withdrawn', label: null, text: null, speaker: null, history: [] });
       } else if (shared.has(t.id)) {
@@ -627,7 +627,8 @@ export function attributionChange(
   if (!isParticipant(snap, speakerId)) return no('unknown_participant');
   // A line may only be matched to someone still able to answer for it: naming a person who
   // has left or withdrawn their words would hold the line for everyone (review finding).
-  if (departed(snap, speakerId) || ownAnswer(snap, speakerId, 'retain_transcript') === 'withdrawn') return no('not_permitted');
+  const theirJoin = ownAnswer(snap, speakerId, 'join');
+  if (theirJoin === 'withdrawn' || theirJoin === 'no' || ownAnswer(snap, speakerId, 'retain_transcript') === 'withdrawn') return no('not_permitted');
   if (turnIds.length === 0) return no('unknown_turn');
   const out: Array<{ turnId: string; status: AttributionStatus }> = [];
   for (const turnId of turnIds) {
