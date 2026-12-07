@@ -1,4 +1,5 @@
 // MAIA Ops v1 — Founder Console Database Queries
+import { notMarketingPlanning } from '@/lib/marketing/planningSources';
 import { query } from '@/lib/db/postgres';
 import type {
   OpsTask, CreateTaskInput, UpdateTaskInput,
@@ -44,10 +45,10 @@ export async function listTasks(filters?: {
   // (lib/marketing/incomeModelState.ts → /admin/income-model), and team roles
   // (lib/marketing/teamRolesState.ts → /admin/marketing-roadmap), and team orientation notes,
   // invitations and questions (lib/marketing/teamOrientationState.ts → /admin/marketing-roadmap).
-  // Keep them out of the founder's own task list.
+  // Keep them out of the founder's own task list (one shared list: lib/marketing/planningSources).
   const conditions = [
     'deleted_at IS NULL',
-    `COALESCE(metadata->>'source', '') NOT IN ('marketing-roadmap', 'income-model', 'team-roles', 'team-orientation')`,
+    notMarketingPlanning(),
   ];
   const params: unknown[] = [];
   let idx = 1;

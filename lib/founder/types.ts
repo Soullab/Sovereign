@@ -1,3 +1,4 @@
+import type { MorningView } from '@/lib/founder/morningView';
 // MAIA Ops v1 — Founder Console Types
 
 // ============================================================
@@ -181,6 +182,8 @@ export interface TodaySummary {
     error_count_24h: number;
   };
   recent_activity: OpsActivity[];
+  /** The four-part morning view (lib/founder/morningView). Null when it could not be read at all. */
+  morning: MorningView | null;
 }
 
 export interface RolloutSummary {

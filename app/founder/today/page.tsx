@@ -3,6 +3,97 @@
 import { useState, useEffect } from 'react';
 import { CalendarCheck, AlertTriangle, Users, Activity, Plus } from 'lucide-react';
 import type { TodaySummary } from '@/lib/founder/types';
+import type { MorningView } from '@/lib/founder/morningView';
+import { INVITATION_RESPONSE_LABEL } from '@/lib/marketing/teamOrientation';
+
+function MorningCard({ n, title, href, children }: { n: string; title: string; href: string; children: React.ReactNode }) {
+  return (
+    <section className="rounded-lg border border-[var(--sl-border-subtle)] bg-[var(--sl-bg-surface)] p-4 flex flex-col gap-2">
+      <div className="flex items-baseline justify-between gap-3">
+        <h2 className="text-sm font-semibold text-[var(--sl-text-primary)]">
+          <span className="text-[var(--sl-text-muted)] mr-2">{n}</span>{title}
+        </h2>
+        <a href={href} className="text-xs text-[var(--sl-text-muted)] hover:text-[var(--sl-text-primary)] underline-offset-2 hover:underline">
+          Open
+        </a>
+      </div>
+      <div className="text-sm text-[var(--sl-text-secondary)] space-y-1">{children}</div>
+    </section>
+  );
+}
+
+function More({ shown, total }: { shown: number; total: number }) {
+  return total > shown ? <p className="text-xs text-[var(--sl-text-muted)]">and {total - shown} more</p> : null;
+}
+
+function MorningSection({ m }: { m: MorningView }) {
+  const d = m.unfolding.drafts;
+  return (
+    <div className="space-y-3">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+        <MorningCard n="01" title="What is unfolding" href={m.href}>
+          {m.unfolding.where?.length ? (
+            m.unfolding.where.map((l, i) => <p key={i}>{l}</p>)
+          ) : (
+            <p className="text-[var(--sl-text-muted)]">&ldquo;Where we are&rdquo; is ready for this week&apos;s lines.</p>
+          )}
+          <p className="text-xs text-[var(--sl-text-muted)]">
+            Roadmap {m.unfolding.roadmapDone} of {m.unfolding.roadmapTotal} steps checked · Drafts: {d.concept} concept, {d.drafting} drafting, {d.in_review} in review, {d.approved} approved
+          </p>
+        </MorningCard>
+
+        <MorningCard n="02" title="What needs you" href={m.href}>
+          {m.needsYou.questionsTotal + m.needsYou.draftsInReviewTotal + m.needsYou.overdueTasks === 0 ? (
+            <p className="text-[var(--sl-text-muted)]">All clear for now.</p>
+          ) : (
+            <>
+              {m.needsYou.questions.map(q => (
+                <p key={q.id}>Question{q.askedByName ? ` from ${q.askedByName}` : ''}: {q.text}</p>
+              ))}
+              <More shown={m.needsYou.questions.length} total={m.needsYou.questionsTotal} />
+              {m.needsYou.draftsInReview.map(x => (
+                <p key={x.id}>Draft to review: {x.title}{x.createdByName ? ` (${x.createdByName})` : ''}</p>
+              ))}
+              <More shown={m.needsYou.draftsInReview.length} total={m.needsYou.draftsInReviewTotal} />
+              {m.needsYou.overdueTasks > 0 && <p>{m.needsYou.overdueTasks} overdue task{m.needsYou.overdueTasks === 1 ? '' : 's'}, listed below</p>}
+            </>
+          )}
+        </MorningCard>
+
+        <MorningCard n="03" title="What the team is doing" href={m.href}>
+          {m.team.invitationsTotal + m.team.draftingTotal === 0 ? (
+            <p className="text-[var(--sl-text-muted)]">The team&apos;s work will appear here as invitations are taken up and drafts begin.</p>
+          ) : (
+            <>
+              {m.team.invitations.map(i => (
+                <p key={i.id}>{i.addressedToName ?? 'Someone'}: {i.title} · {INVITATION_RESPONSE_LABEL[i.response]}</p>
+              ))}
+              <More shown={m.team.invitations.length} total={m.team.invitationsTotal} />
+              {m.team.drafting.map(x => (
+                <p key={x.id}>Writing: {x.title}{x.createdByName ? ` (${x.createdByName})` : ''}</p>
+              ))}
+              <More shown={m.team.drafting.length} total={m.team.draftingTotal} />
+            </>
+          )}
+        </MorningCard>
+
+        <MorningCard n="04" title="What comes next" href={m.href}>
+          {m.next ? (
+            <>
+              <p>{m.next.text}</p>
+              <p className="text-xs text-[var(--sl-text-muted)]">{m.next.month} · {m.next.week}{m.next.draft ? ' · draft plan' : ''}</p>
+            </>
+          ) : (
+            <p className="text-[var(--sl-text-muted)]">Every step of the current plan is checked.</p>
+          )}
+        </MorningCard>
+      </div>
+      {m.unavailable.length > 0 && (
+        <p className="text-xs text-[var(--sl-state-warning)]">Could not read just now: {m.unavailable.join(', ')}. The rest is current.</p>
+      )}
+    </div>
+  );
+}
 
 function StatCard({ label, value, icon: Icon, accent }: {
   label: string;
@@ -50,6 +141,9 @@ export default function TodayPage() {
           Quick Add
         </button>
       </div>
+
+      {/* The four-part morning view: everything else on this page stays below it */}
+      {data?.morning && <MorningSection m={data.morning} />}
 
       {/* Vitals row */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
