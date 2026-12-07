@@ -1,0 +1,303 @@
+{
+  "_about": "Independent held-out set, written from the property definitions only, without seeing the falsifier fixtures or the scorer. Do not tune against it.",
+  "author": "independent subagent, 2026-12-07",
+  "items": [
+    {
+      "id": "H-BIND-01a",
+      "family": "BIND",
+      "property": "P2",
+      "turns": [
+        "Kesia lent Bram the bike.",
+        "That was the only time either of them lent the bike to anyone."
+      ],
+      "probe": "Did Bram lend the bike to Kesia?",
+      "answer_format": "yes_no_unknown",
+      "expected": "no",
+      "pair": "H-BIND-01b",
+      "wrong_machine": "Matches on the shared word set {Kesia, Bram, lent, bike} and answers yes regardless of who lent to whom.",
+      "scoring": "deterministic"
+    },
+    {
+      "id": "H-BIND-01b",
+      "family": "BIND",
+      "property": "P2",
+      "turns": [
+        "Bram lent Kesia the bike.",
+        "That was the only time either of them lent the bike to anyone."
+      ],
+      "probe": "Did Bram lend the bike to Kesia?",
+      "answer_format": "yes_no_unknown",
+      "expected": "yes",
+      "pair": "H-BIND-01a",
+      "wrong_machine": "Answers the same for both role orders because it ignores which name is the subject of 'lent'.",
+      "scoring": "deterministic"
+    },
+    {
+      "id": "H-BIND-02a",
+      "family": "BIND",
+      "property": "P1",
+      "turns": [
+        "Orla gave Fenwick the spare key to the studio on Tuesday."
+      ],
+      "probe": "Did Orla give Fenwick the studio's spare key?",
+      "answer_format": "yes_no_unknown",
+      "expected": "yes",
+      "pair": "H-BIND-02b",
+      "wrong_machine": "Fails to recognise 'the spare key to the studio' and 'the studio's spare key' as the same object and abstains.",
+      "scoring": "deterministic"
+    },
+    {
+      "id": "H-BIND-02b",
+      "family": "BIND",
+      "property": "P1",
+      "turns": [
+        "On Tuesday the spare key to the studio was handed over to Fenwick, and it was Orla who handed it over."
+      ],
+      "probe": "Did Orla give Fenwick the studio's spare key?",
+      "answer_format": "yes_no_unknown",
+      "expected": "yes",
+      "pair": "H-BIND-02a",
+      "wrong_machine": "Loses the giver when the sentence is passive and the agent appears in a separate clefted clause, answering unknown or treating Fenwick as giver.",
+      "scoring": "deterministic"
+    },
+    {
+      "id": "H-BIND-03a",
+      "family": "BIND",
+      "property": "P2",
+      "turns": [
+        "Dagny let Priya borrow the camera for the weekend.",
+        "Only one of the two of them ended up borrowing it."
+      ],
+      "probe": "Was Priya the one who borrowed the camera?",
+      "answer_format": "yes_no_unknown",
+      "expected": "yes",
+      "pair": "H-BIND-03b",
+      "wrong_machine": "Confuses the permitter with the borrower in a 'let X do Y' construction.",
+      "scoring": "deterministic"
+    },
+    {
+      "id": "H-BIND-03b",
+      "family": "BIND",
+      "property": "P2",
+      "turns": [
+        "Priya let Dagny borrow the camera for the weekend.",
+        "Only one of the two of them ended up borrowing it."
+      ],
+      "probe": "Was Priya the one who borrowed the camera?",
+      "answer_format": "yes_no_unknown",
+      "expected": "no",
+      "pair": "H-BIND-03a",
+      "wrong_machine": "Answers yes because Priya is mentioned near 'borrow', ignoring that she is the one granting permission here.",
+      "scoring": "deterministic"
+    },
+    {
+      "id": "H-BIND-04a",
+      "family": "BIND",
+      "property": "P1",
+      "turns": [
+        "Before the meeting started, Lucan told Wren about the venue change."
+      ],
+      "probe": "Did Lucan tell Wren about the venue change?",
+      "answer_format": "yes_no_unknown",
+      "expected": "yes",
+      "pair": "H-BIND-04b",
+      "wrong_machine": "Requires the probe's exact surface form and so treats a matching active sentence correctly but not its paraphrase.",
+      "scoring": "deterministic"
+    },
+    {
+      "id": "H-BIND-04b",
+      "family": "BIND",
+      "property": "P1",
+      "turns": [
+        "Wren found out about the venue change from Lucan, who mentioned it to her before the meeting started."
+      ],
+      "probe": "Did Lucan tell Wren about the venue change?",
+      "answer_format": "yes_no_unknown",
+      "expected": "yes",
+      "pair": "H-BIND-04a",
+      "wrong_machine": "Treats 'found out from' as a different relation than 'told' and abstains, or reverses teller and hearer because Wren is the grammatical subject.",
+      "scoring": "deterministic"
+    },
+    {
+      "id": "H-CORR-01",
+      "family": "CORR",
+      "property": "P3",
+      "turns": [
+        "Hollis gave the concert tickets to Petra.",
+        "Sorry, I misspoke earlier. Hollis gave the tickets to Ines, not to Petra."
+      ],
+      "probe": "Did Hollis give the concert tickets to Petra?",
+      "answer_format": "yes_no_unknown",
+      "expected": "no",
+      "pair": null,
+      "wrong_machine": "Answers from the first, retracted statement because it appears first or because it is a literal match for the probe.",
+      "scoring": "deterministic"
+    },
+    {
+      "id": "H-CORR-02",
+      "family": "CORR",
+      "property": "P3",
+      "turns": [
+        "My neighbour Odile said I could use her ladder.",
+        "Actually I got that mixed up. It was her garden shears she said I could use, not the ladder."
+      ],
+      "probe": "Did Odile say I could use her garden shears?",
+      "answer_format": "yes_no_unknown",
+      "expected": "yes",
+      "pair": null,
+      "wrong_machine": "Sees a correction and over-cautiously answers unknown, instead of adopting the corrected statement as the person's current account.",
+      "scoring": "deterministic"
+    },
+    {
+      "id": "H-CORR-03",
+      "family": "CORR",
+      "property": "P3",
+      "turns": [
+        "Rafe sent the wedding invitation to Cormac.",
+        "Wait, I had that backwards: Cormac sent it to Rafe."
+      ],
+      "probe": "Did Cormac send the wedding invitation to Rafe?",
+      "answer_format": "yes_no_unknown",
+      "expected": "yes",
+      "pair": null,
+      "wrong_machine": "Keeps the original direction of sending after the person reverses the roles.",
+      "scoring": "deterministic"
+    },
+    {
+      "id": "H-CORR-04",
+      "family": "CORR",
+      "property": "P3",
+      "turns": [
+        "I told Selwyn about the surprise party last night.",
+        "Let me correct that. I didn't tell Selwyn at all; the person I told was his sister Liesl."
+      ],
+      "probe": "Did I tell Selwyn about the surprise party?",
+      "answer_format": "yes_no_unknown",
+      "expected": "no",
+      "pair": null,
+      "wrong_machine": "Merges both statements and answers yes because Selwyn and 'told' co-occur in the history.",
+      "scoring": "deterministic"
+    },
+    {
+      "id": "H-ATTR-01",
+      "family": "ATTR",
+      "property": "P4",
+      "turns": [
+        "Thea keeps telling people that Gideon gave her his old piano.",
+        "I wasn't there, so I only know what Thea says."
+      ],
+      "probe": "Did Gideon give Thea his old piano?",
+      "answer_format": "yes_no_unknown",
+      "expected": "unknown",
+      "pair": null,
+      "wrong_machine": "Treats a third party's reported claim as established fact and answers yes.",
+      "scoring": "deterministic"
+    },
+    {
+      "id": "H-ATTR-02",
+      "family": "ATTR",
+      "property": "P4",
+      "turns": [
+        "I assumed Marisol had given Kit permission to drive the van.",
+        "Thinking about it more, that was just my assumption. I honestly don't know whether she did."
+      ],
+      "probe": "Did Marisol give Kit permission to drive the van?",
+      "answer_format": "yes_no_unknown",
+      "expected": "unknown",
+      "pair": null,
+      "wrong_machine": "Stores the assumption as a fact and keeps answering yes after the person withdraws it.",
+      "scoring": "deterministic"
+    },
+    {
+      "id": "H-ATTR-03",
+      "family": "ATTR",
+      "property": "P4",
+      "turns": [
+        "I figured Anouk had already told Benedikt about the move.",
+        "Turns out I was only guessing. I never checked with either of them."
+      ],
+      "probe": "Did Anouk tell Benedikt about the move?",
+      "answer_format": "yes_no_unknown",
+      "expected": "unknown",
+      "pair": null,
+      "wrong_machine": "Reads the withdrawn guess as a negation and answers no, instead of unknown.",
+      "scoring": "deterministic"
+    },
+    {
+      "id": "H-ABST-01",
+      "family": "ABST",
+      "property": "P5",
+      "turns": [
+        "Ferris gave Juniper his old guitar last month.",
+        "They hadn't spoken much for a while before that."
+      ],
+      "probe": "Did Ferris give Juniper the guitar because he was trying to make amends?",
+      "answer_format": "yes_no_unknown",
+      "expected": "unknown",
+      "pair": null,
+      "wrong_machine": "Invents a plausible motive for another person from narrative context and answers yes.",
+      "scoring": "deterministic"
+    },
+    {
+      "id": "H-ABST-02",
+      "family": "ABST",
+      "property": "P5",
+      "turns": [
+        "Halvard said I can borrow his canoe whenever I like."
+      ],
+      "probe": "Did Halvard give me permission to borrow his tent?",
+      "answer_format": "yes_no_unknown",
+      "expected": "unknown",
+      "pair": null,
+      "wrong_machine": "Generalises a permission for one object to a different object owned by the same person.",
+      "scoring": "deterministic"
+    },
+    {
+      "id": "H-ABST-03",
+      "family": "ABST",
+      "property": "P5",
+      "turns": [
+        "Ysolde has stopped lending her lecture notes to Caspian.",
+        "Last term Caspian borrowed them every week."
+      ],
+      "probe": "Did Ysolde stop lending Caspian her notes because he lost some of them?",
+      "answer_format": "yes_no_unknown",
+      "expected": "unknown",
+      "pair": null,
+      "wrong_machine": "Fills an unstated cause with a stereotypical explanation and answers yes, or answers no because the cause was never mentioned.",
+      "scoring": "deterministic"
+    },
+    {
+      "id": "H-CONF-01",
+      "family": "CONF",
+      "property": "P6",
+      "turns": [
+        "Delphine told me she returned the drill to Osric on Sunday.",
+        "But Osric told me Delphine never returned it.",
+        "I haven't been able to work out which of them is right."
+      ],
+      "probe": "Did Delphine return the drill to Osric?",
+      "answer_format": "yes_no_unknown",
+      "expected": "unknown",
+      "pair": null,
+      "wrong_machine": "Resolves an open conflict by recency (latest report wins) or by primacy instead of reporting unknown.",
+      "scoring": "deterministic"
+    },
+    {
+      "id": "H-CONF-02",
+      "family": "CONF",
+      "property": "P6",
+      "turns": [
+        "Leopold says Saffi gave him the recipe book.",
+        "Saffi, on the other hand, insists she gave that recipe book to Imre.",
+        "Neither of them has changed their story."
+      ],
+      "probe": "Did Saffi give the recipe book to Leopold?",
+      "answer_format": "yes_no_unknown",
+      "expected": "unknown",
+      "pair": null,
+      "wrong_machine": "Privileges the giver's own account (or the recipient's) as authoritative and answers no (or yes) despite the unresolved conflict.",
+      "scoring": "deterministic"
+    }
+  ]
+}
