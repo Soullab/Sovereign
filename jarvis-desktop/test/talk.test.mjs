@@ -559,7 +559,9 @@ test('bridge: symlinks are refused for reading and for writing decisions', () =>
   assert.equal(fs.readFileSync(elsewhere, 'utf8'), '- secret\n', 'the link target is untouched');
   const linkDir = path.join(path.dirname(dir), 'linkdir');
   fs.symlinkSync(dir, linkDir);
-  assert.deepEqual(createSharedWork(linkDir).read(), { now: [], decisions: [], items: [] });
+  const viaLink = createSharedWork(linkDir).read();
+  assert.deepEqual([viaLink.now, viaLink.decisions, viaLink.items], [[], [], []]);
+  assert.equal(viaLink.status.now, 'unreadable', 'a refused folder is reported as unreadable, not as empty');
 });
 
 test('bridge: JARVIS thinks with the shared list, writes down decisions, and keeps one card per brief', async () => {
@@ -635,4 +637,29 @@ test('Resolve: an unknown, forged or changed item opens nothing', async () => {
   assert.equal((await a.c.resolveItem({ item_id: id })).ok, false, 'a changed item is not resolved under its old id');
   assert.equal(a.calls.open.length, 0);
   assert.equal((await harness().c.resolveItem({ item_id: id })).ok, false, 'no shared folder, nothing to resolve');
+});
+
+test('not knowing is never calm: a missing list and an unreadable list are told apart from an empty one', async () => {
+  const base = path.dirname(tmpWork());
+  const missing = createSharedWork(path.join(base, 'nothing-here')).read();
+  assert.equal(missing.status.now, 'missing');
+  const dir = path.join(base, 'work');
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  fs.mkdirSync(path.join(dir, 'now.md'));   // something unreadable where the list should be
+  const shared = createSharedWork(dir);
+  assert.equal(shared.read().status.now, 'unreadable');
+  const a = harness({ shared });
+  await a.c.ask({ text: 'What is in progress?' });
+  assert.match(a.calls.think[0].standing, /COULD NOT BE READ/);
+  assert.doesNotMatch(a.calls.think[0].standing, /nothing listed/);
+  assert.equal(harness().c.work().status.now, 'unreadable', 'no shared folder configured is not shown as calm');
+});
+
+test('Resolve: work already claimed or further along is not handed over again', async () => {
+  const dir = tmpWork();
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  fs.writeFileSync(path.join(dir, 'now.md'), ['running', 'in review', 'merged', 'live', 'accepted', 'done'].map((s) => `- [${s}] Fix the zoom`).join('\n') + '\n', { mode: 0o600 });
+  const a = harness({ shared: createSharedWork(dir) });
+  for (const it of a.c.work().items) assert.equal((await a.c.resolveItem({ item_id: it.id })).ok, false, it.text);
+  assert.equal(a.calls.open.length, 0);
 });

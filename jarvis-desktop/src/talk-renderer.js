@@ -28,7 +28,7 @@
     pending: null,     // Kelly's words while JARVIS is thinking about them
     lastCount: -1,
     loaded: false,
-    work: { now: [], decisions: [], items: [] },   // shared with JARVIS in Claude Code (read-only here)
+    work: { now: [], decisions: [], items: [], status: { now: 'unknown', decisions: 'unknown' } },   // shared with JARVIS in Claude Code (read-only here)
     resolved: new Set(),                          // item ids handed to Claude Code in this window
   };
 
@@ -47,7 +47,12 @@
   // The shared work list, kept by JARVIS in Claude Code. Each item once, with
   // its state (founder, 2026-12-06: "organize this better"). Read-only here.
   function workHtml() {
-    const w = T.work || { now: [], decisions: [], items: [] };
+    const w = T.work || { now: [], decisions: [], items: [], status: {} };
+    // Not knowing is never shown as calm (founder review, 2026-12-06).
+    if (w.status?.now === 'unknown') return '';   // still loading
+    if (w.status?.now === 'unreadable') {
+      return `<div class="callout bad talkWork">I can't read the shared work list right now, so I don't know what is in progress. This is not the same as nothing happening.</div>`;
+    }
     if (!w.now.length && !w.decisions.length) return '';
     // Resolve hands one item to JARVIS in Claude Code (founder, 2026-12-06).
     // Running and done items have nothing to resolve.
@@ -55,7 +60,11 @@
       const m = /^\[([a-z ]{2,20})\]\s*(.*)$/i.exec(it.text);
       const state = m ? m[1].toLowerCase().replace(/\s+/g, '-') : '';
       const label = m ? `<span class="workState ${esc(state)}">${esc(m[1])}</span> ${esc(m[2])}` : esc(it.text);
-      const canResolve = it.id && state !== 'running' && state !== 'done';
+      // Only work that has not started can be resolved. Each later stage is
+      // named exactly (founder review, 2026-12-06): in review is not merged,
+      // merged is not live, live is not accepted.
+      const STARTED = ['running', 'in-review', 'merged', 'live', 'accepted', 'done'];
+      const canResolve = it.id && !STARTED.includes(state);
       const action = !canResolve ? ''
         : T.resolved.has(it.id)
           ? '<span class="workSent">Opened in Claude Code: press Send there</span>'
@@ -154,9 +163,11 @@
       const w = await api.talk('work');
       if (w && Array.isArray(w.now) && Array.isArray(w.decisions)) {
         const items = Array.isArray(w.items) ? w.items.filter((it) => it && typeof it.id === 'string' && typeof it.text === 'string') : [];
-        T.work = { now: w.now.map(String), decisions: w.decisions.map(String), items };
+        const st = w.status && typeof w.status === 'object' ? w.status : {};
+        const ok = (v) => (['ok', 'missing', 'unreadable'].includes(v) ? v : 'unreadable');
+        T.work = { now: w.now.map(String), decisions: w.decisions.map(String), items, status: { now: ok(st.now), decisions: ok(st.decisions) } };
       }
-    } catch { /* keep what is shown */ }
+    } catch { T.work = { ...T.work, status: { now: 'unreadable', decisions: 'unreadable' } }; }
   }
 
   async function refreshAvailability() {

@@ -227,16 +227,23 @@ function createTalkController(deps) {
   function withSharedWork(standing) {
     if (!shared) return standing;
     let w;
-    try { w = shared.read(); } catch { return standing; }
+    try { w = shared.read(); } catch { w = null; }
     const parts = [String(standing || '')];
-    parts.push(`Work in progress, kept by JARVIS in Claude Code:\n${w.now.length ? w.now.map((x) => `- ${x}`).join('\n') : '(nothing listed)'}`);
-    parts.push(`Decisions Kelly made in conversation (NOT YET RECORDED in the project record):\n${w.decisions.length ? w.decisions.map((x) => `- ${x}`).join('\n') : '(none)'}`);
+    const say = (status, list, empty) => {
+      if (status === 'unreadable') return '(COULD NOT BE READ just now. Say plainly that you cannot see it; never say nothing is happening.)';
+      if (status === 'missing') return '(no list kept yet)';
+      return list.length ? list.map((x) => `- ${x}`).join('\n') : empty;
+    };
+    if (!w) w = { now: [], decisions: [], status: { now: 'unreadable', decisions: 'unreadable' } };
+    parts.push(`Work in progress, kept by JARVIS in Claude Code:\n${say(w.status?.now, w.now, '(nothing listed)')}`);
+    parts.push(`Decisions Kelly made in conversation (NOT YET RECORDED in the project record):\n${say(w.status?.decisions, w.decisions, '(none)')}`);
     return parts.filter(Boolean).join('\n\n');
   }
 
   function work() {
-    if (!shared) return { now: [], decisions: [], items: [] };
-    try { return shared.read(); } catch { return { now: [], decisions: [], items: [] }; }
+    const unread = { now: [], decisions: [], items: [], status: { now: 'unreadable', decisions: 'unreadable' } };
+    if (!shared) return unread;
+    try { return shared.read(); } catch { return unread; }
   }
 
   function briefUrl(brief) {
@@ -264,6 +271,10 @@ function createTalkController(deps) {
     const id = req && typeof req === 'object' ? req.item_id : null;
     const item = shared ? shared.findItem(id) : null;
     if (!item) return { ok: false, reason: 'That item has changed or is no longer on the list.' };
+    // Work already claimed or further along is never handed over twice.
+    if (/^\[(running|in review|merged|live|accepted|done)\]/i.test(item.text)) {
+      return { ok: false, reason: 'That work has already started, so it was not handed over again.' };
+    }
     const url = `${CLAUDE_CODE_NEW}?q=${encodeURIComponent(SHAPE.resolveMarkdown(item.text))}`;
     await openExternal(url);
     return { ok: true };

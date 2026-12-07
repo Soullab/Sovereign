@@ -41,20 +41,28 @@ function createSharedWork(dir = defaultDir()) {
     if ((st.mode & 0o077) !== 0) fs.chmodSync(dir, 0o700);
   }
 
+  // Returns { status, text }. "missing" means there is no list yet;
+  // "unreadable" means one exists (or should) but could not be read. Neither
+  // may ever be shown as an empty, calm list (founder review, 2026-12-06).
   function readText(name) {
-    if (!dirOk()) return '';
+    try {
+      const st = fs.lstatSync(dir);
+      if (st.isSymbolicLink() || !st.isDirectory()) return { status: 'unreadable', text: '' };
+    } catch (e) {
+      return { status: e && e.code === 'ENOENT' ? 'missing' : 'unreadable', text: '' };
+    }
     const file = path.join(dir, name);
     let fd;
     try {
       fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
       const st = fs.fstatSync(fd);
-      if (!st.isFile()) return '';
+      if (!st.isFile()) return { status: 'unreadable', text: '' };
       const len = Math.min(st.size, MAX_READ);
       const buf = Buffer.alloc(len);
       fs.readSync(fd, buf, 0, len, Math.max(0, st.size - len)); // the newest part if it is long
-      return buf.toString('utf8');
-    } catch {
-      return '';
+      return { status: 'ok', text: buf.toString('utf8') };
+    } catch (e) {
+      return { status: e && e.code === 'ENOENT' ? 'missing' : 'unreadable', text: '' };
     } finally {
       if (fd !== undefined) try { fs.closeSync(fd); } catch { /* ignore */ }
     }
@@ -75,10 +83,15 @@ function createSharedWork(dir = defaultDir()) {
   const idFor = (text) => `w${crypto.createHash('sha256').update(text).digest('hex').slice(0, 16)}`;
 
   function read() {
-    const nowText = readText(NOW);
-    const decText = readText(DECISIONS);
-    const now = items(nowText).slice(-40);
-    return { now, decisions: items(decText).slice(-40), items: now.map((text) => ({ id: idFor(text), text })) };
+    const n = readText(NOW);
+    const d = readText(DECISIONS);
+    const now = items(n.text).slice(-40);
+    return {
+      now,
+      decisions: items(d.text).slice(-40),
+      items: now.map((text) => ({ id: idFor(text), text })),
+      status: { now: n.status, decisions: d.status },
+    };
   }
 
   // The item as it stands in the list now, or null if it changed or is gone.
