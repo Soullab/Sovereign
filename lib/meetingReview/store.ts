@@ -308,14 +308,14 @@ export async function answerConsent(ctx: Ctx, purpose: string, action: string): 
 
 /**
  * Q3 + Q3.1, in one transaction with the revoke that caused it: the speaker's turns are
- * emptied and marked, every revision resting on them is emptied and quarantined (by lineage,
+ * emptied (words and the typed speaker label) and marked, every revision resting on them is emptied and quarantined (by lineage,
  * not by wording), and every item whose current or accepted revision went is quarantined.
  */
 export async function applyWithdrawal(tx: Queryable, encounterId: string, speakerId: string, plan: policy.WithdrawalPlan): Promise<void> {
   if (plan.turnIds.length > 0) {
     await tx.query(
       `UPDATE transcript_turns
-          SET text = NULL, text_enc = NULL, text_enc_meta = NULL,
+          SET text = NULL, text_enc = NULL, text_enc_meta = NULL, speaker = NULL,
               withdrawn_at = clock_timestamp(), withdrawn_by_participant_id = $3
         WHERE encounter_id = $1 AND id = ANY($2::uuid[]) AND withdrawn_at IS NULL`,
       [encounterId, plan.turnIds, speakerId],

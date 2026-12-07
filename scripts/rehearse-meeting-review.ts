@@ -177,8 +177,8 @@ async function main() {
   const withdraw = await change(bram, (c) => store.answerConsent(c, 'retain_transcript', 'revoke'));
   check('the withdrawal names his line and the paraphrase', withdraw.ok
     && JSON.stringify((withdraw.value as { withdrawn: unknown }).withdrawn) === JSON.stringify({ turnIds: [ids[1]], revisionIds: [(await q.query(`SELECT id FROM encounter_contribution_revisions WHERE contribution_id = $1`, [paraId])).rows[0].id], contributionIds: [paraId] }), withdraw);
-  const t2 = (await q.query(`SELECT text, text_enc, withdrawn_at FROM transcript_turns WHERE id = $1`, [ids[1]])).rows[0];
-  check('his line is empty in the database and marked withdrawn', t2.text === null && t2.text_enc === null && t2.withdrawn_at !== null);
+  const t2 = (await q.query(`SELECT text, text_enc, speaker, withdrawn_at FROM transcript_turns WHERE id = $1`, [ids[1]])).rows[0];
+  check('his line is empty in the database, typed name included, and marked withdrawn', t2.text === null && t2.text_enc === null && t2.speaker === null && t2.withdrawn_at !== null);
   const r1 = (await q.query(`SELECT body_enc, quarantined_at FROM encounter_contribution_revisions WHERE contribution_id = $1`, [paraId])).rows[0];
   check('the paraphrased decision is emptied and quarantined, although it quotes nothing', r1.body_enc === null && r1.quarantined_at !== null);
   for (const p of [ada, cleo, dov]) {
@@ -189,6 +189,9 @@ async function main() {
       && !json.includes('narrated section') && !json.includes('audio chapter'));
   }
   check('the commitment that never rested on Bram stands', (await viewOk(cleo)).contributions.find((x) => x.id === commId)?.status === 'accepted');
+  const esmeAfterBram = await view(esme);
+  check('Esme’s review access still stands (it rests on approvals, not on Bram’s words), and shows none of his words',
+    esmeAfterBram.ok && !JSON.stringify(esmeAfterBram.value).includes('audio chapter') && !JSON.stringify(esmeAfterBram.value).includes('narrated section'));
   check('Bram cannot take his words back for this meeting', !(await change(bram, (c) => store.answerConsent(c, 'retain_transcript', 'grant'))).ok);
 
   step('11', 'Cleo writes the decision again in her own words');
@@ -382,10 +385,14 @@ async function main() {
     const n = (await q.query(g9.sql)).rows[0].n;
     check(`${g9.id} still passes after the account closes`, n === 0, n);
   }
-  // Reported, not fixed here: the speaker LABEL the importer typed, and revisions she authored.
+  // Awaiting a founder ruling (collective vs personal): revisions she authored that stand accepted.
   const labels = await q.query(`SELECT count(*)::int AS n FROM transcript_turns WHERE id = ANY($1::uuid[]) AND speaker IS NOT NULL`, [[ids[2], ids2[1]]]);
+  check('her withdrawn lines no longer carry the name the importer typed', labels.rows[0].n === 0, labels.rows[0]);
+  const esmeAfterCleo = await view(esme);
+  check('week one: Esme’s access, which Cleo approved, still stands (current rule), and shows none of Cleo’s words',
+    esmeAfterCleo.ok && !JSON.stringify(esmeAfterCleo.value).includes('first reader circle') && !JSON.stringify(esmeAfterCleo.value).includes('"Cleo"'));
   const authored = await q.query(`SELECT count(*)::int AS n FROM encounter_contribution_revisions WHERE authored_by_participant_id = ANY($1::uuid[]) AND body_enc IS NOT NULL`, [[pid.Cleo, pid2.Cleo]]);
-  console.log(`   ℹ residual (reported): withdrawn lines still carrying the typed speaker label: ${labels.rows[0].n}; readable revisions she authored: ${authored.rows[0].n}`);
+  console.log(`   ℹ awaiting the founder's ruling on collective vs personal: readable revisions she authored that others accepted: ${authored.rows[0].n}`);
   client.release();
   await pool.end();
 

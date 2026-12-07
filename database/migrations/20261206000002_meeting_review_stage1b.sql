@@ -67,7 +67,7 @@ ALTER TABLE encounter_transcripts ADD CONSTRAINT encounter_transcripts_importer_
   FOREIGN KEY (encounter_id, imported_by_participant_id)
   REFERENCES encounter_participants (encounter_id, id) ON DELETE RESTRICT;
 
--- ── A speaker's withdrawn turn: the row stays, its words do not (Q3) ─────────
+-- ── A speaker's withdrawn turn: the row stays, its words and typed label do not (Q3) ─
 ALTER TABLE transcript_turns
   ADD COLUMN IF NOT EXISTS withdrawn_at TIMESTAMPTZ NULL,
   ADD COLUMN IF NOT EXISTS withdrawn_by_participant_id UUID NULL;
@@ -78,7 +78,8 @@ ALTER TABLE transcript_turns ADD CONSTRAINT transcript_turns_withdrawn_by_fk
 ALTER TABLE transcript_turns DROP CONSTRAINT IF EXISTS transcript_turns_withdrawn_is_empty;
 ALTER TABLE transcript_turns ADD CONSTRAINT transcript_turns_withdrawn_is_empty
   CHECK (withdrawn_at IS NULL
-         OR (text IS NULL AND text_enc IS NULL AND text_enc_meta IS NULL AND withdrawn_by_participant_id IS NOT NULL));
+         OR (text IS NULL AND text_enc IS NULL AND text_enc_meta IS NULL AND speaker IS NULL
+             AND withdrawn_by_participant_id IS NOT NULL));
 
 -- ── Speaker attribution: append-only, every correction visible ───────────────
 CREATE TABLE IF NOT EXISTS transcript_turn_attributions (

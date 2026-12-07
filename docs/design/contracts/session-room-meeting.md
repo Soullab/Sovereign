@@ -30,29 +30,27 @@ experiential_debt: >-
 screenshot_desktop: docs/design/contracts/screenshots/session-room-meeting-desktop.png
 screenshot_mobile: docs/design/contracts/screenshots/session-room-meeting-mobile.png
 experience_verification: >
-  Walked 2026-12-06 on branch feature/meeting-review-stage1b-20261206, in the
-  in-app browser against a local `next dev --webpack` render (1280×900 and
-  390×844), backed by a throwaway Postgres holding only the schema and invented
-  rehearsal data. Signed in as a synthetic participant. Observed on the page:
-  first arrival offers only "Take part in this review"; "Bring a meeting" turns
-  pasted lines into a record each line of which reads "only you see this yet";
-  speaker names are matched to people by hand; saying yes to "Keep my words"
-  shares only that person's line; "That's me" confirms; a line chosen in the
-  record becomes a proposed commitment, which "We decided this" records with the
-  accepter's name; "Withdraw my words" (with its plain confirmation) replaces the
-  line with "Withdrawn by the speaker" and sets the commitment aside, offering
-  "Write it in my own words". The richer end state in the screenshots was
-  produced by scripts/rehearse-meeting-review.ts (62 checks passed, including
-  six gate negative controls). Not observed: any real member, any real meeting,
-  a phone, or a second person acting at the same time in the browser.
-  S2a additions (2026-12-07, founder ruling decision 6): "How this review works"
-  disclosure, "Our intention", "Since we last met", "Delete" on one's own notes,
-  and account closing withdrawing the person from every meeting. These were
-  verified by scripts/rehearse-meeting-review.ts on a disposable local database
-  (98 checks, steps 16-19, gate section 9 at 0 before and after an account
-  closes). The disclosure copy was reviewed line by line against the code. The
-  additions have NOT yet been walked in a browser; the screenshots above predate
-  them.
+  Walked again 2026-12-07 on the S2a head of feature/meeting-review-stage1b-20261206,
+  in the in-app browser against a local `next dev --webpack` render (1280×900;
+  the screenshots are full-page captures at 1280 wide and at 390×844), backed by
+  a disposable Postgres holding only the schema and invented rehearsal data. The
+  state is the one scripts/rehearse-meeting-review.ts leaves behind (100 checks
+  passed): a second meeting of the same Co-Lab after one fictional member closed
+  their account. Signed in as fictional Ada. Observed on the page: "How this
+  review works" opens to five plain lines; "Since we last met" carries the
+  previous meeting's accepted decision and its open question; "Add an
+  intention" saves and shows "Set by Ada"; a note is kept, "Delete" asks once
+  ("This removes the note from the meeting.") and "Delete note" removes it,
+  with "Note deleted." shown; the closed account appears as "A former
+  participant", its line reads "Withdrawn by the speaker", the decision resting
+  on it is set aside with "Write it in my own words", and the commitment that
+  member alone had accepted is back to a proposal with "We decided this". The
+  first walk (2026-12-06) observed arrival, bringing a meeting in, matching
+  speakers, "Keep my words", "That's me", accepting, and withdrawing. Not
+  observed: any real member, any real meeting, a real phone (the mobile capture
+  is emulated), or a second person acting at the same time in the browser. The
+  walk used a member with an active practice: the Studio shell sends a member
+  without one to Studio setup before the meeting page renders.
 
 # ── Governing law ───────────────────────────────────────────────────────────
 principles:
