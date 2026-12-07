@@ -134,6 +134,8 @@ DEFEATS = [
   "UPDATE studio_team_members SET role='admin' WHERE member_id=(SELECT id FROM members WHERE username='Pat') AND team_id=(SELECT id FROM studio_teams WHERE name='Soullab Founding Circle');", 1, "Unexpected or NULL membership role"),
  ("D22 a plain member sits in the admin workspace (the stranded-in-the-commons case)",
   "INSERT INTO studio_team_members(team_id,member_id,role) " + PAT % ("member","Team Soullab") + ";", 1, "other than the declared owner(s) is in the admin workspace"),
+ ("D22b a declared founding-team member holding a non-member role in the admin workspace",
+  "INSERT INTO members(username) VALUES ('wbp'); INSERT INTO studio_team_members(team_id,member_id,role) SELECT t.id,m.id,'owner' FROM studio_teams t, members m WHERE t.name='Team Soullab' AND m.username='wbp';", 1, "other than the declared owner(s) is in the admin workspace"),
  ("D23 a non-principal owns the admin workspace",
   "INSERT INTO studio_team_members(team_id,member_id,role) " + PAT % ("owner","Team Soullab") + ";", 1, "other than the declared owner(s) is in the admin workspace"),
  ("D24 a DM thread hangs off a legacy anchor", "INSERT INTO team_dm_threads(team_id) SELECT id FROM studio_teams WHERE name LIKE '%Old A%';", 1, "DM thread(s) hang off a legacy anchor"),
@@ -180,6 +182,8 @@ DEFEATS = [
 ]
 # Positive fixtures: must still PASS (the gate must not fail for the wrong reason)
 POSITIVES = [
+ ("P4 a declared founding-team member sits in the admin workspace as a plain member (founder ruling 2026-12-07)",
+  "INSERT INTO studio_team_members(team_id,member_id,role) SELECT t.id,m.id,'member' FROM studio_teams t, members m WHERE t.name='Team Soullab' AND m.username='Jondi';"),
  ("P1 an active team renamed with only the name marker is NOT hidden as legacy (AND-form)",
   "UPDATE studio_teams SET name='[Legacy 2026-10-21] looks old' WHERE name='Soullab Founding Circle';"),
  ("P3 a new tester who owns their own Co-Lab (the sanctioned onboarding shape) must NOT block the gate",
