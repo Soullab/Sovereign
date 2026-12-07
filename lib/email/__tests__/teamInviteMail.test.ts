@@ -564,3 +564,25 @@ describe('SmtpProvider purpose allowlist', () => {
     expect(sendMail).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('recipient-side classifier — never demotes our own or the relay\'s refusal', () => {
+  it.each([
+    '550 5.7.1 Recipient address rejected: Access denied',
+    '554 Recipient address rejected: restricted',
+    '550 Recipient address rejected: account suspended',
+    '550 Recipient address rejected: sending disabled',
+    '452 Recipient address rejected: daily limit exceeded',
+    '550 Recipient address rejected: policy violation',
+    'server rejected 1 recipient(s)',
+  ])('"%s" is NOT treated as a bad address', (message) => {
+    expect(isRecipientSideSmtpRejection({ message })).toBe(false);
+  });
+
+  it.each([
+    '550 5.1.1 Recipient address rejected: User unknown',
+    '550 5.1.2 Recipient address rejected: Domain not found',
+    '550 5.1.1 <x>: no such user here',
+  ])('"%s" IS a bad address', (message) => {
+    expect(isRecipientSideSmtpRejection({ message })).toBe(true);
+  });
+});

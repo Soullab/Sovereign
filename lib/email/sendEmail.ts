@@ -547,7 +547,11 @@ export async function sendEmail(opts: SendEmailOptions): Promise<SendEmailResult
       // Co-Lab invitations only: the recipient's own server rejecting the address is a per-recipient
       // failure, never a sender-config / transport-wide one (which would page "email transport down").
       const { kind, name, message } =
-        isTeamInvite && isRecipientSideSmtpRejection(outcome.rawError)
+        // Only demote a generic provider_error/provider_config. A quota, auth or
+        // throttling classification is never relabelled as a bad address.
+        isTeamInvite &&
+        (generic.kind === 'provider_error' || generic.kind === 'provider_config') &&
+        isRecipientSideSmtpRejection(outcome.rawError)
           ? { ...generic, kind: 'invalid_recipient' as SendFailureKind }
           : generic;
       // `providerCode` is the vendor's raw name, kept verbatim for operators;

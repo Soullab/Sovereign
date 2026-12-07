@@ -13,10 +13,10 @@
  */
 
 const SENDER_OR_TRANSPORT_SIDE =
-  /\b(sender|from address|from field|authenticat\w*|relay\w*|not authorized|unauthorized|spam|blocked|blacklist\w*|quota|rate|throttl\w*|too many|credentials|login)\b/;
+  /\b(sender|from address|from field|authenticat\w*|relay\w*|not authorized|unauthorized|spam|blocked|blacklist\w*|quota|rate|throttl\w*|too many|credentials|login|access denied|denied|restricted|suspended|disabled|limit\w*|exceeded|policy)\b/;
 
 const RECIPIENT_SIDE =
-  /(recipient|user unknown|unknown user|no such user|mailbox (unavailable|not found|unknown|does not exist)|invalid mailbox|address rejected|domain not found|host not found|does not exist|undeliverable)/;
+  /(recipient address rejected|recipient (unknown|not found)|unknown recipient|user unknown|unknown user|no such user|mailbox (unavailable|not found|unknown|does not exist)|invalid mailbox|domain not found|host not found|address does not exist|user does not exist|undeliverable)/;
 
 export function isRecipientSideSmtpRejection(rawError: unknown): boolean {
   const e = (rawError ?? {}) as { code?: unknown; message?: unknown; response?: unknown };

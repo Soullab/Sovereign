@@ -87,6 +87,10 @@ beforeEach(() => {
       members.push({ team: String(params0()[0]), member: String(params0()[1]), role: String(params0()[2]) });
       return { rows: [], rowCount: 1 };
     }
+    if (/SELECT role FROM studio_team_members WHERE team_id = \$1 AND member_id = \$2/i.test(t)) {
+      const [teamId, who] = params0();
+      return { rows: teamId === TEAM && who === ADMIN_OF_TEAM && inviterStillAdmin ? [{ role: 'admin' }] : [] };
+    }
     if (/SELECT 1 FROM studio_team_members/i.test(t)) return { rows: members.length ? [{ x: 1 }] : [] };
     if (/UPDATE team_invites SET accepted_at/i.test(t)) {
       if (invite && !deleted && !invite.accepted_at) { invite.accepted_at = new Date().toISOString(); return { rows: [{ id: invite.id }] }; }
@@ -203,7 +207,9 @@ describe('accepting is one atomic step', () => {
     const res = await ACCEPT(call('POST'), params('tok-1'));
     expect(res.status).toBe(403);
     expect((await res.json()).error).toMatch(/can no longer invite people to this Co-Lab/);
-    expect(mockCanInvite).toHaveBeenCalledWith(TEAM, ADMIN_OF_TEAM);
+    // Read on the transaction's own connection, not via the pool helper.
+    expect(wrote(/SELECT role FROM studio_team_members WHERE team_id = \$1 AND member_id = \$2/)).toBe(true);
+    expect(mockCanInvite).not.toHaveBeenCalled();
     expect(members).toHaveLength(0);
     expect(invite!.accepted_at).toBeNull();
   });

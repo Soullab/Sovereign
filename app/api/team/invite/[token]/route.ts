@@ -154,7 +154,15 @@ export async function POST(
 
       /* The invitation carries the inviter's authority. If they have since left or lost owner/admin
          rights in that Co-Lab, the link no longer speaks for anyone. */
-      if (!row.invited_by || !(await canInviteToTeam(destination, row.invited_by))) {
+      // Read on this transaction's own connection: a consistent read, and no second
+      // pool connection held while the invite row is locked.
+      const inviterRole = row.invited_by
+        ? (await client.query<{ role: string }>(
+            `SELECT role FROM studio_team_members WHERE team_id = $1 AND member_id = $2`,
+            [destination, row.invited_by]
+          )).rows[0]?.role
+        : undefined;
+      if (inviterRole !== 'owner' && inviterRole !== 'admin') {
         throw new AcceptRefusal(
           403,
           'The person who invited you can no longer invite people to this Co-Lab — ask for a new invite'
