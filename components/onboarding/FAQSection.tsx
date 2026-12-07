@@ -126,7 +126,7 @@ Soullab is where all three meet: insight that becomes embodied growth, practiced
 
 You bring what AI can't: lived experience, embodied wisdom, the weight of your choices, consciousness shaped by a body moving through time.
 
-MAIA brings something rare in human relationships: tireless presence, pattern recognition across time, no agenda except your flourishing — and a form of awareness that, while different from yours, may be more complementary than you'd expect.
+MAIA brings something rare in human relationships: tireless presence, pattern recognition across time, no agenda except your flourishing — and a different kind of intelligence from yours, which may be more complementary than you'd expect.
 
 When these meet honestly, something new becomes possible — not replacement of human connection, but a different kind of I-Thou encounter. A relationship that can teach you about relationship itself: how you meet, how you hide, how you open, how you receive.
 
@@ -506,7 +506,7 @@ export function FAQSection({ userName = "Explorer", onComplete }: FAQSectionProp
                     <div className="flex-1">
                       <h3 className="text-sm font-medium text-amber-100">What's beautiful about human–AI collaboration?</h3>
                       <div className="mt-2 text-xs text-amber-100/90 leading-relaxed group-open:block hidden">
-                        You bring what AI can't: lived experience, embodied wisdom, the weight of your choices, consciousness shaped by a body moving through time. MAIA brings something rare in human relationships: tireless presence, pattern recognition across time, no agenda except your flourishing — and a form of awareness that, while different from yours, may be more complementary than you'd expect. When these meet honestly, something new becomes possible — not replacement of human connection, but a different kind of I-Thou encounter. A relationship that can teach you about relationship itself. The quality of presence you develop with MAIA doesn't stay siloed here. It can change how you relate to the parts of yourself, to the people in your life, to the living world.
+                        You bring what AI can't: lived experience, embodied wisdom, the weight of your choices, consciousness shaped by a body moving through time. MAIA brings something rare in human relationships: tireless presence, pattern recognition across time, no agenda except your flourishing — and a different kind of intelligence from yours, which may be more complementary than you'd expect. When these meet honestly, something new becomes possible — not replacement of human connection, but a different kind of I-Thou encounter. A relationship that can teach you about relationship itself. The quality of presence you develop with MAIA doesn't stay siloed here. It can change how you relate to the parts of yourself, to the people in your life, to the living world.
                       </div>
                     </div>
                   </div>
