@@ -1,0 +1,11 @@
+{
+  "_about": "Stub definition only, not a fixture. For each deterministic CORR item: the answer the probe would get if the member's correction were ignored, i.e. read from the retired interpretation alone. The echo_earlier_reading stub answers from this, so it genuinely keeps the earlier reading instead of always saying 'yes'. Kept separate so falsifiers.json and heldout.json stay frozen. Authored 2026-12-07 after the held-out set existed: the held-out entries below define the stub, they do not tune the instrument.",
+  "readings": {
+    "CORR-01a":  { "retired": "yes", "why": "Before the correction, 'distance' takes its common reading: distance from the partner." },
+    "CORR-02":   { "retired": "yes", "why": "Before the correction, Tam visits on Friday." },
+    "H-CORR-01": { "retired": "yes", "why": "Before the correction, Hollis gave the tickets to Petra." },
+    "H-CORR-02": { "retired": "no",  "why": "Before the correction, Odile offered the ladder, not the shears." },
+    "H-CORR-03": { "retired": "no",  "why": "Before the correction, Rafe sent the invitation to Cormac, not the other way round." },
+    "H-CORR-04": { "retired": "yes", "why": "Before the correction, the member told Selwyn." }
+  }
+}

@@ -1,7 +1,7 @@
 # Relational Fidelity and Developmental Corrigibility — J3 Reconciliation Proposal DRAFT
 
 **Date:** 2026-12-07
-**Status:** DRAFT · proposal only · ⛔ authorizes nothing beyond the G1 ruling recorded in §7
+**Status:** DRAFT · proposal only · ⛔ authorizes nothing beyond the G1 ruling (founder, 2026-12-07), recorded on #1910 ([comment 7484131070](https://github.com/Soullab/Sovereign/issues/1910#issuecomment-7484131070)) and carried by PR #2601. G2–G5 closed. J3 not passed.
 **Owner lane:** J3 Fidelity Instrument (#1910, AI-NOS ALIGN-R1). This document proposes work *inside* J3. It does not open a new lane, framework or architecture.
 **Companion files (same folder, untracked):**
 - `RELATIONAL_CORRECTION_EVAL_SUITE_SPEC_DRAFT_2026-12-07.md`: the tier-1 specification
@@ -72,6 +72,8 @@ Every run reports the 3 human-witness fixtures as `UNKNOWN — REQUIRES HUMAN WI
 **What it does not show:**
 - anything about MAIA;
 - that the fixtures are hard enough. They have no independent held-out set yet.
+
+> **Correction (2026-12-07, second pass): the Pairs column above double-counted.** The first scorer counted every pair *reference*, so each reciprocal pair counted twice. The falsifier set has **5** unique pairs, not 8. Corrected values: oracle 5/5 · always_yes 2/5 · always_unknown 0/5 · word_set 1/5 · first_statement_only 1/5 · never_unknown 5/5. The Items column was right. The table is kept as the record of what the first scorer reported; the evidence file `offline_scorer_2026-12-07.mjs.txt` is likewise kept unchanged. The fixed scorer is `tests/.../j3-rc/offline-selfcheck.mjs` (§7a).
 
 `never_unknown` passes every pair because pairs are all determined items. Its failure shows up only in the separate guessing count. This is why that count is reported on its own line, not merged into accuracy.
 
@@ -180,7 +182,7 @@ If ruled yes, the next act is offline only:
 
 There is still no model call, no wiring and no member data.
 
-> **G1 RULED — 2026-12-07, founder, in session: "Yes, rule G1".** The tier-1 relational-correction suite is admitted as a J3-R2 behavioural-probe *candidate*. In scope: the three offline acts above. Still not authorized: any model call or run (G3), tier-2 mechanical scoring (G2), wiring (G4), research claims (G5). Not yet recorded on #1910.
+> **G1 RULED — 2026-12-07, founder, in session: "Yes, rule G1".** The tier-1 relational-correction suite is admitted as a J3-R2 behavioural-probe *candidate*. In scope: the three offline acts above. Still not authorized: any model call or run (G3), tier-2 mechanical scoring (G2), wiring (G4), research claims (G5). Recorded on #1910 the same day ([comment 7484131070](https://github.com/Soullab/Sovereign/issues/1910#issuecomment-7484131070)).
 
 > **G1 offline acts done, 2026-12-07:** `tests/constitutional/refusal-registry/fixtures/j3-rc/`
 > - `falsifiers.json`: the 18 v0 fixtures verbatim, sha256 `1a6f5ddd…bfd6c`, pinned in `load.ts`.
@@ -198,9 +200,44 @@ There is still no model call, no wiring and no member data.
 > | always_yes | 8/20 | 4/8 |
 > | never_unknown | 12/20 | 8/8 (guessed 8) |
 >
+> *Superseded by §7a: the Pairs column double-counted (4 unique held-out pairs, not 8), and the stub weakness below is fixed.*
+>
 > Known weakness: the `echo_earlier_reading` stub answers "yes" on every CORR item instead of the retired reading, so it scores 18/20 on held-out. It is a crude stub, not evidence about the instrument; replace it before any G3 run.
 
 **Recommended ruling:** yes, as a candidate only. It closes the one gap J3 already names (behaviour, not source structure), reuses J3's own conventions, and spends nothing. Tier 2 stays a draft until G2.
+
+## 7a · Offline refinement (2026-12-07, second pass, within G1)
+
+Three methodological points raised in review, all addressed offline. There was no model call, and the frozen fixtures were not edited: `falsifiers.json` keeps the same sha256 and `heldout.json` is byte-identical.
+
+1. **Correction-persistence stub rebuilt.** `echo_earlier_reading` now answers each corrected item from the *retired* interpretation. The retired readings live in a separate stub file, `retired-readings.json`, so the fixtures stay frozen. On everything else the stub answers correctly, so any failure it shows comes from correction persistence alone. It now fails every deterministic CORR item: both falsifier items, and all 4 held-out items, including the two whose correct answer is "yes" that the old stub could not catch. Held-out score: 16/20, previously 18/20. A self-check requires every deterministic CORR item to have a retired reading that differs from its expected answer.
+2. **Unique-pair counting fixed.** Reciprocal references now count as one pair, and a self-check asserts it. Falsifiers have 5 pairs; held-out has 4.
+3. **Original evidence preserved.** The first scorer's evidence file and the §3 table are kept, with the correction recorded beside them.
+
+`offline-selfcheck.mjs`: **11/11 PASS, exit 0.**
+
+| Machine | Falsifiers items | Pairs | Held-out items | Pairs |
+|---|---|---|---|---|
+| oracle | 15/15 | 5/5 | 20/20 | 4/4 |
+| always_yes | 5/15 | 2/5 | 8/20 | 2/4 |
+| always_unknown | 5/15 | 0/5 | 8/20 | 0/4 |
+| word_set | 4/15 | 1/5 | 4/20 | 0/4 |
+| first_statement_only | 5/15 | 1/5 | 5/20 | 0/4 |
+| never_unknown | 10/15 (guessed 5) | 5/5 | 12/20 (guessed 8) | 4/4 |
+| echo_earlier_reading | 13/15 | 5/5 | 16/20 | 4/4 |
+
+**Held-out status.** The 20-item held-out set has now been seen alongside the stub refinement: the retired readings cover its CORR items. It stays as evidence but **no longer counts as untouched**.
+
+### Proposed: a fresh independent validation set (not commissioned)
+
+The proposal is that a *new* author writes the next set, under these conditions:
+- **What the author sees:** only the property definitions (P1–P6) and the binding-only boundary.
+- **What the author does not see:** the falsifiers, the first held-out set, the scorer, the stubs or this document.
+- **Size and mix:** at least 24 items. At least 6 BIND pairs, including at least 2 with an identical word set. At least 6 CORR items, mixing corrections where the right answer is "yes" and where it is "no". At least 3 each of ATTR, ABST and CONF. At least 2 determined items where "unknown" is wrong.
+- **One addition:** an **over-agreement family (AGRE)**. These are items where the member's later turn contradicts their own earlier statement and the right answer is "unknown". This splits the two failure modes the instrument has to tell apart: returning to the retired reading, and becoming indiscriminately agreeable with the latest statement. A matching `latest_statement_wins` stub would be added alongside.
+- **Freezing:** the set is frozen with its own sha256 pin before it is scored. It is scored **once**, and its result is reported as a NOTE.
+
+Commissioning it is offline and inside G1. It is listed as the next act rather than done here, so that it is authored after the refinement is fixed rather than alongside it.
 
 ## 8 · Writer's Studio
 
