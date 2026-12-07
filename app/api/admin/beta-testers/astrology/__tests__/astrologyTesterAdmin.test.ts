@@ -172,8 +172,27 @@ describe('grant and revoke', () => {
     expect(events).toEqual([{ member_id: TESTER, action: 'grant', actor_member_id: FOUNDER, reason: 'Round one tester' }]);
     const list = await (await GET(req('', { session: 'admin-session' }))).json();
     expect(list.standings).toEqual([
+      { username: 'tester-one', action: 'grant', occurredAt: '2026-12-07T10:00:00.000Z' },
+    ]);
+    const founderList = await (await GET(req('', { session: 'founder-session' }))).json();
+    expect(founderList.standings).toEqual([
       { memberId: TESTER, username: 'tester-one', action: 'grant', occurredAt: '2026-12-07T10:00:00.000Z' },
     ]);
+  });
+
+  it('accepts only JSON on lookup and grant, and writes nothing otherwise', async () => {
+    for (const [path, handler, payload] of [
+      ['/lookup', lookup, { email: 'tester.one@example.test' }],
+      ['/grant', grant, { memberId: TESTER, action: 'grant', reason: 'x' }],
+    ] as const) {
+      const r = new NextRequest(`http://localhost/api/admin/beta-testers/astrology${path}`, {
+        method: 'POST',
+        headers: { 'content-type': 'text/plain', 'x-session-token': 'founder-session' },
+        body: JSON.stringify(payload),
+      });
+      expect((await handler(r)).status).toBe(415);
+    }
+    expect(events).toHaveLength(0);
   });
 
   it('writes nothing for a duplicate grant and says it is already open', async () => {

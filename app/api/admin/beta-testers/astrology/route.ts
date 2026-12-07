@@ -18,10 +18,12 @@ export async function GET(req: NextRequest) {
   if (!gate.ok) return gate.response;
   try {
     const standings = await listProTesterStandings();
+    const canManage = gate.founderMemberId !== null;
     return NextResponse.json({
-      canManage: gate.founderMemberId !== null,
+      canManage,
+      // Member ids go only to the founder, who needs them to close access.
       standings: standings.map((s) => ({
-        memberId: s.memberId,
+        ...(canManage ? { memberId: s.memberId } : {}),
         username: s.username,
         action: s.action,
         occurredAt: s.occurredAt,

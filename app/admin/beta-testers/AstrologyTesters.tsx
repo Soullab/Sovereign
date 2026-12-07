@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { adminFetch } from '@/lib/admin/adminFetch';
 
-type Standing = { memberId: string; username: string | null; action: 'grant' | 'revoke'; occurredAt: string };
+type Standing = { memberId?: string; username: string | null; action: 'grant' | 'revoke'; occurredAt: string };
 type Match = { memberId: string; username: string | null };
 
 function when(value: string): string {
@@ -128,7 +128,7 @@ export default function AstrologyTesters() {
               </thead>
               <tbody className="divide-y divide-slate-800/80">
                 {standings.map((s) => (
-                  <tr key={s.memberId} className="align-top">
+                  <tr key={`${s.username ?? ''}-${s.occurredAt}`} className="align-top">
                     <td className="px-3 py-3 text-slate-200">{s.username ? `@${s.username}` : 'No username'}</td>
                     <td className="px-3 py-3">
                       <span className={s.action === 'grant' ? 'text-emerald-300' : 'text-slate-400'}>
@@ -138,7 +138,7 @@ export default function AstrologyTesters() {
                     <td className="px-3 py-3 text-slate-400">{when(s.occurredAt)}</td>
                     {canManage && (
                       <td className="px-3 py-3">
-                        {s.action === 'grant' &&
+                        {s.action === 'grant' && s.memberId &&
                           (closing === s.memberId ? (
                             <div className="space-y-2">
                               <p className="text-sm text-slate-300">
@@ -156,7 +156,7 @@ export default function AstrologyTesters() {
                                 <button
                                   type="button"
                                   disabled={busy || closeReason.trim().length === 0}
-                                  onClick={() => write(s.memberId, 'revoke', closeReason)}
+                                  onClick={() => s.memberId && write(s.memberId, 'revoke', closeReason)}
                                   className={BUTTON}
                                 >
                                   Yes, close access
@@ -179,7 +179,7 @@ export default function AstrologyTesters() {
                               type="button"
                               disabled={busy}
                               onClick={() => {
-                                setClosing(s.memberId);
+                                setClosing(s.memberId ?? null);
                                 setCloseReason('');
                               }}
                               className={BUTTON}

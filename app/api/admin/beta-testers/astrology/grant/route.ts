@@ -19,6 +19,10 @@ const MAX_REASON = 500;
 export async function POST(req: NextRequest) {
   const gate = await requireProFounder(req);
   if (!gate.ok) return gate.response;
+  if (!(req.headers.get('content-type') ?? '').toLowerCase().startsWith('application/json')) {
+    // JSON only: a cross-site form or text/plain post cannot reach this route without a CORS preflight.
+    return NextResponse.json({ error: 'JSON required' }, { status: 415 });
+  }
 
   let body: any;
   try {
