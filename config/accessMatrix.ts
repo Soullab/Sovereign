@@ -737,6 +737,7 @@ export const ACCESS_RULES: AccessRule[] = [
   { regex: /^\/api\/commons\/contributions\/[^/]+\/review$/, minTier: 'pro', rolesAnyOf: ['curator', 'steward', 'admin'], notes: 'Review action' },
 
   // Sovereign API - all open to authenticated users (tier check temporarily disabled)
+  { exact: '/api/sovereignty/delete-my-memory', minTier: 'free', notes: 'Delete my memory (POST); member from verified session only, a differing body userId is refused; success only when the deletion is confirmed. Mapped explicitly rather than relying on the /api/sovereign prefix below' },
   { prefix: '/api/sovereign', minTier: 'free', notes: 'Sovereign features' },
 
   /* WRITER'S STUDIO EDITORIAL CORRIDOR — containment, not authorization design.

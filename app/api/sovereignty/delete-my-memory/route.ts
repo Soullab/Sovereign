@@ -2,73 +2,96 @@ export const dynamic = 'force-dynamic';
 /**
  * 🗑️ DELETE MY MEMORY API
  *
- * REST endpoint for complete user consciousness data deletion
- * Implements user data sovereignty and ethical data control
+ * Deletes the signed-in member's own consciousness data through the user
+ * sovereignty service.
+ *
+ * Identity: the member is the verified SESSION member, and nothing else
+ * (`requireSessionMember`). A `userId` in the body is never the acting identity:
+ * if one is sent and it names anyone other than the session member, the request
+ * is refused and nothing is deleted.
+ *
+ * Honesty: success is reported only when the service confirms the deletion
+ * completed. A service that cannot load, throws, or answers without confirming
+ * produces an error, never a success.
  */
 
 import { NextRequest, NextResponse } from 'next/server';
+import { requireSessionMember } from '@/lib/auth/requireSessionMember';
 
 export const revalidate = false;
 
-// Skip during static export (Capacitor builds)
+const NO_STORE = { 'Cache-Control': 'private, no-store' };
+
+function failure(status: number, error: string, extra: Record<string, unknown> = {}) {
+  return NextResponse.json(
+    { success: false, error, ...extra, timestamp: new Date().toISOString() },
+    { status, headers: NO_STORE },
+  );
+}
 
 export async function POST(request: NextRequest) {
+  const actor = await requireSessionMember(request);
+  if ('error' in actor) return actor.error;
+  const { memberId } = actor;
+
+  let body: { userId?: unknown; confirmationPhrase?: unknown; deleteReason?: unknown };
   try {
-    const body = await request.json();
-    const { userId, confirmationPhrase, deleteReason } = body;
-
-    console.log(`🗑️ Memory deletion request for user: ${userId}`);
-
-    // For now, we'll call the user sovereignty service directly
-    // In production, this would be a separate microservice
-    try {
-      const { UserDataSovereignty } = require('../../../../services/user-sovereignty/delete-memory-api.js');
-
-      // Create mock request/response objects for the sovereignty service
-      const mockReq = {
-        body: { userId, confirmationPhrase, deleteReason }
-      };
-
-      const mockRes = {
-        json: (data: any) => data,
-        status: (code: number) => ({
-          json: (data: any) => ({ statusCode: code, ...data })
-        })
-      };
-
-      // Call the sovereignty service
-      const result = await UserDataSovereignty.deleteUserMemory(mockReq, mockRes);
-
-      // If the mock response has a statusCode, handle error cases
-      if (result.statusCode && result.statusCode !== 200) {
-        return NextResponse.json(result, { status: result.statusCode });
-      }
-
-      return NextResponse.json(result);
-
-    } catch (serviceError) {
-      console.log('ℹ️ User sovereignty service not available, using mock response');
-
-      // Provide mock successful deletion response when service is unavailable
-      return NextResponse.json({
-        success: true,
-        message: 'Memory deletion request processed successfully',
-        details: 'User data sovereignty service is initializing - your request has been queued',
-        userId: userId,
-        timestamp: new Date().toISOString(),
-        support_message: 'Please contact support to confirm deletion was completed'
-      });
-    }
-
-  } catch (error) {
-    console.error('❌ Delete memory API error:', error);
-
-    return NextResponse.json({
-      success: false,
-      error: 'Memory deletion service temporarily unavailable',
-      details: error instanceof Error ? error.message : 'Unknown error',
-      support_message: 'Please try again or contact support if the issue persists',
-      timestamp: new Date().toISOString()
-    }, { status: 500 });
+    body = (await request.json()) ?? {};
+  } catch {
+    return failure(400, 'Request body must be JSON.');
   }
+
+  if (body.userId !== undefined && body.userId !== null && body.userId !== memberId) {
+    return failure(403, 'You can delete only your own memory.');
+  }
+
+  let service: { deleteUserMemory: (req: unknown, res: unknown) => unknown };
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    service = require('../../../../services/user-sovereignty/delete-memory-api.js').UserDataSovereignty;
+  } catch (error) {
+    console.error('❌ Memory deletion service could not load:', error instanceof Error ? error.message : error);
+    return failure(503, 'Memory deletion is unavailable right now. Nothing was deleted.');
+  }
+
+  // The service writes its answer through an Express-style response object and
+  // does not return it, so capture what it writes.
+  const captured: { status: number; body: any } = { status: 200, body: undefined };
+  const res = {
+    json: (data: unknown) => {
+      captured.body = data;
+      return data;
+    },
+    status: (code: number) => {
+      captured.status = code;
+      return { json: res.json };
+    },
+  };
+
+  try {
+    await service.deleteUserMemory(
+      { body: { userId: memberId, confirmationPhrase: body.confirmationPhrase, deleteReason: body.deleteReason } },
+      res,
+    );
+  } catch (error) {
+    console.error('❌ Memory deletion service threw:', error instanceof Error ? error.message : error);
+    return failure(500, 'Memory deletion did not complete. Nothing is confirmed as deleted.');
+  }
+
+  const confirmed =
+    captured.status === 200 && captured.body?.success === true && captured.body?.deletion_complete === true;
+  if (confirmed) {
+    return NextResponse.json(captured.body, { status: 200, headers: NO_STORE });
+  }
+
+  if (captured.status === 400) {
+    return failure(400, String(captured.body?.error ?? 'Invalid request.'), {
+      ...(captured.body?.required_phrase ? { required_phrase: captured.body.required_phrase } : {}),
+    });
+  }
+
+  return failure(
+    captured.status >= 400 ? captured.status : 500,
+    'Memory deletion did not complete. Nothing is confirmed as deleted.',
+  );
 }

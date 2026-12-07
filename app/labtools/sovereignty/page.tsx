@@ -104,8 +104,8 @@ const DataSovereigntyCenter: React.FC = () => {
         headers: {
           'Content-Type': 'application/json',
         },
+        // The member is taken from the session; no id is sent.
         body: JSON.stringify({
-          userId,
           confirmationPhrase,
           deleteReason
         }),
