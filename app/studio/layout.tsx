@@ -302,8 +302,10 @@ export default function StudioLayout({
     }
   };
 
-  // Show loading while checking practitioner status
-  if (checkingPractitioner && !isCreatePage) {
+  // Show loading while checking practitioner status. A meeting guest who navigates on to
+  // another Studio page waits here too, until the check for that page redirects them: the
+  // practice shell never renders for a member without a practice (review finding).
+  if ((checkingPractitioner || (meetingGuest && !isMeetingReview)) && !isCreatePage) {
     return (
       <MaiaBoundaryLayout boundary="studio" railRecede>
       <div className="min-h-screen bg-[#1a1a2e] flex items-center justify-center">

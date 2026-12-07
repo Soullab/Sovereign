@@ -252,7 +252,7 @@ export function departed(snap: MeetingSnapshot, participantId: string): boolean 
  */
 export function turnHeld(snap: MeetingSnapshot, turn: MeetingTurn): boolean {
   if (turn.withdrawnAt !== null) return false;
-  return [...everAttributed(snap, turn.id)].some((p) => ownAnswer(snap, p, 'retain_transcript') === 'withdrawn' || departed(snap, p) && ownAnswer(snap, p, 'retain_transcript') !== 'yes');
+  return [...everAttributed(snap, turn.id)].some((p) => ownAnswer(snap, p, 'retain_transcript') === 'withdrawn' || (departed(snap, p) && ownAnswer(snap, p, 'retain_transcript') !== 'yes'));
 }
 
 // ─── The record ──────────────────────────────────────────────────────────────
@@ -357,8 +357,13 @@ function nameOf(snap: MeetingSnapshot, id: string | null): string {
  * person who left neither counts for a grant nor blocks one; leaving also closes every grant
  * still waiting (see departurePlan), so a departure never quietly completes one.
  */
+/**
+ * Who must agree to a review grant: the participants taking part now (F2). Someone who left,
+ * or never took part, neither counts nor blocks; someone who joins later must agree before
+ * the grant opens again (reauthorization).
+ */
 export function grantApprovers(snap: MeetingSnapshot): string[] {
-  return snap.participants.filter((p) => !departed(snap, p.id)).map((p) => p.id);
+  return snap.participants.filter((p) => joined(snap, p.id)).map((p) => p.id);
 }
 
 export function grantActive(snap: MeetingSnapshot, grant: ReviewGrant): boolean {
@@ -395,7 +400,7 @@ function contributionView(snap: MeetingSnapshot, c: Contribution, shared: Set<st
   if (!revisionReadable(snap, rev, shared)) {
     // F4: held back by a line that is waiting or held. Shown as held to the people of the
     // meeting (never its words), so nothing vanishes without a reason.
-    if (!showHeld || rev.quarantinedAt !== null || rev.text === null) return null;
+    if (!showHeld || rev.quarantinedAt !== null || rev.text === null || (c.status !== 'proposed' && c.status !== 'accepted')) return null;
     return { ...base, held: true, text: null, basis: null, basisNote: null, dependsOn: [], revision: rev.revision, authoredByName: null,
       acceptedByName: c.status === 'accepted' ? nameOf(snap, c.acceptedBy) : null, acceptedAt: c.status === 'accepted' ? c.acceptedAt : null };
   }
@@ -620,6 +625,9 @@ export function attributionChange(
 ): Result<Array<{ turnId: string; status: AttributionStatus }>> {
   if (!joined(snap, actorId)) return no('not_joined');
   if (!isParticipant(snap, speakerId)) return no('unknown_participant');
+  // A line may only be matched to someone still able to answer for it: naming a person who
+  // has left or withdrawn their words would hold the line for everyone (review finding).
+  if (departed(snap, speakerId) || ownAnswer(snap, speakerId, 'retain_transcript') === 'withdrawn') return no('not_permitted');
   if (turnIds.length === 0) return no('unknown_turn');
   const out: Array<{ turnId: string; status: AttributionStatus }> = [];
   for (const turnId of turnIds) {
@@ -630,7 +638,10 @@ export function attributionChange(
     const visibleToActor = turnShared(snap, turn) || snap.importerId === actorId || everAttributed(snap, turnId).has(actorId);
     if (!visibleToActor) return no('not_permitted');
     const cur = currentSpeaker(snap, turnId);
-    if (cur && cur.speakerId === speakerId) continue;
+    // Same speaker again is a no-op, except for someone once named for the line who now
+    // records that it was the current speaker's: their own release (F4).
+    const selfRelease = actorId !== speakerId && everAttributed(snap, turnId).has(actorId);
+    if (cur && cur.speakerId === speakerId && !selfRelease) continue;
     out.push({ turnId, status: cur ? 'corrected' : 'claimed' });
   }
   return ok(out);
@@ -804,7 +815,7 @@ export function canSetIntention(snap: MeetingSnapshot, actorId: string, text: st
 export interface DeparturePlan {
   /** Items only they accepted: back to proposals, for someone present to accept. */
   releaseAcceptance: string[];
-  /** Their own proposals nobody accepted: they leave with them (emptied, status withdrawn). */
+  /** Their own proposals nobody else accepted, declined ones included: they leave with them (emptied, status withdrawn). */
   withdrawContributions: string[];
   /** Their revisions that are the latest word on someone else's open item: set aside (Q3.1 path). */
   setAsideRevisions: string[];
@@ -812,25 +823,31 @@ export interface DeparturePlan {
   /** Their private notes. */
   deleteNotes: string[];
   clearIntention: boolean;
-  /** Grants they proposed, and every grant still waiting (it needs asking again: F2). */
+  /** Waiting grants they asked for, or that still waited on their answer (asked again: F2). Active grants stay. */
   withdrawGrants: string[];
   /** Lines only they could see: brought in by them, matched to nobody. */
   deleteUnmatchedTurns: string[];
 }
 
 export function departurePlan(snap: MeetingSnapshot, participantId: string, gone: Set<string> = new Set()): DeparturePlan {
-  const open = (c: Contribution) => c.status === 'proposed' || c.status === 'quarantined';
   const releaseAcceptance = snap.contributions
     .filter((c) => c.status === 'accepted' && c.acceptedBy === participantId && !gone.has(c.id))
     .map((c) => c.id);
+  // Judged after the release: an item only they accepted is open again from here on.
+  const released = new Set(releaseAcceptance);
+  const open = (c: Contribution) => !gone.has(c.id)
+    && (c.status === 'proposed' || c.status === 'quarantined' || c.status === 'declined' || released.has(c.id));
   const withdrawContributions = snap.contributions
     .filter((c) => open(c) && c.proposedBy === participantId)
     .map((c) => c.id);
   const mine = new Set(withdrawContributions);
-  const setAside = snap.contributions.filter((c) => c.status === 'proposed' && !mine.has(c.id) && !gone.has(c.id)
+  const setAside = snap.contributions.filter((c) => open(c) && c.status !== 'quarantined' && c.status !== 'declined' && !mine.has(c.id)
     && latestRevision(c)?.authoredBy === participantId && latestRevision(c)?.quarantinedAt === null);
+  // F2: active grants stay. Waiting requests close when they are theirs, or when they were
+  // still waiting on their answer (their leaving would otherwise change what counts).
   const withdrawGrants = snap.grants
-    .filter((g) => g.withdrawnAt === null && (g.proposedBy === participantId || !grantActive(snap, g)))
+    .filter((g) => g.withdrawnAt === null && !grantActive(snap, g)
+      && (g.proposedBy === participantId || g.approvals[participantId] !== 'approve'))
     .map((g) => g.id);
   const deleteUnmatchedTurns = snap.importerId === participantId
     ? snap.turns.filter((t) => t.withdrawnAt === null && attributionHistory(snap, t.id).length === 0).map((t) => t.id)
@@ -865,7 +882,11 @@ export interface AccountErasurePlan {
 export function accountErasurePlan(snap: MeetingSnapshot, participantId: string): AccountErasurePlan {
   const revoke = MEETING_PURPOSES.filter((p) => ownAnswer(snap, participantId, p) === 'yes');
   const withdrawal = withdrawalPlan(snap, participantId);
-  const departure = departurePlan(snap, participantId, new Set(withdrawal.contributionIds));
+  // Someone who already left has already taken what was theirs; closing the account later
+  // must not touch requests others made since (review finding).
+  const departure = departed(snap, participantId)
+    ? { releaseAcceptance: [], withdrawContributions: [], setAsideRevisions: [], setAsideContributions: [], deleteNotes: [], clearIntention: false, withdrawGrants: [], deleteUnmatchedTurns: [] }
+    : departurePlan(snap, participantId, new Set(withdrawal.contributionIds));
   const deleteNotes = snap.notes.filter((n) => n.authorId === participantId).map((n) => n.id);
   return { revoke, withdrawal, departure, deleteNotes };
 }

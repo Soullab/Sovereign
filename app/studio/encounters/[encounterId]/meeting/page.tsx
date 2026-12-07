@@ -192,7 +192,7 @@ function HowThisWorks() {
           <li>The meeting is kept as lines, one per speaker. A line joins the shared record once someone matches it to its speaker and that speaker says yes to keeping their words.</li>
           <li>You can withdraw your words at any time. The lines matched to you leave the record for everyone, along with anything that rested on them.</li>
           <li>Your notes stay private until you share one, and you can delete any note you wrote.</li>
-          <li>You can leave a meeting at any time. Your private notes, your intention and your open review requests leave with you, along with proposals of yours nobody accepted. What the group accepted stays with the group. Your words stay in the record, and you can withdraw them at any time, before or after you leave.</li>
+          <li>You can leave a meeting at any time. Your private notes and your intention leave with you, along with proposals of yours the group has yet to accept and your latest wording on items still open. Review requests still waiting close, and anyone can ask again. What the group accepted stays with the group. Your words stay in the record, and you can withdraw them at any time, before or after you leave.</li>
           <li>When you close your Soullab account, you leave every meeting in the same way, your words are withdrawn, and all your notes are removed.</li>
         </ul>
       )}
@@ -308,7 +308,8 @@ function ChoicesCard({ meeting, busy, act }: { meeting: MeetingView; busy: boole
           <p className="text-xs text-slate-500">Only you see your answers. Others see that you have answered. Declining is an ordinary choice.</p>
           {leaving && (
             <div className="rounded-lg border border-slate-700 bg-slate-950/60 p-3 text-sm text-slate-300 space-y-2">
-              <p>Your private notes, your intention and your open review requests leave with you, along with proposals of yours nobody accepted.</p>
+              <p>Your private notes and your intention leave with you, along with proposals of yours the group has yet to accept and your latest wording on items still open.</p>
+              <p>Review requests still waiting close, and anyone can ask again. Reviewers already agreed keep their access.</p>
               <p>Anything only you accepted goes back to the group as a proposal. What the group accepted stays with the group.</p>
               <p>Your words stay in the record. You can withdraw them now or at any later time.</p>
               <p>This is final for this meeting.</p>
@@ -440,6 +441,11 @@ function TurnRow({ turn, meeting, busy, act, selectable, checked, onToggle }: { 
     return <li className="rounded-lg border border-dashed border-slate-800 px-3 py-2 text-xs italic text-slate-500">Withdrawn by the speaker</li>;
   }
   const mineToConfirm = me && turn.speaker?.participantId === me.participantId && turn.speaker.status !== 'confirmed';
+  // F4: someone once named for this line, now matched to another person, can say so themselves.
+  const myName = me ? meeting.participants.find((p) => p.id === me.participantId)?.displayName : undefined;
+  const lastEntry = turn.history[turn.history.length - 1];
+  const canRelease = !!me && !!turn.speaker && turn.speaker.participantId !== me.participantId && !!myName
+    && turn.history.some((h) => h.speakerName === myName) && !(lastEntry && lastEntry.byName === myName && lastEntry.speakerName !== myName);
   return (
     <li className={`rounded-lg border px-3 py-2 ${checked ? 'border-amber-500/50 bg-amber-500/5' : 'border-slate-800'}`}>
       <div className="flex items-start gap-3">
@@ -465,6 +471,7 @@ function TurnRow({ turn, meeting, busy, act, selectable, checked, onToggle }: { 
             <div className="mt-2 flex flex-wrap items-center gap-2">
               {mineToConfirm && <Button tone="quiet" disabled={busy} onClick={() => act({ action: 'confirm_speaker', turnId: turn.id })}><span className="inline-flex items-center gap-1"><Check className="w-3 h-3" />That’s me</span></Button>}
               {turn.speaker && !fixing && <Button tone="quiet" disabled={busy} onClick={() => setFixing(true)}>This was someone else</Button>}
+              {canRelease && <Button tone="quiet" disabled={busy} onClick={() => act({ action: 'speaker', turnIds: [turn.id], participantId: turn.speaker!.participantId }, `Noted: this line is ${turn.speaker!.displayName}’s.`)}>It was {turn.speaker!.displayName}’s line</Button>}
               {fixing && (
                 <select
                   autoFocus

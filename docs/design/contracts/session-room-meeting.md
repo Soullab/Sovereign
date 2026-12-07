@@ -2,7 +2,7 @@
 # v2 RATIFIED as design intent and limits by the founder, 2026-12-06 ("Yes, as recommended").
 # v2.1 (2026-12-06): founder refinement of Q3 (no paraphrase survival); clarifications from the M1 continuity packet. No settled decision reopened.
 # 2026-12-07: founder adopted Living Encounter meeting principles 1, 3, 4, 5, 6, 8 and 11 (section "Founder rulings"). Principle only.
-# Experiential contract incomplete until a lived walk: screenshots and experience_verification are added by the Stage 1b build.
+# Experiential contract: screenshots and experience_verification were added by the Stage 1b build (walks of 2026-12-06 and 2026-12-07).
 # Authority to draft: founder ruling 1, "yes", 2026-12-05, recorded on #1895.
 # v2 (2026-12-06): reviewed against canonical 52afdd1af. Changes are listed at the end.
 # Follows the frontmatter form of docs/design/contracts/session-room-inherited.md.
@@ -34,7 +34,7 @@ experience_verification: >
   in headless Chrome against a local `next dev --webpack` render (1280×900; the
   screenshots are captures at 1280 wide and at 390×844 emulated), backed by a
   disposable Postgres holding only the schema and invented rehearsal data. The
-  state is the one scripts/rehearse-meeting-review.ts leaves behind (145 checks
+  state is the one scripts/rehearse-meeting-review.ts leaves behind (146 checks
   passed). As fictional Ada (founder, with a practice) on week one: "How this
   review works" lists six plain lines, including leaving a meeting and closing an
   account; the record shows "1 line is held back: someone once matched to it
@@ -42,7 +42,7 @@ experience_verification: >
   your own words." As fictional Esme (invited reviewer, no practice): the review
   renders, the same notice shows without the rewrite sentence. As fictional Bram
   (ordinary team member, no practice) on week two: the meeting renders in the
-  plain shell; "Leave this meeting" opens a four-line confirmation; confirming
+  plain shell; "Leave this meeting" opens a five-line confirmation; confirming
   shows "You have left this meeting.", the record leaves his view, "Take part in
   this review" reads "You left", and "Withdraw my words" stays on offer;
   withdrawing then shows "Your words are withdrawn." and the ledger holds both

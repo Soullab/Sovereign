@@ -365,7 +365,7 @@ export async function applyDeparture(tx: Queryable, encounterId: string, partici
     );
     await tx.query(
       `UPDATE encounter_contributions SET status = 'withdrawn', updated_at = clock_timestamp()
-        WHERE encounter_id = $1 AND id = ANY($2::uuid[]) AND status IN ('proposed','quarantined')`,
+        WHERE encounter_id = $1 AND id = ANY($2::uuid[]) AND status IN ('proposed','quarantined','declined')`,
       [encounterId, plan.withdrawContributions],
     );
   }
@@ -529,6 +529,8 @@ export async function shareNote(ctx: Ctx, noteId: string): Promise<Outcome<{ sha
 
 /** A grant names one recipient, who must be a member of the meeting's Co-Lab. */
 export async function proposeGrant(ctx: Ctx, username: string): Promise<Outcome<{ id: string }>> {
+  // Taking part comes first, so the lookup below never answers someone who is not.
+  if (policy.ownAnswer(ctx.snap, ctx.me, 'join') !== 'yes') return refused('not_joined');
   const r = await ctx.tx.query(
     `SELECT m.id FROM members m
        JOIN encounters e ON e.id = $2

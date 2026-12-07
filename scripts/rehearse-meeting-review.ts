@@ -458,11 +458,11 @@ async function main() {
   await change3(bram, (c) => store.writeNote(c, 'BRAM3-PRIVATE: call the narrator.', 'private'));
   await change3(bram, (c) => store.writeNote(c, 'Studio booked for Monday.', 'shared'));
   await change3(bram, (c) => store.setIntention(c, 'BRAM3-INTENTION: settle the trailer.'));
-  const gEsme = idOf(await change3(ada, (c) => store.proposeGrant(c, esme.username)));
-  await change3(bram, (c) => store.decideGrant(c, gEsme, 'approve'));
+  const gEsme = idOf(await change3(bram, (c) => store.proposeGrant(c, esme.username))); // Bram asked; everyone agrees
+  await change3(ada, (c) => store.decideGrant(c, gEsme, 'approve'));
   await change3(dov, (c) => store.decideGrant(c, gEsme, 'approve'));
-  const gFen = idOf(await change3(bram, (c) => store.proposeGrant(c, fen.username)));
-  await change3(ada, (c) => store.decideGrant(c, gFen, 'approve'));  // Dov has not decided: still waiting
+  const gFen = idOf(await change3(ada, (c) => store.proposeGrant(c, fen.username)));
+  await change3(dov, (c) => store.decideGrant(c, gFen, 'approve'));  // Bram has not decided: waiting on him
   check('before Bram leaves: Esme may review, Fen is still waiting', (await view3(esme)).ok && !(await view3(fen)).ok);
 
   const leave = await change3(bram, (c) => store.answerConsent(c, 'join', 'revoke'));
@@ -487,8 +487,9 @@ async function main() {
     && a3.notes.some((n) => n.body.startsWith('Studio booked')) && !a3Json.includes('BRAM3-PRIVATE'));
   check('his intention is cleared', a3.intention === null);
   const grantRows = (await q.query(`SELECT id, withdrawn_at FROM encounter_review_grants WHERE encounter_id = $1`, [encounter3])).rows;
-  check('F2: the request he made, still waiting, is closed', grantRows.find((r) => r.id === gFen)?.withdrawn_at !== null);
-  check('F2: the active grant stays, judged by who is still here', grantRows.find((r) => r.id === gEsme)?.withdrawn_at === null && (await view3(esme)).ok);
+  check('F2: the request still waiting on his answer is closed (his leaving would otherwise complete it)', grantRows.find((r) => r.id === gFen)?.withdrawn_at !== null);
+  check('F2: the active grant he asked for stays, judged by who is still here', grantRows.find((r) => r.id === gEsme)?.withdrawn_at === null && (await view3(esme)).ok);
+  check('nobody can match a line to Bram once he has left', !(await change3(ada, (c) => store.setSpeaker(c, [ids3[2]], pid3.Bram))).ok);
   check('F2: his leaving opens nothing: Fen still cannot open the meeting', !(await view3(fen)).ok);
   const ask = await change3(dov, (c) => store.proposeGrant(c, fen.username));
   check('F2: Dov asks again, and it waits on the people still here', ask.ok && !(await view3(fen)).ok

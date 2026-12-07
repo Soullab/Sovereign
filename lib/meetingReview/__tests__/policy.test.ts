@@ -110,6 +110,7 @@ describe('Who may open a meeting (acceptance 1, gate check 1)', () => {
 
   it('a grant opens it only once every participant has approved', () => {
     const s = withRecord(base());
+    everyoneSays(s, ['join']);                  // deciding on a grant needs taking part (canDecideGrant)
     s.grants.push({ id: 'g1', recipientMemberId: OUTSIDER, recipientName: 'Out', proposedBy: ADA, withdrawnAt: null, approvals: { [ADA]: 'approve', [BRAM]: 'approve', [CLEO]: 'approve' } });
     expect(P.resolveViewer(s, OUTSIDER)).toBeNull();
     s.grants[0].approvals[DOV] = 'decline';
@@ -546,6 +547,41 @@ describe('Leaving a meeting and closing an account (F1)', () => {
     expect(P.attributionChange(s, BRAM, ['t1'], ADA).ok).toBe(false);
   });
 
+  it('what was his and is open again after the release leaves too (review finding)', () => {
+    const s = withRecord(base());
+    everyoneSays(s, ['join', 'retain_transcript', 'share_artifact']);
+    addContribution(s, 'c-own-acc', BRAM, { text: 'Bram records the trailer.', basis: 'independent', dependsOn: [], basisNote: 'offer' });
+    acceptIn(s, 'c-own-acc', BRAM);              // his proposal, only he accepted
+    addContribution(s, 'c-rev-acc', CLEO, { text: 'Print forty.', basis: 'independent', dependsOn: [], basisNote: 'budget' });
+    s.contributions.find((c) => c.id === 'c-rev-acc')!.revisions.push({ id: 'c-rev-acc-r2', revision: 2, text: 'Print sixty.', basisNote: 'budget', basis: 'independent', dependsOn: [], authoredBy: BRAM, quarantinedAt: null, createdAt: ++clock });
+    acceptIn(s, 'c-rev-acc', BRAM);              // his wording, only he accepted
+    addContribution(s, 'c-declined', BRAM, { text: 'BRAM-DECLINED idea.', basis: 'independent', dependsOn: [], basisNote: 'idea' });
+    s.contributions.find((c) => c.id === 'c-declined')!.status = 'declined';
+    const plan = P.departurePlan(s, BRAM);
+    expect(plan.releaseAcceptance.sort()).toEqual(['c-own-acc', 'c-rev-acc']);
+    expect(plan.withdrawContributions.sort()).toEqual(['c-declined', 'c-own-acc']);
+    expect(plan.setAsideContributions).toEqual(['c-rev-acc']);
+  });
+
+  it('a waiting line of someone who left without keeping their words is held, not waiting (F4)', () => {
+    const s = withRecord(base());
+    everyoneSays(s, ['join', 'retain_transcript'], { [DOV]: ['retain_transcript'] });
+    expect(viewOf(s, CLEO).waitingCount).toBe(1);
+    answer(s, DOV, 'join', 'revoke');
+    const v = viewOf(s, CLEO);
+    expect(v.waitingCount).toBe(0);
+    expect(v.heldCount).toBe(1);
+  });
+
+  it('closing the account after leaving takes nothing more from the group', () => {
+    const s = scene();
+    answer(s, BRAM, 'join', 'revoke');
+    s.grants.push({ id: 'g-later', recipientMemberId: 'm-hal', recipientName: 'Hal', proposedBy: ADA, withdrawnAt: null, approvals: { [ADA]: 'approve' } });
+    const plan = P.accountErasurePlan(s, BRAM);
+    expect(plan.departure.withdrawGrants).toEqual([]);
+    expect(plan.departure.releaseAcceptance).toEqual([]);
+  });
+
   it('lines only the importer could see leave with the importer', () => {
     const s = withRecord(base());
     everyoneSays(s, ['join']);
@@ -591,6 +627,28 @@ describe('Review grants after someone leaves (F2)', () => {
     expect(P.grantActive(s, s.grants[0])).toBe(false);
   });
 
+  it('an active grant he asked for stays when he leaves (F2)', () => {
+    const s = withGrants();
+    s.grants[0] = { ...s.grants[0], proposedBy: DOV, approvals: { ...s.grants[0].approvals, [DOV]: 'approve' } };
+    expect(P.grantActive(s, s.grants[0])).toBe(true);
+    expect(P.departurePlan(s, DOV).withdrawGrants).toEqual([]);
+  });
+
+  it('someone who never took part neither counts for a grant nor blocks one; joining later asks them again', () => {
+    const s = withRecord(base());
+    everyoneSays(s, ['join', 'retain_transcript'], { [DOV]: ['join', 'retain_transcript'] });
+    s.grants.push({ id: 'g1', recipientMemberId: 'm-esme', recipientName: 'Esme', proposedBy: ADA, withdrawnAt: null, approvals: { [ADA]: 'approve', [BRAM]: 'approve', [CLEO]: 'approve' } });
+    expect(P.grantActive(s, s.grants[0])).toBe(true);
+    answer(s, DOV, 'join', 'grant');
+    expect(P.grantActive(s, s.grants[0])).toBe(false);      // reauthorization
+  });
+
+  it('a departure closes a grant that was waiting on the leaver', () => {
+    const s = withGrants();
+    expect(P.departurePlan(s, DOV).withdrawGrants).toEqual(['g1']);
+    expect(P.departurePlan(s, BRAM).withdrawGrants).toEqual([]); // Bram had agreed: nothing changes
+  });
+
   it('withdrawing words never widens what a reviewer sees', () => {
     const s = withGrants();
     s.grants[0].approvals[DOV] = 'approve';
@@ -634,9 +692,23 @@ describe('A wrongly matched line (F4)', () => {
     expect(P.canRevise(s, DOV, 'c-dov', { text: 'Announcement follows launch.', basis: 'independent', dependsOn: [], basisNote: 'Dov offered it' }).ok).toBe(true);
   });
 
+  it('a line cannot be matched to someone who left or withdrew their words (review finding)', () => {
+    const s = misattributed();
+    answer(s, CLEO, 'retain_transcript', 'revoke');
+    expect(P.attributionChange(s, ADA, ['t1'], CLEO).ok).toBe(false);
+    answer(s, BRAM, 'join', 'revoke');
+    expect(P.attributionChange(s, ADA, ['t1'], BRAM).ok).toBe(false);
+    expect(P.attributionChange(s, ADA, ['t1'], DOV).ok).toBe(true);
+  });
+
   it('the wrongly named person can release the line themselves; nobody else can', () => {
     const s = misattributed();
     expect(P.everAttributed(s, 't4').has(CLEO)).toBe(true);
+    // The store writes exactly what the policy allows: Cleo records that it is Dov's.
+    const change = P.attributionChange(s, CLEO, ['t4'], DOV);
+    expect(change.ok && change.value).toEqual([{ turnId: 't4', status: 'corrected' }]);
+    const other = P.attributionChange(s, BRAM, ['t4'], DOV);   // Bram was never named: a no-op
+    expect(other.ok && other.value).toEqual([]);
     s.attributions.push({ turnId: 't4', speakerId: DOV, status: 'corrected', byId: CLEO, at: ++clock });
     expect(P.everAttributed(s, 't4').has(CLEO)).toBe(false);
     answer(s, CLEO, 'retain_transcript', 'revoke');
