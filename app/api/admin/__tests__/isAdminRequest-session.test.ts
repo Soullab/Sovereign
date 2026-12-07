@@ -83,7 +83,7 @@ describe('isAdminRequest — verified session path', () => {
     sessionRole = 'founder';
     expect(await isAdminRequest(req({ cookie: 'tok' }))).toBe(true);
   });
-  for (const role of ['tester', 'operations', 'practitioner_admin']) {
+  for (const role of ['tester', 'operations', 'practitioner_admin', 'admin_support']) {
     it(`${role} session → denied (route scope stays founder-equivalent)`, async () => {
       sessionRole = role;
       expect(await isAdminRequest(req({ cookie: 'tok' }))).toBe(false);

@@ -33,11 +33,16 @@ export interface VerifiedAccess {
   memberId: string | null;
   tier: Tier;
   roles: Role[];
+  /**
+   * members.admin_role from the verified session row (null when none or unauthenticated).
+   * Used by the access matrix only for rules that carry `adminRolesAnyOf`.
+   */
+  adminRole?: string | null;
   reason?: AccessDenialReason;
 }
 
 function denied(reason: AccessDenialReason): VerifiedAccess {
-  return { authenticated: false, memberId: null, tier: 'free', roles: [], reason };
+  return { authenticated: false, memberId: null, tier: 'free', roles: [], adminRole: null, reason };
 }
 
 function normalizeTier(raw: unknown): Tier {
@@ -100,5 +105,6 @@ export async function deriveVerifiedAccess(req: NextRequest): Promise<VerifiedAc
     memberId: authority.memberId,
     tier: normalizeTier(authority.tier),
     roles: normalizeRoles(authority.roles),
+    adminRole: authority.adminRole ?? null,
   };
 }

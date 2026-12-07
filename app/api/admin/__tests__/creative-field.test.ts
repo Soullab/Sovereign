@@ -33,7 +33,7 @@ describe('GET /api/admin/creative-field', () => {
     mockCheck.mockResolvedValue({ authed: false });
     await GET(req());
     const roles = mockCheck.mock.calls[0][1] as string[];
-    expect([...roles].sort()).toEqual(['cto', 'founder', 'operations']);
+    expect([...roles].sort()).toEqual(['admin_support', 'cto', 'founder', 'operations']);
     expect(roles).not.toContain('tester');
     expect(roles).not.toContain('practitioner_admin');
   });
@@ -78,7 +78,7 @@ describe('Creative Field registry', () => {
     const ids = CREATIVE_TOOLS.map((t) => t.id);
     expect(new Set(ids).size).toBe(ids.length);
     for (const t of CREATIVE_TOOLS) {
-      expect([...t.allowedRoles].sort()).toEqual(['cto', 'founder', 'operations']);
+      expect([...t.allowedRoles].sort()).toEqual(['admin_support', 'cto', 'founder', 'operations']);
     }
   });
 

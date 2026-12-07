@@ -1,7 +1,8 @@
 /**
  * Team Library admin surface (WU-1, Soullab/Sovereign#2422).
  * - 404 for everyone while TEAM_LIBRARY_ENABLED is not '1'.
- * - Founder only, individually signed in; the shared admin password is refused.
+ * - Founder imports and sets authority; admin support reads only (WU-2, founder ruling
+ *   2026-12-05). Individually signed in; the shared admin password is refused.
  * - Authority changes go through checkAuthorityChange and are attributed.
  */
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
@@ -21,10 +22,17 @@ const mockGet = jest.fn<(id: string) => Promise<unknown>>();
 const mockSummary = jest.fn<(id: string) => Promise<{ id: string; authority_state: string } | null>>();
 const mockApply = jest.fn<(p: unknown) => Promise<string>>();
 const mockLog = jest.fn<(...a: unknown[]) => Promise<void>>();
+const mockPassages = jest.fn<(id: string) => Promise<unknown[]>>();
 jest.mock('@/lib/teamLibrary/store', () => ({
   __esModule: true,
   listSources: () => mockList(),
   getSource: (id: string) => mockGet(id),
+  getSourcePassages: (id: string) => mockPassages(id),
+  forReader: (row: Record<string, unknown>) => {
+    const { storage_key: _s, ...rest } = row;
+    void _s;
+    return rest;
+  },
   getSourceSummary: (id: string) => mockSummary(id),
   applyAuthorityChange: (p: unknown) => mockApply(p),
   logEvent: (...a: unknown[]) => mockLog(...a),
@@ -58,9 +66,10 @@ const patch = (body: unknown) =>
 
 beforeEach(() => {
   process.env.TEAM_LIBRARY_ENABLED = '1';
-  for (const m of [mockCheck, mockList, mockGet, mockSummary, mockApply, mockLog, mockIngest]) m.mockReset();
+  for (const m of [mockCheck, mockList, mockGet, mockSummary, mockApply, mockLog, mockIngest, mockPassages]) m.mockReset();
   mockList.mockResolvedValue([]);
   mockLog.mockResolvedValue(undefined);
+  mockPassages.mockResolvedValue([]);
 });
 afterEach(() => {
   delete process.env.TEAM_LIBRARY_ENABLED;
@@ -79,10 +88,10 @@ describe('flag', () => {
 });
 
 describe('access', () => {
-  it('authenticates against every admin role, so the founder check is made here', async () => {
+  it('authenticates against every admin role plus admin support, so the decision is made here', async () => {
     mockCheck.mockResolvedValue({ authed: false });
     await LIST(new NextRequest(BASE));
-    expect(mockCheck.mock.calls[0][1]).toEqual(['founder', 'cto', 'practitioner_admin', 'operations', 'tester']);
+    expect(mockCheck.mock.calls[0][1]).toEqual(['founder', 'cto', 'practitioner_admin', 'operations', 'tester', 'admin_support']);
   });
 
   it('returns 401 (no-store) when no admin is signed in', async () => {
@@ -127,6 +136,52 @@ describe('access', () => {
   });
 });
 
+describe('admin support reads, and only reads (founder ruling 2026-12-05, "Yes, read-only")', () => {
+  const SUPPORT: Auth = { authed: true, via: 'member', role: 'admin_support', memberId: 'm-support' };
+  const ROW = { id: A, title: 'Part I', storage_key: 'ab/abcdef', checksum: 'c', authority_state: 'foundational', chunk_count: 2 };
+  beforeEach(() => mockCheck.mockResolvedValue(SUPPORT));
+
+  it('lists sources without their storage location, and is told it cannot import', async () => {
+    mockList.mockResolvedValue([ROW]);
+    const res = await LIST(new NextRequest(BASE));
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { sources: Record<string, unknown>[]; canImport: boolean };
+    expect(body.canImport).toBe(false);
+    expect(body.sources[0]).toMatchObject({ id: A, title: 'Part I', authority_state: 'foundational' });
+    expect(body.sources[0]).not.toHaveProperty('storage_key');
+  });
+
+  it('reads a source and its text in order, and the read is recorded under their own name', async () => {
+    mockGet.mockResolvedValue(ROW);
+    mockPassages.mockResolvedValue([{ index: 0, anchor: null, content: 'One' }, { index: 1, anchor: 'p. 2', content: 'Two' }]);
+    const res = await DETAIL(new NextRequest(`${BASE}/${A}`), ctx(A));
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { source: Record<string, unknown>; passages: { content: string }[] };
+    expect(body.passages.map((p) => p.content)).toEqual(['One', 'Two']);
+    expect(body.source).not.toHaveProperty('storage_key');
+    expect(mockLog).toHaveBeenCalledWith('m-support', 'read', A);
+  });
+
+  it('cannot import', async () => {
+    const res = await POST(upload());
+    expect(res.status).toBe(403);
+    expect(mockIngest).not.toHaveBeenCalled();
+  });
+
+  it.each(['working', 'exploratory', 'historical', 'foundational'])('cannot set authority, not even to %s', async (state) => {
+    const res = await PATCH(patch({ authority_state: state }), ctx(A));
+    expect(res.status).toBe(403);
+    expect(mockSummary).not.toHaveBeenCalled();
+    expect(mockApply).not.toHaveBeenCalled();
+  });
+
+  it('the shared password still cannot read, even as founder', async () => {
+    mockCheck.mockResolvedValue(PASSWORD);
+    expect((await DETAIL(new NextRequest(`${BASE}/${A}`), ctx(A))).status).toBe(403);
+    expect(mockPassages).not.toHaveBeenCalled();
+  });
+});
+
 describe('import', () => {
   beforeEach(() => mockCheck.mockResolvedValue(FOUNDER));
 
@@ -158,6 +213,14 @@ describe('detail', () => {
     const res = await DETAIL(new NextRequest(`${BASE}/${A}`), ctx(A));
     expect(res.status).toBe(200);
     expect(mockLog).toHaveBeenCalledWith('m-founder', 'read', A);
+  });
+
+  it('returns the text to the founder too', async () => {
+    mockGet.mockResolvedValue({ id: A, chunk_count: 1, storage_key: 'k' });
+    mockPassages.mockResolvedValue([{ index: 0, anchor: null, content: 'One' }]);
+    const body = (await (await DETAIL(new NextRequest(`${BASE}/${A}`), ctx(A))).json()) as { source: Record<string, unknown>; passages: unknown[] };
+    expect(body.passages).toHaveLength(1);
+    expect(body.source.storage_key).toBe('k');
   });
 
   it('answers 404 for a malformed id without touching the store', async () => {

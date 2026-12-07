@@ -204,6 +204,28 @@ export async function getSource(id: string): Promise<SourceRow | null> {
   return r.rows[0] ?? null;
 }
 
+export interface Passage {
+  index: number;
+  anchor: string | null;
+  content: string;
+}
+
+/** The extracted text of one source, in reading order. Embeddings are never returned. */
+export async function getSourcePassages(id: string): Promise<Passage[]> {
+  const r = await query<{ chunk_index: number; anchor: string | null; content: string }>(
+    `SELECT chunk_index, anchor, content FROM team_library_chunks WHERE source_id = $1 ORDER BY chunk_index`,
+    [id],
+  );
+  return r.rows.map((row) => ({ index: row.chunk_index, anchor: row.anchor, content: row.content }));
+}
+
+/** What a reader who is not the founder sees of a row: no storage location. */
+export function forReader(row: SourceRow): Omit<SourceRow, 'storage_key'> {
+  const { storage_key: _omit, ...rest } = row;
+  void _omit;
+  return rest;
+}
+
 /**
  * Apply an authority change that checkAuthorityChange() already allowed. Locks the row,
  * re-reads the successor inside the same transaction, and records the change.

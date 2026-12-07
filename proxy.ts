@@ -524,7 +524,7 @@ export async function proxy(req: NextRequest) {
   // ---------------------------------------------------------------------
   // Check access — every input below is server-derived
   // ---------------------------------------------------------------------
-  const { allowed, reason, rule } = checkAccess(pathname, tier, roles, authed);
+  const { allowed, reason, rule } = checkAccess(pathname, tier, roles, authed, verified.adminRole ?? null);
 
   // ---------------------------------------------------------------------
   // Handle denials
