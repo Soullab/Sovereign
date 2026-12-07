@@ -52,6 +52,8 @@ const MEMBER: Auth = { authed: true, via: 'member', role: 'operations', memberId
 const PASSWORD: Auth = { authed: true, via: 'password', role: 'founder' };
 const FOUNDER: Auth = { authed: true, via: 'member', role: 'founder', memberId: 'm-kelly' };
 const CTO: Auth = { authed: true, via: 'member', role: 'cto', memberId: 'm-cto' };
+// Admin support joined the income model's audience with #2564; it must see no founder figures either.
+const SUPPORT: Auth = { authed: true, via: 'member', role: 'admin_support', memberId: 'm-support' };
 const INPUTS = INCOME_PRESETS[0].inputs;
 const { goal: _g, fixed: _f, invest: _i, ...TEAM_INPUTS } = INPUTS;
 const ID = '3f2b8c1e-1d2a-4b5c-9e8f-0a1b2c3d4e5f';
@@ -79,7 +81,7 @@ describe('GET /api/admin/income-model', () => {
   it('asks for founder, cto or operations only', async () => {
     mockCheck.mockResolvedValue({ authed: false });
     await GET(new NextRequest(URL));
-    expect(mockCheck.mock.calls[0][1]).toEqual(['founder', 'cto', 'operations']);
+    expect(mockCheck.mock.calls[0][1]).toEqual(['founder', 'cto', 'operations', 'admin_support']);
   });
 
   it('returns presets, scenarios and actuals to the founder, figures included', async () => {
@@ -92,7 +94,7 @@ describe('GET /api/admin/income-model', () => {
     expect(body.canEdit).toBe(true);
   });
 
-  it.each([['operations', MEMBER], ['cto', CTO]])(
+  it.each([['operations', MEMBER], ['cto', CTO], ['admin_support', SUPPORT]])(
     'removes the founder figures from presets and scenarios for %s (LCC-2)',
     async (_role, who) => {
       mockCheck.mockResolvedValue(who);
@@ -190,7 +192,7 @@ describe('writes', () => {
     }
   });
 
-  it.each([['operations', MEMBER, true], ['cto', CTO, true], ['founder', FOUNDER, false]])(
+  it.each([['operations', MEMBER, true], ['cto', CTO, true], ['admin_support', SUPPORT, true], ['founder', FOUNDER, false]])(
     'on update by %s, keep stored founder figures = %s',
     async (_role, who, keep) => {
       mockCheck.mockResolvedValue(who);
@@ -249,7 +251,7 @@ describe('writes', () => {
 });
 
 describe('delete (founder only, ruling 2026-12-05)', () => {
-  it.each([['operations', MEMBER], ['cto', CTO]])(
+  it.each([['operations', MEMBER], ['cto', CTO], ['admin_support', SUPPORT]])(
     'refuses %s with one message for every scenario, before any lookup',
     async (_role, who) => {
       mockCheck.mockResolvedValue(who);

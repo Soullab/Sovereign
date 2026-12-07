@@ -70,4 +70,20 @@ describe('WS-EDITORIAL-SCOPE-01 · sequence', () => {
     expect(SEQUENCE_REFUSAL_DETAIL).toMatch(/suggest wording straight away/);
     expect(SEQUENCE_REFUSAL_DETAIL).toMatch(/this Work/);
   });
+
+  it('Q12 · ⭐ the refusal and the setting name the button that asks for an edit (founder, 2026-12-05)', () => {
+    /* A typed request is not read for intent, so "ask her" sent writers to a door that
+       does not open. Both sentences name the one act that does: the button. */
+    const fs = require('fs') as typeof import('fs');
+    const path = require('path') as typeof import('path');
+    const live = path.join(__dirname, '../../../../app/dev/writers-studio-pc3-live');
+    const room = fs.readFileSync(path.join(live, 'IsolatedEditorialRoom.tsx'), 'utf8');
+    const stage = fs.readFileSync(path.join(live, 'EditorialDancePanel.tsx'), 'utf8');
+    expect(SEQUENCE_REFUSAL_DETAIL).toMatch(/press "Show me an edit"/);
+    expect(SEQUENCE_REFUSAL_DETAIL).not.toMatch(/ask her again/);
+    expect(room).toContain('unless you press “Show me an edit”');
+    expect(room).not.toContain('unless you ask her for an edit');
+    /* ⛔ The button the sentences name must exist under that exact name. */
+    expect(stage).toContain("label: 'Show me an edit'");
+  });
 });
