@@ -192,6 +192,30 @@ export const macEncryptedVolumeCheck: VolumeCheck = async (dir) => {
   }
 };
 
+/** Which physical drive holds a folder ("disk6"), so the vault and its backup are never on one drive. */
+export type DriveOf = (dir: string) => Promise<string | null>;
+
+export const macDriveOf: DriveOf = async (dir) => {
+  try {
+    const { stdout: df } = await run('df', ['-P', dir]);
+    const m = /^(\S+)\s+\d+\s+\d+\s+\d+\s+\d+%\s+.+$/.exec(df.trim().split('\n').pop() ?? '');
+    if (!m) return null;
+    const { stdout } = await run('diskutil', ['info', m[1]]);
+    const store = /APFS Physical Store:\s+(disk\d+)/.exec(stdout) ?? /Part of Whole:\s+(disk\d+)/.exec(stdout);
+    return store ? store[1] : null;
+  } catch {
+    return null;
+  }
+};
+
+/** Refusal reasons if the vault and backup are not provably on different drives. */
+export async function separateDrives(driveOf: DriveOf, vaultDir: string, backupDir: string): Promise<string[]> {
+  const [a, b] = await Promise.all([driveOf(vaultDir).catch(() => null), driveOf(backupDir).catch(() => null)]);
+  if (!a || !b) return ['could not tell which drives hold the vault and the backup'];
+  if (a === b) return ['the vault and the backup are on the same drive'];
+  return [];
+}
+
 // ── Fingerprints ───────────────────────────────────────────────────────────────
 
 export async function sha256File(p: string): Promise<{ sha256: string; bytes: number }> {
@@ -286,6 +310,8 @@ export interface CustodyDeps {
    * staging is released only once the latest completed backup holds a matching copy.
    */
   backupVerifier?: BackupVerifier;
+  /** When set, the vault and backup must be on different physical drives (fails closed). */
+  driveOf?: DriveOf;
   now?: () => Date;
 }
 
@@ -319,6 +345,10 @@ export async function runCustodyJob(id: string, deps: CustodyDeps): Promise<Cust
   if (!v.ok) return refuse(deps, id, [`vault: ${v.reason ?? 'unavailable'}`]);
   const b = await deps.checkVolume(deps.backupDir);
   if (!b.ok) return refuse(deps, id, [`backup: ${b.reason ?? 'unavailable'}`]);
+  if (deps.driveOf) {
+    const apart = await separateDrives(deps.driveOf, deps.vaultDir, deps.backupDir);
+    if (apart.length) return refuse(deps, id, apart);
+  }
 
   // 2. The machine has room.
   const g = await safeGate(deps.gate);

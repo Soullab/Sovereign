@@ -188,6 +188,7 @@ suite('Creative Collections slice 2C', () => {
       sampleSeconds: 0,
       fetchFn: ((u: string, init?: RequestInit) => dispatch(u, init)) as typeof fetch,
       checkVolume: async () => ({ ok: true }),
+      driveOf: async (d: string) => (d.includes(`${path.sep}backup`) ? 'disk-backup' : 'disk-vault'),
       sample: async () => ({ pressureLevel: 1, swapOuts: 0, freeBytes: { internal: 60 * 2 ** 30 }, availableMemoryBytes: 18 * 2 ** 30, load1: 4, blocking: [] }),
       ...over,
     } as import('../../workerClient').WorkerClientConfig;
@@ -502,6 +503,17 @@ suite('Creative Collections slice 2C', () => {
     expect(await store.sendWaitingNotices(new Date(Date.now() + 49 * 3600_000))).toBe(1);
     await store.sendWaitingNotices(new Date(Date.now() + 50 * 3600_000));
     expect((await pg.query(`SELECT count(*)::int AS n FROM creative_events WHERE action = 'waiting_notice'`)).rows[0].n).toBe(1);
+  });
+
+  it('vault and backup on one drive, or drives unknown: nothing is claimed', async () => {
+    const cid = await newCollection();
+    const s = await syntheticImage();
+    const up = await browserUpload(s.file, cid);
+    expect(await client.runOnce(await macConfig({ driveOf: async () => 'disk6' }))).toEqual({ outcome: 'refused', reasons: ['the vault and the backup are on the same drive'] });
+    expect(await client.runOnce(await macConfig({ driveOf: async () => null }))).toEqual({ outcome: 'refused', reasons: ['could not tell which drives hold the vault and the backup'] });
+    expect(await client.runOnce(await macConfig({ driveOf: async () => { throw new Error('diskutil failed'); } }))).toMatchObject({ outcome: 'refused' });
+    expect((await pg.query(`SELECT state FROM creative_custody_jobs WHERE original_id = $1`, [up.id])).rows[0].state).toBe('pending');
+    expect(await fs.readdir(path.join(root, 'mac', 'vault'))).toEqual([]);
   });
 
   // ── Time Machine custody (D3) ────────────────────────────────────────────────

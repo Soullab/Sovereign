@@ -23,12 +23,15 @@ import type { BackupVerifier } from './timeMachine';
 import type { SealedHeader, VaultKeyPair } from './seal';
 import {
   EventLog,
+  macDriveOf,
   macEncryptedVolumeCheck,
   runCustodyJob,
+  separateDrives,
   type CopyFn,
   type CustodyEvent,
   type CustodyOutcome,
   type CustodyProof,
+  type DriveOf,
   type StagingStore,
   type VolumeCheck,
 } from './worker';
@@ -52,6 +55,8 @@ export interface WorkerClientConfig {
   copyToBackup?: CopyFn;
   /** D3: Time Machine. backupDir is then the backup drive's mount, checked for encryption only. */
   backupVerifier?: BackupVerifier;
+  /** Which physical drive holds a folder. Defaults to the Mac reading; tests inject it. */
+  driveOf?: DriveOf;
   ffmpeg?: string;
 }
 
@@ -127,6 +132,9 @@ export async function runOnce(cfg: WorkerClientConfig): Promise<PassOutcome> {
     const v = await checkVolume(dir);
     if (!v.ok) return { outcome: 'refused', reasons: [`${label}: ${v.reason ?? 'unavailable'}`] };
   }
+  const driveOf = cfg.driveOf ?? macDriveOf;
+  const apart = await separateDrives(driveOf, cfg.vaultDir, cfg.backupDir);
+  if (apart.length) return { outcome: 'refused', reasons: apart };
   const g = await gate();
   if (!g.ok) return { outcome: 'refused', reasons: g.reasons };
 
@@ -149,6 +157,7 @@ export async function runOnce(cfg: WorkerClientConfig): Promise<PassOutcome> {
       events: new MirroredEventLog(cfg.eventsFile, http, lease),
       copyToBackup: cfg.copyToBackup,
       backupVerifier: cfg.backupVerifier,
+      driveOf,
     });
   } catch (e) {
     await http.call('POST', `/api/creative-worker/jobs/${id}`, { lease, json: { action: 'release', reason: 'refused' } }).catch(() => undefined);
