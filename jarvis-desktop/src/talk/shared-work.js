@@ -57,7 +57,10 @@ function ownedAndPrivate(st) {
 function clean(s) {
   return String(s ?? '')
     .replace(CONTROL, ' ')
-    .replace(INVISIBLE, '')
+    // A zero-width joiner is kept only inside an emoji sequence, so emoji
+    // such as 👩‍💻 stay whole; everywhere else it is removed with the rest.
+    .replace(INVISIBLE, (c) => (c === '\u200d' ? c : ''))
+    .replace(/(?<!\p{Extended_Pictographic})\u200d|\u200d(?!\p{Extended_Pictographic})/gu, '')
     .replace(/ {2,}/g, ' ')
     .trim();
 }
@@ -170,7 +173,9 @@ function createSharedWork(dir = defaultDir()) {
   // one written is not written twice; going back to an earlier decision is
   // written again, so the newest line is always the one that stands.
   // Returns { line, duplicate }.
-  function appendDecision(text, kellyWords, date = new Date()) {
+  // `revises`: the date of the decision this one revises, 'unknown' when
+  // JARVIS marked it a revision but the earlier line was not found, or ''.
+  function appendDecision(text, kellyWords, date = new Date(), revises = '') {
     const t = clean(text).replace(/\*\*/g, '').slice(0, MAX_DECISION);
     if (!t) return null;
     const words = clean(kellyWords).replace(/\*\*/g, '').replace(/"/g, '”').slice(0, MAX_WORDS);
@@ -182,7 +187,9 @@ function createSharedWork(dir = defaultDir()) {
     const who = words
       ? `(JARVIS's wording; Kelly said: "${words}"; recorded by Kelly's click in JARVIS Desktop.)`
       : '(JARVIS\'s wording, recorded by Kelly\'s click in JARVIS Desktop.)';
-    const line = `- ${day} · ${t} ${who} **NOT YET RECORDED.**`;
+    const rev = /^\d{4}-\d{2}-\d{2}$/.test(revises) ? ` Revises the decision of ${revises}.`
+      : revises === 'unknown' ? ' Marked as a revision; the earlier decision was not found in the kept list.' : '';
+    const line = `- ${day} · ${t} ${who}${rev} **NOT YET RECORDED.**`;
     let fd;
     try {
       try {

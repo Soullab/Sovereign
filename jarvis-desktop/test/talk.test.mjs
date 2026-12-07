@@ -1012,7 +1012,9 @@ test('bridge: every character that draws nothing is removed, including variation
   fs.writeFileSync(path.join(dir, 'now.md'), `- [ready] Check${hidden} the page\n`, { mode: 0o600 });
   assert.equal(createSharedWork(dir).read().items[0].raw, '[ready] Check the page');
   assert.equal(SHAPE.isResolvable(`${hidden}[running] x`), false);
-  assert.equal(createSharedWork(dir).read().items[0].raw.includes('é') || true, true);
+  // Letters with accents (precomposed or combining) and joined emoji survive.
+  fs.writeFileSync(path.join(dir, 'now.md'), '- [ready] Café naïve cafe\u0301 for 👩\u200d💻 team\u200d\n', { mode: 0o600 });
+  assert.equal(createSharedWork(dir).read().items[0].raw, '[ready] Café naïve cafe\u0301 for 👩\u200d💻 team');
 });
 
 test('Resolve: an item too long to hand over whole is shown cut and is not offered', async () => {
@@ -1025,4 +1027,138 @@ test('Resolve: an item too long to hand over whole is shown cut and is not offer
   assert.equal(w.items[0].resolvable, false);
   assert.equal(w.items[1].resolvable, true);
   assert.equal((await c.resolveItem({ item_id: w.items[0].id })).ok, false);
+});
+
+// ---- polish pass on #2595 (2026-12-06) --------------------------------------
+
+test('Resolve: the state is judged on the text as shown', () => {
+  for (const t of ['[re_ady] x', '［running］ x', '【ready】 x', '🔄 [running] x', '- [running] x', '([running]) x', '__[ready]__ x', '[ ] x', '[] x']) {
+    assert.equal(SHAPE.isResolvable(t), false, t);
+  }
+  for (const t of ['[ready] x', '[Needs  You] x', '**[ready]** x', 'Fix the page', '2 small fixes', 'é first']) {
+    assert.equal(SHAPE.isResolvable(t), true, t);
+  }
+});
+
+test('live: the watcher starts by itself once the work folder appears', async () => {
+  const dir = tmpWork();   // does not exist yet
+  const pushed = [];
+  const c = plainController({ shared: createSharedWork(dir), emit: (s) => pushed.push(s) });
+  assert.equal(c.watchWork({ delay: 20, retry: 30 }), false);
+  try {
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    for (let i = 0; i < 150 && !pushed.some((s) => s.work && s.work.items.length === 1); i += 1) {
+      fs.writeFileSync(path.join(dir, 'now.md'), `- [ready] Appeared ${i}\n`, { mode: 0o600 });
+      await sleep(20);
+    }
+    assert.ok(pushed.some((s) => s.work && s.work.items.length === 1), 'the list went live without a focus event');
+  } finally {
+    c.stopWatching();
+  }
+});
+
+test('discernment: a decision offered and not recorded is not offered again after a restart', async () => {
+  const store = STORE.memoryStore();
+  const reply = { ...GOOD, decision: 'Voice stays off for members.' };
+  const first = plainController({ store, reply });
+  await first.ask({ text: 'Keep voice off for members' });
+  assert.ok(first.conversation().turns.at(-1).decision_id);
+  const second = plainController({ store, reply });
+  await second.ask({ text: 'So, voice off, as I said' });
+  assert.equal(second.conversation().turns.at(-1).decision_id, null);
+});
+
+test('discernment: a model that only echoes the kept decisions gets no new offer', async () => {
+  const dir = tmpWork();
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  fs.writeFileSync(path.join(dir, 'decisions.md'), "- 2026-12-05 · Voice stays off for members. (JARVIS's wording, recorded by Kelly's click in JARVIS Desktop.) **NOT YET RECORDED.**\n", { mode: 0o600 });
+  let standingSeen = '';
+  const c = createTalkController({
+    stt: { availability: () => ({ ready: true }), transcribe: async () => ({ ok: true, text: '' }) },
+    thinker: {
+      keyAvailability: () => ({ ready: true }),
+      // A careless model: it lifts the decision straight out of the standing text.
+      think: async ({ standing }) => {
+        standingSeen = standing;
+        const m = /· (Voice stays off for members\.)/.exec(standing);
+        return { ok: true, reply: SHAPE.validateReply({ ...GOOD, decision: m ? m[1] : null }) };
+      },
+    },
+    speaker: { availability: async () => ({ ready: true }), synthesize: async () => ({ ok: false, reason: 'quiet' }), play: () => null },
+    getStanding: async () => 'standing', openExternal: async () => {}, setTimeout: () => 0,
+    shared: createSharedWork(dir),
+  });
+  await c.ask({ text: 'What did I decide about voice?' });
+  assert.match(standingSeen, /Voice stays off for members/, 'the kept decision did reach the model');
+  assert.equal(c.conversation().turns.at(-1).decision_id, null, 'but it is not offered again');
+});
+
+test('decisions: a revision JARVIS marks names the date of the decision it revises', async () => {
+  const dir = tmpWork();
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  fs.writeFileSync(path.join(dir, 'decisions.md'), "- 2026-12-05 · Use the warm voice for George. (JARVIS's wording, recorded by Kelly's click in JARVIS Desktop.) **NOT YET RECORDED.**\n", { mode: 0o600 });
+  const record = async (decision) => {
+    const c = plainController({ shared: createSharedWork(dir), reply: { ...GOOD, decision } });
+    await c.ask({ text: 'Change of mind' });
+    const id = c.conversation().turns.at(-1).decision_id;
+    assert.ok(id, decision);
+    assert.equal(c.recordDecision({ decision_id: id }).ok, true);
+    return fs.readFileSync(path.join(dir, 'decisions.md'), 'utf8').trim().split('\n').at(-1);
+  };
+  assert.match(await record('Revises the earlier decision (Use the warm voice for George): use the bright voice.'), /Revises the decision of 2026-12-05\. \*\*NOT YET RECORDED/);
+  assert.match(await record('Revises the earlier decision (something never kept here): go slower.'), /earlier decision was not found in the kept list\. \*\*NOT YET/);
+  assert.doesNotMatch(await record('Use the calm voice for George.'), /Revises|revision/, 'no subject is guessed');
+});
+
+test('renderer: a live update keeps the caret, the focused control and open sections', async (t) => {
+  let JSDOM;
+  try { ({ JSDOM } = require('jsdom')); } catch { t.skip('jsdom is not installed here'); return; }
+  const work = (n) => ({
+    now: Array.from({ length: n }, (_, i) => `[ready] Item ${i}`),
+    decisions: ['2026-12-05 · Voice stays off.'],
+    items: Array.from({ length: n }, (_, i) => ({ id: `w${String(i).padStart(16, '0')}`, text: `[ready] Item ${i}`, resolvable: true })),
+    status: { now: 'ok', decisions: 'ok' },
+  });
+  let push = null;
+  const dom = new JSDOM('<!doctype html><div id="talkPanel"></div>', { runScripts: 'outside-only', pretendToBeVisual: true });
+  const w = dom.window;
+  w.HTMLElement.prototype.scrollIntoView = () => {};
+  w.jarvis = {
+    talk: async (verb) => ({
+      availability: { ears: { ready: true }, mind: { ready: true }, voice: { ready: true } },
+      conversation: { turns: [] },
+      work: work(2),
+      state: { state: 'idle', listen_allowed: true, speech_alive: false, note: null },
+    })[verb] ?? null,
+    onTalkState: (cb) => { push = cb; },
+  };
+  w.eval(fs.readFileSync(path.join(src, 'talk-renderer.js'), 'utf8'));
+  w.JarvisTalk.mount();
+  for (let i = 0; i < 10; i += 1) await tick();
+  const doc = w.document;
+  const dec = doc.querySelector('details[data-keep="decisions"]');
+  assert.ok(dec, 'the decisions section is drawn');
+  dec.open = true;
+  const ta = doc.getElementById('talkTyped');
+  ta.value = 'hello there';
+  ta.dispatchEvent(new w.Event('input', { bubbles: true }));
+  ta.focus();
+  ta.setSelectionRange(2, 5);
+  await push({ state: 'idle', listen_allowed: true, speech_alive: false, note: null, work: work(3) });
+  const ta2 = doc.getElementById('talkTyped');
+  assert.equal(doc.querySelectorAll('.workList li').length >= 3, true, 'the new item arrived');
+  assert.equal(doc.querySelector('details[data-keep="decisions"]').open, true, 'the open section stays open');
+  assert.equal(doc.activeElement, ta2, 'typing keeps focus');
+  assert.deepEqual([ta2.selectionStart, ta2.selectionEnd], [2, 5], 'the caret and selection stay put');
+  doc.querySelector('[data-talk="resolve"]').focus();
+  await push({ state: 'idle', listen_allowed: true, speech_alive: false, note: null, work: work(3) });
+  assert.equal(doc.activeElement.dataset.talk, 'resolve', 'a focused button keeps focus');
+  const ta3 = doc.getElementById('talkTyped');
+  ta3.focus();
+  ta3.dispatchEvent(new w.CompositionEvent('compositionstart', { bubbles: true }));
+  await push({ state: 'idle', listen_allowed: true, speech_alive: false, note: null, work: work(4) });
+  assert.equal(doc.querySelectorAll('[data-talk="resolve"]').length, 3, 'no redraw while an input method is composing');
+  ta3.dispatchEvent(new w.CompositionEvent('compositionend', { bubbles: true }));
+  assert.equal(doc.querySelectorAll('[data-talk="resolve"]').length, 4, 'the redraw happens once composing ends');
+  dom.window.close();
 });

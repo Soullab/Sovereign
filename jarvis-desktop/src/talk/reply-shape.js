@@ -228,19 +228,26 @@ const INVISIBLE = /[\p{Cf}\p{Co}\p{Cs}\p{Cn}\u034f\u115f\u1160\u17b4\u17b5\u3164
 // Control characters and line separators: replaced by a space.
 const CONTROL = /[\p{Cc}\u2028\u2029]/gu;
 
+// Judged on the text exactly as the Work screen draws it (only ** removed),
+// so what Kelly sees and what decides Resolve are the same (review of #2595).
+// Resolvable: "[ready] …", "[needs you] …", or an item with no state at all.
+// Anything that looks like it might carry a state — any opening bracket of
+// any kind before the first letter or number, as in "__[running]__",
+// "🔄 [running]" or "［running］" — counts only if it is exactly one of
+// those two states at the very start. When unsure, no Resolve.
 function isResolvable(itemText) {
-  // Judge the item as it is drawn: emphasis marks and invisible characters
-  // are ignored, so "**[running]**" counts as running (security review).
   const t = String(itemText ?? '')
-    .replace(CONTROL, '')
+    .replace(CONTROL, ' ')
     .replace(INVISIBLE, '')
-    .replace(/[*_`~]/g, '')
+    .replace(/\*\*/g, '')
     .trim();
-  if (t.startsWith('[') && !t.includes(']')) return false;   // an unclosed state is not "no state"
-  const m = /^\[([^\]]*)\]/.exec(t);
-  if (!m) return true;
-  const state = m[1].trim().toLowerCase().replace(/\s+/g, ' ');
-  return state === 'ready' || state === 'needs you';
+  const m = /^\[([^\]]{1,30})\]/.exec(t);
+  if (m) {
+    const state = m[1].trim().toLowerCase().replace(/\s+/g, ' ');
+    return state === 'ready' || state === 'needs you';
+  }
+  const lead = /^[^\p{L}\p{N}]*/u.exec(t)[0];
+  return !/[\p{Ps}\[]/u.test(lead);
 }
 
 // "Stop" is honoured whether it was spoken or typed (V-2: voice may always stop).

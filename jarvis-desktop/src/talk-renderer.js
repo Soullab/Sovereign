@@ -73,7 +73,7 @@
     const list = (w.items && w.items.length ? w.items : w.now.map((text) => ({ id: null, text })));
     const now = list.length ? `<ul class="workList">${list.map(item).join('')}</ul>` : '<div class="muted">Nothing in progress.</div>';
     const dec = w.decisions.length
-      ? `<details class="talkBriefMore"><summary>Your decisions not yet recorded (${w.decisions.length})</summary><ul class="workList">${w.decisions.map((x) => `<li>${esc(x.replace(/\s*NOT YET RECORDED\.?\s*$/i, ''))}</li>`).join('')}</ul></details>`
+      ? `<details class="talkBriefMore" data-keep="decisions"><summary>Your decisions not yet recorded (${w.decisions.length})</summary><ul class="workList">${w.decisions.map((x) => `<li>${esc(x.replace(/\s*NOT YET RECORDED\.?\s*$/i, ''))}</li>`).join('')}</ul></details>`
       : '';
     return `<details class="talkWork" ${T.workOpen ? 'open' : ''}><summary><b>Work in progress</b> <span class="muted">· ${w.now.length} item${w.now.length === 1 ? '' : 's'} · shared with JARVIS in Claude Code</span></summary>${now}${dec}</details>`;
   }
@@ -98,7 +98,7 @@
     const brief = r.brief && t.brief_id && showBrief
       ? `<div class="talkBrief"><b>Ready for Claude Code: ${esc(r.brief.title)}</b>
           <div>${esc(r.brief.objective)}</div>
-          <details class="talkBriefMore"><summary>Details</summary>
+          <details class="talkBriefMore" data-keep="brief-${esc(t.brief_id)}"><summary>Details</summary>
             <div><span class="talkLabel">Scope</span> ${esc(r.brief.scope)}</div>
             <div><span class="talkLabel">Will not</span> ${esc(r.brief.exclusions.join(' · '))}</div>
             <div><span class="talkLabel">Done when</span> ${esc(r.brief.done_when)}</div>
@@ -128,12 +128,33 @@
     return parts.join('');
   }
 
+  // A redraw keeps what Kelly was doing: open sections stay open, the focused
+  // control keeps focus, and the caret and selection stay put. A redraw never
+  // happens in the middle of typing with an input method (review of #2595).
+  let composing = false;
+  let renderAfterComposing = false;
+  const focusKey = (n) => {
+    if (!n || !n.getAttribute) return null;
+    if (n.id) return `#${n.id}`;
+    const d = n.dataset || {};
+    return d.talk ? `${d.talk}|${d.item || d.decision || d.brief || d.label || ''}` : null;
+  };
+  function findByKey(root, key) {
+    if (!key) return null;
+    if (key.startsWith('#')) return document.getElementById(key.slice(1));
+    return [...root.querySelectorAll('[data-talk]')].find((n) => focusKey(n) === key) || null;
+  }
+
   function render() {
     const el = document.getElementById('talkPanel');
     if (!el) return;
-    const hadFocus = document.activeElement && document.activeElement.id === 'talkTyped';
-    const selStart = hadFocus ? document.activeElement.selectionStart : 0;
-    const selEnd = hadFocus ? document.activeElement.selectionEnd : 0;
+    if (composing) { renderAfterComposing = true; return; }
+    const active = el.contains(document.activeElement) ? document.activeElement : null;
+    const activeKey = focusKey(active);
+    const hadFocus = Boolean(active && active.id === 'talkTyped');
+    const selStart = hadFocus ? active.selectionStart : 0;
+    const selEnd = hadFocus ? active.selectionEnd : 0;
+    const openKeys = new Set([...el.querySelectorAll('details[data-keep][open]')].map((d) => d.dataset.keep));
     const listening = Boolean(T.rec);
     const canPress = !T.busy || listening;
     const speaking = T.gate.state === 'speaking' || T.gate.speech_alive;
@@ -152,10 +173,11 @@
       </div>
       <div class="talkFoot"><span class="muted">Enter sends · Shift+Enter for a new line · This conversation is kept on this Mac.</span><button class="btn subtle" data-talk="forget">Start over</button></div>
     </section>`;
-    if (hadFocus) {
-      // A redraw never moves Kelly's caret or selection (review of #2595).
-      const ta = document.getElementById('talkTyped');
-      if (ta) { ta.focus(); try { ta.setSelectionRange(selStart, selEnd); } catch { /* ignore */ } }
+    for (const d of el.querySelectorAll('details[data-keep]')) if (openKeys.has(d.dataset.keep)) d.open = true;
+    const again = findByKey(el, activeKey);
+    if (again && !again.disabled) {
+      again.focus({ preventScroll: true });
+      if (hadFocus) { try { again.setSelectionRange(selStart, selEnd); } catch { /* ignore */ } }
     }
     if (count !== T.lastCount) {
       T.lastCount = count;
@@ -382,6 +404,12 @@
       if (r?.ok) await loadConversation(); else T.error = r?.reason || 'Could not open Claude Code.';
       render();
     }
+  });
+  document.addEventListener('compositionstart', (e) => { if (e.target?.id === 'talkTyped') composing = true; });
+  document.addEventListener('compositionend', (e) => {
+    if (e.target?.id !== 'talkTyped') return;
+    composing = false;
+    if (renderAfterComposing) { renderAfterComposing = false; render(); }
   });
   document.addEventListener('input', (e) => { if (e.target?.id === 'talkTyped') T.typed = String(e.target.value || ''); });
   // Enter sends; Shift+Enter makes a new line.

@@ -294,6 +294,33 @@ function createTalkController(deps) {
   }
 
   const sameWords = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  // The decision part of a kept line: "date · <decision> (JARVIS's wording…".
+  const keptPart = (line) => {
+    const m = /·\s(.*?)\s\((?:JARVIS's wording|JARVIS's note|Kelly[:,])/.exec(line);
+    return m ? m[1] : line;
+  };
+
+  // A light backstop for "Revises the earlier decision (…):" (review of
+  // #2595, B4). Only when JARVIS marked the decision a revision: the kept line
+  // it names is looked for, newest first, and its date returned. If none
+  // clearly matches, 'unknown'; the subject is never guessed.
+  function revisionOf(decision) {
+    const m = /^\s*Revises the earlier decision\s*\(([^)]*)\)\s*:/i.exec(String(decision || ''));
+    if (!m) return '';
+    const q = sameWords(m[1]);
+    if (q.length < 8) return 'unknown';
+    let kept = [];
+    try { kept = shared ? shared.read().decisions : []; } catch { kept = []; }
+    for (const line of [...kept].reverse()) {
+      const part = sameWords(keptPart(line));
+      if (part.length >= 8 && (part.includes(q) || q.includes(part))) {
+        const d = /^(\d{4}-\d{2}-\d{2})\s·/.exec(line);
+        return d ? d[1] : 'unknown';
+      }
+    }
+    return 'unknown';
+  }
+
   // Offered once: a decision is not offered again while it is still the latest
   // one offered here or the latest one kept. Going back to an earlier decision
   // (A, then B, then A again) is a real change of mind and is offered again
@@ -307,11 +334,7 @@ function createTalkController(deps) {
     try { kept = shared ? shared.read().decisions : []; } catch { kept = []; }
     const line = kept[kept.length - 1];
     if (!line) return false;
-    // A kept line reads "date · <decision> (JARVIS's wording…" — compare the decision part.
-    // The decision ends where the line's own marker begins; the first one,
-    // since Kelly's quoted words come after it.
-    const m = /·\s(.*?)\s\((?:JARVIS's wording|JARVIS's note|Kelly[:,])/.exec(line);
-    return sameWords(m ? m[1] : line) === d;
+    return sameWords(keptPart(line)) === d;
   }
 
   // "Record this": Kelly's click is the only thing that writes a decision down.
@@ -325,7 +348,7 @@ function createTalkController(deps) {
     if (turn.recorded) return { ok: true, already: true };
     if (!shared) return { ok: false, reason: 'There is nowhere to write it down on this Mac.' };
     let r;
-    try { r = shared.appendDecision(turn.reply.decision, turn.decision_words); } catch {
+    try { r = shared.appendDecision(turn.reply.decision, turn.decision_words, undefined, revisionOf(turn.reply.decision)); } catch {
       return { ok: false, reason: 'That decision could not be written down on this Mac.' };
     }
     if (!r) return { ok: false, reason: 'That decision is empty.' };
@@ -432,11 +455,19 @@ function createTalkController(deps) {
       if (watcher && typeof watcher.on === 'function') watcher.on('error', () => { stopWatching(); });
       return true;
     } catch {
-      watcher = null;   // no folder yet: the focus refresh still works
+      // No folder yet: look again shortly, so the list goes live as soon as
+      // JARVIS in Claude Code creates it. The focus refresh still works.
+      watcher = null;
+      if (!retryTimer && watchOpts) {
+        retryTimer = setTimeout(() => { retryTimer = null; if (watchOpts && !watcher) watchWork(watchOpts); }, opts.retry ?? 5000);
+        if (retryTimer && typeof retryTimer.unref === 'function') retryTimer.unref();
+      }
       return false;
     }
   }
+  let retryTimer = null;
   function stopWatching() {
+    if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; }
     if (watchTimer) { clearTimeout(watchTimer); watchTimer = null; }
     if (watcher) { try { watcher.close(); } catch { /* ignore */ } watcher = null; }
   }
