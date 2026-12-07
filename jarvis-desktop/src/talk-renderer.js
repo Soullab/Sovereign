@@ -207,7 +207,7 @@
         ${speaking || T.busy ? '<button class="btn talkStop" data-talk="stop">Stop</button>' : `<button class="btn primary" data-talk="send" ${T.busy || notice.bad ? 'disabled' : ''}>Send</button>`}
       </div>
       <div id="talkCount" class="talkCount${notice.bad ? ' bad' : ''}" aria-live="polite">${esc(notice.text)}</div>
-      <div class="talkFoot"><span class="muted">Enter sends · Shift+Enter for a new line · This conversation is kept on this Mac.</span><button class="btn subtle" data-talk="forget">Start over</button></div>
+      <div class="talkFoot"><span class="muted">Enter sends · Shift+Enter for a new line · This conversation is kept on this Mac. Your briefs stay in the Library.</span><button class="btn subtle" data-talk="forget">Start over</button></div>
     </section>`;
     for (const d of el.querySelectorAll('details[data-keep]')) if (openKeys.has(d.dataset.keep)) d.open = true;
     for (const d of el.querySelectorAll('.talkLongText[data-scroll]')) if (longScroll.has(d.dataset.scroll)) d.scrollTop = longScroll.get(d.dataset.scroll);
@@ -439,7 +439,7 @@
     }
     if (act === 'choose') { await ask(`I choose: ${b.dataset.label}`, false); return; }
     if (act === 'forget') {
-      if (!window.confirm('Start over? This clears the conversation on this Mac.')) return;
+      if (!window.confirm('Start over? This clears the conversation on this Mac. Your briefs stay in the Library; Start over doesn\'t remove them.')) return;
       T.turns = []; T.error = ''; try { await api.talk('forget'); } catch {} render(); return;
     }
     if (act === 'open-brief') {

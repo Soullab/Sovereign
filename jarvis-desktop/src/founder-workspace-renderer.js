@@ -250,7 +250,7 @@ function setContext(ctx, goWork = true) {
 }
 function clearContext() { state.context = null; saveContext(); resetGraphFocus(); render(); }
 function setView(view) {
-  if (!['today','work','graph','monitor','system'].includes(view)) view = 'today';
+  if (!['today','work','library','graph','monitor','system'].includes(view)) view = 'today';
   if (view==='graph' && state.view!=='graph') resetGraphFocus();
   state.view = view; saveSession('jfw:b5:view', view); render();
 }
@@ -259,6 +259,8 @@ function render() {
   document.querySelectorAll('[data-view]').forEach(b => b.classList.toggle('active', b.dataset.view === state.view));
   renderContextBar();
   renderRail();
+  // The Library, like Work, never waits for the workspace read model: it is read from MAIN's own saved record.
+  if (state.view === 'library') { $main.innerHTML = '<div class="wrap"><div id="libraryPanel"></div></div>'; if (window.JarvisLibrary) window.JarvisLibrary.mount(); renderEvidence(); return; }
   // Work is just the conversation; it never waits for the workspace read model.
   if (state.view === 'work') { $main.innerHTML = `<div class="wrap">${renderWork()}</div>`; if (window.JarvisTalk) window.JarvisTalk.mount(); renderEvidence(); return; }
   if (state.loading && !state.vm) { $main.innerHTML = '<div class="loading">Reading live governed state…</div>'; renderEvidence(); return; }
@@ -284,8 +286,8 @@ function setBadge(k,v) { const el=document.querySelector(`[data-badge="${k}"]`);
 
 function renderContextBar() {
   // Work is only the conversation: no context bar there (2026-12-06).
-  $contextBar.style.display = state.view === 'work' ? 'none' : '';
-  if (state.view === 'work') { $contextBar.innerHTML = ''; return; }
+  $contextBar.style.display = state.view === 'work' || state.view === 'library' ? 'none' : '';
+  if (state.view === 'work' || state.view === 'library') { $contextBar.innerHTML = ''; return; }
   if (!state.context) {
     $contextBar.innerHTML = `<span class="label">Context</span><span class="muted">Nothing selected yet. Choose something from Today or Monitor, or open a live Work Unit.</span><span class="spacer"></span><button class="btn subtle" data-action="refresh">Refresh</button>`;
     return;
