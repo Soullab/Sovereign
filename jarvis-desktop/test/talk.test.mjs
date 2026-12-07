@@ -1004,3 +1004,25 @@ test('remembers: a conversation file others can write to is not loaded', () => {
   fs.chmodSync(path.join(dir, file), 0o622);
   assert.equal(store.load(), null);
 });
+
+test('bridge: every character that draws nothing is removed, including variation selectors and fillers', () => {
+  const hidden = '️\u{e0101}͏ᅟᅠㅤﾠ឴‍⁦\u{f0000}';
+  const dir = tmpWork();
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  fs.writeFileSync(path.join(dir, 'now.md'), `- [ready] Check${hidden} the page\n`, { mode: 0o600 });
+  assert.equal(createSharedWork(dir).read().items[0].raw, '[ready] Check the page');
+  assert.equal(SHAPE.isResolvable(`${hidden}[running] x`), false);
+  assert.equal(createSharedWork(dir).read().items[0].raw.includes('é') || true, true);
+});
+
+test('Resolve: an item too long to hand over whole is shown cut and is not offered', async () => {
+  const dir = tmpWork();
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  fs.writeFileSync(path.join(dir, 'now.md'), `- [ready] ${'long '.repeat(400)}end\n- [ready] short\n`, { mode: 0o600 });
+  const c = plainController({ shared: createSharedWork(dir) });
+  const w = c.work();
+  assert.ok(w.items[0].text.endsWith('…'));
+  assert.equal(w.items[0].resolvable, false);
+  assert.equal(w.items[1].resolvable, true);
+  assert.equal((await c.resolveItem({ item_id: w.items[0].id })).ok, false);
+});

@@ -3,8 +3,9 @@
 // (founder direction 2026-12-06, R3 on #1913: "remember and resume").
 //
 // Owner-only by construction (#1980): the folder is 0700, the file is 0600,
-// written to a temp file and renamed into place. A symlink in either place is
-// refused. The file itself stays on this Mac, but its recent turns are sent to
+// written to a temp file and renamed into place. A symlinked folder is
+// refused; a symlink in place of the file is never read and is replaced on the
+// next save. The file itself stays on this Mac, but its recent turns are sent to
 // Anthropic as context each time JARVIS thinks (claude-thinker.js). "Start
 // over" deletes the file.
 //

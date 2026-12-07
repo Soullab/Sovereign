@@ -219,12 +219,21 @@ function resolveMarkdown(itemText) {
 }
 
 // Which work-list items Resolve may hand over: ready, needs you, or unmarked.
+// Characters that draw nothing: every Unicode format, private-use, surrogate
+// and unassigned code point, plus the invisible ones Unicode files elsewhere
+// (variation selectors, grapheme joiner, Hangul fillers, Khmer inherent
+// vowels). Removed wherever shared text reaches the model or Claude Code, so
+// nothing can travel that Kelly cannot see (security review of #2595).
+const INVISIBLE = /[\p{Cf}\p{Co}\p{Cs}\p{Cn}\u034f\u115f\u1160\u17b4\u17b5\u3164\uffa0\ufe00-\ufe0f\u{e0100}-\u{e01ef}]/gu;
+// Control characters and line separators: replaced by a space.
+const CONTROL = /[\p{Cc}\u2028\u2029]/gu;
+
 function isResolvable(itemText) {
   // Judge the item as it is drawn: emphasis marks and invisible characters
   // are ignored, so "**[running]**" counts as running (security review).
   const t = String(itemText ?? '')
-    .replace(/[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2028-\u202f\u2060-\u206f\ufeff]/g, '')
-    .replace(/[\u{e0000}-\u{e007f}]/gu, '')
+    .replace(CONTROL, '')
+    .replace(INVISIBLE, '')
     .replace(/[*_`~]/g, '')
     .trim();
   if (t.startsWith('[') && !t.includes(']')) return false;   // an unclosed state is not "no state"
@@ -243,5 +252,6 @@ function isStopUtterance(text) {
 
 module.exports = {
   P4_TIERS, REPLY_SCHEMA, BRIEF_SCHEMA, STANDING_EXCLUSIONS,
+  INVISIBLE, CONTROL,
   systemPrompt, validateReply, validateBrief, speechText, briefMarkdown, resolveMarkdown, isResolvable, isStopUtterance,
 };

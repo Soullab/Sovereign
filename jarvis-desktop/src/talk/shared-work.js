@@ -28,6 +28,7 @@ const fs = require('node:fs');
 const crypto = require('node:crypto');
 const path = require('node:path');
 const os = require('node:os');
+const { INVISIBLE, CONTROL } = require('./reply-shape.js');
 
 const NOW = 'now.md';
 const DECISIONS = 'decisions.md';
@@ -49,15 +50,14 @@ function ownedAndPrivate(st) {
   return (st.mode & 0o022) === 0;   // nobody else may write to it
 }
 
-// Control characters (C0 and C1, a lone \r, Unicode line separators) become
-// spaces, so one item is always one line; invisible characters (zero-width,
-// bidi controls, soft hyphen, BOM, Unicode tags) are removed, so nothing can
-// reach the model or Claude Code that Kelly cannot see (security review).
+// Control characters (a lone \r, Unicode line separators) become spaces, so
+// one item is always one line; every character that draws nothing is removed,
+// so nothing can reach the model or Claude Code that Kelly cannot see
+// (security review of #2595; the lists live in reply-shape.js).
 function clean(s) {
   return String(s ?? '')
-    .replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, ' ')
-    .replace(/[\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]/g, '')
-    .replace(/[\u{e0000}-\u{e007f}]/gu, '')
+    .replace(CONTROL, ' ')
+    .replace(INVISIBLE, '')
     .replace(/ {2,}/g, ' ')
     .trim();
 }
@@ -135,10 +135,13 @@ function createSharedWork(dir = defaultDir()) {
     return String(text || '').split('\n')
       .map((l) => l.trim())
       .filter((l) => l.startsWith('- '))
-      .map((l) => clean(l.slice(2)).slice(0, MAX_ITEM))
+      .map((l) => clean(l.slice(2)))
       .filter(Boolean);
   }
-  const shown = (raw) => raw.replace(/\*\*/g, '').slice(0, MAX_SHOWN);
+  // An item longer than the cap is shown cut, with "…", and is never handed
+  // to Claude Code: Resolve hands over whole items only (review of #2595).
+  const capped = (full) => (full.length > MAX_ITEM ? `${full.slice(0, MAX_ITEM)}…` : full);
+  const shown = (raw) => raw.replace(/\*\*/g, '').slice(0, MAX_SHOWN + 1);
 
   // A stable id for an item, from its full text. MAIN finds the item again by
   // this id, so the renderer never sends item text back.
@@ -149,9 +152,9 @@ function createSharedWork(dir = defaultDir()) {
     const d = readText(DECISIONS, true);
     const raws = rawItems(n.text).slice(0, 40);
     return {
-      now: raws.map(shown),
-      decisions: rawItems(d.text).slice(-40).map(shown),
-      items: raws.map((raw) => ({ id: idFor(raw), text: shown(raw), raw })),
+      now: raws.map((r) => shown(capped(r))),
+      decisions: rawItems(d.text).slice(-40).map((r) => shown(capped(r))),
+      items: raws.map((full) => ({ id: idFor(full), text: shown(capped(full)), raw: capped(full), whole: full.length <= MAX_ITEM })),
       status: { now: n.status, decisions: d.status },
     };
   }

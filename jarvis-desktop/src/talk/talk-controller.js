@@ -74,7 +74,7 @@ function createTalkController(deps) {
   let kellySaid = new Set();
   function restoreFrom(saved) {
     if (!saved || typeof saved !== 'object') return;
-    kellySaid = new Set((Array.isArray(saved.turns) ? saved.turns : [])
+    kellySaid = new Set((Array.isArray(saved.turns) ? saved.turns.slice(-MAX_TURNS) : [])
       .filter((t) => t && t.who === 'kelly' && typeof t.text === 'string').map((t) => t.text.slice(0, MAX_TEXT)));
     for (const entry of Array.isArray(saved.briefs) ? saved.briefs.slice(-MAX_BRIEFS) : []) {
       if (!Array.isArray(entry) || entry.length !== 2) continue;
@@ -308,7 +308,9 @@ function createTalkController(deps) {
     const line = kept[kept.length - 1];
     if (!line) return false;
     // A kept line reads "date · <decision> (JARVIS's wording…" — compare the decision part.
-    const m = /·\s(.*)\s\((?:Kelly[: ]|JARVIS's)/.exec(line);
+    // The decision ends where the line's own marker begins; the first one,
+    // since Kelly's quoted words come after it.
+    const m = /·\s(.*?)\s\((?:JARVIS's wording|JARVIS's note|Kelly[:,])/.exec(line);
     return sameWords(m ? m[1] : line) === d;
   }
 
@@ -359,7 +361,7 @@ function createTalkController(deps) {
     try { w = shared.read(); } catch { return unread; }
     // The screen is told which items Resolve may hand over, decided here by
     // the same rule resolveItem applies; the full text stays in MAIN.
-    return { ...w, items: w.items.map((it) => ({ id: it.id, text: it.text, resolvable: SHAPE.isResolvable(it.raw) })) };
+    return { ...w, items: w.items.map((it) => ({ id: it.id, text: it.text, resolvable: it.whole !== false && SHAPE.isResolvable(it.raw) })) };
   }
 
   function briefUrl(brief) {
@@ -389,7 +391,7 @@ function createTalkController(deps) {
     if (!item) return { ok: false, reason: 'That item has changed or is no longer on the list.' };
     // Only work not yet started can be handed over: ready, needs you, or no
     // state at all. Anything else (running, in review, blocked, …) is refused.
-    if (!SHAPE.isResolvable(item.raw)) {
+    if (item.whole === false || !SHAPE.isResolvable(item.raw)) {
       return { ok: false, reason: 'That work has already started or is not ready, so it was not handed over.' };
     }
     const url = `${CLAUDE_CODE_NEW}?q=${encodeURIComponent(SHAPE.resolveMarkdown(item.raw))}`;
@@ -422,7 +424,9 @@ function createTalkController(deps) {
     const delay = opts.delay ?? 300;
     try {
       watcher = watch(shared.dir, { persistent: false }, () => {
-        if (watchTimer) clearTimeout(watchTimer);
+        // Debounced, but a file changed without pause still shows within a
+        // few beats: the first change in a burst sets the deadline.
+        if (watchTimer) return;
         watchTimer = setTimeout(() => { watchTimer = null; emit({ ...state(), work: work() }); }, delay);
       });
       if (watcher && typeof watcher.on === 'function') watcher.on('error', () => { stopWatching(); });
@@ -439,6 +443,7 @@ function createTalkController(deps) {
 
   function shutdown() {
     gate.requestStop();
+    watchOpts = null;   // no late read restarts the watcher after shutdown
     stopWatching();
     if (child) { try { child.kill('SIGKILL'); } catch { /* ignore */ } }
   }
