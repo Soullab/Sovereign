@@ -59,6 +59,7 @@ const req = (path: string, body: Record<string, unknown>) =>
   });
 const emailLookups = () => calls.filter((c) => c.sql.includes('FROM members WHERE email'));
 const memberInsert = () => calls.find((c) => c.sql.includes('INSERT INTO members'));
+const oauthInsert = () => calls.find((c) => c.sql.includes('INSERT INTO oauth_accounts'));
 
 beforeEach(() => {
   calls.length = 0;
@@ -77,6 +78,7 @@ describe('Google native sign-in', () => {
     expect(res.status).toBe(200);
     expect(emailLookups()).toHaveLength(0);
     expect(memberInsert()?.params?.[2]).toBeNull();
+    expect(oauthInsert()?.params?.[2]).toBeNull();
     expect(((await res.json()) as { member: { id: string } }).member.id).toBe('new-member');
   });
 
@@ -91,6 +93,8 @@ describe('Google native sign-in', () => {
     googleClaims = { sub: 'g-v', aud: 'our-client', email: VICTIM, email_verified: 'true' };
     const res = await g({});
     expect(emailLookups()[0].params).toEqual([VICTIM]);
+    expect(oauthInsert()?.params?.slice(0, 3)).toEqual(['victim-member', expect.any(String), VICTIM]);
+    expect(memberInsert()).toBeUndefined();
     expect(((await res.json()) as { member: { id: string } }).member.id).toBe('victim-member');
   });
 
@@ -106,6 +110,12 @@ describe('Google native sign-in', () => {
     googleClaims = { sub: 'g', aud: 'someone-else', email: VICTIM, email_verified: 'true' };
     expect((await g({})).status).toBe(401);
     expect(calls).toHaveLength(0);
+  });
+
+  it('error responses carry no internal detail', async () => {
+    googleClaims = { sub: 'g', aud: 'someone-else' };
+    const body = (await (await g({})).json()) as Record<string, unknown>;
+    expect(Object.keys(body)).toEqual(['error']);
   });
 
   it('refuses every token when no Google client is configured', async () => {
@@ -125,6 +135,7 @@ describe('Apple native sign-in', () => {
     expect(res.status).toBe(200);
     expect(emailLookups()).toHaveLength(0);
     expect(memberInsert()?.params?.[2]).toBeNull();
+    expect(oauthInsert()?.params?.[2]).toBeNull();
   });
 
   it('does not match by an email Apple did not verify', async () => {
@@ -137,6 +148,8 @@ describe('Apple native sign-in', () => {
     applePayload = { sub: 'a-v', email: VICTIM, email_verified: 'true' };
     const res = await a({});
     expect(emailLookups()[0].params).toEqual([VICTIM]);
+    expect(oauthInsert()?.params?.slice(0, 3)).toEqual(['victim-member', expect.any(String), VICTIM]);
+    expect(memberInsert()).toBeUndefined();
     expect(((await res.json()) as { member: { id: string } }).member.id).toBe('victim-member');
   });
 

@@ -115,7 +115,7 @@ export async function POST(req: NextRequest) {
   } catch (e) {
     const msg = e instanceof Error ? e.message : 'Unknown';
     console.error('[GOOGLE-NATIVE] Token verification failed:', msg);
-    return NextResponse.json({ error: 'Invalid Google token', detail: msg }, { status: 401 });
+    return NextResponse.json({ error: 'Invalid Google token' }, { status: 401 });
   }
 
   const providerUserId = tokenData.sub;
@@ -123,7 +123,7 @@ export async function POST(req: NextRequest) {
   const email = tokenData.email;
   const name = tokenData.name || clientName || '';
 
-  console.log(`[GOOGLE-NATIVE] Verified: ${email || providerUserId}`);
+  console.log(`[GOOGLE-NATIVE] Token verified (email ${email ? 'present' : 'absent'})`);
 
   try {
     // Check oauth_accounts table exists
@@ -189,7 +189,7 @@ export async function POST(req: NextRequest) {
         `INSERT INTO oauth_accounts (member_id, provider, provider_user_id, email, profile_data, created_at)
          VALUES ($1, 'google', $2, $3, $4, NOW())
          ON CONFLICT (provider, provider_user_id) DO UPDATE
-         SET email = EXCLUDED.email, profile_data = EXCLUDED.profile_data`,
+         SET email = COALESCE(EXCLUDED.email, oauth_accounts.email), profile_data = EXCLUDED.profile_data`,
         [memberId, providerUserId, email || null, JSON.stringify({ name })]
       );
     }
@@ -264,6 +264,6 @@ export async function POST(req: NextRequest) {
   } catch (error) {
     const msg = error instanceof Error ? error.message : 'Unknown';
     console.error('[GOOGLE-NATIVE] Error:', msg);
-    return NextResponse.json({ error: 'Sign-in failed', detail: msg }, { status: 500 });
+    return NextResponse.json({ error: 'Sign-in failed' }, { status: 500 });
   }
 }
