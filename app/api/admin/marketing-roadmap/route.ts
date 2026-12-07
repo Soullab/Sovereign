@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { checkAdminAuth, adminUnauthorized, type AdminRole } from '@/lib/admin/adminAuth';
+import { checkAdminAuth, adminUnauthorized } from '@/lib/admin/adminAuth';
+import { MARKETING_WORKSPACE_ROLES } from '@/lib/admin/marketingWorkspaceRoles';
 import {
   ROADMAP,
   ROADMAP_STANDING,
@@ -21,9 +22,10 @@ export const runtime = 'nodejs';
 /**
  * Internal strategy is not for testers or practitioner admins. The write path stores
  * planning notes only (roadmap checkmarks and Studio planning statuses) and touches no
- * member data. See lib/marketing/roadmapState.ts.
+ * member data. See lib/marketing/roadmapState.ts. Audience: the marketing workspace
+ * (founder, cto, operations, admin_support; founder ruling 2026-12-05, #2422).
  */
-const MARKETING_ROADMAP_ROLES: AdminRole[] = ['founder', 'cto', 'operations'];
+const MARKETING_ROADMAP_ROLES = MARKETING_WORKSPACE_ROLES;
 
 const NO_STORE = { 'Cache-Control': 'no-store' };
 

@@ -78,7 +78,7 @@ const WRITES = [
 
 describe('authority: only a signed-in owner', () => {
   it.each(WRITES)('refuses a non-owner admin with 403 and writes nothing: %o', async (change) => {
-    for (const role of ['operations', 'practitioner_admin', 'tester']) {
+    for (const role of ['operations', 'practitioner_admin', 'tester', 'admin_support']) {
       asAdmin(role);
       const res = await POST(post({ memberId: TARGET, ...change }));
       expect(res.status).toBe(403);

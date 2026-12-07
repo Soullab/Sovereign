@@ -5,7 +5,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { FIXTURES, helpers, ids, CONTRACT_TEXT, SHIPPED_CUSTODIANS_TEXT, FOUNDER_INTERIM_LABEL, REPO } = require('./fixtures.cjs');
+const { FIXTURES, helpers, ids, CONTRACT_TEXT, SHIPPED_CUSTODIANS_TEXT, CANDIDATE_CUSTODIANS_TEXT, FOUNDER_INTERIM_LABEL, REPO } = require('./fixtures.cjs');
 
 const { state, review, reviews, record, interimRecord, custodiansSrc, body, files, commit, commits, activatedShippedText } = helpers;
 const { H0, H1, H2, C1, COVENANT, SOULLAB } = ids;
@@ -459,9 +459,18 @@ function asyncChecks(M) {
       return r.exceptions.length === 1 && p.calls.filter(([k]) => k === 'postIssueComment').length === 0;
     }],
     ['V11 · custody App not configured in the base contract: every Class A merge is an exception', async () => {
-      const p = fakePorts(null, { pushed: ['m2'], evidence: { m2: Object.assign(prEvidence(state()), { state: state() }) } });
+      // An explicitly unconfigured contract: since A7 the live contract carries the App identity.
+      const unconfigured = { blob_sha: 'c-unset', text: JSON.stringify(Object.assign(JSON.parse(CONTRACT_TEXT), { custody_app: { app_slug: null, bot_login: null, bot_user_id: null } })) };
+      const p = fakePorts(null, { pushed: ['m2'], evidence: { m2: Object.assign(prEvidence(state()), { state: Object.assign(state(), { contract: unconfigured }) }) } });
       const r = await O.runVerify(p, { issueNumber: 1913 });
       return r.exceptions.length === 1 && r.exceptions[0].reasons.includes('CUSTODY_APP_UNCONFIGURED');
+    }],
+    ['V11-LIVE · A7: against the live base contract, a merge by the registered bot user id (365647779) is ADMITTED; the same login carrying the App ID (6086877) is an exception', async () => {
+      const live = { blob_sha: 'c-live', text: CONTRACT_TEXT };
+      const ev = (id) => Object.assign(prEvidence(interimState(), { merged_by: { login: appBot, id, type: 'Bot' } }), { state: Object.assign(interimState(), { contract: live }) });
+      const ok = await O.runVerify(fakePorts(null, { pushed: ['a1'], evidence: { a1: ev(365647779) } }), { issueNumber: 1913 });
+      const spoof = await O.runVerify(fakePorts(null, { pushed: ['a2'], evidence: { a2: ev(6086877) } }), { issueNumber: 1913 });
+      return ok.exceptions.length === 0 && spoof.exceptions.length === 1 && spoof.exceptions[0].reasons.includes('NOT_ADMITTED_BY_CANONICAL_ADMIT');
     }],
     ['V12 · #2574 review 6: a merger carrying the App bot LOGIN but not its immutable id is not canonical-admit', async () => {
       const p = fakePorts(null, { pushed: ['m2'], evidence: { m2: prEvidence(state(), { merged_by: { login: appBot, id: SOULLAB.id, type: 'User' } }) } });
@@ -578,17 +587,25 @@ function contractChecks(M) {
     ['security LOW · keyword match covers plurals and stems (consents, memories, crises, consented, portraits)', () => ['lib/x/consents.ts', 'lib/x/memories.ts', 'lib/x/crises.ts', 'lib/x/consented-at.ts', 'lib/x/portraits.ts', 'lib/x/consentingParty.ts'].every((p) => K.keywordHits(p, contract).length === 1) && K.keywordHits('lib/x/consensus.ts', contract).length === 0],
     ['security LOW · composite actions under .github/actions/ are on the Class A floor', () => K.floorOf(['.github/actions/setup/action.yml'], contract).floor_class === 'class-a'],
     ['C9 · keyword tokens split hyphenated names', () => cov(['lib/sanctuaryish/sanctuary-gate.ts']).length === 1],
-    ['RD1 · #2574 review 4: the shipped custodian file is NOT bootstrap-ready (candidate only)', () => {
-      const r = M.D.bootstrapReadiness({ contract: { text: CONTRACT_TEXT }, custodians: { text: SHIPPED_CUSTODIANS_TEXT } });
+    ['RD1 · #2574 review 4: the candidate-only custodian file as first shipped is NOT bootstrap-ready', () => {
+      const r = M.D.bootstrapReadiness({ contract: { text: CONTRACT_TEXT }, custodians: { text: CANDIDATE_CUSTODIANS_TEXT } });
       return r.ready === false && r.reasons.includes('NO_ACTIVE_CUSTODIAN');
     }],
     ['RD2 · #2574 review 4: once the founder fills and activates the interim record, it is ready', () => {
       const r = M.D.bootstrapReadiness({ contract: { text: CONTRACT_TEXT }, custodians: { text: activatedShippedText() } });
       return r.ready === true && r.reasons.length === 0;
     }],
+    ['RD5 · A7: the live custodian file is bootstrap-ready and names SoullabCovenant (297414131), never an agent-reachable identity', () => {
+      const r = M.D.bootstrapReadiness({ contract: { text: CONTRACT_TEXT }, custodians: { text: SHIPPED_CUSTODIANS_TEXT } });
+      const v = JSON.parse(SHIPPED_CUSTODIANS_TEXT);
+      const act = v.records.filter((x) => x.status === 'active');
+      return r.ready === true && act.length === 1 && act[0].github_login === 'SoullabCovenant' && act[0].github_user_id === 297414131
+        && act[0].custody_mode === 'founder_interim' && !v.agent_reachable_identities.some((a) => a.github_user_id === act[0].github_user_id);
+    }],
     ['RD3 · #2574 review 4: an invalid contract is not ready', () => M.D.bootstrapReadiness({ contract: { text: '{}' }, custodians: { text: activatedShippedText() } }).reasons.includes('CONTRACT_INVALID')],
     ['RD4 · #2574 review 4: a placeholder identity marked active is malformed, not ready', () => M.D.bootstrapReadiness({ contract: { text: CONTRACT_TEXT }, custodians: { text: activatedShippedText({ github_login: '<PENDING_FOUNDER_CONFIRMATION>', github_user_id: 0 }) } }).reasons.includes('CUSTODIANS_MALFORMED')],
-    ['contract · custody_app is declared on the base and unconfigured until the founder registers the App', () => contract.custody_app && contract.custody_app.bot_user_id === null && contract.custody_app.bot_login === null],
+    ['contract · A7: custody_app records the registered App bot by immutable user id (365647779), not the App ID (6086877)', () => contract.custody_app && contract.custody_app.bot_user_id === 365647779
+      && contract.custody_app.bot_login === 'soullab-canonical-custody[bot]' && contract.custody_app.app_slug === 'soullab-canonical-custody' && contract.custody_app.bot_user_id !== 6086877],
     ['single vocabulary · auto-labeler and covenant-gates read the contract, no private floor', () => {
       const wf = ['auto-labeler.yml', 'covenant-gates.yml'].map(WF);
       return wf.every((t) => t.includes('docs/canon/CANONICAL_ADMISSION_CLASSIFICATION_CONTRACT.json') && t.includes('scripts/canonical-custody/lib/contract.cjs')
