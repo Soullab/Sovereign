@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getMemberIdFromRequest } from '@/lib/auth/getMemberFromRequest';
 import { query } from '@/lib/db/postgres';
-import { resolveTeamIdForInviter, addMemberToTeam, isTeamMember } from '@/lib/team/teamMembership';
+import { resolveTeamIdForInviter, addMemberToTeam, isTeamMember, canInviteToTeam } from '@/lib/team/teamMembership';
 
 export const dynamic = 'force-dynamic';
 
@@ -49,7 +49,9 @@ export async function GET(
   });
 }
 
-// DELETE /api/team/invite/[token] — revoke by id or token (admin only)
+// DELETE /api/team/invite/[token] — revoke by id or token.
+// Allowed for a global admin / team_admin, or for an owner/admin of the Co-Lab the invite is for.
+// Revoking deletes the row, so the link stops working everywhere (view, accept, register).
 export async function DELETE(
   request: NextRequest,
   { params }: { params: Promise<{ token: string }> }
@@ -62,7 +64,22 @@ export async function DELETE(
     `SELECT 1 FROM members WHERE id = $1 AND ('team_admin' = ANY(roles) OR 'admin' = ANY(roles))`,
     [memberId]
   );
-  if (!adminCheck.rows[0]) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+  const isGlobalAdmin = Boolean(adminCheck.rows[0]);
+
+  if (!isGlobalAdmin) {
+    // A Co-Lab owner/admin may revoke invites FOR THEIR CO-LAB only. A legacy invite with no
+    // team_id belongs to no Co-Lab, so only a global admin may revoke it.
+    // token param may be a UUID id or a hex token — match either (still pending only).
+    const target = await query<{ team_id: string | null }>(
+      `SELECT team_id FROM team_invites WHERE (id::text = $1 OR token = $1) AND accepted_at IS NULL`,
+      [token]
+    );
+    const teamId = target.rows[0]?.team_id ?? null;
+    // Do not reveal whether an invite exists to someone who may not manage it.
+    if (!teamId || !(await canInviteToTeam(teamId, memberId))) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
+  }
 
   // token param may be a UUID id or a hex token — match either
   const result = await query(

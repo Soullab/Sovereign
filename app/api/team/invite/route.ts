@@ -3,20 +3,34 @@ import { getMemberIdFromRequest } from '@/lib/auth/getMemberFromRequest';
 import { query } from '@/lib/db/postgres';
 import { sendEmail } from '@/lib/email/sendEmail';
 import { addMemberToTeam, canInviteToTeam, isTeamMember } from '@/lib/team/teamMembership';
+import { buildExistingMemberEmail, buildNewInviteEmail, MAX_INVITE_NOTE_CHARS } from '@/lib/team/inviteEmail';
+import { deliveryFromSend, rateLimitScopeFromSend } from '@/lib/team/inviteDelivery';
 
 export const dynamic = 'force-dynamic';
 
 const FROM = 'Soullab <noreply@soullab.life>';
+// Responses that carry an invite link are never cached by a browser or a shared cache.
+const NO_STORE = { 'Cache-Control': 'private, no-store' };
 
 export async function POST(request: NextRequest) {
   const memberId = await getMemberIdFromRequest(request);
   if (!memberId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
   const body = await request.json();
-  const { email, message } = body as { email?: string; message?: string };
+  const { email } = body as { email?: string };
+  // Member-supplied free text. Anything that is not a string is dropped, not coerced.
+  const message = typeof (body as { message?: unknown })?.message === 'string'
+    ? ((body as { message: string }).message)
+    : undefined;
 
   if (!email || typeof email !== 'string') {
     return NextResponse.json({ error: 'email is required' }, { status: 400 });
+  }
+  if (message !== undefined && Array.from(message).length > MAX_INVITE_NOTE_CHARS) {
+    return NextResponse.json(
+      { error: `The personal note must be ${MAX_INVITE_NOTE_CHARS} characters or fewer` },
+      { status: 400 }
+    );
   }
 
   // Basic email validation
@@ -98,40 +112,41 @@ export async function POST(request: NextRequest) {
     }
 
     const signinUrl = `${appUrl}/signin`;
+    const existingMail = buildExistingMemberEmail({ inviterName, message, signinUrl });
     const existingSend = await sendEmail({
       purpose: 'invite:team',
       from: FROM,
       to: normalizedEmail,
-      subject: `${inviterName} added you to the Soullab Co-lab`,
+      subject: existingMail.subject,
       idempotencyKey: `invite:team:existing:${existingMemberId}`,
-        html: `
-          <div style="font-family:sans-serif;max-width:480px;margin:0 auto;padding:32px;">
-            <h2 style="color:#d4b896;">You're in the Soullab Co-lab</h2>
-            <p>${inviterName} added you to the Soullab team workspace.</p>
-            ${message ? `<p style="color:#666;font-style:italic;">"${message}"</p>` : ''}
-            <p>You already have a Soullab account — just sign in to join the conversation.</p>
-            <a href="${signinUrl}"
-               style="display:inline-block;margin-top:16px;padding:12px 24px;background:#f59e0b;color:#000;text-decoration:none;border-radius:8px;font-weight:600;">
-              Sign in to Soullab
-            </a>
-          </div>
-      `,
+      // Admission re-checks all of this against the database; it is not trusted from here.
+      teamInvite: {
+        kind: 'existing_member', teamId: requestedTeamId, inviterId: memberId,
+        recipientMemberId: existingMemberId,
+      },
+      html: existingMail.html,
+      text: existingMail.text,
     });
     // Non-fatal — the member was still added to the workspace — but the
     // refusal is REPORTED. `sendEmail` resolves on a provider refusal, so the
     // try/catch this replaces could never have observed one.
     if (!existingSend.success) {
       console.error(
-        `[team/invite] existing-member email REFUSED failureKind=${existingSend.failureKind ?? 'unclassified'} providerCode=${existingSend.providerCode ?? 'unnamed'}`
+        `[team/invite] existing-member email NOT SENT delivery=${deliveryFromSend(existingSend)} failureKind=${existingSend.failureKind ?? 'unclassified'} providerCode=${existingSend.providerCode ?? 'unnamed'}`
       );
     }
 
+    // `delivery: 'accepted'` means the mail provider accepted the message for sending — not that it
+    // arrived. `emailSent` is kept for older callers and means exactly the same thing.
     return NextResponse.json({
       ok: true,
       alreadyMember: true,
       addedToTeam,
+      inviteCreated: false,
+      delivery: deliveryFromSend(existingSend),
+      ...(rateLimitScopeFromSend(existingSend) ? { rateLimit: rateLimitScopeFromSend(existingSend) } : {}),
       emailSent: existingSend.success,
-    });
+    }, { headers: NO_STORE });
   }
 
   // ── New person ─────────────────────────────────────────────────────
@@ -152,58 +167,70 @@ export async function POST(request: NextRequest) {
 
   let inviteId: string;
   let token: string;
+  let expiresAtRaw: string | Date | null | undefined;
 
   if (pendingInvite.rows.length > 0) {
     // Refresh expiry on existing pending invite
     const row = pendingInvite.rows[0];
-    await query(
+    const refreshed = await query<{ expires_at: string | Date }>(
       `UPDATE team_invites
           SET expires_at = NOW() + INTERVAL '7 days', role = $2
-        WHERE id = $1`,
+        WHERE id = $1
+        RETURNING expires_at`,
       [row.id, invitedRole]
     );
     inviteId = row.id;
     token = row.token;
+    expiresAtRaw = refreshed.rows[0]?.expires_at;
   } else {
     // Create new invite
-    const insert = await query<{ id: string; token: string }>(
+    const insert = await query<{ id: string; token: string; expires_at: string | Date }>(
       `INSERT INTO team_invites (email, invited_by, message, team_id, role)
-       VALUES ($1, $2, $3, $4, $5) RETURNING id, token`,
+       VALUES ($1, $2, $3, $4, $5) RETURNING id, token, expires_at`,
       [normalizedEmail, memberId, message ?? null, requestedTeamId, invitedRole]
     );
     inviteId = insert.rows[0].id;
     token = insert.rows[0].token;
+    expiresAtRaw = insert.rows[0].expires_at;
   }
 
   const acceptUrl = `${appUrl}/team/invite/${token}`;
 
+  const inviteMail = buildNewInviteEmail({ inviterName, message, acceptUrl });
   const inviteSend = await sendEmail({
     purpose: 'invite:team',
     from: FROM,
     to: normalizedEmail,
-    subject: `${inviterName} invited you to Soullab`,
+    subject: inviteMail.subject,
     idempotencyKey: `invite:team:${inviteId}`,
-      html: `
-        <div style="font-family:sans-serif;max-width:480px;margin:0 auto;padding:32px;">
-          <h2 style="color:#d4b896;">You're invited to Soullab</h2>
-          <p>${inviterName} has invited you to join the Soullab team workspace.</p>
-          ${message ? `<p style="color:#666;font-style:italic;">"${message}"</p>` : ''}
-          <a href="${acceptUrl}"
-             style="display:inline-block;margin-top:16px;padding:12px 24px;background:#f59e0b;color:#000;text-decoration:none;border-radius:8px;font-weight:600;">
-            Accept invitation
-          </a>
-          <p style="color:#999;font-size:12px;margin-top:24px;">Link expires in 7 days.</p>
-        </div>
-    `,
+    // Admission re-checks the invite (pending, unexpired, this Co-Lab, this address), the inviter's
+    // authority and the sending limits. Re-inviting inside the per-invite window is suppressed there.
+    teamInvite: { kind: 'invite', teamId: requestedTeamId, inviterId: memberId, inviteId },
+    html: inviteMail.html,
+    text: inviteMail.text,
   });
-  // The invite row is created regardless — but the caller is TOLD whether the
-  // invitation actually left, so an admin is not left believing someone was
-  // emailed when the provider refused.
+  // The invite row exists regardless — but the caller is TOLD what happened to the email, so an
+  // admin is not left believing someone was emailed when it was not.
+  const delivery = deliveryFromSend(inviteSend);
   if (!inviteSend.success) {
     console.error(
-      `[team/invite] invite email REFUSED failureKind=${inviteSend.failureKind ?? 'unclassified'} providerCode=${inviteSend.providerCode ?? 'unnamed'}`
+      `[team/invite] invite email NOT SENT delivery=${delivery} failureKind=${inviteSend.failureKind ?? 'unclassified'} providerCode=${inviteSend.providerCode ?? 'unnamed'}`
     );
   }
 
-  return NextResponse.json({ ok: true, inviteId, emailSent: inviteSend.success });
+  const expiresAt = expiresAtRaw ? new Date(expiresAtRaw).toISOString() : undefined;
+
+  // `inviteUrl` goes only to this authorized inviter (a Co-Lab owner/admin), so they can hand the
+  // link over themselves when the email did not go. `delivery: 'accepted'` means the mail provider
+  // accepted the message for sending, not that it arrived; `emailSent` is kept for older callers.
+  return NextResponse.json({
+    ok: true,
+    inviteCreated: true,
+    inviteId,
+    delivery,
+    ...(rateLimitScopeFromSend(inviteSend) ? { rateLimit: rateLimitScopeFromSend(inviteSend) } : {}),
+    inviteUrl: acceptUrl,
+    expiresAt,
+    emailSent: inviteSend.success,
+  }, { headers: NO_STORE });
 }

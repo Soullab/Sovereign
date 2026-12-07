@@ -7,6 +7,7 @@ import type { TeamChannel, TeamMemberPresence } from '@/lib/team/types';
 import type { DMThread } from '@/lib/team/DMService';
 import { CoLabTeamSwitcher } from './CoLabTeamSwitcher';
 import { COLAB_TEAM_COOKIE } from '@/lib/team/colabConstants';
+import { describeInviteOutcome, type InviteOutcomeView, type InviteResponse } from '@/lib/team/inviteDelivery';
 
 interface TeamSidebarProps {
   currentMemberId: string;
@@ -190,7 +191,17 @@ function InviteModal({ onClose, teamId }: { onClose: () => void; teamId: string 
   const [message, setMessage] = useState('');
   const [status, setStatus] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle');
   const [errorMsg, setErrorMsg] = useState('');
-  const [existing, setExisting] = useState(false);
+  const [outcome, setOutcome] = useState<InviteOutcomeView | null>(null);
+  const [copied, setCopied] = useState<'idle' | 'copied' | 'failed'>('idle');
+
+  const copyLink = async (link: string) => {
+    try {
+      await navigator.clipboard.writeText(link);
+      setCopied('copied');
+    } catch {
+      setCopied('failed');
+    }
+  };
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -208,13 +219,14 @@ function InviteModal({ onClose, teamId }: { onClose: () => void; teamId: string 
         }),
       });
       if (res.ok) {
-        const d = await res.json();
-        // Existing accounts are added to the workspace directly; new people get an invite link.
-        setExisting(Boolean(d.alreadyMember));
+        const d = (await res.json()) as InviteResponse;
+        // The screen says only what the server reports: an invite is created, and the email was
+        // either accepted for sending or it was not. Existing accounts are added directly.
+        setOutcome(describeInviteOutcome(d, email.trim()));
         setStatus('sent');
       } else {
         const d = await res.json().catch(() => ({}));
-        setErrorMsg(d.error ?? 'Failed to send invite');
+        setErrorMsg(d.error ?? 'Could not create the invite');
         setStatus('error');
       }
     } catch {
@@ -227,19 +239,41 @@ function InviteModal({ onClose, teamId }: { onClose: () => void; teamId: string 
     return (
       <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm" onClick={onClose}>
         <div className="bg-[#16162a] border border-white/12 rounded-xl shadow-2xl w-80 p-6 text-center space-y-3" onClick={e => e.stopPropagation()}>
-          <div className="w-10 h-10 rounded-full bg-emerald-500/20 flex items-center justify-center mx-auto">
-            <svg className="w-5 h-5 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-            </svg>
+          <div className={`w-10 h-10 rounded-full flex items-center justify-center mx-auto ${outcome?.tone === 'warn' ? 'bg-amber-500/20' : 'bg-emerald-500/20'}`}>
+            {outcome?.tone === 'warn' ? (
+              <svg className="w-5 h-5 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v4m0 4h.01M10.3 4.3L2.6 18a2 2 0 001.7 3h15.4a2 2 0 001.7-3L13.7 4.3a2 2 0 00-3.4 0z" />
+              </svg>
+            ) : (
+              <svg className="w-5 h-5 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+              </svg>
+            )}
           </div>
-          <p className="text-sm font-semibold text-white/90">
-            {existing ? `${email} added to the Co-lab` : `Invite sent to ${email}`}
-          </p>
-          <p className="text-xs text-white/40">
-            {existing
-              ? 'They already have a Soullab account — we emailed them a sign-in link.'
-              : "They'll receive an email with a link to join."}
-          </p>
+          <p className="text-sm font-semibold text-white/90">{outcome?.title}</p>
+          <p className="text-xs text-white/40">{outcome?.detail}</p>
+          {outcome?.copyLink && (
+            <div className="space-y-1">
+              <button
+                onClick={() => copyLink(outcome.copyLink as string)}
+                className="w-full py-2 rounded-lg bg-amber-500 text-black text-sm font-semibold hover:bg-amber-400 transition-colors"
+              >
+                Copy invite link
+              </button>
+              {copied === 'copied' && <p className="text-xs text-emerald-400">Link copied.</p>}
+              {copied === 'failed' && (
+                <p className="text-xs text-red-400">Could not copy — select the link and copy it by hand.</p>
+              )}
+              {copied === 'failed' && (
+                <input
+                  readOnly
+                  value={outcome.copyLink}
+                  onFocus={e => e.currentTarget.select()}
+                  className="w-full bg-[#1a1a2e] border border-white/10 rounded-lg px-2 py-1 text-xs text-white/70"
+                />
+              )}
+            </div>
+          )}
           <button onClick={onClose} className="text-xs text-white/30 hover:text-white/60 transition-colors">Close</button>
         </div>
       </div>
@@ -278,6 +312,7 @@ function InviteModal({ onClose, teamId }: { onClose: () => void; teamId: string 
               onChange={e => setMessage(e.target.value)}
               placeholder="Add a personal note..."
               rows={3}
+              maxLength={500}
               className="w-full bg-[#1a1a2e] border border-white/10 rounded-lg px-3 py-2 text-sm text-white/90 placeholder-white/25 focus:outline-none focus:border-amber-500/50 resize-none"
             />
           </div>

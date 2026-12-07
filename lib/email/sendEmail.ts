@@ -41,6 +41,9 @@ import { memberRef } from '@/lib/privacy/memberRef';
 import { redactEmails } from '@/lib/privacy/redactEmails';
 import { reserveManagedAuthSend } from './senderCapacity';
 import { isPractitionerPurpose, reservePractitionerSend } from './practitionerMailCapacity';
+import {
+  isTeamInvitePurpose, reserveTeamInviteSend, type TeamInviteSendContext,
+} from './teamInviteMailCapacity';
 import { notifyMailTransportDown } from '@/lib/ops/mailTransportAlert.server';
 
 // ============================================================================
@@ -134,6 +137,12 @@ export interface SendEmailOptions {
   practitionerId?: string;
   /** Opaque origin reference for a practitioner send (scheduled_sends id, portrait slug). Never content. */
   sourceRef?: string;
+  /**
+   * REQUIRED for purpose `invite:team`: which invitation (or existing-member notice) this is, for
+   * which Co-Lab, and who is sending it. Admission (lib/email/teamInviteMailCapacity.ts) re-checks
+   * all of it against the database and fails closed without it. Ids only — never content.
+   */
+  teamInvite?: TeamInviteSendContext;
 }
 
 export interface SendEmailResult {
@@ -449,25 +458,33 @@ export async function sendEmail(opts: SendEmailOptions): Promise<SendEmailResult
     return result;
   }
 
-  // Practitioner mail has its own admission (grant + daily limit + global ceiling) and its own
-  // budget; it never draws on the sign-in-code budget. It runs for EVERY provider (so dev/test
-  // with the memory provider exercises the same gate) and refuses a practitioner:* send with no
-  // practitionerId. Everything else on smtp takes the unchanged auth path.
-  if (isPractitionerPurpose(opts.purpose) || provider.name === 'smtp') {
-    const admission = isPractitionerPurpose(opts.purpose)
+  // Practitioner mail and Co-Lab invitation mail each have their own admission and their own
+  // budget; neither draws on the sign-in-code budget. They run for EVERY provider (so dev/test with
+  // the memory provider exercises the same gate) and refuse a send with no context. Everything
+  // else on smtp takes the unchanged auth path.
+  const isPractitioner = isPractitionerPurpose(opts.purpose);
+  const isTeamInvite = isTeamInvitePurpose(opts.purpose);
+  if (isPractitioner || isTeamInvite || provider.name === 'smtp') {
+    const admission = isPractitioner
       ? await reservePractitionerSend({
           practitionerId: opts.practitionerId, purpose: opts.purpose, from, to: opts.to,
           sourceRef: opts.sourceRef,
         })
-      : await reserveManagedAuthSend({
-          purpose: opts.purpose, from, to: opts.to,
-          correlationId: opts.correlationId, idempotencyKey: opts.idempotencyKey,
-        });
+      : isTeamInvite
+        ? await reserveTeamInviteSend({
+            purpose: opts.purpose, from, to: opts.to, context: opts.teamInvite,
+          })
+        : await reserveManagedAuthSend({
+            purpose: opts.purpose, from, to: opts.to,
+            correlationId: opts.correlationId, idempotencyKey: opts.idempotencyKey,
+          });
     if (!admission.admitted) {
       const result = failure(admission.kind, admission.detail, admission.code, ctx);
       if ('awaitingApproval' in admission && admission.awaitingApproval) {
         result.awaitingApproval = true;
       }
+      const admissionRetryable = (admission as { retryable?: boolean }).retryable;
+      if (typeof admissionRetryable === 'boolean') result.retryable = admissionRetryable;
       logSend(opts.purpose, from, toLog, domain, result, trace);
       return result;
     }
