@@ -385,14 +385,147 @@ async function main() {
     const n = (await q.query(g9.sql)).rows[0].n;
     check(`${g9.id} still passes after the account closes`, n === 0, n);
   }
-  // Awaiting a founder ruling (collective vs personal): revisions she authored that stand accepted.
   const labels = await q.query(`SELECT count(*)::int AS n FROM transcript_turns WHERE id = ANY($1::uuid[]) AND speaker IS NOT NULL`, [[ids[2], ids2[1]]]);
   check('her withdrawn lines no longer carry the name the importer typed', labels.rows[0].n === 0, labels.rows[0]);
   const esmeAfterCleo = await view(esme);
-  check('week one: Esme’s access, which Cleo approved, still stands (current rule), and shows none of Cleo’s words',
+  check('week one: Esme’s access, which Cleo approved, still stands (F2: an active grant stays), and shows none of Cleo’s words',
     esmeAfterCleo.ok && !JSON.stringify(esmeAfterCleo.value).includes('first reader circle') && !JSON.stringify(esmeAfterCleo.value).includes('"Cleo"'));
-  const authored = await q.query(`SELECT count(*)::int AS n FROM encounter_contribution_revisions WHERE authored_by_participant_id = ANY($1::uuid[]) AND body_enc IS NOT NULL`, [[pid.Cleo, pid2.Cleo]]);
-  console.log(`   ℹ awaiting the founder's ruling on collective vs personal: readable revisions she authored that others accepted: ${authored.rows[0].n}`);
+  const groupKept = (await viewOk(dov)).contributions.find((x) => x.id === paraId);
+  check('F1: what the group accepted stays, though she wrote it, shown as by “A former participant”',
+    groupKept?.status === 'accepted' && groupKept.authoredByName === 'A former participant' && groupKept.text?.includes('production schedule') === true, groupKept);
+
+  // ── F1–F6 (founder direction 2026-12-07) ────────────────────────────────────
+
+  step('20', 'A line once matched to Cleo is held, and says so (F4)');
+  const wk1 = await viewOk(ada);
+  const wk1Json = JSON.stringify(wk1);
+  const heldItem = wk1.contributions.find((x) => x.id === commId);
+  check('week one shows one line held back, without its words', wk1.heldCount === 1 && !wk1.turns.some((t) => t.id === ids[3])
+    && !wk1Json.includes('announcement ready') && !wk1Json.includes('Announcement ready'), { heldCount: wk1.heldCount });
+  check('the commitment resting on it shows as held, with who accepted it and no words',
+    heldItem?.held === true && heldItem.text === null && heldItem.acceptedByName === 'Ada', heldItem);
+  check('“since we last met” leaves the held item out', !JSON.stringify((await view2Ok(ada)).sinceLastMet).includes('Announcement ready'));
+  check('Esme, a reviewer, sees none of its words', !JSON.stringify((await viewOk(esme))).includes('Announcement ready'));
+  const rewrite = await change(dov, (c) => store.revise(c, commId, { text: 'Dov announces the launch a week after it.', basis: 'independent', dependsOn: [], basisNote: 'Dov’s own plan.' }));
+  check('Dov writes it again on an independent basis', rewrite.ok, rewrite);
+  await change(ada, (c) => store.accept(c, commId));
+  const rewritten = (await viewOk(bram)).contributions.find((x) => x.id === commId);
+  check('accepted again, readable, resting on no held line', rewritten?.status === 'accepted' && !rewritten.held && rewritten.text?.startsWith('Dov announces') === true, rewritten);
+  check('the held line itself never returns', (await viewOk(ada)).heldCount === 1);
+
+  step('21', 'Week three: Bram leaves the meeting; his words stay (F1, F2)');
+  const fen = { name: 'Fen', id: randomUUID(), username: `fen-${tag}` };
+  const gus = { name: 'Gus', id: randomUUID(), username: `gus-${tag}` };
+  for (const p of [fen, gus]) {
+    await q.query(`INSERT INTO members (id, passkey, username, password_hash, name, onboarded) VALUES ($1, $2, $3, $4, $5, TRUE)`,
+      [p.id, `REHEARSAL-${p.username}`, p.username, createHash('sha256').update(`rehearsal-${tag}`).digest('hex'), p.name]);
+  }
+  await q.query(`INSERT INTO studio_team_members (team_id, member_id, role) VALUES ($1, $2, 'member')`, [teamId, fen.id]); // Gus is outside the Co-Lab
+  const encounter3 = randomUUID();
+  await q.query(
+    `INSERT INTO encounters (id, practitioner_id, team_id, title, encounter_type, created_at) VALUES ($1, $2, $3, $4, 'meeting', NOW() + interval '2 seconds')`,
+    [encounter3, practitionerId, teamId, 'The Unfolding Story — week three'],
+  );
+  const pid3: Record<string, string> = {};
+  for (const p of [ada, bram, dov]) {
+    pid3[p.name] = randomUUID();
+    await q.query(`INSERT INTO encounter_participants (id, encounter_id, display_name, role, member_id) VALUES ($1, $2, $3, 'participant', $4)`,
+      [pid3[p.name], encounter3, p.name, p.id]);
+  }
+  const change3 = (who: { id: string }, fn: Parameters<typeof store.changeMeeting>[2]) => store.changeMeeting(encounter3, who.id, fn);
+  const view3 = (who: { id: string }) => store.readMeeting(q, encounter3, who.id);
+  const view3Ok = async (who: { id: string }) => { const v = await view3(who); if (!v.ok) throw new Error(`view3 refused ${JSON.stringify(v)}`); return v.value; };
+  for (const p of [ada, bram, dov]) {
+    for (const purpose of ['join', 'retain_transcript', 'share_artifact']) await change3(p, (c) => store.answerConsent(c, purpose, 'grant'));
+  }
+  await change3(bram, (c) => store.importRecord(c, 'Ada: Week three.\nBram: I will record the trailer on Monday.\nDov: The cover is nearly done.\nGuest: AN-ASIDE from a visitor nobody matched.', 'manual'));
+  const ids3 = (await view3Ok(bram)).turns.map((t) => t.id);
+  check('week three arrives as four lines, Bram the one who brought it in', ids3.length === 4, ids3.length);
+  await change3(bram, (c) => store.setSpeaker(c, [ids3[0]], pid3.Dov));   // a mistake Dov releases himself
+  await change3(bram, (c) => store.setSpeaker(c, [ids3[1]], pid3.Bram));
+  await change3(bram, (c) => store.setSpeaker(c, [ids3[2]], pid3.Dov));
+  await change3(dov, (c) => store.setSpeaker(c, [ids3[0]], pid3.Ada));    // “This was someone else”
+  const idOf = (r: unknown) => (r as { value: { id: string } }).value.id;
+  const xOnly = idOf(await change3(dov, (c) => store.propose(c, 'decision', { text: 'Trailer on Monday.', basis: 'derived', dependsOn: [ids3[1]] })));
+  await change3(bram, (c) => store.accept(c, xOnly));
+  const xGroup = idOf(await change3(ada, (c) => store.propose(c, 'decision', { text: 'Cover by Friday.', basis: 'derived', dependsOn: [ids3[2]] })));
+  await change3(dov, (c) => store.accept(c, xGroup));
+  const xBramProp = idOf(await change3(bram, (c) => store.propose(c, 'commitment', { text: 'BRAM3-PROPOSAL: Bram books the studio.', basis: 'independent', dependsOn: [], basisNote: 'Bram offered.' })));
+  const xQ = idOf(await change3(ada, (c) => store.propose(c, 'open_question', { text: 'Which printer?', basis: 'independent', dependsOn: [], basisNote: 'Ada asked.' })));
+  await change3(bram, (c) => store.revise(c, xQ, { text: 'Which printer, and BRAM3-REVISION how many copies?', basis: 'independent', dependsOn: [], basisNote: 'Bram added.' }));
+  const xBramAcc = idOf(await change3(bram, (c) => store.propose(c, 'decision', { text: 'Trailer runs ninety seconds.', basis: 'independent', dependsOn: [], basisNote: 'Bram measured.' })));
+  await change3(ada, (c) => store.accept(c, xBramAcc));
+  await change3(bram, (c) => store.writeNote(c, 'BRAM3-PRIVATE: call the narrator.', 'private'));
+  await change3(bram, (c) => store.writeNote(c, 'Studio booked for Monday.', 'shared'));
+  await change3(bram, (c) => store.setIntention(c, 'BRAM3-INTENTION: settle the trailer.'));
+  const gEsme = idOf(await change3(ada, (c) => store.proposeGrant(c, esme.username)));
+  await change3(bram, (c) => store.decideGrant(c, gEsme, 'approve'));
+  await change3(dov, (c) => store.decideGrant(c, gEsme, 'approve'));
+  const gFen = idOf(await change3(bram, (c) => store.proposeGrant(c, fen.username)));
+  await change3(ada, (c) => store.decideGrant(c, gFen, 'approve'));  // Dov has not decided: still waiting
+  check('before Bram leaves: Esme may review, Fen is still waiting', (await view3(esme)).ok && !(await view3(fen)).ok);
+
+  const leave = await change3(bram, (c) => store.answerConsent(c, 'join', 'revoke'));
+  check('Bram leaves the meeting', leave.ok && !!(leave.value as { departed?: unknown }).departed, leave);
+  const a3 = await view3Ok(ada);
+  const a3Json = JSON.stringify(a3);
+  check('his words stay in the record for the group', a3.turns.find((t) => t.id === ids3[1])?.state === 'shared' && a3Json.includes('trailer on Monday'));
+  check('the line only he could see leaves with him (gone from the database)',
+    (await q.query(`SELECT count(*)::int AS n FROM transcript_turns WHERE id = $1`, [ids3[3]])).rows[0].n === 0 && !a3Json.includes('AN-ASIDE'));
+  const c3 = (id: string) => a3.contributions.find((x) => x.id === id);
+  check('what only he accepted returns to a proposal', c3(xOnly)?.status === 'proposed' && c3(xOnly)?.acceptedByName === null, c3(xOnly));
+  check('what the group accepted stays', c3(xGroup)?.status === 'accepted' && c3(xGroup)?.acceptedByName === 'Dov');
+  check('what he wrote and the group accepted stays, still under his name', c3(xBramAcc)?.status === 'accepted' && c3(xBramAcc)?.authoredByName === 'Bram');
+  const propRow = (await q.query(
+    `SELECT c.status, count(r.*) FILTER (WHERE r.body_enc IS NOT NULL)::int AS readable FROM encounter_contributions c
+       JOIN encounter_contribution_revisions r ON r.contribution_id = c.id WHERE c.id = $1 GROUP BY c.status`, [xBramProp])).rows[0];
+  check('his proposal nobody accepted leaves with him (emptied, withdrawn, out of every view)',
+    propRow.status === 'withdrawn' && propRow.readable === 0 && !c3(xBramProp) && !a3Json.includes('BRAM3-PROPOSAL'), propRow);
+  check('his latest word on Ada’s open question is set aside, its words gone', c3(xQ)?.status === 'quarantined' && !a3Json.includes('BRAM3-REVISION'));
+  check('his private note is gone from the database; his shared note stays with the group',
+    (await q.query(`SELECT count(*)::int AS n FROM encounter_reflections WHERE author_participant_id = $1 AND visibility = 'private'`, [pid3.Bram])).rows[0].n === 0
+    && a3.notes.some((n) => n.body.startsWith('Studio booked')) && !a3Json.includes('BRAM3-PRIVATE'));
+  check('his intention is cleared', a3.intention === null);
+  const grantRows = (await q.query(`SELECT id, withdrawn_at FROM encounter_review_grants WHERE encounter_id = $1`, [encounter3])).rows;
+  check('F2: the request he made, still waiting, is closed', grantRows.find((r) => r.id === gFen)?.withdrawn_at !== null);
+  check('F2: the active grant stays, judged by who is still here', grantRows.find((r) => r.id === gEsme)?.withdrawn_at === null && (await view3(esme)).ok);
+  check('F2: his leaving opens nothing: Fen still cannot open the meeting', !(await view3(fen)).ok);
+  const ask = await change3(dov, (c) => store.proposeGrant(c, fen.username));
+  check('F2: Dov asks again, and it waits on the people still here', ask.ok && !(await view3(fen)).ok
+    && (await view3Ok(ada)).grants.find((g) => g.id === idOf(ask))?.participantCount === 2);
+  await change3(ada, (c) => store.decideGrant(c, idOf(ask), 'approve'));
+  const fenView = await view3(fen);
+  check('F2: Bram cannot block it: Ada and Dov agree, and Fen may review', fenView.ok && fenView.value.viewer.kind === 'grantee');
+  const b3 = await view3Ok(bram);
+  check('Bram now sees only his own choices', b3.viewer.kind === 'participant' && !b3.viewer.joined && b3.turns.length === 0);
+  check('leaving is final: Bram cannot take part again', !(await change3(bram, (c) => store.answerConsent(c, 'join', 'grant'))).ok);
+  check('Bram cannot propose after leaving', !(await change3(bram, (c) => store.propose(c, 'decision', { text: 'x', basis: 'independent', dependsOn: [], basisNote: 'x' }))).ok);
+  const later = await change3(bram, (c) => store.answerConsent(c, 'retain_transcript', 'revoke'));
+  check('F1: Bram can still withdraw his words after leaving (a distinct act)', later.ok);
+  const t31 = (await q.query(`SELECT text_enc, speaker, withdrawn_at FROM transcript_turns WHERE id = $1`, [ids3[1]])).rows[0];
+  check('his line is now empty and withdrawn; the proposal resting on it is set aside',
+    t31.text_enc === null && t31.speaker === null && t31.withdrawn_at !== null && (await view3Ok(ada)).contributions.find((x) => x.id === xOnly)?.status === 'quarantined');
+  await change3(dov, (c) => store.answerConsent(c, 'retain_transcript', 'revoke'));
+  const a3b = await view3Ok(ada);
+  check('F4: the line Dov released himself stays in the record after he withdraws his words',
+    a3b.turns.find((t) => t.id === ids3[0])?.state === 'shared' && a3b.heldCount === 0);
+  for (const g9 of MEETING_GATE_CHECKS) {
+    const n = (await q.query(g9.sql)).rows[0].n;
+    check(`${g9.id} passes after leaving and withdrawing`, n === 0, n);
+  }
+
+  step('22', 'Who may open a meeting (F3): fictional roles');
+  check('founder (Ada: owns the Co-Lab and holds a practice) opens week three as a participant', (await view3Ok(ada)).viewer.kind === 'participant');
+  const bramPractice = await q.query(`SELECT count(*)::int AS n FROM practitioners WHERE member_id = $1`, [bram.id]);
+  check('ordinary team member (Dov, no practice) opens his meetings as a participant',
+    bramPractice.rows[0].n === 0 && (await q.query(`SELECT count(*)::int AS n FROM practitioners WHERE member_id = $1`, [dov.id])).rows[0].n === 0
+    && (await view2Ok(dov)).viewer.kind === 'participant');
+  check('invited reviewer (Esme) opens week one as a reviewer only', (await viewOk(esme)).viewer.kind === 'grantee');
+  check('teammate not invited (Fen) gets the not-found answer for week one', !(await view(fen)).ok);
+  const gusTries = [await view(gus), await store.readMeeting(q, encounter2, gus.id), await view3(gus)];
+  check('unauthorized visitor (Gus, outside the Co-Lab) gets the not-found answer everywhere', gusTries.every((v) => !v.ok && v.status === 404));
+  check('a reviewer cannot be someone outside the Co-Lab', !(await change2(ada, (c) => store.proposeGrant(c, gus.username))).ok);
+  console.log(`   ℹ week three for the browser walk: ${encounter3}`);
   client.release();
   await pool.end();
 

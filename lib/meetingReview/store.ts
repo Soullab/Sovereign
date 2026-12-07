@@ -287,7 +287,7 @@ export async function importRecord(ctx: Ctx, raw: string, source: 'upload' | 'ma
   return done({ turns: parsed.value.length });
 }
 
-export async function answerConsent(ctx: Ctx, purpose: string, action: string): Promise<Outcome<{ withdrawn?: policy.WithdrawalPlan }>> {
+export async function answerConsent(ctx: Ctx, purpose: string, action: string): Promise<Outcome<{ withdrawn?: policy.WithdrawalPlan; departed?: policy.DeparturePlan }>> {
   const allowed = policy.canAnswer(ctx.snap, ctx.me, purpose, action);
   if (!allowed.ok) return refused(allowed.refusal);
   const id = ctx.snap.encounterId;
@@ -302,6 +302,13 @@ export async function answerConsent(ctx: Ctx, purpose: string, action: string): 
     const plan = policy.withdrawalPlan(ctx.snap, ctx.me);
     await applyWithdrawal(ctx.tx, id, ctx.me, plan);
     return done({ withdrawn: plan });
+  }
+  if (allowed.value.purpose === 'join' && allowed.value.action === 'revoke') {
+    // Leaving the meeting (F1): a distinct event from withdrawing words. Planned on the
+    // snapshot from before the revoke, so "still waiting" grants are judged as they stood.
+    const plan = policy.departurePlan(ctx.snap, ctx.me);
+    await applyDeparture(ctx.tx, id, ctx.me, plan);
+    return done({ departed: plan });
   }
   return done({});
 }
@@ -334,6 +341,74 @@ export async function applyWithdrawal(tx: Queryable, encounterId: string, speake
       `UPDATE encounter_contributions SET status = 'quarantined', updated_at = clock_timestamp()
         WHERE encounter_id = $1 AND id = ANY($2::uuid[])`,
       [encounterId, plan.contributionIds],
+    );
+  }
+}
+
+/** F1 + F2: what leaves with a person who leaves the meeting. Their words stay unless withdrawn. */
+export async function applyDeparture(tx: Queryable, encounterId: string, participantId: string, plan: policy.DeparturePlan): Promise<void> {
+  if (plan.releaseAcceptance.length > 0) {
+    await tx.query(
+      `UPDATE encounter_contributions
+          SET status = 'proposed', accepted_revision = NULL, accepted_by_participant_id = NULL, accepted_at = NULL,
+              updated_at = clock_timestamp()
+        WHERE encounter_id = $1 AND id = ANY($2::uuid[]) AND status = 'accepted'`,
+      [encounterId, plan.releaseAcceptance],
+    );
+  }
+  if (plan.withdrawContributions.length > 0) {
+    await tx.query(
+      `UPDATE encounter_contribution_revisions
+          SET body_enc = NULL, body_enc_meta = NULL, quarantined_at = clock_timestamp()
+        WHERE encounter_id = $1 AND contribution_id = ANY($2::uuid[]) AND quarantined_at IS NULL`,
+      [encounterId, plan.withdrawContributions],
+    );
+    await tx.query(
+      `UPDATE encounter_contributions SET status = 'withdrawn', updated_at = clock_timestamp()
+        WHERE encounter_id = $1 AND id = ANY($2::uuid[]) AND status IN ('proposed','quarantined')`,
+      [encounterId, plan.withdrawContributions],
+    );
+  }
+  if (plan.setAsideRevisions.length > 0) {
+    await tx.query(
+      `UPDATE encounter_contribution_revisions
+          SET body_enc = NULL, body_enc_meta = NULL, quarantined_at = clock_timestamp()
+        WHERE encounter_id = $1 AND id = ANY($2::uuid[]) AND quarantined_at IS NULL`,
+      [encounterId, plan.setAsideRevisions],
+    );
+    await tx.query(
+      `UPDATE encounter_contributions SET status = 'quarantined', updated_at = clock_timestamp()
+        WHERE encounter_id = $1 AND id = ANY($2::uuid[]) AND status = 'proposed'`,
+      [encounterId, plan.setAsideContributions],
+    );
+  }
+  if (plan.deleteNotes.length > 0) {
+    await tx.query(
+      `DELETE FROM encounter_reflections WHERE encounter_id = $1 AND id = ANY($2::uuid[]) AND author_participant_id = $3`,
+      [encounterId, plan.deleteNotes, participantId],
+    );
+  }
+  if (plan.clearIntention) {
+    await tx.query(
+      `UPDATE encounters SET meeting_intention_enc = NULL, meeting_intention_enc_meta = NULL,
+              meeting_intention_set_by_participant_id = NULL, meeting_intention_set_at = NULL, updated_at = NOW()
+        WHERE id = $1 AND meeting_intention_set_by_participant_id = $2`,
+      [encounterId, participantId],
+    );
+  }
+  if (plan.withdrawGrants.length > 0) {
+    await tx.query(
+      `UPDATE encounter_review_grants SET withdrawn_at = clock_timestamp()
+        WHERE encounter_id = $1 AND id = ANY($2::uuid[]) AND withdrawn_at IS NULL`,
+      [encounterId, plan.withdrawGrants],
+    );
+  }
+  if (plan.deleteUnmatchedTurns.length > 0) {
+    await tx.query(
+      `DELETE FROM transcript_turns t
+        WHERE t.encounter_id = $1 AND t.id = ANY($2::uuid[])
+          AND NOT EXISTS (SELECT 1 FROM transcript_turn_attributions a WHERE a.turn_id = t.id)`,
+      [encounterId, plan.deleteUnmatchedTurns],
     );
   }
 }
@@ -561,34 +636,11 @@ export async function withdrawFromAllMeetings(tx: Queryable, memberId: string): 
       );
     }
     await applyWithdrawal(tx, id, pid, plan.withdrawal);
-    if (plan.releaseAcceptance.length > 0) {
-      await tx.query(
-        `UPDATE encounter_contributions
-            SET status = 'proposed', accepted_revision = NULL, accepted_by_participant_id = NULL, accepted_at = NULL,
-                updated_at = clock_timestamp()
-          WHERE encounter_id = $1 AND id = ANY($2::uuid[]) AND status = 'accepted'`,
-        [id, plan.releaseAcceptance],
-      );
-    }
-    if (plan.withdrawGrants.length > 0) {
-      await tx.query(
-        `UPDATE encounter_review_grants SET withdrawn_at = clock_timestamp()
-          WHERE encounter_id = $1 AND id = ANY($2::uuid[]) AND withdrawn_at IS NULL`,
-        [id, plan.withdrawGrants],
-      );
-    }
+    await applyDeparture(tx, id, pid, plan.departure);
     if (plan.deleteNotes.length > 0) {
       await tx.query(
         `DELETE FROM encounter_reflections WHERE encounter_id = $1 AND id = ANY($2::uuid[]) AND author_participant_id = $3`,
         [id, plan.deleteNotes, pid],
-      );
-    }
-    if (plan.clearIntention) {
-      await tx.query(
-        `UPDATE encounters SET meeting_intention_enc = NULL, meeting_intention_enc_meta = NULL,
-                meeting_intention_set_by_participant_id = NULL, meeting_intention_set_at = NULL, updated_at = NOW()
-          WHERE id = $1`,
-        [id],
       );
     }
     await tx.query(`UPDATE encounter_participants SET display_name = 'A former participant' WHERE id = $1`, [pid]);

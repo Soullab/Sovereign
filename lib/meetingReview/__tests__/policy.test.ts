@@ -490,42 +490,156 @@ describe('Since we last met (B6b)', () => {
   });
 });
 
-describe('Account erasure (B3a)', () => {
-  it('revokes each yes in the person’s name and removes what stood in their name alone', () => {
+describe('Leaving a meeting and closing an account (F1)', () => {
+  /** Week one, as Bram leaves it: he spoke t2, accepted two items, proposed one, revised one. */
+  function scene() {
     const s = withRecord(base());
     everyoneSays(s, ['join', 'retain_transcript', 'share_artifact']);
-    // Bram accepts a decision resting on Cleo's line: it survives Bram's erasure, unaccepted.
-    addContribution(s, 'c-cleo', ADA, { text: 'Open a reader circle in January.', basis: 'derived', dependsOn: ['t3'] });
-    acceptIn(s, 'c-cleo', BRAM);
-    // A decision resting on Bram's own line goes with his words.
-    addContribution(s, 'c-bram', CLEO, { text: 'Release waits for the narrated section.', basis: 'derived', dependsOn: ['t2'] });
-    acceptIn(s, 'c-bram', BRAM);
-    s.notes.push({ id: 'n-b', authorId: BRAM, visibility: 'shared', body: 'note', createdAt: 1 });
-    s.notes.push({ id: 'n-a', authorId: ADA, visibility: 'shared', body: 'note', createdAt: 2 });
-    s.grants.push({ id: 'g-b', recipientMemberId: 'm-esme', recipientName: 'Esme', proposedBy: BRAM, withdrawnAt: null, approvals: { [BRAM]: 'approve' } });
-    s.grants.push({ id: 'g-a', recipientMemberId: 'm-finn', recipientName: 'Finn', proposedBy: ADA, withdrawnAt: null, approvals: { [ADA]: 'approve' } });
+    addContribution(s, 'c-group', ADA, { text: 'Open a reader circle in January.', basis: 'derived', dependsOn: ['t3'] });
+    acceptIn(s, 'c-group', CLEO);                 // the group's: Cleo accepted Ada's item
+    addContribution(s, 'c-bram-acc', CLEO, { text: 'Hold the launch for the audio.', basis: 'derived', dependsOn: ['t2'] });
+    acceptIn(s, 'c-bram-acc', BRAM);              // rests on Bram's own words
+    addContribution(s, 'c-only-bram', DOV, { text: 'Announcement the week after.', basis: 'derived', dependsOn: ['t4'] });
+    acceptIn(s, 'c-only-bram', BRAM);             // only Bram stood behind it
+    addContribution(s, 'c-bram-prop', BRAM, { text: 'Hire a second narrator.', basis: 'independent', dependsOn: [], basisNote: 'cost' });
+    addContribution(s, 'c-cleo-prop', CLEO, { text: 'Print forty copies.', basis: 'independent', dependsOn: [], basisNote: 'budget' });
+    s.contributions.find((c) => c.id === 'c-cleo-prop')!.revisions.push({ id: 'c-cleo-prop-r2', revision: 2, text: 'Print sixty copies.', basisNote: 'budget', basis: 'independent', dependsOn: [], authoredBy: BRAM, quarantinedAt: null, createdAt: ++clock });
+    s.notes.push({ id: 'n-b-priv', authorId: BRAM, visibility: 'private', body: 'mine', createdAt: 1 });
+    s.notes.push({ id: 'n-b-shared', authorId: BRAM, visibility: 'shared', body: 'ours', createdAt: 2 });
+    s.grants.push({ id: 'g-bram', recipientMemberId: 'm-esme', recipientName: 'Esme', proposedBy: BRAM, withdrawnAt: null, approvals: { [BRAM]: 'approve' } });
+    s.grants.push({ id: 'g-active', recipientMemberId: 'm-finn', recipientName: 'Finn', proposedBy: ADA, withdrawnAt: null, approvals: { [ADA]: 'approve', [BRAM]: 'approve', [CLEO]: 'approve', [DOV]: 'approve' } });
+    s.grants.push({ id: 'g-waiting', recipientMemberId: 'm-gus', recipientName: 'Gus', proposedBy: ADA, withdrawnAt: null, approvals: { [ADA]: 'approve', [CLEO]: 'approve', [DOV]: 'approve' } });
     s.intention = { text: 'Settle the launch.', setBy: BRAM, setAt: 3 };
+    return s;
+  }
 
+  it('leaving keeps the group\'s items and Bram\'s words; what was his alone leaves with him', () => {
+    const s = scene();
+    const plan = P.departurePlan(s, BRAM);
+    expect(plan.releaseAcceptance.sort()).toEqual(['c-bram-acc', 'c-only-bram']);
+    expect(plan.withdrawContributions).toEqual(['c-bram-prop']);
+    expect(plan.setAsideContributions).toEqual(['c-cleo-prop']);
+    expect(plan.setAsideRevisions).toEqual(['c-cleo-prop-r2']);
+    expect(plan.deleteNotes).toEqual(['n-b-priv']);          // private only: shared notes stay on leaving
+    expect(plan.clearIntention).toBe(true);
+    expect(plan.withdrawGrants.sort()).toEqual(['g-bram', 'g-waiting']); // active one stays
+    expect(P.withdrawalPlan(s, BRAM).turnIds).toEqual(['t2']);          // words are a separate act
+  });
+
+  it('closing the account is both acts, plus every note', () => {
+    const s = scene();
     const plan = P.accountErasurePlan(s, BRAM);
     expect(plan.revoke.sort()).toEqual(['join', 'retain_transcript', 'share_artifact']);
     expect(plan.withdrawal.turnIds).toEqual(['t2']);
-    expect(plan.withdrawal.contributionIds).toContain('c-bram');
-    expect(plan.releaseAcceptance).toEqual(['c-cleo']);
-    expect(plan.withdrawGrants).toEqual(['g-b']);
-    expect(plan.deleteNotes).toEqual(['n-b']);
-    expect(plan.clearIntention).toBe(true);
+    expect(plan.withdrawal.contributionIds).toContain('c-bram-acc');
+    expect(plan.departure.releaseAcceptance).toEqual(['c-only-bram']); // c-bram-acc is quarantined instead
+    expect(plan.deleteNotes.sort()).toEqual(['n-b-priv', 'n-b-shared']);
+    expect(plan.departure.releaseAcceptance).not.toContain('c-group');
   });
 
-  it('leaves the meeting untouched for someone who said nothing and stood behind nothing', () => {
+  it('a person who has left can still withdraw their words, and nothing else', () => {
+    const s = scene();
+    answer(s, BRAM, 'join', 'revoke');
+    expect(P.canAnswer(s, BRAM, 'retain_transcript', 'revoke').ok).toBe(true);
+    expect(P.canAnswer(s, BRAM, 'join', 'grant').ok).toBe(false);              // leaving is final
+    expect(P.canAnswer(s, BRAM, 'maia_attendance', 'grant').ok).toBe(false);   // no new yes
+    expect(P.attributionChange(s, BRAM, ['t1'], ADA).ok).toBe(false);
+  });
+
+  it('lines only the importer could see leave with the importer', () => {
     const s = withRecord(base());
     everyoneSays(s, ['join']);
-    s.turns = s.turns.filter((t) => t.id !== 't4');
     s.attributions = s.attributions.filter((a) => a.turnId !== 't4');
-    const plan = P.accountErasurePlan(s, DOV);
-    expect(plan).toEqual({
-      revoke: ['join'],
-      withdrawal: { turnIds: [], revisionIds: [], contributionIds: [] },
-      releaseAcceptance: [], withdrawGrants: [], deleteNotes: [], clearIntention: false,
-    });
+    expect(P.departurePlan(s, ADA).deleteUnmatchedTurns).toEqual(['t4']);
+    expect(P.departurePlan(s, BRAM).deleteUnmatchedTurns).toEqual([]);
+  });
+});
+
+describe('Review grants after someone leaves (F2)', () => {
+  function withGrants() {
+    const s = withRecord(base());
+    everyoneSays(s, ['join', 'retain_transcript']);
+    s.grants.push({ id: 'g1', recipientMemberId: 'm-esme', recipientName: 'Esme', proposedBy: ADA, withdrawnAt: null, approvals: { [ADA]: 'approve', [BRAM]: 'approve', [CLEO]: 'approve' } });
+    return s;
+  }
+
+  it('a person who left neither counts for a grant nor blocks one', () => {
+    const s = withGrants();
+    expect(P.grantActive(s, s.grants[0])).toBe(false);    // waiting on Dov
+    answer(s, DOV, 'join', 'revoke');
+    expect(P.grantApprovers(s)).not.toContain(DOV);
+  });
+
+  it('leaving closes every grant still waiting, so a departure never quietly completes one', () => {
+    const s = withGrants();
+    const plan = P.departurePlan(s, DOV);
+    expect(plan.withdrawGrants).toEqual(['g1']);
+    answer(s, DOV, 'join', 'revoke');
+    s.grants[0].withdrawnAt = ++clock;
+    expect(P.resolveViewer(s, 'm-esme')).toBeNull();       // asking again is required
+    expect(P.canProposeGrant(s, ADA, 'm-esme').ok).toBe(true);
+  });
+
+  it('an active grant stays while everyone still here has agreed; one take-back closes it', () => {
+    const s = withGrants();
+    s.grants[0].approvals[DOV] = 'approve';
+    expect(P.grantActive(s, s.grants[0])).toBe(true);
+    answer(s, BRAM, 'join', 'revoke');
+    expect(P.departurePlan(s, BRAM).withdrawGrants).toEqual([]);
+    expect(P.grantActive(s, s.grants[0])).toBe(true);
+    s.grants[0].approvals[CLEO] = 'decline';
+    expect(P.grantActive(s, s.grants[0])).toBe(false);
+  });
+
+  it('withdrawing words never widens what a reviewer sees', () => {
+    const s = withGrants();
+    s.grants[0].approvals[DOV] = 'approve';
+    const before = JSON.stringify(P.meetingView(s, { kind: 'grantee', memberId: 'm-esme' }));
+    answer(s, BRAM, 'retain_transcript', 'revoke');
+    applyPlan(s, P.withdrawalPlan(s, BRAM));
+    const after = P.meetingView(s, { kind: 'grantee', memberId: 'm-esme' });
+    expect(after.turns.filter((t) => t.state === 'shared').length).toBeLessThan(JSON.parse(before).turns.filter((t: { state: string }) => t.state === 'shared').length);
+    expect(JSON.stringify(after)).not.toContain('audio chapter');
+  });
+});
+
+describe('A wrongly matched line (F4)', () => {
+  function misattributed() {
+    const s = withRecord(base());
+    everyoneSays(s, ['join', 'retain_transcript', 'share_artifact']);
+    // t4 was matched to Cleo by mistake, then corrected to Dov by Ada.
+    s.attributions = s.attributions.filter((a) => a.turnId !== 't4');
+    s.attributions.push({ turnId: 't4', speakerId: CLEO, status: 'claimed', byId: ADA, at: ++clock });
+    s.attributions.push({ turnId: 't4', speakerId: DOV, status: 'corrected', byId: ADA, at: ++clock });
+    addContribution(s, 'c-dov', ADA, { text: 'Announcement the week after.', basis: 'derived', dependsOn: ['t4'] });
+    acceptIn(s, 'c-dov', BRAM);
+    return s;
+  }
+
+  it('once the wrongly named person withdraws, the line is held and the item shows as held, with no words', () => {
+    const s = misattributed();
+    answer(s, CLEO, 'retain_transcript', 'revoke');
+    applyPlan(s, P.withdrawalPlan(s, CLEO));
+    const v = viewOf(s, ADA);
+    expect(v.heldCount).toBe(1);
+    expect(v.turns.find((t) => t.id === 't4')).toBeUndefined();
+    const item = v.contributions.find((c) => c.id === 'c-dov')!;
+    expect(item).toMatchObject({ held: true, text: null, status: 'accepted' });
+    expect(JSON.stringify(v)).not.toContain('Announcement the week after');
+  });
+
+  it('a held item may be written again on an independent basis', () => {
+    const s = misattributed();
+    answer(s, CLEO, 'retain_transcript', 'revoke');
+    expect(P.canRevise(s, DOV, 'c-dov', { text: 'Announcement follows launch.', basis: 'independent', dependsOn: [], basisNote: 'Dov offered it' }).ok).toBe(true);
+  });
+
+  it('the wrongly named person can release the line themselves; nobody else can', () => {
+    const s = misattributed();
+    expect(P.everAttributed(s, 't4').has(CLEO)).toBe(true);
+    s.attributions.push({ turnId: 't4', speakerId: DOV, status: 'corrected', byId: CLEO, at: ++clock });
+    expect(P.everAttributed(s, 't4').has(CLEO)).toBe(false);
+    answer(s, CLEO, 'retain_transcript', 'revoke');
+    expect(viewOf(s, ADA).turns.find((t) => t.id === 't4')?.state).toBe('shared');
   });
 });

@@ -86,7 +86,7 @@ export default function MeetingReviewPage() {
       <Shell>
         <div className="py-24 text-center space-y-3">
           <p className="text-slate-300">This meeting opens for the people who were there.</p>
-          <button onClick={() => router.push('/studio/encounters')} className="text-sm text-amber-400 hover:underline">Back to encounters</button>
+          <button onClick={() => (window.history.length > 1 ? router.back() : router.push('/maia'))} className="text-sm text-amber-400 hover:underline">Go back</button>
         </div>
       </Shell>
     );
@@ -97,7 +97,7 @@ export default function MeetingReviewPage() {
   return (
     <Shell>
       <header className="flex items-center gap-3 mb-6">
-        <button onClick={() => router.push('/studio/encounters')} aria-label="Back" className="text-slate-500 hover:text-slate-300">
+        <button onClick={() => (window.history.length > 1 ? router.back() : router.push('/maia'))} aria-label="Back" className="text-slate-500 hover:text-slate-300">
           <ArrowLeft className="w-5 h-5" />
         </button>
         <div className="min-w-0">
@@ -192,7 +192,8 @@ function HowThisWorks() {
           <li>The meeting is kept as lines, one per speaker. A line joins the shared record once someone matches it to its speaker and that speaker says yes to keeping their words.</li>
           <li>You can withdraw your words at any time. The lines matched to you leave the record for everyone, along with anything that rested on them.</li>
           <li>Your notes stay private until you share one, and you can delete any note you wrote.</li>
-          <li>When you close your Soullab account, your words are withdrawn from every meeting in the same way, and your notes are removed.</li>
+          <li>You can leave a meeting at any time. Your private notes, your intention and your open review requests leave with you, along with proposals of yours nobody accepted. What the group accepted stays with the group. Your words stay in the record, and you can withdraw them at any time, before or after you leave.</li>
+          <li>When you close your Soullab account, you leave every meeting in the same way, your words are withdrawn, and all your notes are removed.</li>
         </ul>
       )}
     </Card>
@@ -263,7 +264,12 @@ function ChoicesCard({ meeting, busy, act }: { meeting: MeetingView; busy: boole
   const joined = mine.join === 'yes';
   const [open, setOpen] = useState(!joined);
   const [confirming, setConfirming] = useState(false);
-  const shown = joined ? PURPOSES : (['join'] as MeetingPurpose[]);
+  const [leaving, setLeaving] = useState(false);
+  // After leaving, the person can still withdraw their words (a separate choice, F1).
+  const left = mine.join === 'withdrawn';
+  const shown = joined ? PURPOSES
+    : left && mine.retain_transcript === 'yes' ? (['join', 'retain_transcript'] as MeetingPurpose[])
+    : (['join'] as MeetingPurpose[]);
 
   return (
     <Card
@@ -280,7 +286,7 @@ function ChoicesCard({ meeting, busy, act }: { meeting: MeetingView; busy: boole
                 <p className="text-xs text-slate-500">{PURPOSE_COPY[p].detail}</p>
               </div>
               <div className="flex items-center gap-2 shrink-0">
-                <span className="text-xs text-slate-400">{ANSWER_COPY[mine[p]]}</span>
+                <span className="text-xs text-slate-400">{p === 'join' && left ? 'You left' : ANSWER_COPY[mine[p]]}</span>
                 {(mine[p] === 'not_yet' || mine[p] === 'no') && (
                   <Button tone="primary" disabled={busy} onClick={() => act({ action: 'consent', purpose: p, answer: 'grant' })}>Yes</Button>
                 )}
@@ -290,13 +296,28 @@ function ChoicesCard({ meeting, busy, act }: { meeting: MeetingView; busy: boole
                 {mine[p] === 'yes' && p === 'retain_transcript' && (
                   <Button tone="quiet" disabled={busy} onClick={() => setConfirming(true)}>Withdraw my words</Button>
                 )}
-                {mine[p] === 'yes' && p !== 'retain_transcript' && (
-                  <Button tone="quiet" disabled={busy} onClick={() => act({ action: 'consent', purpose: p, answer: 'revoke' })}>{p === 'join' ? 'Withdraw from this meeting' : 'Withdraw'}</Button>
+                {mine[p] === 'yes' && p === 'join' && (
+                  <Button tone="quiet" disabled={busy} onClick={() => setLeaving(true)}>Leave this meeting</Button>
+                )}
+                {mine[p] === 'yes' && p !== 'retain_transcript' && p !== 'join' && (
+                  <Button tone="quiet" disabled={busy} onClick={() => act({ action: 'consent', purpose: p, answer: 'revoke' })}>Withdraw</Button>
                 )}
               </div>
             </div>
           ))}
           <p className="text-xs text-slate-500">Only you see your answers. Others see that you have answered. Declining is an ordinary choice.</p>
+          {leaving && (
+            <div className="rounded-lg border border-slate-700 bg-slate-950/60 p-3 text-sm text-slate-300 space-y-2">
+              <p>Your private notes, your intention and your open review requests leave with you, along with proposals of yours nobody accepted.</p>
+              <p>Anything only you accepted goes back to the group as a proposal. What the group accepted stays with the group.</p>
+              <p>Your words stay in the record. You can withdraw them now or at any later time.</p>
+              <p>This is final for this meeting.</p>
+              <div className="flex gap-2">
+                <Button tone="primary" disabled={busy} onClick={async () => { if (await act({ action: 'consent', purpose: 'join', answer: 'revoke' }, 'You have left this meeting.')) setLeaving(false); }}>Leave this meeting</Button>
+                <Button tone="quiet" onClick={() => setLeaving(false)}>Stay</Button>
+              </div>
+            </div>
+          )}
           {confirming && (
             <div className="rounded-lg border border-slate-700 bg-slate-950/60 p-3 text-sm text-slate-300 space-y-2">
               <p>Your lines leave the record for everyone and show as “withdrawn by the speaker”.</p>
@@ -391,6 +412,9 @@ function RecordSection({ meeting, busy, act, selected, setSelected }: { meeting:
         </div>
       )}
 
+      {meeting.heldCount > 0 && (
+        <p className="mb-3 text-xs text-slate-500">{meeting.heldCount} line{meeting.heldCount === 1 ? ' is' : 's are'} held back: someone once matched to {meeting.heldCount === 1 ? 'it' : 'them'} withdrew their words or left.{me ? ` Anything resting on ${meeting.heldCount === 1 ? 'it' : 'them'} can be written again in your own words.` : ''}</p>
+      )}
       {meeting.waitingCount > 0 && (
         <p className="mb-3 text-xs text-slate-500">{meeting.waitingCount} more line{meeting.waitingCount === 1 ? '' : 's'} will appear once their speakers say yes to keeping their words.</p>
       )}
@@ -466,10 +490,12 @@ function TurnRow({ turn, meeting, busy, act, selectable, checked, onToggle }: { 
 
 function DecisionsSection({ meeting, busy, act, selected, clearSelected }: { meeting: MeetingView; busy: boolean; act: Act; selected: string[]; clearSelected: () => void }) {
   const me = meeting.viewer.kind === 'participant' ? meeting.viewer : null;
-  const accepted = meeting.contributions.filter((c) => c.status === 'accepted');
-  const proposed = meeting.contributions.filter((c) => c.status === 'proposed' && c.kind !== 'open_question');
-  const questions = meeting.contributions.filter((c) => c.status === 'proposed' && c.kind === 'open_question');
-  const setAside = meeting.contributions.filter((c) => c.status === 'quarantined');
+  const held = meeting.contributions.filter((c) => c.held);
+  const live = meeting.contributions.filter((c) => !c.held);
+  const accepted = live.filter((c) => c.status === 'accepted');
+  const proposed = live.filter((c) => c.status === 'proposed' && c.kind !== 'open_question');
+  const questions = live.filter((c) => c.status === 'proposed' && c.kind === 'open_question');
+  const setAside = live.filter((c) => c.status === 'quarantined');
 
   return (
     <Card title="What we decided">
@@ -510,6 +536,7 @@ function DecisionsSection({ meeting, busy, act, selected, clearSelected }: { mee
       )}
 
       {me && setAside.map((c) => <SetAside key={c.id} c={c} busy={busy} act={act} />)}
+      {held.map((c) => <SetAside key={c.id} c={c} busy={busy} act={act} held canWrite={!!me} />)}
 
       {me && <Propose busy={busy} act={act} selected={selected} clearSelected={clearSelected} />}
     </Card>
@@ -533,15 +560,17 @@ function ContributionRow({ c, children }: { c: ContributionView; children?: Reac
   );
 }
 
-function SetAside({ c, busy, act }: { c: ContributionView; busy: boolean; act: Act }) {
+function SetAside({ c, busy, act, held = false, canWrite = true }: { c: ContributionView; busy: boolean; act: Act; held?: boolean; canWrite?: boolean }) {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState('');
   const [basisNote, setBasisNote] = useState('');
   return (
     <div className="mt-4 rounded-lg border border-dashed border-slate-700 p-3 text-sm">
-      <p className="text-slate-300">A {KIND_COPY[c.kind].toLowerCase()} rested on words that were withdrawn, so it is set aside for everyone.</p>
-      <p className="text-xs text-slate-500">Anyone here can write it again in their own words, on their own grounds.</p>
-      {!open && <div className="mt-2"><Button disabled={busy} onClick={() => setOpen(true)}>Write it in my own words</Button></div>}
+      {held
+        ? <p className="text-slate-300">A {KIND_COPY[c.kind].toLowerCase()}{c.acceptedByName ? `, accepted by ${c.acceptedByName},` : ''} rests on a line that is held back, so it is held with it.</p>
+        : <p className="text-slate-300">A {KIND_COPY[c.kind].toLowerCase()} rested on words that were withdrawn, so it is set aside for everyone.</p>}
+      {canWrite && <p className="text-xs text-slate-500">Anyone here can write it again in their own words, on their own grounds.</p>}
+      {canWrite && !open && <div className="mt-2"><Button disabled={busy} onClick={() => setOpen(true)}>Write it in my own words</Button></div>}
       {open && (
         <div className="mt-3 space-y-2">
           <textarea value={text} onChange={(e) => setText(e.target.value)} rows={2} placeholder="In your own words" className="w-full rounded-lg border border-slate-700 bg-slate-950/60 p-2 text-sm text-slate-200" />

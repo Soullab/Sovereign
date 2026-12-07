@@ -123,7 +123,7 @@ CREATE TABLE IF NOT EXISTS encounter_contributions (
   encounter_id UUID NOT NULL REFERENCES encounters(id) ON DELETE CASCADE,
   kind TEXT NOT NULL CHECK (kind IN ('decision','commitment','open_question')),
   status TEXT NOT NULL DEFAULT 'proposed'
-    CHECK (status IN ('proposed','accepted','declined','quarantined')),
+    CHECK (status IN ('proposed','accepted','declined','quarantined','withdrawn')),
   proposed_by_participant_id UUID NOT NULL,
   accepted_revision INTEGER NULL,
   accepted_by_participant_id UUID NULL,

@@ -30,28 +30,29 @@ experiential_debt: >-
 screenshot_desktop: docs/design/contracts/screenshots/session-room-meeting-desktop.png
 screenshot_mobile: docs/design/contracts/screenshots/session-room-meeting-mobile.png
 experience_verification: >
-  Walked again 2026-12-07 on the S2a head of feature/meeting-review-stage1b-20261206,
-  in the in-app browser against a local `next dev --webpack` render (1280×900;
-  the screenshots are full-page captures at 1280 wide and at 390×844), backed by
-  a disposable Postgres holding only the schema and invented rehearsal data. The
-  state is the one scripts/rehearse-meeting-review.ts leaves behind (100 checks
-  passed): a second meeting of the same Co-Lab after one fictional member closed
-  their account. Signed in as fictional Ada. Observed on the page: "How this
-  review works" opens to five plain lines; "Since we last met" carries the
-  previous meeting's accepted decision and its open question; "Add an
-  intention" saves and shows "Set by Ada"; a note is kept, "Delete" asks once
-  ("This removes the note from the meeting.") and "Delete note" removes it,
-  with "Note deleted." shown; the closed account appears as "A former
-  participant", its line reads "Withdrawn by the speaker", the decision resting
-  on it is set aside with "Write it in my own words", and the commitment that
-  member alone had accepted is back to a proposal with "We decided this". The
-  first walk (2026-12-06) observed arrival, bringing a meeting in, matching
-  speakers, "Keep my words", "That's me", accepting, and withdrawing. Not
-  observed: any real member, any real meeting, a real phone (the mobile capture
-  is emulated), or a second person acting at the same time in the browser. The
-  walk used a member with an active practice: the Studio shell sends a member
-  without one to Studio setup before the meeting page renders.
-
+  Walked again 2026-12-07 on the F1–F6 head of feature/meeting-review-stage1b-20261206,
+  in headless Chrome against a local `next dev --webpack` render (1280×900; the
+  screenshots are captures at 1280 wide and at 390×844 emulated), backed by a
+  disposable Postgres holding only the schema and invented rehearsal data. The
+  state is the one scripts/rehearse-meeting-review.ts leaves behind (145 checks
+  passed). As fictional Ada (founder, with a practice) on week one: "How this
+  review works" lists six plain lines, including leaving a meeting and closing an
+  account; the record shows "1 line is held back: someone once matched to it
+  withdrew their words or left. Anything resting on it can be written again in
+  your own words." As fictional Esme (invited reviewer, no practice): the review
+  renders, the same notice shows without the rewrite sentence. As fictional Bram
+  (ordinary team member, no practice) on week two: the meeting renders in the
+  plain shell; "Leave this meeting" opens a four-line confirmation; confirming
+  shows "You have left this meeting.", the record leaves his view, "Take part in
+  this review" reads "You left", and "Withdraw my words" stays on offer;
+  withdrawing then shows "Your words are withdrawn." and the ledger holds both
+  acts in his own name. Role checks over HTTP: founder and team member 200 on
+  their meetings; reviewer 200 only where her grant is active; an uninvited
+  teammate and a visitor outside the Co-Lab 404; signed out 401; the Studio home
+  still sends a member without a practice to Studio setup. Earlier walks
+  (2026-12-06, 2026-12-07) observed import, matching, consent, accepting,
+  withdrawing, intention, notes and since-we-last-met. Not observed: any real
+  member, any real meeting, a real phone, or two people acting at once.
 # ── Governing law ───────────────────────────────────────────────────────────
 principles:
   - SESSION_ROOM_LIVING_ENCOUNTER — source record, human reflection, AI candidate and accepted recognition are different kinds of thing and are never merged
