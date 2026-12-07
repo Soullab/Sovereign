@@ -26,6 +26,7 @@ import path from 'path';
 import { promisify } from 'util';
 
 import { safeGate, type GateResult } from './resourceGate';
+import type { BackupVerifier } from './timeMachine';
 import {
   openContext,
   openManifest,
@@ -280,6 +281,11 @@ export interface CustodyDeps {
   events: EventLog;
   /** How bytes reach the backup device. Injected in tests to model a faulty device. */
   copyToBackup?: CopyFn;
+  /**
+   * D3 mode: the backup is Time Machine. When set, the worker writes no backup copy itself;
+   * staging is released only once the latest completed backup holds a matching copy.
+   */
+  backupVerifier?: BackupVerifier;
   now?: () => Date;
 }
 
@@ -384,7 +390,19 @@ export async function runCustodyJob(id: string, deps: CustodyDeps): Promise<Cust
   const vaultCheck = await verifyCopy(vaultPath, m);
   if (!vaultCheck.ok) return fail(deps, id, 'vault', `vault copy reads back as ${vaultCheck.sha256.slice(0, 16)}`);
 
-  // 6. Back up, unless an earlier run already did, then read the backup back separately.
+  // 6. Back up. Time Machine mode (D3): wait for a completed backup that holds a matching copy.
+  let backupSha256: string;
+  if (deps.backupVerifier) {
+    const bv = await deps.backupVerifier.verify({ vaultPath, sha256: m.sha256, bytes: m.bytes });
+    if (bv.status === 'mismatch') return fail(deps, id, 'backup', bv.reason);
+    if (bv.status !== 'verified') {
+      await deps.events.append({ event: 'awaiting_backup', id, reason: bv.reason });
+      return { status: 'waiting', missing: [`backup: ${bv.reason}`] };
+    }
+    await deps.events.append({ event: 'backup_written', id, bytes: m.bytes });
+    backupSha256 = bv.sha256;
+  } else {
+  // Folder mode (slice 2B): copy, unless an earlier run already did, then read it back separately.
   if (!(await exists(backupPath))) {
     const part = path.join(deps.backupDir, `.incoming-${id}.part`);
     await fs.rm(part, { force: true });
@@ -396,6 +414,8 @@ export async function runCustodyJob(id: string, deps: CustodyDeps): Promise<Cust
   }
   const backupCheck = await verifyCopy(backupPath, m);
   if (!backupCheck.ok) return fail(deps, id, 'backup', `backup copy reads back as ${backupCheck.sha256.slice(0, 16)}`);
+  backupSha256 = backupCheck.sha256;
+  }
 
   // 7. Custody complete: only now may staging go.
   await deps.events.append({
@@ -403,10 +423,10 @@ export async function runCustodyJob(id: string, deps: CustodyDeps): Promise<Cust
     id,
     sha256: m.sha256,
     vaultSha256: vaultCheck.sha256,
-    backupSha256: backupCheck.sha256,
+    backupSha256,
     bytes: m.bytes,
   });
-  await deps.staging.release(id, { sha256: m.sha256, vaultSha256: vaultCheck.sha256, backupSha256: backupCheck.sha256, bytes: m.bytes });
+  await deps.staging.release(id, { sha256: m.sha256, vaultSha256: vaultCheck.sha256, backupSha256, bytes: m.bytes });
   await deps.events.append({ event: 'preserved', id });
   return { status: 'preserved', sha256: m.sha256, bytes: m.bytes, vaultName, mediaType: m.type };
 }

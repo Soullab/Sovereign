@@ -12,12 +12,14 @@
  * claims nothing; a job that cannot proceed is released with its reason; an integrity failure
  * is reported, and staging is kept.
  *
- * Backup in this slice is a folder copy read back separately (slice 2B). Under D3 the backup
- * is Time Machine, which copies on its own schedule; confirming custody against Time Machine
- * is the next gate (see the slice 2C report), not done here.
+ * Backup: under D3 it is Time Machine (pass backupVerifier). Time Machine copies on its own
+ * schedule, so the job is released as "waiting" until the latest completed backup holds a
+ * matching copy; staging is never released on a scheduled or running backup. Without a
+ * verifier, the slice 2B folder copy is used.
  */
 import { evaluateGate, safeGate, sampleMacResources, type GateResult, type GateSample, type GateThresholds } from './resourceGate';
 import { renderReviewCopy } from './reviewCopy';
+import type { BackupVerifier } from './timeMachine';
 import type { SealedHeader, VaultKeyPair } from './seal';
 import {
   EventLog,
@@ -48,6 +50,8 @@ export interface WorkerClientConfig {
   checkVolume?: VolumeCheck;
   sample?: () => Promise<GateSample>;
   copyToBackup?: CopyFn;
+  /** D3: Time Machine. backupDir is then the backup drive's mount, checked for encryption only. */
+  backupVerifier?: BackupVerifier;
   ffmpeg?: string;
 }
 
@@ -144,6 +148,7 @@ export async function runOnce(cfg: WorkerClientConfig): Promise<PassOutcome> {
       gate: async () => g,
       events: new MirroredEventLog(cfg.eventsFile, http, lease),
       copyToBackup: cfg.copyToBackup,
+      backupVerifier: cfg.backupVerifier,
     });
   } catch (e) {
     await http.call('POST', `/api/creative-worker/jobs/${id}`, { lease, json: { action: 'release', reason: 'refused' } }).catch(() => undefined);

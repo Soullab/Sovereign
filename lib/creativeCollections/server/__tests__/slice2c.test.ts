@@ -503,6 +503,77 @@ suite('Creative Collections slice 2C', () => {
     await store.sendWaitingNotices(new Date(Date.now() + 50 * 3600_000));
     expect((await pg.query(`SELECT count(*)::int AS n FROM creative_events WHERE action = 'waiting_notice'`)).rows[0].n).toBe(1);
   });
+
+  // ── Time Machine custody (D3) ────────────────────────────────────────────────
+
+  /** A Time Machine stand-in: a folder laid out as a completed backup of the vault volume. */
+  async function tmMode(state: { backedUp: boolean; readable?: boolean; damage?: boolean }) {
+    const { timeMachineVerifier } = require('../../timeMachine');
+    const cfg = await macConfig();
+    const snap = path.join(root, 'mac', 'tm', 'latest.backup');
+    const verifier = timeMachineVerifier({
+      volumeMount: cfg.vaultDir,
+      run: async (_c: string, args: string[]) => {
+        if (state.readable === false) return { code: 80, stdout: '', stderr: 'requires Full Disk Access' };
+        if (args[0] !== 'latestbackup') return { code: 1, stdout: '', stderr: '' };
+        if (state.backedUp) {
+          const dest = path.join(snap, path.basename(cfg.vaultDir));
+          await fs.mkdir(dest, { recursive: true });
+          for (const n of (await fs.readdir(cfg.vaultDir)).filter((x) => !x.startsWith('.'))) {
+            const b = await fs.readFile(path.join(cfg.vaultDir, n));
+            if (state.damage) b[0] ^= 1;
+            await fs.writeFile(path.join(dest, n), b);
+          }
+        }
+        return { code: 0, stdout: snap + '\n', stderr: '' };
+      },
+    });
+    return { ...cfg, backupVerifier: verifier } as import('../../workerClient').WorkerClientConfig;
+  }
+
+  it('Time Machine: staging is kept until a completed backup holds a matching copy', async () => {
+    const cid = await newCollection();
+    const s = await syntheticImage();
+    const up = await browserUpload(s.file, cid);
+    const state = { backedUp: false };
+    const cfg = await tmMode(state);
+
+    const first = await client.runOnce(cfg);
+    expect(first).toMatchObject({ outcome: 'released', id: up.id, reason: 'waiting', detail: ['backup: not yet in a completed backup'] });
+    expect((await fs.readdir(cfg.vaultDir)).filter((n) => !n.startsWith('.'))).toHaveLength(1);
+    expect((await fs.readdir(path.join(root, 'prod-staging', up.id))).length).toBeGreaterThan(1);
+    expect((await pg.query(`SELECT status FROM creative_originals WHERE id = $1`, [up.id])).rows[0].status).toBe('staged');
+    expect(await fs.readdir(cfg.backupDir)).toEqual([]); // the worker writes no backup copy of its own
+
+    state.backedUp = true;
+    expect(await client.runOnce(cfg)).toMatchObject({ outcome: 'preserved', id: up.id });
+    await expect(fs.access(path.join(root, 'prod-staging', up.id))).rejects.toThrow();
+    expect((await fs.readdir(cfg.vaultDir)).filter((n) => !n.startsWith('.'))).toHaveLength(1);
+  });
+
+  it('Time Machine unreadable or late: nothing is released, however many passes run', async () => {
+    const cid = await newCollection();
+    const s = await syntheticImage();
+    const up = await browserUpload(s.file, cid);
+    const cfg = await tmMode({ backedUp: true, readable: false });
+    for (let i = 0; i < 3; i++) {
+      expect(await client.runOnce(cfg)).toMatchObject({ outcome: 'released', reason: 'waiting', detail: ['backup: backups cannot be read without Full Disk Access'] });
+    }
+    expect((await pg.query(`SELECT status FROM creative_originals WHERE id = $1`, [up.id])).rows[0].status).toBe('staged');
+    expect((await fs.readdir(path.join(root, 'prod-staging', up.id))).length).toBeGreaterThan(1);
+  });
+
+  it('Time Machine copy damaged: reported as a backup failure, staging kept', async () => {
+    const cid = await newCollection();
+    const s = await syntheticImage();
+    const up = await browserUpload(s.file, cid);
+    const cfg = await tmMode({ backedUp: false });
+    await client.runOnce(cfg); // vault copy written, waiting
+    const bad = await tmMode({ backedUp: true, damage: true });
+    expect(await client.runOnce(bad)).toEqual({ outcome: 'integrity_failed', id: up.id, where: 'backup' });
+    expect((await fs.readdir(path.join(root, 'prod-staging', up.id))).length).toBeGreaterThan(1);
+    expect((await pg.query(`SELECT status FROM creative_originals WHERE id = $1`, [up.id])).rows[0].status).not.toBe('preserved');
+  });
 });
 
 describe('Creative Collections 2C separation (static)', () => {
