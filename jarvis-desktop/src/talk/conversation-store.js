@@ -4,7 +4,9 @@
 //
 // Owner-only by construction (#1980): the folder is 0700, the file is 0600,
 // written to a temp file and renamed into place. A symlink in either place is
-// refused. Nothing here leaves the Mac. "Start over" deletes the file.
+// refused. The file itself stays on this Mac, but its recent turns are sent to
+// Anthropic as context each time JARVIS thinks (claude-thinker.js). "Start
+// over" deletes the file.
 //
 // What is stored is display data plus the model's conversation context. It is
 // re-validated on every load by the controller, so an edited file cannot add
@@ -43,17 +45,28 @@ function createConversationStore(dir) {
     if (Buffer.byteLength(text) > MAX_BYTES) return false;
     const tmp = `${file}.${process.pid}.tmp`;
     try { fs.unlinkSync(tmp); } catch { /* none */ }
-    fs.writeFileSync(tmp, text, { mode: 0o600, flag: 'wx' });
     try {
-      const st = fs.lstatSync(file);
-      if (st.isSymbolicLink()) fs.unlinkSync(file);
-    } catch { /* no previous file */ }
-    fs.renameSync(tmp, file);
+      fs.writeFileSync(tmp, text, { mode: 0o600, flag: 'wx' });
+      try {
+        const st = fs.lstatSync(file);
+        if (st.isSymbolicLink()) fs.unlinkSync(file);
+      } catch { /* no previous file */ }
+      fs.renameSync(tmp, file);
+    } catch (e) {
+      try { fs.unlinkSync(tmp); } catch { /* none */ }   // never leave a stray copy behind
+      throw e;
+    }
     return true;
   }
 
+  // Start over: the saved file and any leftover temporary copy are deleted.
   function clear() {
     try { fs.unlinkSync(file); } catch { /* nothing to clear */ }
+    try {
+      for (const name of fs.readdirSync(dir)) {
+        if (name.startsWith(`${FILE}.`) && name.endsWith('.tmp')) { try { fs.unlinkSync(path.join(dir, name)); } catch { /* ignore */ } }
+      }
+    } catch { /* no folder */ }
   }
 
   return { load, save, clear, file };
