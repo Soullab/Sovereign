@@ -13,6 +13,20 @@
 (function () {
   const api = window.jarvis;
   const TARGET_RATE = 16000;
+  // The most one message may hold. Must equal MAX_TEXT in talk/talk-controller.js
+  // (a test checks). Nothing is ever cut: longer text is not sent, and Kelly is
+  // told before sending (founder, 2026-12-07).
+  const MAX_TEXT = 150000;
+  const SHOW_COUNT_FROM = 2000;
+  const LONG_TURN = 1500;      // a longer turn shows its start, with "Show all"
+  const n = (v) => Number(v).toLocaleString('en-US');
+  const overLimit = (text) => String(text || '').trim().length > MAX_TEXT;
+  function countNotice(text) {
+    const len = String(text || '').trim().length;
+    if (len > MAX_TEXT) return { bad: true, text: `This is ${n(len)} characters. JARVIS can take up to ${n(MAX_TEXT)} at once, so it won't send. Shorten it or send it in parts.` };
+    if (len > SHOW_COUNT_FROM) return { bad: false, text: `${n(len)} characters. All of it will be sent; nothing is cut.` };
+    return { bad: false, text: '' };
+  }
 
   const T = {
     gate: { state: 'idle', listen_allowed: true, speech_alive: false, note: null },
@@ -111,8 +125,18 @@
     return `<div class="talkAnswer">${answer}</div>${decision}${opts}${brief}`;
   }
 
-  function turnHtml(t, showBrief = true) {
-    if (t.who === 'kelly') return `<div class="turn kelly"><div class="turnText">${esc(t.text)}</div>${t.heard ? '<div class="turnWho">heard by voice</div>' : ''}</div>`;
+  // A long turn draws only its start until opened, so the panel stays quick.
+  // It is always kept whole, and JARVIS received all of it.
+  function kellyText(t, key, answered) {
+    const text = String(t.text || '');
+    if (text.length <= LONG_TURN || !key) return esc(text);
+    const open = openNow.has(key);
+    const said = answered ? 'JARVIS read all of it' : 'kept whole';
+    return `${open ? '' : `${esc(text.slice(0, 600))}…`}<details class="talkLong" data-keep="${esc(key)}"${open ? ' open' : ''}><summary>${open ? 'Show less' : 'Show all'} · ${n(text.length)} characters, ${said}</summary>${open ? `<div class="talkLongText" data-scroll="${esc(key)}">${esc(text)}</div>` : ''}</details>`;
+  }
+
+  function turnHtml(t, showBrief = true, key = null, answered = false) {
+    if (t.who === 'kelly') return `<div class="turn kelly"><div class="turnText">${kellyText(t, key, answered)}</div>${t.heard ? '<div class="turnWho">heard by voice</div>' : ''}</div>`;
     if (t.reply) return `<div class="turn jarvis"><div class="turnWho">JARVIS</div><div class="turnText">${replyHtml(t, showBrief)}</div></div>`;
     return `<div class="turn jarvis"><div class="turnWho">JARVIS</div><div class="turnText">${esc(t.text)}</div></div>`;
   }
@@ -120,8 +144,10 @@
   function threadHtml() {
     const lastFor = new Map();
     T.turns.forEach((t, i) => { if (t.brief_id) lastFor.set(t.brief_id, i); });
-    const parts = T.turns.map((t, i) => turnHtml(t, !t.brief_id || lastFor.get(t.brief_id) === i));
-    if (T.pending) parts.push(turnHtml({ who: 'kelly', text: T.pending.text, heard: T.pending.heard }));
+    // Kelly's long turn says "JARVIS read all of it" only when a reply follows it.
+    const parts = T.turns.map((t, i) => turnHtml(t, !t.brief_id || lastFor.get(t.brief_id) === i, `long-${i}-${String(t.text || '').length}`, Boolean(T.turns[i + 1]?.reply)));
+    // The pending turn has the key it will keep once saved, so an open one stays open.
+    if (T.pending) parts.push(turnHtml({ who: 'kelly', text: T.pending.text, heard: T.pending.heard }, true, `long-${T.turns.length}-${T.pending.text.length}`));
     const thinking = T.pending || ['transcribing', 'thinking'].includes(T.gate.state);
     if (thinking) parts.push(`<div class="turn jarvis pending"><div class="turnWho">JARVIS</div><div class="turnText muted">${T.gate.state === 'transcribing' ? 'Writing down what you said…' : 'Thinking…'}</div></div>`);
     if (!parts.length) return '<div class="empty">Ask anything. For example: “Bring me up to date.” or “Where are we with Writer\'s Studio?”</div>';
@@ -133,6 +159,7 @@
   // happens in the middle of typing with an input method (review of #2595).
   let composing = false;
   let renderAfterComposing = false;
+  let openNow = new Set();     // details[data-keep] open at this redraw
   const focusKey = (n) => {
     if (!n || !n.getAttribute) return null;
     if (n.id) return `#${n.id}`;
@@ -158,6 +185,11 @@
     const selStart = hadFocus ? active.selectionStart : 0;
     const selEnd = hadFocus ? active.selectionEnd : 0;
     const openKeys = new Set([...el.querySelectorAll('details[data-keep][open]')].map((d) => d.dataset.keep));
+    openNow = openKeys;
+    const typedBox = document.getElementById('talkTyped');
+    const typedScroll = typedBox ? typedBox.scrollTop : 0;
+    const longScroll = new Map([...el.querySelectorAll('.talkLongText[data-scroll]')].map((d) => [d.dataset.scroll, d.scrollTop]));
+    const notice = countNotice(T.typed);
     const listening = Boolean(T.rec);
     const canPress = !T.busy || listening;
     const speaking = T.gate.state === 'speaking' || T.gate.speech_alive;
@@ -170,18 +202,23 @@
       ${problemsHtml()}
       ${listening ? '<div class="talkListening"><span class="micLight on" aria-hidden="true"></span>Listening… let go when you are done.</div>' : ''}
       <div class="talkComposer">
-        <textarea id="talkTyped" rows="2" maxlength="2000" placeholder="Talk to JARVIS…" aria-label="Message to JARVIS">${esc(T.typed)}</textarea>
+        <textarea id="talkTyped" rows="2" placeholder="Talk to JARVIS…" aria-label="Message to JARVIS" aria-describedby="talkCount">${esc(T.typed)}</textarea>
         <button class="talkMic ${listening ? 'on' : ''}" data-talk="hold" ${canPress ? '' : 'disabled'} aria-pressed="${listening}" title="Hold to talk">${listening ? 'Listening' : 'Hold to talk'}</button>
-        ${speaking || T.busy ? '<button class="btn talkStop" data-talk="stop">Stop</button>' : `<button class="btn primary" data-talk="send" ${T.busy ? 'disabled' : ''}>Send</button>`}
+        ${speaking || T.busy ? '<button class="btn talkStop" data-talk="stop">Stop</button>' : `<button class="btn primary" data-talk="send" ${T.busy || notice.bad ? 'disabled' : ''}>Send</button>`}
       </div>
+      <div id="talkCount" class="talkCount${notice.bad ? ' bad' : ''}" aria-live="polite">${esc(notice.text)}</div>
       <div class="talkFoot"><span class="muted">Enter sends · Shift+Enter for a new line · This conversation is kept on this Mac.</span><button class="btn subtle" data-talk="forget">Start over</button></div>
     </section>`;
     for (const d of el.querySelectorAll('details[data-keep]')) if (openKeys.has(d.dataset.keep)) d.open = true;
+    for (const d of el.querySelectorAll('.talkLongText[data-scroll]')) if (longScroll.has(d.dataset.scroll)) d.scrollTop = longScroll.get(d.dataset.scroll);
     const again = findByKey(el, activeKey);
     if (again && !again.disabled) {
       again.focus({ preventScroll: true });
       if (hadFocus) { try { again.setSelectionRange(selStart, selEnd); } catch { /* ignore */ } }
     }
+    // After the caret, so a long text in the box stays where Kelly was reading.
+    const typedAgain = document.getElementById('talkTyped');
+    if (typedAgain) typedAgain.scrollTop = typedScroll;
     if (count !== T.lastCount) {
       T.lastCount = count;
       const c = el.querySelector('.talkComposer');
@@ -226,6 +263,9 @@
     try {
       const r = await api.talk('ask', { text: words, heard: Boolean(heard) });
       if (r && r.ok === false && !r.code) T.error = r.reason || 'JARVIS could not answer.';
+      // Refused before anything was sent (too long, or JARVIS busy): the typed
+      // words go back in the box, never lost (review of the long-text change).
+      if (r && r.ok === false && !r.code && !heard && !T.typed) T.typed = words;
     } catch (e) {
       T.error = 'JARVIS could not answer.';
     } finally {
@@ -377,6 +417,7 @@
     if (act === 'send') {
       const ta = document.getElementById('talkTyped');
       const text = ta ? ta.value : T.typed;
+      if (overLimit(text)) { T.typed = text; updateCount(); return; }
       T.typed = ''; await ask(text, false); return;
     }
     if (act === 'record') {
@@ -419,13 +460,28 @@
     composing = false;   // a missed compositionend never freezes the panel
     if (renderAfterComposing) { renderAfterComposing = false; render(); }
   });
-  document.addEventListener('input', (e) => { if (e.target?.id === 'talkTyped') T.typed = String(e.target.value || ''); });
+  // Typing never redraws the panel; only the character notice and Send change.
+  function updateCount() {
+    const c = document.getElementById('talkCount');
+    const notice = countNotice(T.typed);
+    if (c) { c.textContent = notice.text; c.classList.toggle('bad', notice.bad); }
+    const send = document.querySelector('[data-talk="send"]');
+    if (send) send.disabled = T.busy || notice.bad;
+  }
+  document.addEventListener('input', (e) => { if (e.target?.id === 'talkTyped') { T.typed = String(e.target.value || ''); updateCount(); } });
+  // Opening or closing a long turn draws its full text only while open.
+  // A redraw that only restores the same state never redraws again.
+  document.addEventListener('toggle', (e) => {
+    const d = e.target;
+    if (d?.classList?.contains('talkLong') && d.open !== openNow.has(d.dataset.keep)) render();
+  }, true);
   // Enter sends; Shift+Enter makes a new line.
   document.addEventListener('keydown', (e) => {
     if (e.target?.id !== 'talkTyped' || e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
     e.preventDefault();
     const text = e.target.value;
     if (!String(text).trim() || T.busy) return;
+    if (overLimit(text)) { T.typed = text; updateCount(); return; }
     T.typed = ''; ask(text, false);
   });
 

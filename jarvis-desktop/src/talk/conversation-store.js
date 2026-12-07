@@ -19,7 +19,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const FILE = 'conversation.v1.json';
-const MAX_BYTES = 2 * 1024 * 1024;
+// Long pastes are kept whole (2026-12-07); the controller keeps the kept
+// text under about 3 million characters, which fits well inside this.
+const MAX_BYTES = 16 * 1024 * 1024;
 
 function createConversationStore(dir) {
   const file = path.join(dir, FILE);

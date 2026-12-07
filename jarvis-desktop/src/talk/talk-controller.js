@@ -21,11 +21,27 @@ const { createTalkGate } = require('./talk-gate.js');
 const SHAPE = require('./reply-shape.js');
 const { forPrompt } = require('./shared-work.js');
 
-const MAX_TEXT = 2000;
+// Long text (founder, 2026-12-07: "we need to be able to upload a lot of
+// text without it getting cut off"). One message may be up to 150,000
+// characters, about 40,000 tokens for English text: a long transcript fits
+// whole, with room left in the model's context for up to 200,000 characters
+// of earlier conversation and the project standing.
+// Nothing is ever cut: a longer message is refused, with a plain notice, and
+// Kelly's text stays in the typing box.
+const MAX_TEXT = 150000;
 const MAX_BRIEFS = 20;
 const MAX_HISTORY = 24;
 const MAX_TURNS = 200;
+// What goes back to the model as earlier conversation: whole exchanges only,
+// newest first, up to this many characters. An older long exchange leaves
+// the model's view whole, never shortened; it stays whole on screen and in
+// the saved conversation.
+const HISTORY_CHARS = 200000;
+// What is kept on this Mac: the oldest turns leave first once the kept text
+// passes this size, so the saved file stays within the store's limit.
+const KEPT_CHARS = 3000000;
 const CLAUDE_CODE_NEW = 'claude://code/new';
+const tooLong = (n) => `That is ${n.toLocaleString('en-US')} characters. JARVIS can take up to ${MAX_TEXT.toLocaleString('en-US')} at once, so nothing was sent. Shorten it or send it in parts.`;
 
 function createTalkController(deps) {
   const gate = deps.gate || createTalkGate();
@@ -85,7 +101,8 @@ function createTalkController(deps) {
     briefSeq = briefs.size;
     // Only whole exchanges survive: Kelly's turn followed by JARVIS's reply,
     // so what goes back to the model never starts or ends mid-exchange.
-    const checked = (Array.isArray(saved.history) ? saved.history : []).map(validHistoryEntry);
+    // Only the newest entries are checked, so a large saved file stays quick to open.
+    const checked = (Array.isArray(saved.history) ? saved.history.slice(-MAX_HISTORY * 4) : []).map(validHistoryEntry);
     const pairs = [];
     for (let i = 0; i + 1 < checked.length; i += 1) {
       if (checked[i] && checked[i].role === 'user' && checked[i + 1] && checked[i + 1].role === 'assistant') {
@@ -93,7 +110,7 @@ function createTalkController(deps) {
         i += 1;
       }
     }
-    history = pairs.slice(-MAX_HISTORY);
+    history = withinBudget(pairs.slice(-MAX_HISTORY));
     turns = [];
     for (const t of Array.isArray(saved.turns) ? saved.turns.slice(-MAX_TURNS) : []) {
       if (!t || typeof t !== 'object') continue;
@@ -118,6 +135,8 @@ function createTalkController(deps) {
         turns.push({ who: 'jarvis', text: t.text.slice(0, 600) });
       }
     }
+    // The kept-text budget applies to a restored conversation too.
+    keepWithinBudget();
   }
 
   function persist() {
@@ -131,8 +150,26 @@ function createTalkController(deps) {
     }
   }
 
+  // Drops the oldest whole exchanges until the model's view fits; the latest
+  // exchange is always kept.
+  let leftView = false;          // an older exchange left the model's view for size
+  let leftKept = false;          // the oldest turns were no longer kept, for size
+  function withinBudget(h) {
+    let out = h;
+    const size = (list) => list.reduce((n, m) => n + m.content.length, 0);
+    while (out.length > 2 && size(out) > HISTORY_CHARS) { out = out.slice(2); leftView = true; }
+    return out;
+  }
+
+  function keepWithinBudget() {
+    const size = (x) => (typeof x.text === 'string' ? x.text.length : 0) + (x.reply ? JSON.stringify(x.reply).length : 0);
+    let total = turns.reduce((n, x) => n + size(x), 0);
+    while (turns.length > 1 && total > KEPT_CHARS) { total -= size(turns[0]); turns = turns.slice(1); leftKept = true; }
+  }
+
   function addTurn(t) {
     turns = [...turns, t].slice(-MAX_TURNS);
+    keepWithinBudget();
   }
 
   function conversation() {
@@ -241,14 +278,17 @@ function createTalkController(deps) {
 
   // THE one door for words, whether Kelly spoke or typed them (V-2).
   async function ask(req) {
-    const text = String(req && typeof req === 'object' ? req.text || '' : '').trim().slice(0, MAX_TEXT);
+    const text = String(req && typeof req === 'object' ? req.text || '' : '').trim();
     const heard = Boolean(req && typeof req === 'object' && req.heard);
     if (!text) return { ok: false, reason: 'Say or type something first.' };
+    // Never cut: too long is refused whole, and says so.
+    if (text.length > MAX_TEXT) return { ok: false, too_long: true, reason: tooLong(text.length) };
     if (SHAPE.isStopUtterance(text)) { stop(); return { ok: true, stopped: true }; }
 
     const began = gate.beginThinking();
     if (!began.ok) return { ok: false, reason: began.reason };
     const myEpoch = epoch;
+    leftView = false; leftKept = false;
     addTurn({ who: 'kelly', text, heard });
     persist();
     note = null;
@@ -273,7 +313,7 @@ function createTalkController(deps) {
     }
 
     const reply = result.reply;
-    history = [...history, { role: 'user', content: `Kelly says: ${text}` }, { role: 'assistant', content: JSON.stringify(reply) }].slice(-MAX_HISTORY);
+    history = withinBudget([...history, { role: 'user', content: `Kelly says: ${text}` }, { role: 'assistant', content: JSON.stringify(reply) }].slice(-MAX_HISTORY));
     const briefId = rememberBrief(reply.brief);
     const willSpeak = began.generation === gate.generation;
     // A decision is only offered, with "Record this"; nothing is written down
@@ -289,6 +329,11 @@ function createTalkController(deps) {
       decision_id: decisionId, decision_words: decisionId ? text : '', recorded: false,
     });
     persist();
+    // Said plainly, never silent (founder, 2026-12-07): what left, and that it
+    // left whole.
+    if (leftKept) note = 'The oldest part of this conversation is no longer kept on this Mac, to make room for long text.';
+    else if (leftView) note = 'An earlier long piece is no longer in what JARVIS sees of this conversation. It is still here; paste it again if JARVIS needs it.';
+    if (leftKept || leftView) publish();
     if (willSpeak) speak(reply, began.generation).catch(() => { note = 'George\'s voice failed for this reply.'; publish(); });
     return { ok: true, reply, brief_id: briefId, spoken: willSpeak ? 'starting' : 'stopped' };
   }
@@ -487,4 +532,4 @@ function createTalkController(deps) {
     shutdown, briefUrl, gate };
 }
 
-module.exports = { createTalkController, CLAUDE_CODE_NEW };
+module.exports = { createTalkController, CLAUDE_CODE_NEW, MAX_TEXT };

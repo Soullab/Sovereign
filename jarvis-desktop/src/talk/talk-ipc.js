@@ -16,6 +16,7 @@ const { createSharedWork } = require('./shared-work.js');
 
 const VERBS = Object.freeze(['state', 'availability', 'listen-begin', 'listen-end', 'listen-cancel', 'ask', 'stop', 'open-brief', 'forget', 'conversation', 'work', 'resolve-item', 'record-decision']);
 const MAX_WAV_BYTES = 44 + STT.MAX_SECONDS * STT.SAMPLE_RATE * 2;
+const MAX_ASK_CHARS = 2 * require('./talk-controller.js').MAX_TEXT;
 
 function registerTalk({ ipcMain, shell, systemPreferences, getWindow, getStanding, conversationDir, sharedWorkDir }) {
   const talk = createTalkController({
@@ -70,7 +71,13 @@ function registerTalk({ ipcMain, shell, systemPreferences, getWindow, getStandin
         return talk.listenEnd({ listen_id: typeof r.listen_id === 'string' ? r.listen_id : null, wav: Buffer.from(wav) });
       }
       case 'listen-cancel': return talk.listenCancel();
-      case 'ask': return talk.ask({ text: typeof r.text === 'string' ? r.text : '', heard: r.heard === true });
+      case 'ask': {
+        // A cheap bound before any work; the controller refuses anything over
+        // its own limit with a plain notice, and never cuts.
+        const text = typeof r.text === 'string' ? r.text : '';
+        if (text.length > MAX_ASK_CHARS) return { ok: false, too_long: true, reason: 'That is far too long to send at once. Nothing was sent.' };
+        return talk.ask({ text, heard: r.heard === true });
+      }
       case 'stop': return talk.stop();
       case 'open-brief': return talk.openBrief({ brief_id: typeof r.brief_id === 'string' ? r.brief_id : null });
       case 'forget': return talk.forget();

@@ -1174,3 +1174,165 @@ test('renderer: a live update keeps the caret, the focused control and open sect
   assert.equal(doc.querySelectorAll('[data-talk="resolve"]').length, 5, 'leaving the box redraws');
   dom.window.close();
 });
+
+// ---------------------------------------------------------------- long text (2026-12-07)
+// Founder: "we need to be able to upload a lot of text without it getting cut off".
+const CTRL = require(path.join(src, 'talk', 'talk-controller.js'));
+const longText = (n, tag = 'transcript') => {
+  const unit = `${tag} line about real data, nutrition, and the next step. `;
+  return (unit.repeat(Math.ceil(n / unit.length)).slice(0, n - 4) + ' END').slice(0, n);
+};
+// George finishes speaking, so the next question can be asked.
+const settle = async (h) => { await tick(); await tick(); const ch = h.child(); if (ch) ch.emit('exit', 0, null); await tick(); };
+
+test('long text: 50,000- and 120,000-character pastes reach Claude whole and stay whole in the next turn', async () => {
+  for (const size of [50000, 120000]) {
+  const h = harness();
+  const paste = longText(size);
+  const r = await h.c.ask({ text: paste });
+  assert.equal(r.ok, true);
+  assert.equal(h.calls.think[0].text, paste, 'nothing is cut');
+  assert.equal(h.c.conversation().turns[0].text, paste);
+  await settle(h);
+  await h.c.ask({ text: 'summarize it' });
+  assert.equal(h.calls.think[1].history[0].content, `Kelly says: ${paste}`);
+  assert.equal(h.c.state().note ?? null, null, 'nothing left the view, so no note');
+  }
+});
+
+test('long text: over the limit is refused whole, with a plain notice, and never cut', async () => {
+  const h = harness();
+  const over = longText(CTRL.MAX_TEXT + 1);
+  const r = await h.c.ask({ text: over });
+  assert.equal(r.ok, false);
+  assert.equal(r.too_long, true);
+  assert.match(r.reason, /150,001 characters.*up to 150,000.*nothing was sent/);
+  assert.equal(h.calls.think.length, 0, 'Claude never sees a cut version');
+  assert.equal(h.c.conversation().turns.length, 0);
+  const atLimit = longText(CTRL.MAX_TEXT);
+  assert.equal((await h.c.ask({ text: atLimit })).ok, true, 'exactly at the limit is accepted');
+  assert.equal(h.calls.think[0].text, atLimit);
+});
+
+test('long text: a long paste survives a restart, on screen and in the model context', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jarvis-long-'));
+  try {
+    const paste = longText(120000);
+    const a = harness({ store: STORE.createConversationStore(dir) });
+    await a.c.ask({ text: paste });
+    const b = harness({ store: STORE.createConversationStore(dir) });
+    assert.equal(b.c.conversation().turns[0].text, paste, 'kept whole on this Mac');
+    await b.c.ask({ text: 'go on' });
+    assert.equal(b.calls.think[0].history[0].content, `Kelly says: ${paste}`, 'and whole in the model context');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('long text: older long exchanges leave the model view whole, never shortened; the screen keeps them all', async () => {
+  const h = harness();
+  const pastes = ['one', 'two', 'three'].map((t) => longText(140000, t));
+  for (const p of pastes) { await h.c.ask({ text: p }); await settle(h); }
+  assert.match(h.c.state().note, /no longer in what JARVIS sees.*still here/, 'Kelly is told, never silent');
+  await h.c.ask({ text: 'what did I send?' });
+  const hist = h.calls.think[3].history;
+  const sent = hist.filter((m) => m.role === 'user').map((m) => m.content.slice('Kelly says: '.length));
+  for (const s of sent) assert.ok(pastes.includes(s), 'every entry sent is a whole paste');
+  assert.ok(sent.includes(pastes[2]), 'the latest long paste is still in view');
+  assert.ok(hist.reduce((n, m) => n + m.content.length, 0) <= 200000 + 2000);
+  assert.deepEqual(h.c.conversation().turns.filter((t) => t.who === 'kelly').slice(0, 3).map((t) => t.text), pastes);
+});
+
+test('long text: the kept conversation stays within budget, oldest whole turns first, and says so', async () => {
+  const h = harness();
+  const pastes = Array.from({ length: 24 }, (_, i) => longText(140000, `piece${i}`));
+  for (const p of pastes) { await h.c.ask({ text: p }); await settle(h); }
+  const kept = h.c.conversation().turns.filter((t) => t.who === 'kelly').map((t) => t.text);
+  assert.ok(kept.length < pastes.length, 'the oldest left');
+  for (const k of kept) assert.ok(pastes.includes(k), 'what is kept is whole');
+  assert.equal(kept[kept.length - 1], pastes[pastes.length - 1]);
+  assert.match(h.c.state().note, /oldest part of this conversation is no longer kept/);
+});
+
+test('long text: a huge saved conversation is trimmed on restore and opens quickly', () => {
+  const store = STORE.memoryStore();
+  const t = Array.from({ length: 60 }, (_, i) => ({ who: 'kelly', text: longText(140000, `p${i}`), heard: false }));
+  const junk = Array.from({ length: 200000 }, () => ({ role: 'assistant', content: '{}' }));
+  store.save({ turns: t, history: junk, briefs: [] });
+  const started = Date.now();
+  const h = harness({ store });
+  assert.ok(Date.now() - started < 2000, 'restore checks only the newest history entries');
+  const kept = h.c.conversation().turns;
+  assert.ok(kept.reduce((n, x) => n + x.text.length, 0) <= 3000000);
+  assert.equal(kept[kept.length - 1].text, t[t.length - 1].text);
+});
+
+test('long text: the typing box and the controller share one limit, and the box has no maxlength', () => {
+  const r = fs.readFileSync(path.join(src, 'talk-renderer.js'), 'utf8');
+  assert.equal(Number(/const MAX_TEXT = (\d+);/.exec(r)[1]), CTRL.MAX_TEXT);
+  assert.doesNotMatch(r, /maxlength/i, 'the box never cuts a paste');
+  const c = fs.readFileSync(path.join(src, 'talk', 'talk-controller.js'), 'utf8');
+  assert.doesNotMatch(c, /\.slice\(0, MAX_TEXT\)\.?\s*;?\s*\n\s*const heard/, 'ask() never cuts');
+});
+
+test('renderer: a too-long paste is named before sending, Send is off, and the text stays', async (t) => {
+  let JSDOM;
+  try { ({ JSDOM } = require('jsdom')); } catch { t.skip('jsdom is not installed here'); return; }
+  const asked = [];
+  let turns = [];
+  const dom = new JSDOM('<!doctype html><div id="talkPanel"></div>', { runScripts: 'outside-only', pretendToBeVisual: true });
+  const w = dom.window;
+  w.HTMLElement.prototype.scrollIntoView = () => {};
+  w.jarvis = {
+    talk: async (verb, args) => {
+      if (verb === 'ask') {
+        asked.push(args.text);
+        if (asked.length === 1) return { ok: false, reason: 'JARVIS is busy.' };   // refused before anything was sent
+        turns = [{ who: 'kelly', text: args.text, heard: false }, { who: 'jarvis', reply: { answer: 'Read it.', options: [], brief: null, decision: null } }];
+        return { ok: true };
+      }
+      return ({
+        availability: { ears: { ready: true }, mind: { ready: true }, voice: { ready: true } },
+        conversation: { turns },
+        work: { now: [], decisions: [], items: [], status: { now: 'ok', decisions: 'ok' } },
+        state: { state: 'idle', listen_allowed: true, speech_alive: false, note: null },
+      })[verb] ?? null;
+    },
+    onTalkState: () => {},
+  };
+  w.eval(fs.readFileSync(path.join(src, 'talk-renderer.js'), 'utf8'));
+  w.JarvisTalk.mount();
+  for (let i = 0; i < 10; i += 1) await tick();
+  const doc = w.document;
+  const ta = doc.getElementById('talkTyped');
+  assert.equal(ta.hasAttribute('maxlength'), false);
+  const over = longText(CTRL.MAX_TEXT + 1);
+  ta.value = over;
+  ta.dispatchEvent(new w.Event('input', { bubbles: true }));
+  assert.match(doc.getElementById('talkCount').textContent, /150,001 characters.*won't send/);
+  assert.equal(doc.querySelector('[data-talk="send"]').disabled, true, 'Send is off');
+  ta.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  for (let i = 0; i < 5; i += 1) await tick();
+  assert.equal(asked.length, 0, 'Enter does not send it');
+  assert.equal(doc.getElementById('talkTyped').value.length, over.length, 'the text stays whole in the box');
+
+  const paste = longText(50000);
+  const ta2 = doc.getElementById('talkTyped');
+  ta2.value = paste;
+  ta2.dispatchEvent(new w.Event('input', { bubbles: true }));
+  assert.match(doc.getElementById('talkCount').textContent, /50,000 characters\. All of it will be sent; nothing is cut/);
+  assert.equal(doc.querySelector('[data-talk="send"]').disabled, false);
+  doc.querySelector('[data-talk="send"]').dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
+  for (let i = 0; i < 10; i += 1) await tick();
+  assert.equal(asked[0], paste, 'the whole paste is sent');
+  assert.equal(doc.getElementById('talkTyped').value, paste, 'refused while busy: the words stay in the box');
+  doc.querySelector('[data-talk="send"]').dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
+  for (let i = 0; i < 10; i += 1) await tick();
+  assert.equal(asked[1], paste, 'sent again, whole');
+  const long = doc.querySelector('details.talkLong');
+  assert.ok(long, 'a long turn shows its start with Show all');
+  assert.match(long.querySelector('summary').textContent, /50,000 characters, JARVIS read all of it/);
+  long.open = true;
+  long.dispatchEvent(new w.Event('toggle'));
+  for (let i = 0; i < 3; i += 1) await tick();
+  assert.equal(doc.querySelector('.talkLongText').textContent, paste, 'opened, it shows all of it');
+  dom.window.close();
+});
