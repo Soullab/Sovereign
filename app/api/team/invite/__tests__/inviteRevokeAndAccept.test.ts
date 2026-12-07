@@ -5,7 +5,10 @@
  * token-only register route is closed (a new person signs up the normal way, then accepts).
  */
 jest.mock('@/lib/auth/getMemberFromRequest', () => ({ getMemberIdFromRequest: jest.fn() }));
-jest.mock('@/lib/db/postgres', () => ({ query: jest.fn() }));
+jest.mock('@/lib/db/postgres', () => {
+  const query = jest.fn();
+  return { query, transaction: jest.fn(async (cb: (tx: { query: unknown }) => unknown) => cb({ query })) };
+});
 jest.mock('@/lib/team/teamMembership', () => ({
   resolveTeamIdForInviter: jest.fn(async () => null),
   addMemberToTeam: jest.fn(async () => true),
@@ -15,9 +18,9 @@ jest.mock('@/lib/team/teamMembership', () => ({
 
 import { NextRequest } from 'next/server';
 import { getMemberIdFromRequest } from '@/lib/auth/getMemberFromRequest';
-import { query } from '@/lib/db/postgres';
-import { addMemberToTeam, canInviteToTeam } from '@/lib/team/teamMembership';
-import { DELETE, POST as ACCEPT } from '../[token]/route';
+import { query, transaction } from '@/lib/db/postgres';
+import { canInviteToTeam } from '@/lib/team/teamMembership';
+import { DELETE, GET, POST as ACCEPT } from '../[token]/route';
 import { POST as REGISTER } from '../[token]/register/route';
 
 const mockAuth = getMemberIdFromRequest as jest.Mock;
@@ -25,6 +28,7 @@ const mockQuery = query as jest.Mock;
 const mockCanInvite = canInviteToTeam as jest.Mock;
 
 const ADMIN_OF_TEAM = '11111111-1111-4111-8111-111111111111';
+const INVITEE = '55555555-5555-4555-8555-555555555555';
 const TEAM = '22222222-2222-4222-8222-222222222222';
 const OTHER_TEAM = '99999999-9999-4999-8999-999999999999';
 const params = (token: string) => ({ params: Promise.resolve({ token }) });
@@ -48,6 +52,8 @@ let invite: Invite | null = null;
 let globalAdmin = false;
 let claimantEmail = 'guest@example.com';
 let deleted = false;
+let inviterStillAdmin = true;
+let members: Array<{ team: string; member: string; role: string }> = [];
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -55,10 +61,13 @@ beforeEach(() => {
   globalAdmin = false;
   claimantEmail = 'guest@example.com';
   deleted = false;
+  inviterStillAdmin = true;
+  members = [];
   mockAuth.mockResolvedValue(ADMIN_OF_TEAM);
-  mockCanInvite.mockImplementation(async (teamId: string) => teamId === TEAM);
-  mockQuery.mockImplementation(async (sql: string) => {
+  mockCanInvite.mockImplementation(async (teamId: string, who: string) => teamId === TEAM && who === ADMIN_OF_TEAM && inviterStillAdmin);
+  mockQuery.mockImplementation(async function (this: unknown, sql: string, ...rest: unknown[]) {
     const t = String(sql);
+    const params0 = () => (rest[0] ?? []) as unknown[];
     if (/'team_admin' = ANY\(roles\)/.test(t)) return globalAdmin ? { rows: [{ '?column?': 1 }] } : { rows: [] };
     if (/^\s*SELECT team_id FROM team_invites/i.test(t)) {
       return { rows: invite && !invite.accepted_at && !deleted ? [{ team_id: invite.team_id }] : [] };
@@ -67,7 +76,22 @@ beforeEach(() => {
       if (invite && !invite.accepted_at && !deleted) { deleted = true; return { rows: [{ id: invite.id }] }; }
       return { rows: [] };
     }
-    if (/FROM team_invites WHERE token/i.test(t)) return { rows: invite && !deleted ? [invite] : [] };
+    if (/FROM team_invites WHERE token = \$1 FOR UPDATE/i.test(t)) {
+      if (!invite || deleted) return { rows: [] };
+      return { rows: [{ ...invite, live: new Date(invite.expires_at) > new Date() }] };
+    }
+    if (/JOIN members m ON m.id = ti.invited_by/i.test(t)) {
+      return invite && !deleted ? { rows: [{ ...invite, invited_by_name: 'Kelly', invited_by_username: 'kelly', message: null, created_at: past() }] } : { rows: [] };
+    }
+    if (/INSERT INTO studio_team_members/i.test(t)) {
+      members.push({ team: String(params0()[0]), member: String(params0()[1]), role: String(params0()[2]) });
+      return { rows: [], rowCount: 1 };
+    }
+    if (/SELECT 1 FROM studio_team_members/i.test(t)) return { rows: members.length ? [{ x: 1 }] : [] };
+    if (/UPDATE team_invites SET accepted_at/i.test(t)) {
+      if (invite && !deleted && !invite.accepted_at) { invite.accepted_at = new Date().toISOString(); return { rows: [{ id: invite.id }] }; }
+      return { rows: [] };
+    }
     if (/SELECT email FROM members WHERE id/i.test(t)) return { rows: [{ email: claimantEmail }] };
     if (/SELECT 1 FROM members WHERE LOWER\(username\)/i.test(t)) return { rows: [] };
     if (/INSERT INTO members/i.test(t)) return { rows: [{ id: 'new-member' }] };
@@ -120,47 +144,92 @@ describe('revoking an invite', () => {
 });
 
 describe('a revoked, expired or used link does not work', () => {
+  beforeEach(() => { mockAuth.mockResolvedValue(INVITEE); });
+
   it('after revocation, accept says the invite is not found and grants nothing', async () => {
+    mockAuth.mockResolvedValue(ADMIN_OF_TEAM);
     expect((await DELETE(call('DELETE'), params('tok-1'))).status).toBe(200);
+    mockAuth.mockResolvedValue(INVITEE);
     expect((await ACCEPT(call('POST'), params('tok-1'))).status).toBe(404);
-    expect(addMemberToTeam).not.toHaveBeenCalled();
+    expect(members).toHaveLength(0);
   });
-  it('an expired link is refused by accept (410), with no membership and the invite left unaccepted', async () => {
+  it('an expired link is refused (410), with no membership and the invite left unaccepted', async () => {
     invite = live({ expires_at: past() });
     expect((await ACCEPT(call('POST'), params('tok-1'))).status).toBe(410);
-    expect(addMemberToTeam).not.toHaveBeenCalled();
-    expect(wrote(/UPDATE team_invites SET accepted_at/i)).toBe(false);
+    expect(members).toHaveLength(0);
+    expect(invite.accepted_at).toBeNull();
   });
-  it('an already-used link is refused by accept (409)', async () => {
+  it('an already-used link is refused (409)', async () => {
     invite = live({ accepted_at: past() });
     expect((await ACCEPT(call('POST'), params('tok-1'))).status).toBe(409);
-    expect(addMemberToTeam).not.toHaveBeenCalled();
+    expect(members).toHaveLength(0);
+  });
+});
+
+describe('accepting is one atomic step', () => {
+  beforeEach(() => { mockAuth.mockResolvedValue(INVITEE); });
+
+  it('locks the invite row FIRST, in a transaction, before reading anything else', async () => {
+    await ACCEPT(call('POST'), params('tok-1'));
+    expect(transaction).toHaveBeenCalledTimes(1);
+    expect(String(mockQuery.mock.calls[0][0])).toMatch(/FROM team_invites WHERE token = \$1 FOR UPDATE/);
+  });
+  it('joins the named Co-Lab with the invited role and consumes the invite, together', async () => {
+    invite = live({ role: 'admin' });
+    const res = await ACCEPT(call('POST'), params('tok-1'));
+    expect(res.status).toBe(200);
+    expect(members).toEqual([{ team: TEAM, member: INVITEE, role: 'admin' }]);
+    expect(invite.accepted_at).not.toBeNull();
+    const update = mockQuery.mock.calls.find((c) => /UPDATE team_invites SET accepted_at/i.test(String(c[0])))!;
+    expect(String(update[0])).toMatch(/accepted_at IS NULL RETURNING id/);
+  });
+  it('a double accept: the first succeeds, the second is 409 and adds nothing more', async () => {
+    expect((await ACCEPT(call('POST'), params('tok-1'))).status).toBe(200);
+    expect((await ACCEPT(call('POST'), params('tok-1'))).status).toBe(409);
+    expect(members).toHaveLength(1);
+  });
+  it('a concurrent accept that loses the race (invite consumed between lock and update) is 409', async () => {
+    // The consuming UPDATE finds no unaccepted row: the whole transaction is refused.
+    const original = mockQuery.getMockImplementation()!;
+    mockQuery.mockImplementation(async (sql: string, ...rest: unknown[]) => {
+      if (/UPDATE team_invites SET accepted_at/i.test(String(sql))) return { rows: [] };
+      return original.call(undefined, sql, ...rest);
+    });
+    const res = await ACCEPT(call('POST'), params('tok-1'));
+    expect(res.status).toBe(409);
+  });
+  it('a removed inviter (no longer owner/admin) can no longer speak for the invite: refused, nothing changes', async () => {
+    inviterStillAdmin = false;
+    const res = await ACCEPT(call('POST'), params('tok-1'));
+    expect(res.status).toBe(403);
+    expect((await res.json()).error).toMatch(/can no longer invite people to this Co-Lab/);
+    expect(mockCanInvite).toHaveBeenCalledWith(TEAM, ADMIN_OF_TEAM);
+    expect(members).toHaveLength(0);
+    expect(invite!.accepted_at).toBeNull();
+  });
+  it('a failure after joining rolls back: the error is reported and the invite stays unconsumed', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    const original = mockQuery.getMockImplementation()!;
+    mockQuery.mockImplementation(async (sql: string, ...rest: unknown[]) => {
+      if (/SELECT 1 FROM studio_team_members/i.test(String(sql))) return { rows: [] }; // membership not observed
+      return original.call(undefined, sql, ...rest);
+    });
+    const res = await ACCEPT(call('POST'), params('tok-1'));
+    expect(res.status).toBe(500);
+    expect(invite!.accepted_at).toBeNull();
   });
 });
 
 describe('the token-only register route is closed', () => {
-  const body = { name: 'G', username: 'guest', password: 'longenough1' };
-  it('a live invite creates no account, no membership, no session, and answers 410 with a plain pointer', async () => {
+  it('creates no account, no membership and no session, answers 410 with a plain pointer, and does not even read the database', async () => {
     const res = await REGISTER();
     expect(res.status).toBe(410);
     const d = await res.json();
     expect(d.error).toMatch(/Sign in or create your account/i);
     expect(d.reason).toBe('invite_register_closed');
-    expect(mockQuery).not.toHaveBeenCalled(); // not even a lookup
-    expect(addMemberToTeam).not.toHaveBeenCalled();
+    expect(mockQuery).not.toHaveBeenCalled();
+    expect(members).toHaveLength(0);
     expect(res.headers.get('set-cookie')).toBeNull();
-  });
-  it.each([
-    ['revoked', () => { invite = null; }],
-    ['expired', () => { invite = live({ expires_at: past() }); }],
-    ['used', () => { invite = live({ accepted_at: past() }); }],
-    ['the inviter registering as the invitee', () => { mockAuth.mockResolvedValue(ADMIN_OF_TEAM); }],
-  ])('%s: the answer is the same and nothing is created', async (_l, arrange) => {
-    arrange();
-    const res = await REGISTER();
-    expect(res.status).toBe(410);
-    expect(wrote(/INSERT INTO members/i)).toBe(false);
-    expect(addMemberToTeam).not.toHaveBeenCalled();
   });
 });
 
@@ -168,24 +237,38 @@ describe('delivery is not access', () => {
   it('holding a valid link is not enough: accept still requires sign-in', async () => {
     mockAuth.mockResolvedValue(null);
     expect((await ACCEPT(call('POST'), params('tok-1'))).status).toBe(401);
-    expect(addMemberToTeam).not.toHaveBeenCalled();
+    expect(members).toHaveLength(0);
   });
   it('a signed-in member whose email differs from the invite\'s cannot use a forwarded link', async () => {
+    mockAuth.mockResolvedValue(INVITEE);
     claimantEmail = 'someone-else@example.com';
     expect((await ACCEPT(call('POST'), params('tok-1'))).status).toBe(403);
-    expect(addMemberToTeam).not.toHaveBeenCalled();
-    expect(wrote(/UPDATE team_invites SET accepted_at/i)).toBe(false);
+    expect(members).toHaveLength(0);
+    expect(invite!.accepted_at).toBeNull();
   });
   it('an existing account holder joins only by accepting, with the invited role', async () => {
-    invite = live({ role: 'admin' });
-    expect(addMemberToTeam).not.toHaveBeenCalled();
-    expect((await ACCEPT(call('POST'), params('tok-1'))).status).toBe(200);
-    expect(addMemberToTeam).toHaveBeenCalledWith(TEAM, ADMIN_OF_TEAM, 'admin');
-    expect(wrote(/UPDATE team_invites SET accepted_at/i)).toBe(true);
-  });
-  it('the matching member joins the Co-Lab the invite names, with the role it carries', async () => {
+    mockAuth.mockResolvedValue(INVITEE);
     invite = live({ role: 'viewer' });
+    expect(members).toHaveLength(0);
     expect((await ACCEPT(call('POST'), params('tok-1'))).status).toBe(200);
-    expect(addMemberToTeam).toHaveBeenCalledWith(TEAM, ADMIN_OF_TEAM, 'viewer');
+    expect(members).toEqual([{ team: TEAM, member: INVITEE, role: 'viewer' }]);
+  });
+});
+
+describe('the public invite lookup', () => {
+  it('returns a masked address only, never the full one, and is not cacheable', async () => {
+    const res = await GET(call('GET'), params('tok-1'));
+    expect(res.status).toBe(200);
+    const d = await res.json();
+    expect(d.maskedEmail).toBe('g***@example.com');
+    expect(JSON.stringify(d)).not.toContain('guest@example.com');
+    expect('email' in d).toBe(false);
+    expect(res.headers.get('Cache-Control')).toBe('private, no-store');
+  });
+  it('an unknown token is 404 and not cacheable', async () => {
+    invite = null;
+    const res = await GET(call('GET'), params('nope'));
+    expect(res.status).toBe(404);
+    expect(res.headers.get('Cache-Control')).toBe('private, no-store');
   });
 });

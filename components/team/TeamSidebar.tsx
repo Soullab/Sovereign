@@ -221,7 +221,7 @@ function InviteModal({ onClose, teamId }: { onClose: () => void; teamId: string 
       if (res.ok) {
         const d = (await res.json()) as InviteResponse;
         // The screen says only what the server reports: an invite is created, and the email was
-        // either accepted for sending or it was not. Existing accounts are added directly.
+        // either accepted for sending or it was not.
         setOutcome(describeInviteOutcome(d, email.trim()));
         setStatus('sent');
       } else {

@@ -127,6 +127,19 @@ describe('which limit was hit', () => {
   });
 });
 
+describe('a malformed request', () => {
+  const raw = (body: string) =>
+    new NextRequest('http://localhost/api/team/invite', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body,
+    });
+  it.each(['{not json', '', 'null', '[]', '"text"'])('body %j is a 400, creating and sending nothing', async (body) => {
+    const res = await POST(raw(body));
+    expect(res.status).toBe(400);
+    expect(inserts()).toHaveLength(0);
+    expect(mockSend).not.toHaveBeenCalled();
+  });
+});
+
 describe('spam hardening', () => {
   it('rejects a note over 500 characters with 400, creating nothing and sending nothing', async () => {
     const res = await POST(req({ email: 'g@example.com', teamId: TEAM, message: 'x'.repeat(501) }));

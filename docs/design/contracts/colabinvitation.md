@@ -36,8 +36,9 @@ experience_verification: >-
   line "We'll email a code to that address, then bring you back here to
   accept". The button leads to the normal sign-in page with the invite as the
   return destination. The old link-only account route answered 410 and
-  created no account. Found and not yet fixed: the sign-in page did not fill
-  in the invited address, so the person types it. Not walked: the signed-in
+  created no account. Changed after the walk: the sign-in link opens the
+  emailed-code step; the address is not carried in the link, so the person
+  types it, guided by the masked hint. Not re-walked. Not walked: the signed-in
   matching and different-email states, the email-code sign-up itself, and the
   return to accept.
 ---
@@ -64,8 +65,8 @@ way in.
 | Gesture | Language used | Why this wording |
 |---|---|---|
 | Not signed in | "Sign in or create your account with k***@…" | One door for both cases; names the address so the person knows which account to use |
-| Signed in, same address | "Accept" | The person's own choice to join |
-| Signed in, other address | explanation + "Sign out" | Never joins the wrong account to a Co-Lab |
+| Signed in, same address | "Accept & join workspace" | The person's own choice to join |
+| Signed in, other address | explanation + "Sign out and continue with k***@…" | Never joins the wrong account to a Co-Lab |
 
 ## Forbidden here
 

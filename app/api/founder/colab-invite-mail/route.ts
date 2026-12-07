@@ -24,7 +24,7 @@ export async function GET() {
       `SELECT t.id AS team_id, t.name,
               (SELECT COUNT(*)::int FROM studio_team_members m WHERE m.team_id = t.id) AS member_count,
               (SELECT COUNT(*)::int FROM team_invite_mail_reservations r
-                WHERE r.team_id = t.id AND r.reserved_at > now() - interval '30 days') AS invites_emailed_30d,
+                WHERE r.team_id = t.id AND r.reserved_at > now() - interval '30 days') AS email_attempts_30d,
               CASE WHEN g.team_id IS NULL THEN 'not_approved'
                    WHEN g.approved_at IS NOT NULL AND g.revoked_at IS NULL THEN 'approved'
                    WHEN g.revoked_at IS NOT NULL THEN 'revoked'
@@ -40,7 +40,7 @@ export async function GET() {
           teamId: r.team_id,
           name: r.name,
           memberCount: r.member_count,
-          invitesEmailedLast30Days: r.invites_emailed_30d,
+          emailAttemptsLast30Days: r.email_attempts_30d,
           approval: r.approval,
         })),
       },

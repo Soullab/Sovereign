@@ -6,7 +6,7 @@ interface Row {
   teamId: string;
   name: string;
   memberCount: number;
-  invitesEmailedLast30Days: number;
+  emailAttemptsLast30Days: number;
   approval: 'approved' | 'revoked' | 'not_approved';
 }
 
@@ -61,7 +61,7 @@ export default function ColabInviteMailPage() {
                 <p className="text-xs text-[var(--sl-text-muted)]">
                   {r.approval === 'approved' ? 'Approved' : r.approval === 'revoked' ? 'Revoked' : 'Not approved'}
                   {' · '}members: {r.memberCount}
-                  {' · '}invites emailed in last 30 days: {r.invitesEmailedLast30Days}
+                  {' · '}email attempts (last 30 days): {r.emailAttemptsLast30Days}
                 </p>
               </div>
               {r.approval !== 'approved' && (

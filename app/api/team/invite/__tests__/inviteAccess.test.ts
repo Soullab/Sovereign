@@ -26,12 +26,15 @@ describe('invite return destination', () => {
       expect(normalizeReturnDestination(evil, '/home')).toBe('/home');
     }
   });
-  it('the sign-in link carries the invite as `next` and prefills the invited address', () => {
-    const href = inviteSigninHref(TOKEN, 'guest+tag@example.com');
+  it('the sign-in link carries the invite as `next`, opens the emailed-code step, and holds no address', () => {
+    const href = inviteSigninHref(TOKEN);
     const u = new URL(href, 'https://x.invalid');
     expect(u.pathname).toBe('/signin');
     expect(u.searchParams.get('next')).toBe(`/team/invite/${TOKEN}`);
-    expect(u.searchParams.get('email')).toBe('guest+tag@example.com');
+    expect(u.searchParams.get('method')).toBe('code');
+    expect(u.searchParams.has('email')).toBe(false);
+    expect(href).not.toContain('@');
+    expect(href).not.toMatch(/%40/);
     expect(normalizeReturnDestination(u.searchParams.get('next'))).toBe(`/team/invite/${TOKEN}`);
   });
 });

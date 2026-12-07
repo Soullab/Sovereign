@@ -18,7 +18,7 @@ describe('three honest states for a new invitation', () => {
     expect(v.copyLink).toBeUndefined();
   });
   it.each<[InviteDelivery, RegExp]>([
-    ['failed', /went wrong on our side/i],
+    ['failed', /didn't go out. Check the address, or share the link/i],
     ['refused', /could not send an email for this invite/i],
     ['rate_limited', /limit for invitation emails.*try again later/i],
     ['duplicate_suppressed', /An email for this invite was already attempted in the last 24 hours/],

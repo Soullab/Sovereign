@@ -25,12 +25,12 @@ describe('founder colab-invite-mail route', () => {
     expect((await GET()).status).toBe(401);
     expect(mockQuery).not.toHaveBeenCalled();
   });
-  it('GET returns counts only: name, member count, invites emailed in 30 days, approval', async () => {
+  it('GET returns counts only: name, member count, email attempts in 30 days, approval', async () => {
     mockRequireFounder.mockResolvedValue({ ok: true, memberId: 'f' });
-    mockQuery.mockResolvedValue({ rows: [{ team_id: TEAM, name: 'Beta Co-Lab', member_count: 7, invites_emailed_30d: 4, approval: 'approved' }] });
+    mockQuery.mockResolvedValue({ rows: [{ team_id: TEAM, name: 'Beta Co-Lab', member_count: 7, email_attempts_30d: 4, approval: 'approved' }] });
     const res = await GET();
     const d = await res.json();
-    expect(d.colabs).toEqual([{ teamId: TEAM, name: 'Beta Co-Lab', memberCount: 7, invitesEmailedLast30Days: 4, approval: 'approved' }]);
+    expect(d.colabs).toEqual([{ teamId: TEAM, name: 'Beta Co-Lab', memberCount: 7, emailAttemptsLast30Days: 4, approval: 'approved' }]);
     expect(JSON.stringify(d)).not.toMatch(/recipient|subject|body|email"|token|inviteUrl/i);
     const sql = mockQuery.mock.calls[0][0];
     expect(sql).not.toMatch(/team_invites\b(?!_mail)/); // never reads the invites themselves

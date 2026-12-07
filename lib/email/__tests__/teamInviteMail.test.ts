@@ -33,7 +33,8 @@ import {
   TEAM_INVITE_MAIL_PER_INVITE,
 } from '../teamInviteMailCapacity';
 import { MANAGED_AUTH_CAPACITY, reserveManagedAuthSend } from '../senderCapacity';
-import { sendEmail } from '../sendEmail';
+import { classifyProviderError, sendEmail } from '../sendEmail';
+import { isRecipientSideSmtpRejection } from '../teamInviteClassify';
 import { SmtpProvider } from '../providers/SmtpProvider';
 import type { EmailProvider } from '../providers/types';
 
@@ -405,6 +406,66 @@ describe('sendEmail routing for invite:team', () => {
     db({ invite: null });
     expect(await go({ provider: memory })).toMatchObject({ success: false, providerCode: 'team_invite_not_sendable' });
     expect(mockSend).not.toHaveBeenCalled();
+  });
+});
+
+describe('recipient-side SMTP rejections (invite:team only)', () => {
+  const mockSend = jest.fn<(m: unknown) => Promise<unknown>>();
+  const smtp = { name: 'smtp', isConfigured: () => true, send: (m: unknown) => mockSend(m) } as unknown as EmailProvider;
+  const memory = { name: 'memory', isConfigured: () => true, send: (m: unknown) => mockSend(m) } as unknown as EmailProvider;
+  beforeEach(() => { mockSend.mockReset(); (console.error as unknown as jest.Mock).mockClear(); });
+
+  const MESSAGES = [
+    '550 5.1.1 Recipient address rejected: Domain not found',
+    '550 5.1.1 <guest@example.invalid>: user unknown',
+    '550 5.1.1 Mailbox unavailable',
+    '550 No such user here',
+  ];
+  const rejection = (message: string) => ({ accepted: false, rawError: { code: 'EENVELOPE', responseCode: 550, message } });
+  const go = () => sendEmail({
+    purpose: 'invite:team', from: FROM, to: RECIPIENT, subject: 's', html: 'h', provider: smtp,
+    teamInvite: { teamId: TEAM, inviterId: INVITER, inviteId: INVITE },
+  });
+
+  it.each(MESSAGES)('%s -> a per-recipient failure: no TRANSPORT_DOWN, no page', async (message) => {
+    db();
+    mockSend.mockResolvedValue(rejection(message));
+    const r = await go();
+    expect(r).toMatchObject({ success: false, failureKind: 'invalid_recipient', ourFault: false, retryable: false });
+    await flush();
+    expect(mockNotify).not.toHaveBeenCalled();
+    expect(console.error).not.toHaveBeenCalledWith(expect.stringContaining('TRANSPORT_DOWN'));
+  });
+
+  it.each(MESSAGES)('the generic classifier still reads "%s" as it always did (only invite:team is changed)', (message) => {
+    // Same text, no invite purpose: unchanged classification for sign-in and practitioner mail.
+    const generic = classifyProviderError({ code: 'EENVELOPE', responseCode: 550, message }).kind;
+    expect(['provider_config', 'provider_error']).toContain(generic);
+  });
+
+  it('a non-invite purpose with the domain-not-found text is still transport-wide and still pages', async () => {
+    mockSend.mockResolvedValue(rejection('550 5.1.1 Recipient address rejected: Domain not found'));
+    const r = await sendEmail({ purpose: 'notify:something', from: FROM, to: RECIPIENT, subject: 's', html: 'h', provider: memory });
+    expect(r.failureKind).toBe('provider_config');
+    await flush();
+    expect(mockNotify).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    '535 5.7.8 Authentication credentials invalid',
+    '550 5.7.1 Sender address rejected: Domain not found',
+    '554 5.7.1 Relay access denied',
+    '451 4.7.1 Too many messages, rate limit exceeded',
+  ])('a message implicating the sender, auth, relay or throttling is NOT treated as recipient-side: %s', async (message) => {
+    expect(isRecipientSideSmtpRejection({ responseCode: 550, message })).toBe(false);
+    db();
+    mockSend.mockResolvedValue(rejection(message));
+    const r = await go();
+    expect(r.failureKind).not.toBe('invalid_recipient');
+  });
+
+  it('EAUTH is never recipient-side, even with recipient words in the text', () => {
+    expect(isRecipientSideSmtpRejection({ code: 'EAUTH', message: 'recipient user unknown' })).toBe(false);
   });
 });
 

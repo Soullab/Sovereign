@@ -21,7 +21,11 @@ export function inviteReturnPath(token: string): string {
   return `/team/invite/${token}`;
 }
 
-/** The normal front door, with the invite as the return destination and the invited address prefilled. */
-export function inviteSigninHref(token: string, email: string): string {
-  return `/signin?next=${encodeURIComponent(inviteReturnPath(token))}&email=${encodeURIComponent(email)}`;
+/**
+ * The normal front door, with the invite as the return destination, opened on the emailed-code step.
+ * The invited address is deliberately NOT in the link: addresses do not belong in URLs, history,
+ * referrers or logs. The person types it, guided by the masked hint on the invite page.
+ */
+export function inviteSigninHref(token: string): string {
+  return `/signin?next=${encodeURIComponent(inviteReturnPath(token))}&method=code`;
 }

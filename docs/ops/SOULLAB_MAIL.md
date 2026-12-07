@@ -127,9 +127,21 @@ Every other purpose (including every other `invite:*`) is refused on managed SMT
   copied and sent by hand when the email did not go. Responses carrying `inviteUrl` are
   `Cache-Control: private, no-store`. The note is limited to 500 characters (400 above that) and the
   inviter's name is truncated to 80 characters in mail. Invitation mail carries a plain-text part.
-- **Receiving the email grants nothing.** Accepting or registering still requires the invitation
-  checks and sign-in/registration. A Co-Lab owner/admin (or a global admin) can revoke a pending
-  invitation, which stops its link working everywhere.
+- **Receiving the email grants nothing.** Registering through the link is closed (the register
+  route answers 410 and creates nothing). A person joins only by signing in, or creating an account
+  the normal way, with the invited address and then accepting; accepting is one atomic step that
+  re-checks expiry, that the invite is still unused, the email match and that the inviter can still
+  invite to that Co-Lab. A Co-Lab owner/admin (or a global admin) can revoke a pending invitation,
+  which stops its link working everywhere.
+- **Revoke then re-invite makes a new invitation id**, so the per-invite caps (1 per 24 hours, 3 in
+  total) start again. The per-inviter, per-Co-Lab and global limits still bind, and they are what
+  bounds this.
+- **Recipient-side SMTP rejections** (for example "Recipient address rejected: Domain not found",
+  "user unknown", "mailbox unavailable") are classified for `invite:team` only as a per-recipient
+  failure (`invalid_recipient`), never as sender configuration, so they do not page "email
+  transport down". Sign-in and practitioner mail keep their existing classification.
+- The public invite lookup (`GET /api/team/invite/[token]`) returns a masked address only, never
+  from a cache.
 
 A separate sender address for invitations would need its own mailbox and SMTP credential; that is
 a configuration decision and is not part of this change.

@@ -2,11 +2,12 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { inviteSigninHref, maskEmail } from '@/lib/team/inviteAccess';
+import { inviteSigninHref } from '@/lib/team/inviteAccess';
 
 interface InviteAcceptClientProps {
   token: string;
-  email: string;
+  /** Already masked on the server (k***@example.invalid). The full address never reaches the browser. */
+  maskedEmail: string;
   inviterName: string;
   message: string | null;
   currentMemberId: string | null;
@@ -16,7 +17,7 @@ interface InviteAcceptClientProps {
 
 export function InviteAcceptClient({
   token,
-  email,
+  maskedEmail,
   inviterName,
   message,
   currentMemberId,
@@ -25,7 +26,7 @@ export function InviteAcceptClient({
   const router = useRouter();
   const [status, setStatus] = useState<'idle' | 'accepting' | 'done' | 'error'>('idle');
   const [errorMsg, setErrorMsg] = useState('');
-  const masked = maskEmail(email);
+  const masked = maskedEmail;
 
   const accept = async () => {
     setStatus('accepting');
@@ -137,13 +138,13 @@ export function InviteAcceptClient({
             /* Not signed in — the normal sign-in / sign-up flow (email code), then back here */
             <div className="space-y-3">
               <a
-                href={inviteSigninHref(token, email)}
+                href={inviteSigninHref(token)}
                 className="block w-full py-3 rounded-xl bg-amber-500 text-black text-sm font-semibold hover:bg-amber-400 transition-colors text-center"
               >
                 Sign in or create your account with {masked}
               </a>
               <p className="text-white/30 text-xs text-center">
-                We&apos;ll email a code to that address, then bring you back here to accept.
+                Use {masked}. We&apos;ll email a code to that address, then bring you back here to accept.
               </p>
             </div>
           )}

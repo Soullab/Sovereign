@@ -81,7 +81,9 @@ function notSentReason(delivery: Exclude<InviteDelivery, 'accepted'>, rateLimit:
     case 'duplicate_suppressed':
       return 'An email for this invite was already attempted in the last 24 hours, so we did not send another.';
     default:
-      return 'Something went wrong on our side when sending it.';
+      // `failed` covers both our own failures and an address that rejected the
+      // mail, so the copy blames neither: it says what is true and what to do.
+      return "The email didn't go out. Check the address, or share the link instead.";
   }
 }
 

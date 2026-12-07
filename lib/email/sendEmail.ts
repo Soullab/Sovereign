@@ -44,6 +44,7 @@ import { isPractitionerPurpose, reservePractitionerSend } from './practitionerMa
 import {
   isTeamInvitePurpose, reserveTeamInviteSend, type TeamInviteSendContext,
 } from './teamInviteMailCapacity';
+import { isRecipientSideSmtpRejection } from './teamInviteClassify';
 import { notifyMailTransportDown } from '@/lib/ops/mailTransportAlert.server';
 
 // ============================================================================
@@ -542,7 +543,13 @@ export async function sendEmail(opts: SendEmailOptions): Promise<SendEmailResult
     // took responsibility and issued an id. Everything else is a refusal, and a
     // refusal is never reported to a caller as a send.
     if (!outcome.accepted) {
-      const { kind, name, message } = classifyProviderError(outcome.rawError);
+      const generic = classifyProviderError(outcome.rawError);
+      // Co-Lab invitations only: the recipient's own server rejecting the address is a per-recipient
+      // failure, never a sender-config / transport-wide one (which would page "email transport down").
+      const { kind, name, message } =
+        isTeamInvite && isRecipientSideSmtpRejection(outcome.rawError)
+          ? { ...generic, kind: 'invalid_recipient' as SendFailureKind }
+          : generic;
       // `providerCode` is the vendor's raw name, kept verbatim for operators;
       // `failureKind` is our classification, which is what callers branch on.
       const result = failure(kind, message, name, ctx);

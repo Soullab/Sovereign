@@ -16,7 +16,10 @@ export async function POST(request: NextRequest) {
   const memberId = await getMemberIdFromRequest(request);
   if (!memberId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const body = await request.json();
+  const body = await request.json().catch(() => null);
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return NextResponse.json({ error: 'A JSON body is required' }, { status: 400 });
+  }
   const { email } = body as { email?: string };
   // Member-supplied free text. Anything that is not a string is dropped, not coerced.
   const message = typeof (body as { message?: unknown })?.message === 'string'
