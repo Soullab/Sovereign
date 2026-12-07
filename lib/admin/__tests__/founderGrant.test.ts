@@ -10,6 +10,7 @@ const mockCheck = jest.fn<(...a: unknown[]) => Promise<Auth>>();
 jest.mock('@/lib/admin/adminAuth', () => ({
   __esModule: true,
   ALL_ADMIN_ROLES: ['founder', 'cto', 'practitioner_admin', 'operations', 'tester'],
+  GRANTABLE_ADMIN_ROLES: ['founder', 'cto', 'practitioner_admin', 'operations', 'tester', 'admin_support'],
   checkAdminAuth: (...a: unknown[]) => mockCheck(...a),
   adminUnauthorized: () => NextResponse.json({ error: 'Unauthorized' }, { status: 401 }),
 }));

@@ -59,7 +59,7 @@ describe('GET /api/admin/marketing-roadmap', () => {
     mockCheck.mockResolvedValue({ authed: false });
     await GET(req());
     const roles = mockCheck.mock.calls[0][1] as string[];
-    expect([...roles].sort()).toEqual(['cto', 'founder', 'operations']);
+    expect([...roles].sort()).toEqual(['admin_support', 'cto', 'founder', 'operations']);
     expect(roles).not.toContain('tester');
     expect(roles).not.toContain('practitioner_admin');
   });
