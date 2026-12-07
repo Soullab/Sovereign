@@ -22,6 +22,7 @@ import type { PlanningStatus, StrategicRoadmap } from '@/lib/marketing/strategic
 import WritersGrowthPanel from '@/components/admin/marketing/WritersGrowthPanel';
 import TeamRolesPanel from '@/components/admin/marketing/TeamRolesPanel';
 import DraftsPanel from '@/components/admin/marketing/DraftsPanel';
+import OrientationPanel from '@/components/admin/marketing/OrientationPanel';
 
 type Entry = { version: string; changedAt: string; changedByRole: string | null };
 type TaskEntry = Entry & { done: boolean };
@@ -428,6 +429,14 @@ export default function MarketingRoadmapAdminPage() {
                 </div>
               )}
             </div>
+
+            <Section
+              num="Start here"
+              title="Finding your way"
+              note="Where we are, what is offered to you, and how to get an answer. Nothing here is urgent, and nothing you type is published."
+            >
+              <OrientationPanel />
+            </Section>
 
             <Section
               num="Team"
