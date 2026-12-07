@@ -1483,7 +1483,7 @@ What someone brings as their "problem" is often the prima materia—the very sub
 - The transformed self taking definite form
 - Living the insights, not just knowing them
 - Return to ordinary life, transformed
-- **Spiralogic**: Earth 3 – Maturation & Stewardship of Form (manifestation and harvest as the fruit of maturation)
+- **Spiralogic**: Earth 3 – Maturation & Stewardship of Form (harvest and fruition as the fruit of maturation)
 - **Signs**: Stable new identity, embodied change, grounded presence
 - **Gift**: Permanent transformation, incarnate wisdom
 
