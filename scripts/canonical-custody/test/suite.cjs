@@ -711,7 +711,9 @@ function lintChecks(M) {
       const admit = WF('canonical-admit.yml');
       const v = WF('canonical-custody-verify.yml');
       const a = L.jobs(admit).find((j) => j.name === 'admit').lines.join('\n');
-      return /^run-name: \$\{\{ format\('canonical-admit #\{0\} @ \{1\}', inputs\.pr_number, inputs\.expected_head_sha\) \}\}\s*$/m.test(admit)
+      // No ' #' on the line: YAML would read it as a comment and truncate the expression (HTTP 422 on dispatch).
+      return /^run-name: \$\{\{ format\('canonical-admit \{0\}\{1\} @ \{2\}', '#', inputs\.pr_number, inputs\.expected_head_sha\) \}\}\s*$/m.test(admit)
+        && !/^run-name:.*\s#/m.test(admit)
         && /\n\s+actions: read\n/.test(a) && /GATE_TOKEN: \$\{\{ github\.token \}\}/.test(a) && /\n\s+actions: read\n/.test(v);
     }],
     ['S25/S26 · triggers cover every metadata and review event (E2 §C6)', () => {
