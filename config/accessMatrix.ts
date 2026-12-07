@@ -737,6 +737,7 @@ export const ACCESS_RULES: AccessRule[] = [
   { regex: /^\/api\/commons\/contributions\/[^/]+\/review$/, minTier: 'pro', rolesAnyOf: ['curator', 'steward', 'admin'], notes: 'Review action' },
 
   // Sovereign API - all open to authenticated users (tier check temporarily disabled)
+  { exact: '/api/members/export-data', minTier: 'free', notes: 'Member data export (POST); own data from verified session only; carries no sign-in credential. Mapped explicitly rather than relying on the unmapped-route default (#717)' },
   { prefix: '/api/sovereign', minTier: 'free', notes: 'Sovereign features' },
 
   /* WRITER'S STUDIO EDITORIAL CORRIDOR — containment, not authorization design.
