@@ -150,6 +150,13 @@ function validateBrief(b) {
   return brief;
 }
 
+// Names written in capitals that George would otherwise spell out letter by
+// letter. Only the spoken words change; the screen keeps the capitals.
+const SAY_AS = Object.freeze([[/\bJARVIS\b/g, 'Jarvis'], [/\bMAIA\b/g, 'Maya']]);
+function sayable(text) {
+  return SAY_AS.reduce((t, [re, word]) => t.replace(re, word), String(text || ''));
+}
+
 // What George says aloud. The same words as on screen, in the same order.
 function speechText(reply) {
   const parts = [reply.answer];
@@ -157,7 +164,7 @@ function speechText(reply) {
     parts.push(`Your options: ${reply.options.map((o, i) => `${i + 1}, ${o.label}`).join('. ')}.`);
   }
   if (reply.brief) parts.push('I have written a brief. Nothing starts unless you click Open in Claude Code, and press Send there.');
-  return parts.filter(Boolean).join(' ');
+  return sayable(parts.filter(Boolean).join(' '));
 }
 
 // The text Claude Code receives in its message box. The founder reads it there

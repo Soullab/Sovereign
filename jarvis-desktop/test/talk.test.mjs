@@ -590,3 +590,11 @@ test('bridge: a decision is plain text only and the schema still carries no acti
   assert.equal(r.decision, null);
   assert.ok(SHAPE.REPLY_SCHEMA.required.includes('decision'));
 });
+
+test('George says JARVIS and MAIA as names, not letters; the screen keeps the capitals', () => {
+  const reply = SHAPE.validateReply({ answer: 'JARVIS here. MAIA is live, and JARVISON stays as is.', options: [], brief: null });
+  const spoken = SHAPE.speechText(reply);
+  assert.match(spoken, /^Jarvis here\. Maya is live/);
+  assert.match(spoken, /JARVISON/);
+  assert.equal(reply.answer.startsWith('JARVIS here.'), true);
+});
