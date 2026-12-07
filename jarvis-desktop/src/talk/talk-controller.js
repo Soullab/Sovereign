@@ -235,8 +235,8 @@ function createTalkController(deps) {
   }
 
   function work() {
-    if (!shared) return { now: [], decisions: [] };
-    try { return shared.read(); } catch { return { now: [], decisions: [] }; }
+    if (!shared) return { now: [], decisions: [], items: [] };
+    try { return shared.read(); } catch { return { now: [], decisions: [], items: [] }; }
   }
 
   function briefUrl(brief) {
@@ -257,6 +257,18 @@ function createTalkController(deps) {
     return { ok: true, markdown: SHAPE.briefMarkdown(brief) };
   }
 
+  // Resolve: hand one work-list item to JARVIS in Claude Code. The renderer
+  // names an item id only; MAIN finds the item in the shared list and composes
+  // the text. Kelly presses Send in Claude Code (V-1).
+  async function resolveItem(req) {
+    const id = req && typeof req === 'object' ? req.item_id : null;
+    const item = shared ? shared.findItem(id) : null;
+    if (!item) return { ok: false, reason: 'That item has changed or is no longer on the list.' };
+    const url = `${CLAUDE_CODE_NEW}?q=${encodeURIComponent(SHAPE.resolveMarkdown(item.text))}`;
+    await openExternal(url);
+    return { ok: true };
+  }
+
   function forget() {
     history = [];
     turns = [];
@@ -272,7 +284,7 @@ function createTalkController(deps) {
     if (child) { try { child.kill('SIGKILL'); } catch { /* ignore */ } }
   }
 
-  return { state, availability, listenBegin, listenEnd, listenCancel, ask, stop, openBrief, forget, conversation, work, shutdown, briefUrl, gate };
+  return { state, availability, listenBegin, listenEnd, listenCancel, ask, stop, openBrief, forget, conversation, work, resolveItem, shutdown, briefUrl, gate };
 }
 
 module.exports = { createTalkController, CLAUDE_CODE_NEW };

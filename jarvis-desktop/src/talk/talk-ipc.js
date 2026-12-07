@@ -14,7 +14,7 @@ const VOICE = require('./kokoro-speaker.js');
 const { createConversationStore } = require('./conversation-store.js');
 const { createSharedWork } = require('./shared-work.js');
 
-const VERBS = Object.freeze(['state', 'availability', 'listen-begin', 'listen-end', 'listen-cancel', 'ask', 'stop', 'open-brief', 'forget', 'conversation', 'work']);
+const VERBS = Object.freeze(['state', 'availability', 'listen-begin', 'listen-end', 'listen-cancel', 'ask', 'stop', 'open-brief', 'forget', 'conversation', 'work', 'resolve-item']);
 const MAX_WAV_BYTES = 44 + STT.MAX_SECONDS * STT.SAMPLE_RATE * 2;
 
 function registerTalk({ ipcMain, shell, systemPreferences, getWindow, getStanding, conversationDir, sharedWorkDir }) {
@@ -76,6 +76,7 @@ function registerTalk({ ipcMain, shell, systemPreferences, getWindow, getStandin
       case 'forget': return talk.forget();
       case 'conversation': return talk.conversation();
       case 'work': return talk.work();
+      case 'resolve-item': return talk.resolveItem({ item_id: typeof r.item_id === 'string' ? r.item_id : null });
       default: return { ok: false, reason: 'Unknown talk request.' };
     }
   });

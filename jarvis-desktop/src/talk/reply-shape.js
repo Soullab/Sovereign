@@ -190,6 +190,24 @@ function briefMarkdown(brief) {
   ].join('\n');
 }
 
+// The text Claude Code receives when Kelly clicks Resolve on a work-list item.
+// MAIN composes it from the item as it stands in the shared list; Kelly reads
+// it in Claude Code and presses Send there (V-1).
+function resolveMarkdown(itemText) {
+  const item = clip(itemText, 400);
+  return [
+    'JARVIS, please resolve this item from the work list for me.',
+    '',
+    `**Item:** ${item}`,
+    '',
+    'Mark it [running] in the work-in-progress list now. Find the existing owner and work lane for it before starting, and do not open a second one. Do the looking yourself with the right worker. If it needs a change, make it on a branch, have it reviewed, and open it for review. If it needs a decision from me, bring me one question with your recommendation. When it is done or needs me, update the item and send me an alert.',
+    '',
+    `**Exclusions:** ${STANDING_EXCLUSIONS.join(' · ')} · No change to any hold`,
+    '',
+    'This authorizes nothing by itself: work within the project\'s CLAUDE.md, canon and the owner record\'s standing holds, and stop and ask if any of them conflict.',
+  ].join('\n');
+}
+
 // "Stop" is honoured whether it was spoken or typed (V-2: voice may always stop).
 const STOP_PHRASES = new Set(['stop', 'stop it', 'stop talking', 'stop speaking', 'jarvis stop', 'stop jarvis', 'be quiet', 'quiet', 'shush', 'enough', 'cancel', 'never mind', 'nevermind']);
 function isStopUtterance(text) {
@@ -199,5 +217,5 @@ function isStopUtterance(text) {
 
 module.exports = {
   P4_TIERS, REPLY_SCHEMA, BRIEF_SCHEMA, STANDING_EXCLUSIONS,
-  systemPrompt, validateReply, validateBrief, speechText, briefMarkdown, isStopUtterance,
+  systemPrompt, validateReply, validateBrief, speechText, briefMarkdown, resolveMarkdown, isStopUtterance,
 };

@@ -13,6 +13,7 @@
 // leaves the Mac except as context Claude thinks with.
 
 const fs = require('node:fs');
+const crypto = require('node:crypto');
 const path = require('node:path');
 const os = require('node:os');
 
@@ -68,10 +69,22 @@ function createSharedWork(dir = defaultDir()) {
       .map((l) => l.slice(2).replace(/\*\*/g, '').slice(0, 400));
   }
 
+  // A stable id for an item, from its own text. MAIN finds the item again by
+  // this id, so the renderer never sends item text back (founder, 2026-12-06:
+  // "a Resolve option with each issue").
+  const idFor = (text) => `w${crypto.createHash('sha256').update(text).digest('hex').slice(0, 16)}`;
+
   function read() {
     const nowText = readText(NOW);
     const decText = readText(DECISIONS);
-    return { now: items(nowText).slice(-40), decisions: items(decText).slice(-40) };
+    const now = items(nowText).slice(-40);
+    return { now, decisions: items(decText).slice(-40), items: now.map((text) => ({ id: idFor(text), text })) };
+  }
+
+  // The item as it stands in the list now, or null if it changed or is gone.
+  function findItem(id) {
+    if (typeof id !== 'string' || !/^w[0-9a-f]{16}$/.test(id)) return null;
+    return read().items.find((it) => it.id === id) || null;
   }
 
   // One decision, one line, appended. Returns the line written, or null.
@@ -94,7 +107,7 @@ function createSharedWork(dir = defaultDir()) {
     return line.trim();
   }
 
-  return { read, appendDecision, dir };
+  return { read, findItem, appendDecision, dir };
 }
 
 module.exports = { createSharedWork, defaultDir, NOW, DECISIONS };

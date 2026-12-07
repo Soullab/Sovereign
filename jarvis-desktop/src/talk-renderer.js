@@ -28,7 +28,8 @@
     pending: null,     // Kelly's words while JARVIS is thinking about them
     lastCount: -1,
     loaded: false,
-    work: { now: [], decisions: [] },   // shared with JARVIS in Claude Code (read-only here)
+    work: { now: [], decisions: [], items: [] },   // shared with JARVIS in Claude Code (read-only here)
+    resolved: new Set(),                          // item ids handed to Claude Code in this window
   };
 
   const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -46,15 +47,23 @@
   // The shared work list, kept by JARVIS in Claude Code. Each item once, with
   // its state (founder, 2026-12-06: "organize this better"). Read-only here.
   function workHtml() {
-    const w = T.work || { now: [], decisions: [] };
+    const w = T.work || { now: [], decisions: [], items: [] };
     if (!w.now.length && !w.decisions.length) return '';
-    const item = (x) => {
-      const m = /^\[([a-z ]{2,20})\]\s*(.*)$/i.exec(x);
-      return m
-        ? `<li><span class="workState ${esc(m[1].toLowerCase().replace(/\s+/g, '-'))}">${esc(m[1])}</span> ${esc(m[2])}</li>`
-        : `<li>${esc(x)}</li>`;
+    // Resolve hands one item to JARVIS in Claude Code (founder, 2026-12-06).
+    // Running and done items have nothing to resolve.
+    const item = (it) => {
+      const m = /^\[([a-z ]{2,20})\]\s*(.*)$/i.exec(it.text);
+      const state = m ? m[1].toLowerCase().replace(/\s+/g, '-') : '';
+      const label = m ? `<span class="workState ${esc(state)}">${esc(m[1])}</span> ${esc(m[2])}` : esc(it.text);
+      const canResolve = it.id && state !== 'running' && state !== 'done';
+      const action = !canResolve ? ''
+        : T.resolved.has(it.id)
+          ? '<span class="workSent">Opened in Claude Code: press Send there</span>'
+          : `<button class="btn subtle workResolve" data-talk="resolve" data-item="${esc(it.id)}">Resolve</button>`;
+      return `<li><span class="workText">${label}</span>${action}</li>`;
     };
-    const now = w.now.length ? `<ul class="workList">${w.now.map(item).join('')}</ul>` : '<div class="muted">Nothing in progress.</div>';
+    const list = (w.items && w.items.length ? w.items : w.now.map((text) => ({ id: null, text })));
+    const now = list.length ? `<ul class="workList">${list.map(item).join('')}</ul>` : '<div class="muted">Nothing in progress.</div>';
     const dec = w.decisions.length
       ? `<details class="talkBriefMore"><summary>Your decisions not yet recorded (${w.decisions.length})</summary><ul class="workList">${w.decisions.map((x) => `<li>${esc(x.replace(/\s*NOT YET RECORDED\.?\s*$/i, ''))}</li>`).join('')}</ul></details>`
       : '';
@@ -143,7 +152,10 @@
   async function loadWork() {
     try {
       const w = await api.talk('work');
-      if (w && Array.isArray(w.now) && Array.isArray(w.decisions)) T.work = { now: w.now.map(String), decisions: w.decisions.map(String) };
+      if (w && Array.isArray(w.now) && Array.isArray(w.decisions)) {
+        const items = Array.isArray(w.items) ? w.items.filter((it) => it && typeof it.id === 'string' && typeof it.text === 'string') : [];
+        T.work = { now: w.now.map(String), decisions: w.decisions.map(String), items };
+      }
     } catch { /* keep what is shown */ }
   }
 
@@ -313,6 +325,15 @@
       const ta = document.getElementById('talkTyped');
       const text = ta ? ta.value : T.typed;
       T.typed = ''; await ask(text, false); return;
+    }
+    if (act === 'resolve') {
+      // One click hands the item to JARVIS in Claude Code; Kelly presses Send there (V-1).
+      const id = b.dataset.item;
+      b.disabled = true;
+      let r;
+      try { r = await api.talk('resolve-item', { item_id: id }); } catch { r = { ok: false }; }
+      if (r?.ok) T.resolved.add(id); else T.error = r?.reason || 'Could not open Claude Code.';
+      await loadWork(); render(); return;
     }
     if (act === 'choose') { await ask(`I choose: ${b.dataset.label}`, false); return; }
     if (act === 'forget') {

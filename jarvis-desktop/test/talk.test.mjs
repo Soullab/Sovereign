@@ -288,7 +288,7 @@ test('preload: talk forwards only words, audio, listen id, brief id and the hear
   const preload = fs.readFileSync(path.join(src, 'preload.js'), 'utf8');
   const block = /talk: \(verb, payload = \{\}\) => \{[\s\S]*?\n {2}\},/.exec(preload)[0];
   const fields = [...block.matchAll(/req\.(\w+) =/g)].map((m) => m[1]).sort();
-  assert.deepEqual(fields, ['brief_id', 'heard', 'listen_id', 'text', 'wav']);
+  assert.deepEqual(fields, ['brief_id', 'heard', 'item_id', 'listen_id', 'text', 'wav']);
   assert.match(block, /if \(p\.heard === true\) req\.heard = true;/, 'heard crosses only as literal true');
 });
 
@@ -559,7 +559,7 @@ test('bridge: symlinks are refused for reading and for writing decisions', () =>
   assert.equal(fs.readFileSync(elsewhere, 'utf8'), '- secret\n', 'the link target is untouched');
   const linkDir = path.join(path.dirname(dir), 'linkdir');
   fs.symlinkSync(dir, linkDir);
-  assert.deepEqual(createSharedWork(linkDir).read(), { now: [], decisions: [] });
+  assert.deepEqual(createSharedWork(linkDir).read(), { now: [], decisions: [], items: [] });
 });
 
 test('bridge: JARVIS thinks with the shared list, writes down decisions, and keeps one card per brief', async () => {
@@ -597,4 +597,42 @@ test('George says JARVIS and MAIA as names, not letters; the screen keeps the ca
   assert.match(spoken, /^Jarvis here\. Maya is live/);
   assert.match(spoken, /JARVISON/);
   assert.equal(reply.answer.startsWith('JARVIS here.'), true);
+});
+
+test('Resolve: one click hands the item, as it stands in the list, to JARVIS in Claude Code', async () => {
+  const dir = tmpWork();
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  fs.writeFileSync(path.join(dir, 'now.md'), '- [ready] Fix the Ask box zoom on iPhone\n- [done] Status check\n', { mode: 0o600 });
+  const shared = createSharedWork(dir);
+  const a = harness({ shared });
+  const items = a.c.work().items;
+  assert.equal(items.length, 2);
+  assert.match(items[0].id, /^w[0-9a-f]{16}$/);
+  const r = await a.c.resolveItem({ item_id: items[0].id });
+  assert.equal(r.ok, true);
+  assert.equal(a.calls.open.length, 1);
+  const url = a.calls.open[0];
+  assert.ok(url.startsWith('claude://code/new?q='), 'only the Claude Code new-session box');
+  const text = decodeURIComponent(url.slice('claude://code/new?q='.length));
+  assert.match(text, /^JARVIS, please resolve this item from the work list for me\./);
+  assert.match(text, /Fix the Ask box zoom on iPhone/);
+  assert.match(text, /No merge/);
+  assert.match(text, /No production deploy/);
+});
+
+test('Resolve: an unknown, forged or changed item opens nothing', async () => {
+  const dir = tmpWork();
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const file = path.join(dir, 'now.md');
+  fs.writeFileSync(file, '- [ready] Fix one thing\n', { mode: 0o600 });
+  const shared = createSharedWork(dir);
+  const a = harness({ shared });
+  const id = a.c.work().items[0].id;
+  for (const bad of [null, '', 'w123', 'https://evil', id.toUpperCase(), { id }]) {
+    assert.equal((await a.c.resolveItem({ item_id: bad })).ok, false);
+  }
+  fs.writeFileSync(file, '- [ready] Fix one thing, and also deploy\n', { mode: 0o600 });
+  assert.equal((await a.c.resolveItem({ item_id: id })).ok, false, 'a changed item is not resolved under its old id');
+  assert.equal(a.calls.open.length, 0);
+  assert.equal((await harness().c.resolveItem({ item_id: id })).ok, false, 'no shared folder, nothing to resolve');
 });

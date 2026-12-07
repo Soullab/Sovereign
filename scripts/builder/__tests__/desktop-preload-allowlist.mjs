@@ -166,7 +166,7 @@ export const RATIFIED_INVOKE_CHANNELS = [
       'for a non-programmer and asked to talk with JARVIS out loud. (2) Authorized: the ruling opens hold-to-talk ' +
       'with on-device speech-to-text, Claude thinking, local Kokoro bm_george speech, and a brief opened in ' +
       'Claude Code where the founder presses Send. (3) Minimal: ONE channel with a fixed verb set (state, ' +
-      'availability, listen-begin, listen-end, listen-cancel, ask, stop, open-brief, forget, conversation, work); the preload ' +
+      'availability, listen-begin, listen-end, listen-cancel, ask, stop, open-brief, forget, conversation, work, resolve-item); the preload ' +
       'forwards only words, WAV bytes with the listen id MAIN issued, or a brief id MAIN issued. (4) Validated: ' +
       'MAIN owns the talk gate (no microphone while a speech process is alive; a stop whose exit is not observed ' +
       'leaves listening refused), the fixed local whisper-cli and model paths, the loopback-only Kokoro URL, the ' +
@@ -177,7 +177,10 @@ export const RATIFIED_INVOKE_CHANNELS = [
       'Desktop execution or worker launch, member data, deploy, notarized release. ' +
       'Founder direction 2026-12-06 (#1913): "conversation" returns the owner-only saved conversation; "work" returns the ' +
       'shared work-in-progress list kept by JARVIS in Claude Code, read-only, from an owner-only folder with symlinks ' +
-      'refused. MAIN may append one plain-text decision line there, marked not yet recorded. No new field crosses.',
+      'refused. MAIN may append one plain-text decision line there, marked not yet recorded. "resolve-item" (Resolve ' +
+      'button, founder 2026-12-06) forwards only an item_id that MAIN issued from that list; MAIN re-reads the list, ' +
+      'refuses a changed or unknown item, and composes the only outward act, the same claude://code/new?q= URL, where ' +
+      'the founder presses Send.',
   },
 ];
 
