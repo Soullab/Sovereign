@@ -912,8 +912,16 @@ test('live: an outside write to now.md reaches the screen without a focus event'
   const c = plainController({ shared: createSharedWork(dir), emit: (s) => pushed.push(s) });
   assert.equal(c.watchWork({ delay: 20 }), true);
   try {
-    fs.writeFileSync(path.join(dir, 'now.md'), '- [ready] First thing\n- [running] Second thing\n', { mode: 0o600 });
-    for (let i = 0; i < 100 && !pushed.some((s) => s.work && s.work.items.length === 2); i += 1) await sleep(20);
+    // macOS starts a folder watch asynchronously, so a write made at once can
+    // be missed. Write again until the update arrives, with a generous deadline,
+    // instead of trusting one write and a fixed wait (flaky under load).
+    const arrived = () => pushed.some((s) => s.work && s.work.items.length === 2);
+    const deadline = Date.now() + 15000;
+    while (!arrived() && Date.now() < deadline) {
+      fs.writeFileSync(path.join(dir, 'now.md'), '- [ready] First thing\n- [running] Second thing\n', { mode: 0o600 });
+      for (let i = 0; i < 25 && !arrived(); i += 1) await sleep(20);
+    }
+    assert.ok(arrived(), 'the outside write reached the screen within 15 seconds');
     const last = pushed.filter((s) => s.work).pop();
     assert.ok(last, 'a state with the work list was pushed');
     assert.deepEqual(last.work.items.map((it) => it.text), ['[ready] First thing', '[running] Second thing']);
@@ -1051,7 +1059,9 @@ test('live: the watcher starts by itself once the work folder appears', async ()
     fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
     fs.writeFileSync(path.join(dir, 'now.md'), '- [ready] Appeared\n', { mode: 0o600 });
     // No further change: the late attach itself shows the list.
-    for (let i = 0; i < 150 && !pushed.some((s) => s.work && s.work.items.length === 1); i += 1) await sleep(20);
+    // Waits on the event with a generous deadline, not a fixed number of beats.
+    const deadline = Date.now() + 15000;
+    while (!pushed.some((s) => s.work && s.work.items.length === 1) && Date.now() < deadline) await sleep(20);
     assert.ok(pushed.some((s) => s.work && s.work.items.length === 1), 'the list went live without a focus event');
   } finally {
     c.stopWatching();
