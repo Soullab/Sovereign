@@ -4,10 +4,13 @@ import {
   writersStudioNeeded,
   stewardsNeeded,
   parseIncomeInputs,
-  INCOME_PRESETS,
+  parseScenarioInputs,
+  withoutFounderFinance,
+  forTeamArithmetic,
   INCOME_INPUT_KEYS,
   type IncomeInputs,
 } from '../incomeModel';
+import { INCOME_PRESETS } from '../incomeModelPresets';
 
 const preset = (id: string): IncomeInputs => INCOME_PRESETS.find((p) => p.id === id)!.inputs;
 
@@ -95,5 +98,37 @@ describe('parseIncomeInputs', () => {
   it('drops unknown keys', () => {
     const parsed = parseIncomeInputs({ ...preset('cohort'), extra: 1 });
     expect(Object.keys(parsed!).sort()).toEqual([...INCOME_INPUT_KEYS].sort());
+  });
+});
+
+describe('founder figures (LCC-2)', () => {
+  const full = preset('year1');
+  const team = withoutFounderFinance(full);
+
+  it('withoutFounderFinance removes goal, fixed and invest, and nothing else', () => {
+    expect(Object.keys(team).sort()).toEqual(INCOME_INPUT_KEYS.filter((k) => !['goal', 'fixed', 'invest'].includes(k)).sort());
+    expect(team.cpm).toBe(full.cpm);
+  });
+
+  it('parseScenarioInputs accepts absent founder figures and keeps them absent', () => {
+    const parsed = parseScenarioInputs(team);
+    expect(parsed).toEqual(team);
+    expect('goal' in parsed!).toBe(false);
+  });
+
+  it('parseScenarioInputs still requires every team lever and validates founder figures when present', () => {
+    const { cpm: _cpm, ...noCpm } = team;
+    expect(parseScenarioInputs(noCpm)).toBeNull();
+    expect(parseScenarioInputs({ ...team, goal: -1 })).toBeNull();
+    expect(parseScenarioInputs(full)).toEqual(full);
+  });
+
+  it('team results do not depend on the founder figures', () => {
+    const a = computeIncome(forTeamArithmetic(team));
+    const b = computeIncome(full);
+    for (const k of ['stewards', 'gross', 'fees', 'serve', 'freeCost', 'stewardCoverage'] as const) {
+      expect(a[k]).toEqual(b[k]);
+    }
+    expect(a.revenue).toEqual(b.revenue);
   });
 });

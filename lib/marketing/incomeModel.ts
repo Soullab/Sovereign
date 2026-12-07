@@ -58,20 +58,12 @@ export const INCOME_INPUT_MAX: Record<keyof IncomeInputs, number> = {
   pr: 10_000_000, prp: 100_000, feep: 100, feef: 1_000,
 };
 
-const BASE: Pick<IncomeInputs, 'goal' | 'fixed' | 'invest' | 'gift' | 'cpm' | 'wsp' | 'osp' | 'prp' | 'feep' | 'feef'> = {
-  goal: 10_000, fixed: 2_000, invest: 300_000, gift: 33, cpm: 4,
-  wsp: 29, osp: 29, prp: 79, feep: 2.9, feef: 0.3,
-};
-
-export type IncomePreset = { id: string; name: string; inputs: IncomeInputs };
-
-/** Starting points only, marked as examples in the UI. */
-export const INCOME_PRESETS: IncomePreset[] = [
-  { id: 'cohort', name: 'First 100 cohort', inputs: { ...BASE, fixed: 1_500, free: 100, rate: 10, ws: 25, os: 0, pr: 5 } },
-  { id: 'year1', name: 'End of year one', inputs: { ...BASE, free: 1_000, rate: 6, ws: 150, os: 60, pr: 25 } },
-  { id: 'community', name: 'Community-led only', inputs: { ...BASE, free: 3_000, rate: 4, ws: 0, os: 0, pr: 0 } },
-  { id: 'studios', name: 'Studios-led', inputs: { ...BASE, free: 500, rate: 5, ws: 300, os: 120, pr: 40 } },
-];
+/**
+ * Examples served to the page. Their founder figures are removed for anyone but the
+ * founder, so the example values live server-side in ./incomeModelPresets (LCC-2) and
+ * never ship in the page bundle.
+ */
+export type IncomePreset = { id: string; name: string; inputs: ScenarioInputs };
 
 export type IncomeResult = {
   stewards: number;
@@ -156,4 +148,57 @@ export function parseIncomeInputs(raw: unknown): IncomeInputs | null {
     out[k] = v;
   }
   return out;
+}
+
+/**
+ * LCC-2 (#2422, founder ruling MKT-D6, 2026-12-05): the founder's own finances are
+ * founder-only. Operations keeps the rest of the model, including the cost to serve a
+ * member. Results that are worked out from these three (what is left for the founder,
+ * share of goal, payback, members needed to reach the goal, total costs) are
+ * founder-only too.
+ */
+export const FOUNDER_FINANCE_KEYS = ['goal', 'fixed', 'invest'] as const satisfies readonly (keyof IncomeInputs)[];
+export type FounderFinanceKey = (typeof FOUNDER_FINANCE_KEYS)[number];
+export type TeamIncomeInputs = Omit<IncomeInputs, FounderFinanceKey>;
+/** Saved scenarios: team levers always present; founder figures absent when never set. */
+export type ScenarioInputs = TeamIncomeInputs & Partial<Pick<IncomeInputs, FounderFinanceKey>>;
+
+export function isFounderFinanceKey(k: string): k is FounderFinanceKey {
+  return (FOUNDER_FINANCE_KEYS as readonly string[]).includes(k);
+}
+
+/**
+ * Like parseIncomeInputs, but a founder figure may be absent (never set, or set by
+ * someone who cannot see it). An absent figure stays absent: it is unknown, not zero.
+ */
+export function parseScenarioInputs(raw: unknown): ScenarioInputs | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const src = raw as Record<string, unknown>;
+  const out: Record<string, number> = {};
+  for (const k of INCOME_INPUT_KEYS) {
+    const v = src[k];
+    if (v === undefined && isFounderFinanceKey(k)) continue;
+    if (typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v > INCOME_INPUT_MAX[k]) return null;
+    out[k] = v;
+  }
+  return out as ScenarioInputs;
+}
+
+/** The same inputs with the founder's figures removed (not zeroed). */
+export function withoutFounderFinance(i: ScenarioInputs): TeamIncomeInputs {
+  const out: Record<string, number> = {};
+  for (const k of INCOME_INPUT_KEYS) {
+    if (!isFounderFinanceKey(k)) out[k] = i[k];
+  }
+  return out as TeamIncomeInputs;
+}
+
+/**
+ * Arithmetic needs a number for every input. Founder figures that are unknown are
+ * filled with 0 here ONLY so the team results can be worked out; none of the team
+ * results (money in, fees, cost to serve, stewards, stewardship coverage) depends on
+ * them. Never display a founder-only result computed from this.
+ */
+export function forTeamArithmetic(i: ScenarioInputs): IncomeInputs {
+  return { ...i, goal: i.goal ?? 0, fixed: i.fixed ?? 0, invest: i.invest ?? 0 };
 }
