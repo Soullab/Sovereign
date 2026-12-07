@@ -1,6 +1,6 @@
 # PR #2604: canonical-admit parse repair, admission exception (CAE-01)
 
-**State:** PREPARED, **not yet authorized.** This record becomes a founder exception only when the founder explicitly authorizes the exception merge. Until then #2604 must not be merged. If merged, **it is not a gated admission and must never present as one** (E1 §4.2).
+**State:** AUTHORIZED and MERGED as a founder exception. **It is not a gated admission and must never present as one** (E1 §4.2). The state is updated by a docs-only follow-up, because editing it inside #2604 would have moved the head the founder authorized.
 **Owner:** #1913 · **Date:** 2026-12-07
 
 ## What would be admitted outside custody
@@ -20,7 +20,15 @@ No Class A PR, including #2604, can be admitted until this repair lands. This is
 ## Authority
 
 - The founder, in session, 2026-12-07: "Yes, prepare it". This authorizes **preparing** this PR and this record. **It does not authorize the exception merge.**
-- Required before merge: the founder's explicit authorization of the exception merge for #2604 at a named head. Record it here, replacing this section's state, and on #1913.
+- The founder, in session, 2026-12-07, answering "Authorize the exception merge of #2604 at head 287a4479c?": "Yes, authorize it". Recorded on #1913 (issuecomment-7484792438) before the merge.
+
+## Outcome
+
+- Merged 2026-12-07T14:37:18Z at head `287a4479c28161c8245f57fa29f00d4acfce808d`, pinned with `--match-head-commit`; merge commit `6f3c32ccabb1023ea2876337d7f71820ce116419`. All five required checks passed; no admin override was used.
+- The merge was executed by an agent session acting as the founder's account: founder interim custody, not independent human concurrence (D4 on #1913).
+- Post-merge verifier on `6f3c32cca`: `1 exception(s), 0 interim record(s)`, `EXCEPTION_ISSUE: 1913`, as expected for an exception.
+- The push of `6f3c32cca` produced no 0-job `canonical-admit` failure run, which every push since `4945f8982` had. That indicates GitHub parses the workflow again. Dispatch is not yet witnessed: the first gated admission is the proof.
+- Recorded on #1913 (issuecomment-7485506858).
 
 ## What the repair does and does not establish
 
