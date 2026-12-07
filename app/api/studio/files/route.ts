@@ -6,6 +6,7 @@ import { cookies } from 'next/headers';
 import { getMemberIdFromRequest } from '@/lib/auth/getMemberFromRequest';
 import { getPractitionerIdForMember } from '@/lib/studio/getPractitionerIdForMember';
 import { resolveCurrentTeamId, COLAB_TEAM_COOKIE } from '@/lib/team/colabTeams';
+import { personInTeam, encounterInTeam } from '@/lib/studio/fileLinks';
 import { writeFile, mkdir } from 'fs/promises';
 import { existsSync } from 'fs';
 import path from 'path';
@@ -320,6 +321,15 @@ export async function POST(request: NextRequest) {
         { success: false, error: 'No active Co-Lab. Select a workspace before uploading scoped files.' },
         { status: 400 }
       );
+    }
+
+    // #1819: a link must point at a person in this Co-Lab, or at this practitioner's own
+    // encounter in this Co-Lab. Anything else is refused before the file is written.
+    if (clientId && !(teamId && (await personInTeam(clientId, teamId)))) {
+      return NextResponse.json({ success: false, error: 'That person is not in this Co-Lab' }, { status: 400 });
+    }
+    if (encounterId && !(teamId && (await encounterInTeam(encounterId, practitionerId, teamId)))) {
+      return NextResponse.json({ success: false, error: 'That encounter is not in this Co-Lab' }, { status: 400 });
     }
 
     const folderPath = folderPathStr ? folderPathStr.split('/').filter(Boolean) : [];
