@@ -49,7 +49,12 @@ describe('Time Machine custody check', () => {
   });
 
   it('scheduled but not yet backed up: pending', async () => {
+    await fs.mkdir(snap, { recursive: true });
     expect(await check(tm())).toEqual({ status: 'pending', reason: 'not yet in a completed backup' });
+  });
+
+  it('latest backup named but not mounted: unavailable, not "not yet backed up"', async () => {
+    expect(await check(tm())).toEqual({ status: 'unavailable', reason: 'the latest backup is not mounted, so it cannot be read' });
   });
 
   it('no completed backup at all: pending', async () => {

@@ -516,6 +516,7 @@ suite('Creative Collections slice 2C', () => {
       run: async (_c: string, args: string[]) => {
         if (state.readable === false) return { code: 80, stdout: '', stderr: 'requires Full Disk Access' };
         if (args[0] !== 'latestbackup') return { code: 1, stdout: '', stderr: '' };
+        await fs.mkdir(snap, { recursive: true }); // a completed, mounted backup
         if (state.backedUp) {
           const dest = path.join(snap, path.basename(cfg.vaultDir));
           await fs.mkdir(dest, { recursive: true });

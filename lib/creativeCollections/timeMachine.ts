@@ -72,6 +72,13 @@ export function timeMachineVerifier(opts: { volumeMount: string; run?: Run; tmut
         }
         const root = latest.stdout.trim().split('\n').pop()?.trim() ?? '';
         if (!root) return { status: 'pending', reason: 'no completed backup yet' };
+        // On APFS, tmutil names the latest backup even when its snapshot is not mounted. A path
+        // that cannot be opened says nothing about whether the file is in it.
+        try {
+          await fs.access(root);
+        } catch {
+          return { status: 'unavailable', reason: 'the latest backup is not mounted, so it cannot be read' };
+        }
         const inBackup = backupPathFor(root, opts.volumeMount, f.vaultPath);
         if (!inBackup) return { status: 'unavailable', reason: 'the original is not on the backed-up vault volume' };
         try {
