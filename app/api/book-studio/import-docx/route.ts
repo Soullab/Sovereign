@@ -7,8 +7,9 @@
  * Pipeline:
  *   .docx (multipart upload) → pandoc -t markdown --wrap=none → JSON.markdown
  *
- * Auth: matches the existing render route convention (founder-gated by the
- * /book-studio/canvas layout that calls this endpoint). No auth check here.
+ * Auth: a signed-in member (security review 2026-12-07, #1962). Members use
+ * this through MAIA capture in the Living Field, so it is not founder-only;
+ * it converts and returns text and stores nothing.
  *
  * Limits: rejects > 25 MB (Word manuscripts are typically 0.1–5 MB; anything
  * larger is suspicious and would tie up pandoc unnecessarily).
@@ -17,6 +18,7 @@
  */
 
 import { NextResponse } from 'next/server';
+import { getCurrentSession } from '@/lib/auth/serverSessions';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -34,6 +36,9 @@ function fail(error: string, status = 400, details?: string) {
 }
 
 export async function POST(req: Request) {
+  const session = await getCurrentSession();
+  if (!session?.memberId) return fail('Authentication required', 401);
+
   let formData: FormData;
   try {
     formData = await req.formData();
