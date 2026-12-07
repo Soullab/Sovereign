@@ -8,6 +8,7 @@
  */
 
 import { MARKETING_WORKSPACE_ROLES } from '@/lib/admin/marketingWorkspaceRoles';
+import { TEAM_LIBRARY_READERS } from '@/lib/teamLibrary/readers';
 
 export type Tier = 'free' | 'personal' | 'pro';
 export type Role = 'admin' | 'steward' | 'curator' | 'practitioner' | 'partner' | 'member';
@@ -581,6 +582,9 @@ export const ACCESS_RULES: AccessRule[] = [
   { exact: '/admin/marketing-roadmap', minTier: 'free', adminRolesAnyOf: MARKETING_WORKSPACE_ROLES, notes: 'Marketing roadmap + growth panel — marketing workspace by admin_role; API enforces the same list' },
   { exact: '/admin/income-model', minTier: 'free', adminRolesAnyOf: MARKETING_WORKSPACE_ROLES, notes: 'Income model — marketing workspace by admin_role; API enforces the same list' },
   { exact: '/admin/creative-field', minTier: 'free', adminRolesAnyOf: MARKETING_WORKSPACE_ROLES, notes: 'Creative Field — marketing workspace by admin_role; API enforces the same list' },
+  // Team Library reading page (founder ruling 2026-12-05, "Yes, read-only"): founder and
+  // admin support only. Import and authority changes stay founder-only in the API.
+  { exact: '/admin/team-library', minTier: 'free', adminRolesAnyOf: TEAM_LIBRARY_READERS, notes: 'Team Library — read by founder and admin support; API enforces the same list and keeps import founder-only' },
   { prefix: '/admin', minTier: 'pro', rolesAnyOf: ['admin'], notes: 'Admin panel - admin only' },
   { prefix: '/founder', minTier: 'free', rolesAnyOf: ['admin'], notes: 'Founder ops console - admin only' },
   { prefix: '/api/founder', minTier: 'free', rolesAnyOf: ['admin'], notes: 'Founder ops API - admin only' },
@@ -695,6 +699,10 @@ export const ACCESS_RULES: AccessRule[] = [
   { exact: '/api/astrology/pro/ask', minTier: 'free', notes: 'Ask MAIA about a Pro chart section (POST); chart ids only, birth read server-side, nothing stored but the fact of an answer; Pro access rechecked in handler' },
   { exact: '/api/astrology/pro/systems', minTier: 'free', notes: 'Pro Vedic, Chinese and Mayan views of a chart (POST); owner-only subject, birth read server-side and never returned; Pro access rechecked in handler' },
   { exact: '/api/astrology/pro/help', minTier: 'free', notes: 'Reserved for the Pro MAIA help route being built in the ASTRO-PRO-MAIA-GUIDE-01 R2 lane; the handler must resolve its member through resolveProOwner before any work' },
+  { exact: '/api/astrology/pro/access', minTier: 'free', notes: 'Whether the signed-in member can open Pro (GET); answers only for the verified session member, reads no chart or birth data; Pro access rechecked in handler' },
+  { exact: '/api/astrology/pro/conversation', minTier: 'free', notes: 'Kept Pro Ask-MAIA conversation (ASTRO-PRO-KEEP Phase 1; GET latest kept thread, PATCH keep on/off); owner from verified session on every query; Pro access rechecked in handler' },
+  { exact: '/api/astrology/pro/conversation/carry', minTier: 'free', notes: 'Keep with MAIA (ASTRO-PRO-KEEP Phase 2, POST): carries one own-chart exchange into MAIA memory on the member press; owner from verified session, own kept thread only; Pro access rechecked in handler' },
+  { exact: '/api/astrology/pro/readings', minTier: 'free', notes: 'Pro astrologer-written reading of one chart (READING-DESK-01, #1893); owner from verified session, owner-only chart, content PHI-encrypted, never read by MAIA; Pro access rechecked in handler' },
   { exact: '/api/astrology/pro/charts', minTier: 'free', notes: 'Pro saved charts for other people; owner from verified session, Pro access rechecked in handler' },
   { exact: '/api/astrology/pro/derived', minTier: 'free', notes: 'Pro progressed and return charts; owner-only subject, birth read server-side, Pro access rechecked in handler' },
   { exact: '/api/astrology/pro/ephemeris', minTier: 'free', notes: 'Pro sampled planetary longitudes for a date range; no birth or member data; Pro access rechecked in handler' },

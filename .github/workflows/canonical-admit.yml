@@ -1,0 +1,61 @@
+name: Canonical Admit
+on:
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: 'Class A PR number into clean-main-no-secrets'
+        required: true
+        type: string
+      expected_head_sha:
+        description: 'The exact 40-hex head SHA the custodian approved'
+        required: true
+        type: string
+
+# CANONICAL-ADMISSION-ENFORCEMENT-01 · E3R1 B · the Class A admission instrument.
+#
+# In one process: fetch fresh state; evaluate the full custody chain; post success on that exact
+# head as the custody App; re-fetch reviews and records and abort if the admission fingerprint
+# moved; merge through the API pinned to expected_head_sha; on any failure re-post RED.
+# Who dispatches this is NOT authority. The custody chain is the authority.
+# Runs only on clean-main-no-secrets, inside the canonical-custody environment (E3R1 C1/C3).
+# A final always() step re-runs the ordinary check, so a failed, aborted or cancelled admission
+# never leaves a success standing (a force-cancel can still skip it; the recovery sweep and the
+# verifier remain the backstops). After a merge the PR is closed and the step posts nothing.
+# Under founder interim custody every admission is labelled
+# "FOUNDER_INTERIM_CUSTODY: not independent concurrence" (issuecomment-7451661511).
+
+permissions: {}
+
+concurrency:
+  group: ${{ format('canonical-admit-{0}', inputs.pr_number) }}
+  cancel-in-progress: false
+
+jobs:
+  admit:
+    if: github.ref == 'refs/heads/clean-main-no-secrets'
+    runs-on: ubuntu-latest
+    environment: canonical-custody
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the custody code from the base branch only
+        uses: actions/checkout@v4
+        with:
+          ref: clean-main-no-secrets
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/canonical-custody
+      - name: Evaluate, re-check fingerprint, merge at the pinned head
+        env:
+          CUSTODY_APP_ID: ${{ secrets.CANONICAL_CUSTODY_APP_ID }}
+          CUSTODY_APP_PRIVATE_KEY: ${{ secrets.CANONICAL_CUSTODY_APP_PRIVATE_KEY }}
+          PR_NUMBER: ${{ inputs.pr_number }}
+          EXPECTED_HEAD_SHA: ${{ inputs.expected_head_sha }}
+        run: node scripts/canonical-custody/custody.cjs admit
+      - name: Reset the head to RED unless the PR was merged (review of #2574, item 3)
+        if: always()
+        env:
+          CUSTODY_APP_ID: ${{ secrets.CANONICAL_CUSTODY_APP_ID }}
+          CUSTODY_APP_PRIVATE_KEY: ${{ secrets.CANONICAL_CUSTODY_APP_PRIVATE_KEY }}
+          PR_NUMBER: ${{ inputs.pr_number }}
+        run: node scripts/canonical-custody/custody.cjs check
