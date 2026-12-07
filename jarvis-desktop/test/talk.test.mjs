@@ -841,3 +841,48 @@ test('briefs: one card only for the identical brief; a restored card must match 
   });
   assert.equal(harness({ store }).c.conversation().turns[0].brief_id, null, 'a card that would open different text is dropped');
 });
+
+// ---------------------------------------------------------------- discernment (founder refinement 2026-12-06)
+test('discernment: the prompt keeps exploring, leaning and intending free of any offer, and never lets a decision authorize', () => {
+  const p = SHAPE.systemPrompt();
+  for (const re of [/exploring .*decision is null/, /preference or leaning .*decision is null/, /intention .*decision is null/,
+    /When unsure, keep the conversation going and leave decision null/, /Never take one from the project standing, the work list or the decisions already kept/,
+    /Do not offer the same decision again/, /Revises the earlier decision/, /Reconsidering aloud or exploring a contradiction is not a revision/,
+    /A recorded decision never authorizes anything/]) assert.match(p, re);
+  assert.match(SHAPE.REPLY_SCHEMA.properties.decision.anyOf[1].description, /Null when unsure/);
+});
+
+function seqController(decisions, shared) {
+  const replies = decisions.map((decision) => SHAPE.validateReply({ ...GOOD, options: [], decision }));
+  return createTalkController({
+    stt: { availability: () => ({ ready: true }), transcribe: async () => ({ ok: true, text: '' }) },
+    thinker: { keyAvailability: () => ({ ready: true }), think: async () => ({ ok: true, reply: replies.shift() }) },
+    speaker: { availability: async () => ({ ready: true }), synthesize: async () => ({ ok: false, reason: 'quiet' }), play: () => null },
+    openExternal: async () => {}, setTimeout: () => 0, shared: shared || null,
+  });
+}
+
+test('discernment: a decision is offered once; restating it does not offer it again', async () => {
+  const c = seqController(['Voice stays off for members.', 'Voice stays off for members!', null]);
+  await c.ask({ text: 'Keep voice off.' });
+  await c.ask({ text: 'Yes, voice stays off.' });
+  await c.ask({ text: 'Just thinking about voice…' });
+  const offered = c.conversation().turns.filter((t) => t.decision_id);
+  assert.equal(offered.length, 1);
+});
+
+test('discernment: a decision already kept is not offered again, but a genuine revision is', async () => {
+  const dir = tmpWork();
+  const shared = createSharedWork(dir);
+  shared.appendDecision('Voice stays off for members.', 'Keep voice off');
+  const c = seqController(['Voice stays off for members.', 'Revises the earlier decision (voice stays off): voice goes on for testers only.'], shared);
+  await c.ask({ text: 'Voice stays off, right?' });
+  await c.ask({ text: 'Actually, switch voice on for testers.' });
+  const turns = c.conversation().turns.filter((t) => t.who === 'jarvis');
+  assert.equal(turns[0].decision_id, null, 'restated: not offered');
+  assert.match(turns[1].decision_id, /^d\d+-/, 'revised: offered for confirmation');
+  c.recordDecision({ decision_id: turns[1].decision_id });
+  const lines = shared.read().decisions;
+  assert.equal(lines.length, 2, 'the earlier line stays; the revision is a new line');
+  assert.match(lines[1], /Revises the earlier decision/);
+});

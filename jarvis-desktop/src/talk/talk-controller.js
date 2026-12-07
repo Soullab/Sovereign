@@ -265,7 +265,11 @@ function createTalkController(deps) {
     // A decision is only offered, with "Record this"; nothing is written down
     // until Kelly clicks (founder decision 2026-12-06: "Yes, click to record").
     // Nothing is offered for a reply that arrived after Stop.
-    const decisionId = reply.decision && willSpeak ? `d${++decisionSeq}-${Date.now().toString(36)}` : null;
+    // Offered once: never again for a decision already offered or written down
+    // in the same words. A revised decision reads differently, so it is offered
+    // (founder refinement 2026-12-06: "continuity must remain open to correction").
+    const offer = reply.decision && willSpeak && !alreadyOffered(reply.decision);
+    const decisionId = offer ? `d${++decisionSeq}-${Date.now().toString(36)}` : null;
     addTurn({
       who: 'jarvis', reply, brief_id: briefId, opened: false,
       decision_id: decisionId, decision_words: decisionId ? text : '', recorded: false,
@@ -273,6 +277,20 @@ function createTalkController(deps) {
     persist();
     if (willSpeak) speak(reply, began.generation).catch(() => { note = 'George\'s voice failed for this reply.'; publish(); });
     return { ok: true, reply, brief_id: briefId, spoken: willSpeak ? 'starting' : 'stopped' };
+  }
+
+  const sameWords = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  function alreadyOffered(decision) {
+    const d = sameWords(decision);
+    if (!d) return true;
+    if (turns.some((t) => t.decision_id && t.reply && sameWords(t.reply.decision) === d)) return true;
+    let kept = [];
+    try { kept = shared ? shared.read().decisions : []; } catch { kept = []; }
+    // A kept line reads "date · <decision> (Kelly: …" — compare the decision part.
+    return kept.some((line) => {
+      const m = /·\s(.*?)\s\((?:Kelly|JARVIS)/.exec(line);
+      return sameWords(m ? m[1] : line) === d;
+    });
   }
 
   // "Record this": Kelly's click is the only thing that writes a decision down.
