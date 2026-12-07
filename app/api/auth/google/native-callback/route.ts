@@ -20,6 +20,7 @@ import { cookies } from 'next/headers';
 import { query } from '@/lib/db/postgres';
 import { createSession, setSessionCookie } from '@/lib/auth/serverSessions';
 import { recordSignIn } from '@/lib/auth/recordSignIn';
+import { googleAllowedAudiences, providerVerifiedEmail } from '@/lib/auth/nativeOAuthIdentity';
 
 // Safe query wrapper (consistent with other auth routes)
 async function safeQuery(
@@ -65,21 +66,20 @@ async function verifyGoogleIdToken(idToken: string): Promise<{
     throw new Error('Google tokeninfo missing sub claim');
   }
 
-  // Verify the token was issued for one of our clients
-  const allowedAudiences = [
-    process.env.NEXT_PUBLIC_GOOGLE_IOS_CLIENT_ID,
-    process.env.NEXT_PUBLIC_GOOGLE_WEB_CLIENT_ID,
-    process.env.GOOGLE_CLIENT_ID,
-  ].filter(Boolean);
-
-  if (allowedAudiences.length > 0 && !allowedAudiences.includes(data.aud)) {
-    throw new Error(`Google idToken audience mismatch: got ${data.aud}`);
+  // Verify the token was issued for one of our clients. With no client IDs
+  // configured, refuse: never accept a token issued for someone else's app.
+  const allowedAudiences = googleAllowedAudiences();
+  if (allowedAudiences.length === 0) {
+    throw new Error('Google sign-in is not configured');
+  }
+  if (!allowedAudiences.includes(data.aud)) {
+    throw new Error('Google idToken audience mismatch');
   }
 
   return {
     sub: String(data.sub),
-    email: String(data.email || '').toLowerCase(),
-    email_verified: data.email_verified === 'true' || data.email_verified === true,
+    email: providerVerifiedEmail(data) ?? '',
+    email_verified: providerVerifiedEmail(data) !== null,
     name: data.name ? String(data.name) : undefined,
     picture: data.picture ? String(data.picture) : undefined,
     aud: data.aud,
@@ -94,13 +94,12 @@ export async function POST(req: NextRequest) {
 
   let idToken: string;
   let clientName: string | undefined;
-  let clientEmail: string | undefined;
 
   try {
     const body = await req.json();
     idToken = body.idToken;
     clientName = body.name ? String(body.name) : undefined;
-    clientEmail = body.email ? String(body.email).toLowerCase() : undefined;
+    // body.email is deliberately ignored: only the verified token's email counts.
   } catch {
     return NextResponse.json({ error: 'Invalid request body' }, { status: 400 });
   }
@@ -120,7 +119,8 @@ export async function POST(req: NextRequest) {
   }
 
   const providerUserId = tokenData.sub;
-  const email = tokenData.email || clientEmail || '';
+  // Only an email Google verified, read from the verified token (see providerVerifiedEmail).
+  const email = tokenData.email;
   const name = tokenData.name || clientName || '';
 
   console.log(`[GOOGLE-NATIVE] Verified: ${email || providerUserId}`);

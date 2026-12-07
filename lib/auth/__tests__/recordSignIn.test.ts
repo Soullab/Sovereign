@@ -31,7 +31,6 @@ test('never throws when the timestamp write fails', async () => {
 // Every route that issues a member session on sign-in must record it.
 const SIGN_IN_ROUTES = [
   'app/api/members/signin/route.ts',
-  'app/api/members/enter/route.ts',
   'app/api/now-what/signin/route.ts',
   'app/api/auth/webauthn/authenticate/verify/route.ts',
   'app/api/members/email-code/verify/route.ts',
@@ -42,6 +41,13 @@ const SIGN_IN_ROUTES = [
   'app/api/auth/apple/native-callback/route.ts',
   'app/api/auth/google/native-callback/route.ts',
 ];
+
+// Retired routes issue no session at all, so they are not listed above.
+test('the retired /api/members/enter issues no session', () => {
+  const src = readFileSync(join(process.cwd(), 'app/api/members/enter/route.ts'), 'utf8');
+  expect(src).toContain('retiredRouteResponse');
+  expect(/createSession|query\(/.test(src)).toBe(false);
+});
 
 test.each(SIGN_IN_ROUTES)('%s records last_sign_in', (route) => {
   const src = readFileSync(join(process.cwd(), route), 'utf8');

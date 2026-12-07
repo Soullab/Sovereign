@@ -21,6 +21,7 @@ import { query } from '@/lib/db/postgres';
 import { createSession, setSessionCookie } from '@/lib/auth/serverSessions';
 import { recordSignIn } from '@/lib/auth/recordSignIn';
 import { jwtVerify, createRemoteJWKSet } from 'jose';
+import { providerVerifiedEmail } from '@/lib/auth/nativeOAuthIdentity';
 
 // Apple's JWKS endpoint for verifying identity tokens
 const APPLE_JWKS = createRemoteJWKSet(new URL('https://appleid.apple.com/auth/keys'));
@@ -75,11 +76,14 @@ async function verifyIdentityToken(identityToken: string): Promise<{
     }
   }
 
+  if (typeof payload.sub !== 'string' || !payload.sub) {
+    throw new Error('Apple identityToken missing sub claim');
+  }
+  const email = providerVerifiedEmail(payload);
   return {
-    sub: payload.sub as string,
-    email: payload.email as string | undefined,
-    email_verified:
-      payload.email_verified === 'true' || payload.email_verified === true,
+    sub: payload.sub,
+    email: email ?? undefined,
+    email_verified: email !== null,
   };
 }
 
@@ -95,14 +99,13 @@ export async function POST(req: NextRequest) {
   let identityToken: string;
   let clientGivenName: string | undefined;
   let clientFamilyName: string | undefined;
-  let clientEmail: string | undefined;
 
   try {
     const body = await req.json();
     identityToken = body.identityToken;
     clientGivenName = body.givenName ? String(body.givenName) : undefined;
     clientFamilyName = body.familyName ? String(body.familyName) : undefined;
-    clientEmail = body.email ? String(body.email).toLowerCase() : undefined;
+    // body.email is deliberately ignored: only the verified token's email counts.
   } catch {
     return NextResponse.json({ error: 'Invalid request body' }, { status: 400 });
   }
@@ -122,8 +125,10 @@ export async function POST(req: NextRequest) {
   }
 
   const providerUserId = tokenData.sub;
-  // Apple only sends email on the very first sign-in; fall back to client-provided
-  const email = (tokenData.email || clientEmail || '').toLowerCase();
+  // Only an email Apple verified, read from the verified token. Without one, a
+  // returning member is still found by their linked Apple account (sub) below;
+  // nobody is ever matched by an email the app sent.
+  const email = tokenData.email ?? '';
   const name = [clientGivenName, clientFamilyName].filter(Boolean).join(' ');
 
   console.log(`[APPLE-NATIVE] Verified: ${email || providerUserId}`);
