@@ -269,7 +269,7 @@ function createTalkController(deps) {
   }
 
   function libraryNote() {
-    note = 'The Library of briefs could not be saved on this Mac, so a new brief may be missing from it after JARVIS closes.';
+    note = 'Soullab\'s Akashic could not be saved on this Mac, so a new brief may be missing from it after JARVIS closes.';
   }
 
   async function speak(reply, generation) {

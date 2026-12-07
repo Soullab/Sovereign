@@ -124,14 +124,14 @@
 
   function resultsEl() {
     const root = h('div', null);
-    if (!L.loaded) { root.appendChild(muted('Reading the Library…')); return root; }
-    if (L.error) { root.appendChild(callout('The Library could not be read just now.')); return root; }
+    if (!L.loaded) { root.appendChild(muted('Reading Soullab\'s Akashic…')); return root; }
+    if (L.error) { root.appendChild(callout('Soullab\'s Akashic could not be read just now.')); return root; }
     if (!L.entries.length) { root.appendChild(empty('No briefs yet.')); return root; }
     const shown = filterEntries(L.entries, L, Date.now());
     const sel = L.entries.find((e) => e.id === L.selected) || null;
     if (L.workList === 'unreadable') root.appendChild(callout('I can\'t read the shared work list right now, so where each brief stands is not shown. This is not the same as nothing happening.'));
-    if (L.setAside) root.appendChild(muted('An earlier Library file couldn\'t be read, so it was kept aside on this Mac and a fresh Library started.'));
-    if (!L.saved) root.appendChild(callout('The Library could not be saved on this Mac, so a new brief may be missing from it after JARVIS closes.'));
+    if (L.setAside) root.appendChild(muted('An earlier file for Soullab\'s Akashic couldn\'t be read, so it was kept aside on this Mac and a fresh one started.'));
+    if (!L.saved) root.appendChild(callout('Soullab\'s Akashic could not be saved on this Mac, so a new brief may be missing from it after JARVIS closes.'));
     if (L.cut && L.entries.some((e) => e.status && e.status.state === 'unlisted')) root.appendChild(muted('The work list is long, so a brief shown as not on it may be further down.'));
     root.appendChild(h('div', { class: 'libGrid' },
       h('div', null,
@@ -159,7 +159,7 @@
     const search = h('input', { type: 'search', id: 'libSearch', placeholder: 'Search titles and briefs', 'aria-label': 'Search titles and briefs', autocomplete: 'off' });
     search.value = L.query;
     el.replaceChildren(h('section', { class: 'libraryPanel' },
-      h('div', { class: 'eyebrow' }, 'Library'),
+      h('div', { class: 'eyebrow' }, 'Soullab\'s Akashic'),
       h('h1', { class: 'libHead' }, 'Every brief JARVIS has drafted'),
       h('div', { class: 'muted libKept' }, 'Kept only on this Mac. Start over doesn\'t remove briefs, and there\'s no delete button yet.'),
       h('div', { class: 'libControls' }, search,

@@ -557,15 +557,15 @@ test('screen: the date reads like "7 Dec 2026"; search, status and date filters 
 
 test('Start over says plainly that briefs stay in the Library, and its behaviour is the same', () => {
   const tr = fs.readFileSync(path.join(src, 'talk-renderer.js'), 'utf8');
-  assert.ok(tr.includes("window.confirm('Start over? This clears the conversation on this Mac. Your briefs stay in the Library; Start over doesn\\'t remove them.')"));
-  assert.ok(tr.includes('Your briefs stay in the Library.</span>'));
+  assert.ok(tr.includes("window.confirm('Start over? This clears the conversation on this Mac. Your briefs stay in Soullab\\'s Akashic; Start over doesn\\'t remove them.')"));
+  assert.ok(tr.includes("Your briefs stay in Soullab's Akashic.</span>"));
   assert.ok(tr.includes("api.talk('forget')"), 'it still sends the same forget request');
   assert.doesNotThrow(() => new Function(tr), 'the renderer still parses');
 });
 
 test('screen: it is reachable from the navigation and has no way to open, send, resend, start or resolve', () => {
   const html = fs.readFileSync(path.join(src, 'founder-workspace.html'), 'utf8');
-  assert.match(html, /<button data-view="library">[\s\S]*?Library/);
+  assert.match(html, /<button data-view="library">[\s\S]*?Soullab's Akashic/);
   assert.match(html, /<script src="library-renderer\.js"><\/script>/);
   const ws = fs.readFileSync(path.join(src, 'founder-workspace-renderer.js'), 'utf8');
   assert.match(ws, /\['today','work','library','graph','monitor','system'\]/);
@@ -631,7 +631,7 @@ test('screen: it lists newest first, filters, shows a brief with its status and 
   assert.equal(hostile.dom.window.__pwned, undefined);
   hostile.dom.window.close();
   const aside = await make({ ...reply, set_aside_at: '2026-12-07T10:00:00.000Z' });
-  assert.match(aside.doc.getElementById('libResults').textContent, /An earlier Library file couldn't be read, so it was kept aside on this Mac and a fresh Library started\./);
+  assert.match(aside.doc.getElementById('libResults').textContent, /An earlier file for Soullab's Akashic couldn't be read, so it was kept aside on this Mac and a fresh one started\./);
   aside.dom.window.close();
   const empty = await make({ ...reply, entries: [] });
   assert.match(empty.doc.getElementById('libResults').textContent, /No briefs yet\./);
