@@ -21,6 +21,7 @@ import { adminFetch } from '@/lib/admin/adminFetch';
 import type { PlanningStatus, StrategicRoadmap } from '@/lib/marketing/strategicRoadmap2027';
 import WritersGrowthPanel from '@/components/admin/marketing/WritersGrowthPanel';
 import TeamRolesPanel from '@/components/admin/marketing/TeamRolesPanel';
+import DraftsPanel from '@/components/admin/marketing/DraftsPanel';
 
 type Entry = { version: string; changedAt: string; changedByRole: string | null };
 type TaskEntry = Entry & { done: boolean };
@@ -434,6 +435,14 @@ export default function MarketingRoadmapAdminPage() {
               note="Each of us writes our own role, in our own words. Everyone here sees every answer, so we can shape our work together."
             >
               <TeamRolesPanel />
+            </Section>
+
+            <Section
+              num="Creative"
+              title="Drafts"
+              note="Concepts, essays, stories, newsletters and campaign assets, written and revised together. Approval ends creative review; only the founder authorizes publication, and nothing here sends or posts."
+            >
+              <DraftsPanel tasks={rm.plan.flatMap((m) => m.weeks.flatMap((w) => w.tasks))} />
             </Section>
 
             <Section
