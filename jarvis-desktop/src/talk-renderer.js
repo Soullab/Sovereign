@@ -28,6 +28,7 @@
     pending: null,     // Kelly's words while JARVIS is thinking about them
     lastCount: -1,
     loaded: false,
+    work: { now: [], decisions: [] },   // shared with JARVIS in Claude Code (read-only here)
   };
 
   const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -42,15 +43,34 @@
     return out.map((m) => `<div class="callout slate">${esc(m)}</div>`).join('');
   }
 
+  // The shared work list, kept by JARVIS in Claude Code. Each item once, with
+  // its state (founder, 2026-12-06: "organize this better"). Read-only here.
+  function workHtml() {
+    const w = T.work || { now: [], decisions: [] };
+    if (!w.now.length && !w.decisions.length) return '';
+    const item = (x) => {
+      const m = /^\[([a-z ]{2,20})\]\s*(.*)$/i.exec(x);
+      return m
+        ? `<li><span class="workState ${esc(m[1].toLowerCase().replace(/\s+/g, '-'))}">${esc(m[1])}</span> ${esc(m[2])}</li>`
+        : `<li>${esc(x)}</li>`;
+    };
+    const now = w.now.length ? `<ul class="workList">${w.now.map(item).join('')}</ul>` : '<div class="muted">Nothing in progress.</div>';
+    const dec = w.decisions.length
+      ? `<details class="talkBriefMore"><summary>Your decisions not yet recorded (${w.decisions.length})</summary><ul class="workList">${w.decisions.map((x) => `<li>${esc(x.replace(/\s*NOT YET RECORDED\.?\s*$/i, ''))}</li>`).join('')}</ul></details>`
+      : '';
+    return `<details class="talkWork" ${T.workOpen ? 'open' : ''}><summary><b>Work in progress</b> <span class="muted">· ${w.now.length} item${w.now.length === 1 ? '' : 's'} · shared with JARVIS in Claude Code</span></summary>${now}${dec}</details>`;
+  }
+
   // One reply is one plain answer (2026-12-06). Choices show only when JARVIS
-  // offers a real one; a brief shows only when one was written.
-  function replyHtml(t) {
+  // offers a real one; a brief card shows once, on the latest reply that has it.
+  function replyHtml(t, showBrief = true) {
     const r = t.reply;
     const answer = esc(r.answer).split(/\n{2,}/).map((p) => `<p>${p}</p>`).join('');
     const opts = r.options.length
-      ? `<div class="talkOptions">${r.options.map((o, i) => `<button class="btn ${i === 0 ? 'primary' : ''}" data-talk="choose" data-label="${esc(o.label)}" title="${esc(o.detail)}">${esc(o.label)}</button>`).join('')}</div>`
+      ? `<div class="talkOptions">${r.options.map((o, i) => `<button class="btn ${i === 0 ? 'primary' : ''}" data-talk="choose" data-label="${esc(o.label)}" title="${esc(o.detail)}" ${T.busy ? 'disabled' : ''}>${esc(o.label)}</button>`).join('')}</div>`
       : '';
-    const brief = r.brief && t.brief_id
+    const decision = r.decision ? `<div class="rowMeta">Noted as your decision, not yet recorded: ${esc(r.decision)}</div>` : '';
+    const brief = r.brief && t.brief_id && showBrief
       ? `<div class="talkBrief"><b>Ready for Claude Code: ${esc(r.brief.title)}</b>
           <div>${esc(r.brief.objective)}</div>
           <details class="talkBriefMore"><summary>Details</summary>
@@ -63,17 +83,19 @@
           <div class="rowMeta">${t.opened ? '<b>Opened in Claude Code.</b> Read it there and press Send when you are ready.' : 'Nothing runs until you press Send in Claude Code.'}</div>
         </div>`
       : '';
-    return `<div class="talkAnswer">${answer}</div>${opts}${brief}`;
+    return `<div class="talkAnswer">${answer}</div>${decision}${opts}${brief}`;
   }
 
-  function turnHtml(t) {
+  function turnHtml(t, showBrief = true) {
     if (t.who === 'kelly') return `<div class="turn kelly"><div class="turnText">${esc(t.text)}</div>${t.heard ? '<div class="turnWho">heard by voice</div>' : ''}</div>`;
-    if (t.reply) return `<div class="turn jarvis"><div class="turnWho">JARVIS</div><div class="turnText">${replyHtml(t)}</div></div>`;
+    if (t.reply) return `<div class="turn jarvis"><div class="turnWho">JARVIS</div><div class="turnText">${replyHtml(t, showBrief)}</div></div>`;
     return `<div class="turn jarvis"><div class="turnWho">JARVIS</div><div class="turnText">${esc(t.text)}</div></div>`;
   }
 
   function threadHtml() {
-    const parts = T.turns.map(turnHtml);
+    const lastFor = new Map();
+    T.turns.forEach((t, i) => { if (t.brief_id) lastFor.set(t.brief_id, i); });
+    const parts = T.turns.map((t, i) => turnHtml(t, !t.brief_id || lastFor.get(t.brief_id) === i));
     if (T.pending) parts.push(turnHtml({ who: 'kelly', text: T.pending.text, heard: T.pending.heard }));
     const thinking = T.pending || ['transcribing', 'thinking'].includes(T.gate.state);
     if (thinking) parts.push(`<div class="turn jarvis pending"><div class="turnWho">JARVIS</div><div class="turnText muted">${T.gate.state === 'transcribing' ? 'Writing down what you said…' : 'Thinking…'}</div></div>`);
@@ -90,6 +112,7 @@
     const speaking = T.gate.state === 'speaking' || T.gate.speech_alive;
     const count = T.turns.length + (T.pending ? 1 : 0);
     el.innerHTML = `<section class="talkPanel talkSimple">
+      ${workHtml()}
       <div class="workTurns">${threadHtml()}</div>
       ${T.error ? `<div class="callout bad">${esc(T.error)}</div>` : ''}
       ${T.gate.note ? `<div class="callout slate">${esc(T.gate.note)}</div>` : ''}
@@ -117,6 +140,13 @@
     } catch { /* keep what is shown */ }
   }
 
+  async function loadWork() {
+    try {
+      const w = await api.talk('work');
+      if (w && Array.isArray(w.now) && Array.isArray(w.decisions)) T.work = { now: w.now.map(String), decisions: w.decisions.map(String) };
+    } catch { /* keep what is shown */ }
+  }
+
   async function refreshAvailability() {
     try { T.avail = await api.talk('availability'); } catch { T.avail = null; }
     render();
@@ -135,6 +165,7 @@
       T.error = 'JARVIS could not answer.';
     } finally {
       await loadConversation();
+      await loadWork();
       T.pending = null;
       T.busy = false; render();
     }
@@ -318,8 +349,12 @@
     mount() {
       render();
       if (!T.avail) refreshAvailability();
-      if (!T.loaded) { T.loaded = true; loadConversation().then(render); }
+      if (!T.loaded) { T.loaded = true; Promise.all([loadConversation(), loadWork()]).then(render); }
+      else loadWork().then(render);
     },
   };
+  // Work finished in Claude Code shows up when Kelly comes back to the window.
+  window.addEventListener('focus', () => { if (document.getElementById('talkPanel')) loadWork().then(render); });
+  document.addEventListener('toggle', (e) => { if (e.target?.classList?.contains('talkWork')) T.workOpen = e.target.open; }, true);
   api.talk('state').then((s) => { if (s) T.gate = s; render(); }).catch(() => {});
 })();

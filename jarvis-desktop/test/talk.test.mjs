@@ -21,6 +21,7 @@ const STT = require(path.join(src, 'talk', 'whisper-stt.js'));
 const VOICE = require(path.join(src, 'talk', 'kokoro-speaker.js'));
 const THINK = require(path.join(src, 'talk', 'claude-thinker.js'));
 const STANDING = require(path.join(src, 'talk', 'project-standing.js'));
+const { createSharedWork } = require(path.join(src, 'talk', 'shared-work.js'));
 
 const GOOD = {
   answer: 'The Writer\'s Studio draft view is waiting on one fix: drafts do not save yet.',
@@ -35,7 +36,7 @@ const BRIEF = {
 // ---------------------------------------------------------------- reply shape
 test('reply shape: one plain answer; options only when offered (founder direction 2026-12-06)', () => {
   const r = SHAPE.validateReply(GOOD);
-  assert.deepEqual(Object.keys(r), ['answer', 'options', 'brief']);
+  assert.deepEqual(Object.keys(r), ['answer', 'options', 'brief', 'decision']);
   const spoken = SHAPE.speechText(r);
   assert.equal(spoken.indexOf(GOOD.answer), 0, 'the spoken reply starts with the answer');
   assert.ok(spoken.indexOf('Your options') > 0);
@@ -159,6 +160,7 @@ function harness(over = {}) {
     openExternal: async (url) => { calls.open.push(url); },
     setTimeout: (fn, ms) => { calls.timers.push(fn); return 0; },
     store: over.store || null,
+    shared: over.shared || null,
   };
   const c = createTalkController(deps);
   return { c, calls, child: () => child };
@@ -469,7 +471,7 @@ test('remembers: a tampered saved conversation cannot add an action, a URL or a 
   const h = harness({ store });
   const turns = h.c.conversation().turns;
   assert.equal(turns.length, 1, 'only the valid reply survives');
-  assert.deepEqual(Object.keys(turns[0].reply), ['answer', 'options', 'brief']);
+  assert.deepEqual(Object.keys(turns[0].reply), ['answer', 'options', 'brief', 'decision']);
   assert.equal(turns[0].brief_id, null, 'a brief id with no valid brief is dropped');
   assert.equal(turns[0].opened, false);
 });
@@ -518,4 +520,73 @@ test('conversation store: owner-only folder and file, atomic, refuses symlinks',
   } finally {
     fs.rmSync(base, { recursive: true, force: true });
   }
+});
+
+// ---------------------------------------------------------------- bridge to JARVIS in Claude Code (2026-12-06)
+const tmpWork = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'jarvis-work-')), 'work');
+
+test('bridge: Desktop reads the shared list as plain items, newest kept, headings left out', () => {
+  const dir = tmpWork();
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  fs.writeFileSync(path.join(dir, 'now.md'), '# JARVIS\n\n- [running] Pre-check Astrology Studio\n- [done] Status check — all clear\nnot an item\n', { mode: 0o600 });
+  const w = createSharedWork(dir).read();
+  assert.deepEqual(w.now, ['[running] Pre-check Astrology Studio', '[done] Status check — all clear']);
+  assert.deepEqual(w.decisions, []);
+});
+
+test('bridge: a decision is appended as one owner-only line, marked not yet recorded', () => {
+  const dir = tmpWork();
+  const sw = createSharedWork(dir);
+  const line = sw.appendDecision('MAIA is described\n as a relational model', new Date('2026-12-06T12:00:00Z'));
+  assert.match(line, /^- 2026-12-06 · MAIA is described as a relational model .*NOT YET RECORDED/);
+  sw.appendDecision('Second one');
+  assert.equal(sw.read().decisions.length, 2);
+  assert.equal(fs.statSync(path.join(dir, 'decisions.md')).mode & 0o777, 0o600);
+  assert.equal(fs.statSync(dir).mode & 0o777, 0o700);
+  assert.equal(sw.appendDecision('   '), null, 'nothing empty is written');
+});
+
+test('bridge: symlinks are refused for reading and for writing decisions', () => {
+  const dir = tmpWork();
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const elsewhere = path.join(path.dirname(dir), 'elsewhere.md');
+  fs.writeFileSync(elsewhere, '- secret\n');
+  fs.symlinkSync(elsewhere, path.join(dir, 'now.md'));
+  fs.symlinkSync(elsewhere, path.join(dir, 'decisions.md'));
+  const sw = createSharedWork(dir);
+  assert.deepEqual(sw.read().now, []);
+  assert.throws(() => sw.appendDecision('x'));
+  assert.equal(fs.readFileSync(elsewhere, 'utf8'), '- secret\n', 'the link target is untouched');
+  const linkDir = path.join(path.dirname(dir), 'linkdir');
+  fs.symlinkSync(dir, linkDir);
+  assert.deepEqual(createSharedWork(linkDir).read(), { now: [], decisions: [] });
+});
+
+test('bridge: JARVIS thinks with the shared list, writes down decisions, and keeps one card per brief', async () => {
+  const dir = tmpWork();
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  fs.writeFileSync(path.join(dir, 'now.md'), '- [running] Pre-check Astrology Studio\n', { mode: 0o600 });
+  const shared = createSharedWork(dir);
+  const a = harness({ shared, reply: { ...GOOD, options: [], brief: BRIEF, decision: 'Writer\'s Studio stays in development.' } });
+  const r1 = await a.c.ask({ text: 'Keep Writer\'s Studio going, and look into the drafts' });
+  assert.match(a.calls.think[0].standing, /Pre-check Astrology Studio/);
+  assert.match(a.calls.think[0].standing, /NOT YET RECORDED/);
+  assert.equal(shared.read().decisions.length, 1);
+  assert.match(shared.read().decisions[0], /Writer's Studio stays in development/);
+  await tick(); a.child()?.emit('exit', 0, null); await tick();
+  const r2 = await a.c.ask({ text: 'And again?' });
+  assert.equal(r2.brief_id, r1.brief_id, 'the same work keeps its one brief');
+  assert.deepEqual(a.c.work().now, ['[running] Pre-check Astrology Studio']);
+});
+
+test('bridge: the brief opened in Claude Code asks JARVIS there to take it on and track it', () => {
+  const md = SHAPE.briefMarkdown(SHAPE.validateBrief(BRIEF));
+  assert.match(md, /^JARVIS, please take this on for me\./);
+  assert.match(md, /work-in-progress list/);
+});
+
+test('bridge: a decision is plain text only and the schema still carries no action', () => {
+  const r = SHAPE.validateReply({ ...GOOD, decision: { run: 'x' } });
+  assert.equal(r.decision, null);
+  assert.ok(SHAPE.REPLY_SCHEMA.required.includes('decision'));
 });

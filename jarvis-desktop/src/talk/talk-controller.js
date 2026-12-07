@@ -34,6 +34,7 @@ function createTalkController(deps) {
   const stopTimeoutMs = deps.stopTimeoutMs ?? 1500;
   const setTimer = deps.setTimeout || setTimeout;
   const store = deps.store || null;   // conversation-store.js; null keeps nothing
+  const shared = deps.shared || null; // shared-work.js: the bridge to JARVIS in Claude Code
 
   let child = null;            // the live playback process, if any
   let history = [];            // the model's view of the conversation
@@ -144,6 +145,11 @@ function createTalkController(deps) {
 
   function rememberBrief(brief) {
     if (!brief) return null;
+    // The same work drafted again keeps its one card (founder, 2026-12-06:
+    // "organize this better").
+    for (const [id, b] of briefs) {
+      if (b.title === brief.title && b.objective === brief.objective) return id;
+    }
     const id = `b${++briefSeq}-${Date.now().toString(36)}`;
     briefs.set(id, brief);
     while (briefs.size > MAX_BRIEFS) briefs.delete(briefs.keys().next().value);
@@ -190,7 +196,7 @@ function createTalkController(deps) {
     publish();
     let result;
     try {
-      const standing = await getStanding(text);
+      const standing = withSharedWork(await getStanding(text));
       result = await thinker.think({ text, history, standing });
     } catch {
       result = { ok: false, reason: 'JARVIS could not answer.' };
@@ -207,11 +213,30 @@ function createTalkController(deps) {
     const reply = result.reply;
     history = [...history, { role: 'user', content: `Kelly says: ${text}` }, { role: 'assistant', content: JSON.stringify(reply) }].slice(-MAX_HISTORY);
     const briefId = rememberBrief(reply.brief);
+    if (reply.decision && shared) {
+      try { shared.appendDecision(reply.decision); } catch { note = 'That decision could not be written down on this Mac.'; }
+    }
     addTurn({ who: 'jarvis', reply, brief_id: briefId, opened: false });
     persist();
     const willSpeak = began.generation === gate.generation;
     if (willSpeak) speak(reply, began.generation).catch(() => { note = 'George\'s voice failed for this reply.'; publish(); });
     return { ok: true, reply, brief_id: briefId, spoken: willSpeak ? 'starting' : 'stopped' };
+  }
+
+  // The shared list and decisions, added to the standing as data.
+  function withSharedWork(standing) {
+    if (!shared) return standing;
+    let w;
+    try { w = shared.read(); } catch { return standing; }
+    const parts = [String(standing || '')];
+    parts.push(`Work in progress, kept by JARVIS in Claude Code:\n${w.now.length ? w.now.map((x) => `- ${x}`).join('\n') : '(nothing listed)'}`);
+    parts.push(`Decisions Kelly made in conversation (NOT YET RECORDED in the project record):\n${w.decisions.length ? w.decisions.map((x) => `- ${x}`).join('\n') : '(none)'}`);
+    return parts.filter(Boolean).join('\n\n');
+  }
+
+  function work() {
+    if (!shared) return { now: [], decisions: [] };
+    try { return shared.read(); } catch { return { now: [], decisions: [] }; }
   }
 
   function briefUrl(brief) {
@@ -247,7 +272,7 @@ function createTalkController(deps) {
     if (child) { try { child.kill('SIGKILL'); } catch { /* ignore */ } }
   }
 
-  return { state, availability, listenBegin, listenEnd, listenCancel, ask, stop, openBrief, forget, conversation, shutdown, briefUrl, gate };
+  return { state, availability, listenBegin, listenEnd, listenCancel, ask, stop, openBrief, forget, conversation, work, shutdown, briefUrl, gate };
 }
 
 module.exports = { createTalkController, CLAUDE_CODE_NEW };

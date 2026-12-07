@@ -12,15 +12,19 @@ const STT = require('./whisper-stt.js');
 const THINK = require('./claude-thinker.js');
 const VOICE = require('./kokoro-speaker.js');
 const { createConversationStore } = require('./conversation-store.js');
+const { createSharedWork } = require('./shared-work.js');
 
-const VERBS = Object.freeze(['state', 'availability', 'listen-begin', 'listen-end', 'listen-cancel', 'ask', 'stop', 'open-brief', 'forget', 'conversation']);
+const VERBS = Object.freeze(['state', 'availability', 'listen-begin', 'listen-end', 'listen-cancel', 'ask', 'stop', 'open-brief', 'forget', 'conversation', 'work']);
 const MAX_WAV_BYTES = 44 + STT.MAX_SECONDS * STT.SAMPLE_RATE * 2;
 
-function registerTalk({ ipcMain, shell, systemPreferences, getWindow, getStanding, conversationDir }) {
+function registerTalk({ ipcMain, shell, systemPreferences, getWindow, getStanding, conversationDir, sharedWorkDir }) {
   const talk = createTalkController({
     // The conversation is kept on this Mac, owner-only, so it survives closing
     // the app (founder direction 2026-12-06, R3 on #1913).
     store: conversationDir ? createConversationStore(conversationDir) : null,
+    // The bridge to JARVIS in Claude Code (founder, 2026-12-06): read the shared
+    // work list, append decisions. Desktop still starts no work itself.
+    shared: sharedWorkDir ? createSharedWork(sharedWorkDir) : null,
     stt: STT,
     thinker: THINK,
     speaker: VOICE,
@@ -71,6 +75,7 @@ function registerTalk({ ipcMain, shell, systemPreferences, getWindow, getStandin
       case 'open-brief': return talk.openBrief({ brief_id: typeof r.brief_id === 'string' ? r.brief_id : null });
       case 'forget': return talk.forget();
       case 'conversation': return talk.conversation();
+      case 'work': return talk.work();
       default: return { ok: false, reason: 'Unknown talk request.' };
     }
   });

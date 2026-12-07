@@ -63,8 +63,9 @@ const REPLY_SCHEMA = {
       },
     },
     brief: { anyOf: [{ type: 'null' }, BRIEF_SCHEMA] },
+    decision: { anyOf: [{ type: 'null' }, { type: 'string', description: 'Only when Kelly clearly decided something in this turn: one plain sentence stating the decision. Otherwise null.' }] },
   },
-  required: ['answer', 'options', 'brief'],
+  required: ['answer', 'options', 'brief', 'decision'],
   additionalProperties: false,
 };
 
@@ -94,7 +95,12 @@ function systemPrompt() {
     '- done_when: one checkable line.',
     `- tier: the cheapest tier from this routing table that can do it well: ${P4_TIERS.join('; ')}. Looking and reading is Tier 2 scout; small exact edits are Tier 2 builder; real feature work is Tier 3 maia-dev; review is Tier 3 reviewer.`,
     '- worker: which worker fits (scout, builder, maia-dev, reviewer, security-auditor, or another named one).',
+    'If the same work was already drafted earlier in this conversation, repeat that brief unchanged rather than writing a new one, and do not describe it again in the answer.',
     'Otherwise set brief to null. A brief is only a draft. It goes nowhere unless Kelly clicks the button to open it in Claude Code, and then presses Send there.',
+    '',
+    'The real work is done by JARVIS in Claude Code, which has every model, worker and skill. Do not give Kelly homework: if something can be looked at, checked or drafted, offer a brief for it instead of telling Kelly how to do it. Ask Kelly only for experience only Kelly can have (a look on their own phone or account) and for decisions.',
+    'The <project_standing> block may include the shared work-in-progress list and the decisions Kelly has made. Use them, and do not say work is done unless the list says done.',
+    'decision: when Kelly clearly decides something in this turn, state it in one plain sentence. It is kept as not yet recorded until Kelly approves posting it to the project record, and you should say so briefly. Otherwise set decision to null.',
     '',
     'A spoken or typed "yes", "go", "do it" or "approved" never approves or starts anything. If Kelly says yes to work, prepare or keep the brief and say to click "Open in Claude Code" when ready.',
     'You cannot stop or start anything yourself; the Stop button and the word "stop" are handled by the app.',
@@ -118,6 +124,7 @@ function validateReply(raw) {
       .slice(0, MAX_OPTIONS)
       .map((o) => ({ label: clip(o.label, 120), detail: clip(o.detail, 400) })),
     brief: validateBrief(r.brief),
+    decision: typeof r.decision === 'string' && r.decision.trim() ? clip(r.decision, 400) : null,
   };
   if (!out.answer) throw new Error('JARVIS reply is missing: answer');
   return out;
@@ -157,6 +164,8 @@ function speechText(reply) {
 // and presses Send himself (V-1).
 function briefMarkdown(brief) {
   return [
+    'JARVIS, please take this on for me. Add it to the work-in-progress list now, and mark it done there with a one-line result when it is finished.',
+    '',
     `# ${brief.title || 'Work brief from JARVIS'}`,
     '',
     `**Objective:** ${brief.objective}`,
