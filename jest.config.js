@@ -22,6 +22,7 @@ const config = {
     '**/app/astrology/pro-preview/__tests__/panelMemory.test.tsx',
     '**/app/astrology/pro-preview/__tests__/soulPortraitPanel.test.tsx',
     '**/app/astrology/pro-preview/__tests__/fourPillarsTimeline.test.tsx',
+    '**/app/astrology/pro-preview/__tests__/voiceInputGate.test.tsx',
     '**/app/writers-studio/__tests__/observationMarkerDialogueInView.interaction.test.tsx',
     '**/app/writers-studio/__tests__/writeViewDeadEnds.interaction.test.tsx',
     '**/app/writers-studio/__tests__/jarvisA2RevalidationActualControllerR1.test.ts',

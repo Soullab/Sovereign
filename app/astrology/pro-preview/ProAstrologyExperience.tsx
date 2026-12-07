@@ -14,6 +14,7 @@
  * route resolves the verified session and approved birth data privately; no
  * client-supplied third-party birth record or member ID is accepted.
  */
+import { ProVoiceInputContext } from './ProVoiceControls';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import {
@@ -126,12 +127,13 @@ function typingTarget(target: EventTarget | null): boolean {
   return !!el && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName));
 }
 
-export default function ProAstrologyExperience({ verifiedSessionMemberId, helpEnabled = false }: {
+export default function ProAstrologyExperience({ verifiedSessionMemberId, helpEnabled = false, voiceInputAvailable = false }: {
   verifiedSessionMemberId: string;
   /** "How do I…?" is offered only when the server turns it on (proHelpEnabled). */
   helpEnabled?: boolean;
+  voiceInputAvailable?: boolean;
 }) {
-  return <MaiaDockProvider defaultOpen={false}><Cockpit verifiedSessionMemberId={verifiedSessionMemberId} helpEnabled={helpEnabled} /></MaiaDockProvider>;
+  return <ProVoiceInputContext.Provider value={voiceInputAvailable}><MaiaDockProvider defaultOpen={false}><Cockpit verifiedSessionMemberId={verifiedSessionMemberId} helpEnabled={helpEnabled} /></MaiaDockProvider></ProVoiceInputContext.Provider>;
 }
 
 function Cockpit({ verifiedSessionMemberId, helpEnabled }: { verifiedSessionMemberId: string; helpEnabled: boolean }) {
