@@ -148,7 +148,10 @@
   function render() {
     const el = document.getElementById('talkPanel');
     if (!el) return;
-    if (composing) { renderAfterComposing = true; return; }
+    // Listening, speaking, busy and errors always draw at once, so Stop is
+    // never hidden (V-2); only a quiet update waits for the input method.
+    const urgent = Boolean(T.rec || T.busy || T.error || T.gate.state === 'speaking' || T.gate.speech_alive);
+    if (composing && !urgent) { renderAfterComposing = true; return; }
     const active = el.contains(document.activeElement) ? document.activeElement : null;
     const activeKey = focusKey(active);
     const hadFocus = Boolean(active && active.id === 'talkTyped');
@@ -409,6 +412,11 @@
   document.addEventListener('compositionend', (e) => {
     if (e.target?.id !== 'talkTyped') return;
     composing = false;
+    if (renderAfterComposing) { renderAfterComposing = false; render(); }
+  });
+  document.addEventListener('focusout', (e) => {
+    if (e.target?.id !== 'talkTyped' || !composing) return;
+    composing = false;   // a missed compositionend never freezes the panel
     if (renderAfterComposing) { renderAfterComposing = false; render(); }
   });
   document.addEventListener('input', (e) => { if (e.target?.id === 'talkTyped') T.typed = String(e.target.value || ''); });

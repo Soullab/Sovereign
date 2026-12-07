@@ -302,8 +302,9 @@ function createTalkController(deps) {
 
   // A light backstop for "Revises the earlier decision (…):" (review of
   // #2595, B4). Only when JARVIS marked the decision a revision: the kept line
-  // it names is looked for, newest first, and its date returned. If none
-  // clearly matches, 'unknown'; the subject is never guessed.
+  // it names is looked for, newest first, and its date returned only when the
+  // whole decision matches word for word. Otherwise 'unknown'; the subject is
+  // never guessed.
   function revisionOf(decision) {
     const m = /^\s*Revises the earlier decision\s*\(([^)]*)\)\s*:/i.exec(String(decision || ''));
     if (!m) return '';
@@ -313,7 +314,7 @@ function createTalkController(deps) {
     try { kept = shared ? shared.read().decisions : []; } catch { kept = []; }
     for (const line of [...kept].reverse()) {
       const part = sameWords(keptPart(line));
-      if (part.length >= 8 && (part.includes(q) || q.includes(part))) {
+      if (part === q) {   // the whole decision, word for word: no near matches
         const d = /^(\d{4}-\d{2}-\d{2})\s·/.exec(line);
         return d ? d[1] : 'unknown';
       }
@@ -453,13 +454,14 @@ function createTalkController(deps) {
         watchTimer = setTimeout(() => { watchTimer = null; emit({ ...state(), work: work() }); }, delay);
       });
       if (watcher && typeof watcher.on === 'function') watcher.on('error', () => { stopWatching(); });
+      if (opts.late) emit({ ...state(), work: work() });   // attached after the folder appeared: show it now
       return true;
     } catch {
       // No folder yet: look again shortly, so the list goes live as soon as
       // JARVIS in Claude Code creates it. The focus refresh still works.
       watcher = null;
       if (!retryTimer && watchOpts) {
-        retryTimer = setTimeout(() => { retryTimer = null; if (watchOpts && !watcher) watchWork(watchOpts); }, opts.retry ?? 5000);
+        retryTimer = setTimeout(() => { retryTimer = null; if (watchOpts && !watcher) watchWork({ ...watchOpts, late: true }); }, opts.retry ?? 5000);
         if (retryTimer && typeof retryTimer.unref === 'function') retryTimer.unref();
       }
       return false;
@@ -479,7 +481,10 @@ function createTalkController(deps) {
     if (child) { try { child.kill('SIGKILL'); } catch { /* ignore */ } }
   }
 
-  return { state, availability, listenBegin, listenEnd, listenCancel, ask, stop, openBrief, forget, conversation, work, resolveItem, recordDecision, watchWork, stopWatching, shutdown, briefUrl, gate };
+  return { state, availability, listenBegin, listenEnd, listenCancel, ask, stop, openBrief, forget, conversation, work, resolveItem, recordDecision, watchWork,
+    // Stopping from outside is final: no later read restarts the watcher.
+    stopWatching: () => { watchOpts = null; stopWatching(); },
+    shutdown, briefUrl, gate };
 }
 
 module.exports = { createTalkController, CLAUDE_CODE_NEW };

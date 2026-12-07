@@ -61,6 +61,7 @@ function clean(s) {
     // such as 👩‍💻 stay whole; everywhere else it is removed with the rest.
     .replace(INVISIBLE, (c) => (c === '\u200d' ? c : ''))
     .replace(/(?<!\p{Extended_Pictographic})\u200d|\u200d(?!\p{Extended_Pictographic})/gu, '')
+    .replace(/[\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000]/g, ' ')   // unusual spaces are plain spaces
     .replace(/ {2,}/g, ' ')
     .trim();
 }

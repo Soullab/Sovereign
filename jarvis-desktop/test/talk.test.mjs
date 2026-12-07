@@ -1012,6 +1012,8 @@ test('bridge: every character that draws nothing is removed, including variation
   fs.writeFileSync(path.join(dir, 'now.md'), `- [ready] Check${hidden} the page\n`, { mode: 0o600 });
   assert.equal(createSharedWork(dir).read().items[0].raw, '[ready] Check the page');
   assert.equal(SHAPE.isResolvable(`${hidden}[running] x`), false);
+  fs.writeFileSync(path.join(dir, 'now.md'), '- [ready] a\u00a0\u2003\u3000b\n', { mode: 0o600 });
+  assert.equal(createSharedWork(dir).read().items[0].raw, '[ready] a b', 'unusual spaces become one plain space');
   // Letters with accents (precomposed or combining) and joined emoji survive.
   fs.writeFileSync(path.join(dir, 'now.md'), '- [ready] Café naïve cafe\u0301 for 👩\u200d💻 team\u200d\n', { mode: 0o600 });
   assert.equal(createSharedWork(dir).read().items[0].raw, '[ready] Café naïve cafe\u0301 for 👩\u200d💻 team');
@@ -1047,10 +1049,9 @@ test('live: the watcher starts by itself once the work folder appears', async ()
   assert.equal(c.watchWork({ delay: 20, retry: 30 }), false);
   try {
     fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-    for (let i = 0; i < 150 && !pushed.some((s) => s.work && s.work.items.length === 1); i += 1) {
-      fs.writeFileSync(path.join(dir, 'now.md'), `- [ready] Appeared ${i}\n`, { mode: 0o600 });
-      await sleep(20);
-    }
+    fs.writeFileSync(path.join(dir, 'now.md'), '- [ready] Appeared\n', { mode: 0o600 });
+    // No further change: the late attach itself shows the list.
+    for (let i = 0; i < 150 && !pushed.some((s) => s.work && s.work.items.length === 1); i += 1) await sleep(20);
     assert.ok(pushed.some((s) => s.work && s.work.items.length === 1), 'the list went live without a focus event');
   } finally {
     c.stopWatching();
@@ -1107,6 +1108,7 @@ test('decisions: a revision JARVIS marks names the date of the decision it revis
   };
   assert.match(await record('Revises the earlier decision (Use the warm voice for George): use the bright voice.'), /Revises the decision of 2026-12-05\. \*\*NOT YET RECORDED/);
   assert.match(await record('Revises the earlier decision (something never kept here): go slower.'), /earlier decision was not found in the kept list\. \*\*NOT YET/);
+  assert.match(await record('Revises the earlier decision (Use the warm voice): softer.'), /was not found in the kept list/, 'a near match is not taken as the earlier decision');
   assert.doesNotMatch(await record('Use the calm voice for George.'), /Revises|revision/, 'no subject is guessed');
 });
 
@@ -1160,5 +1162,15 @@ test('renderer: a live update keeps the caret, the focused control and open sect
   assert.equal(doc.querySelectorAll('[data-talk="resolve"]').length, 3, 'no redraw while an input method is composing');
   ta3.dispatchEvent(new w.CompositionEvent('compositionend', { bubbles: true }));
   assert.equal(doc.querySelectorAll('[data-talk="resolve"]').length, 4, 'the redraw happens once composing ends');
+  // Speaking always draws at once, so Stop is never hidden by an input method.
+  const ta4 = doc.getElementById('talkTyped');
+  ta4.focus();
+  ta4.dispatchEvent(new w.CompositionEvent('compositionstart', { bubbles: true }));
+  await push({ state: 'speaking', listen_allowed: false, speech_alive: true, note: null });
+  assert.ok(doc.querySelector('[data-talk="stop"]'), 'Stop shows while composing');
+  // A missed compositionend never freezes the panel.
+  await push({ state: 'idle', listen_allowed: true, speech_alive: false, note: null, work: work(5) });
+  doc.getElementById('talkTyped').dispatchEvent(new w.FocusEvent('focusout', { bubbles: true }));
+  assert.equal(doc.querySelectorAll('[data-talk="resolve"]').length, 5, 'leaving the box redraws');
   dom.window.close();
 });
