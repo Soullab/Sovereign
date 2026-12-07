@@ -84,9 +84,9 @@ You don't have to settle the philosophy. Just notice: are you here to extract, o
 
 ## Your memory, your control
 
-Consciousness work requires trust. You control what MAIA remembers:
+Consciousness work requires trust. Conversational recall is on by default: MAIA can draw on your earlier conversations. You can turn it off anytime. You control what MAIA remembers:
 
-- **Sanctuary** — nothing is remembered; support in the moment, then gone
+- **Sanctuary** — MAIA doesn't save the conversation to her memory or use it later. Each message is still sent to the language model provider to write her reply, and that provider's own handling is outside Soullab's control
 - **Session** — remembered only within this conversation thread
 - **Integrated** — key themes can be woven into your ongoing relationship over time
 
@@ -464,7 +464,7 @@ export function FAQSection({ userName = "Explorer", onComplete }: FAQSectionProp
                     <div className="flex-1">
                       <h3 className="text-sm font-medium text-amber-100">Your memory, your control</h3>
                       <div className="mt-2 text-xs text-amber-100/90 leading-relaxed group-open:block hidden">
-                        Consciousness work requires trust. You control what MAIA remembers: <strong>Sanctuary</strong> — nothing is remembered; support in the moment, then gone. <strong>Session</strong> — remembered only within this conversation thread. <strong>Integrated</strong> — key themes can be woven into your ongoing relationship over time. You can change modes anytime. Your conversations are encrypted in transit and at rest. We do not sell your data. We do not train external models on your conversations.
+                        Consciousness work requires trust. Conversational recall is on by default: MAIA can draw on your earlier conversations. You can turn it off anytime. You control what MAIA remembers: <strong>Sanctuary</strong> — MAIA doesn't save the conversation to her memory or use it later. Each message is still sent to the language model provider to write her reply, and that provider's own handling is outside Soullab's control. <strong>Session</strong> — remembered only within this conversation thread. <strong>Integrated</strong> — key themes can be woven into your ongoing relationship over time. You can change modes anytime. Your conversations are encrypted in transit and at rest. We do not sell your data. We do not train external models on your conversations.
                       </div>
                     </div>
                   </div>
