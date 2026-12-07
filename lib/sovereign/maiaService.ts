@@ -3950,7 +3950,6 @@ export async function getMaiaResponse(req: MaiaRequest): Promise<MaiaResponse> {
       userId: memberRef(userId),
       explorerId: (meta as any)?.explorerId,
       sessionId,
-      db: process.env.DATABASE_URL ?? '(no DATABASE_URL env)',
     });
 
     // 🔒 SANCTUARY MODE: Skip all persistence when sanctuary=true
