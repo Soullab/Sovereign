@@ -320,3 +320,38 @@ export function decryptInterpretationRow<T extends InterpretationRow>(row: T, en
   const decrypted = { ...row, content: decryptedContent };
   return stripEncryptedColumns(decrypted) as T;
 }
+
+// ============================================================================
+// encounter_contribution_revisions — body ({ text, basisNote }), meeting review 1b (#1895)
+// ============================================================================
+
+export interface ContributionBody {
+  text: string;
+  basisNote: string | null;
+}
+
+export function encryptContributionBody(body: ContributionBody, revisionId: string, encounterId: string): EncryptedBodyResult {
+  const ctx = buildCtx('encounter_contribution_revisions', 'body', revisionId, encounterId);
+  const { ciphertext, meta } = encryptForDB(JSON.stringify({ text: body.text, basisNote: body.basisNote ?? null }), ctx);
+  return { body_enc: ciphertext, body_enc_meta: JSON.stringify(meta) };
+}
+
+/**
+ * Returns null for a quarantined (emptied) revision, and null — never a guess — when the
+ * ciphertext cannot be read: an unreadable decision is not shown.
+ */
+export function decryptContributionBody(
+  row: { id: string; body_enc?: string | null; body_enc_meta?: string | PHIEncryptionMeta | null },
+  encounterId: string,
+): ContributionBody | null {
+  if (!row.body_enc || !row.body_enc_meta) return null;
+  try {
+    const ctx = buildCtx('encounter_contribution_revisions', 'body', row.id, encounterId);
+    const parsed = JSON.parse(decryptFromDB(row.body_enc, parseMeta(row.body_enc_meta), ctx));
+    if (typeof parsed?.text !== 'string') return null;
+    return { text: parsed.text, basisNote: typeof parsed.basisNote === 'string' ? parsed.basisNote : null };
+  } catch {
+    console.warn(`[EncounterPHI] contribution body decryption failed for revision ${row.id}`);
+    return null;
+  }
+}

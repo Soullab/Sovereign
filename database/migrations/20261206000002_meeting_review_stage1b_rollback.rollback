@@ -1,0 +1,60 @@
+-- Rollback for 20261206000002_meeting_review_stage1b.sql (meeting review, Stage 1b, #1895).
+--
+-- Refuses while any meeting-review record exists: those are members' words and decisions,
+-- and removing them is a deliberate act, never a side effect of a rollback.
+BEGIN;
+SET LOCAL lock_timeout = '5s';
+
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM encounters WHERE review_mode IS NOT NULL)
+     OR (to_regclass('public.encounter_contributions') IS NOT NULL AND EXISTS (SELECT 1 FROM encounter_contributions))
+     OR (to_regclass('public.encounter_review_grants') IS NOT NULL AND EXISTS (SELECT 1 FROM encounter_review_grants))
+     OR (to_regclass('public.transcript_turn_attributions') IS NOT NULL AND EXISTS (SELECT 1 FROM transcript_turn_attributions))
+     OR EXISTS (SELECT 1 FROM encounter_participants WHERE role = 'participant')
+     OR EXISTS (SELECT 1 FROM encounter_reflections WHERE author_role = 'participant' OR visibility <> 'shared')
+     OR EXISTS (SELECT 1 FROM transcript_turns WHERE withdrawn_at IS NOT NULL) THEN
+    RAISE EXCEPTION 'Refusing rollback: meeting-review records exist. Remove them deliberately first.';
+  END IF;
+END $$;
+
+DROP TABLE IF EXISTS encounter_review_grant_approvals;
+DROP TABLE IF EXISTS encounter_review_grants;
+DROP TRIGGER IF EXISTS trg_encounter_contribution_revision_guard ON encounter_contribution_revisions;
+DROP TABLE IF EXISTS encounter_contribution_revisions;
+DROP TABLE IF EXISTS encounter_contributions;
+DROP FUNCTION IF EXISTS encounter_contribution_revision_guard();
+DROP TRIGGER IF EXISTS trg_transcript_turn_attribution_append_only ON transcript_turn_attributions;
+DROP TABLE IF EXISTS transcript_turn_attributions;
+DROP FUNCTION IF EXISTS transcript_turn_attribution_append_only();
+
+ALTER TABLE encounter_reflections
+  DROP CONSTRAINT IF EXISTS encounter_reflections_participant_named,
+  DROP CONSTRAINT IF EXISTS encounter_reflections_author_participant_fk,
+  DROP CONSTRAINT IF EXISTS encounter_reflections_visibility_check,
+  DROP COLUMN IF EXISTS author_participant_id,
+  DROP COLUMN IF EXISTS visibility;
+ALTER TABLE encounter_reflections DROP CONSTRAINT IF EXISTS encounter_reflections_author_role_check;
+ALTER TABLE encounter_reflections ADD CONSTRAINT encounter_reflections_author_role_check
+  CHECK (author_role IN ('practitioner','client','supervisor'));
+
+ALTER TABLE transcript_turns
+  DROP CONSTRAINT IF EXISTS transcript_turns_withdrawn_is_empty,
+  DROP CONSTRAINT IF EXISTS transcript_turns_withdrawn_by_fk,
+  DROP COLUMN IF EXISTS withdrawn_by_participant_id,
+  DROP COLUMN IF EXISTS withdrawn_at;
+
+ALTER TABLE encounter_transcripts
+  DROP CONSTRAINT IF EXISTS encounter_transcripts_importer_fk,
+  DROP COLUMN IF EXISTS imported_by_participant_id;
+
+ALTER TABLE encounter_participants DROP CONSTRAINT IF EXISTS encounter_participants_role_check;
+ALTER TABLE encounter_participants ADD CONSTRAINT encounter_participants_role_check
+  CHECK (role IN ('practitioner','client','supervisor','observer'));
+
+ALTER TABLE encounters
+  DROP CONSTRAINT IF EXISTS encounters_review_mode_check,
+  DROP COLUMN IF EXISTS review_mode;
+
+DELETE FROM schema_migrations WHERE filename = '20261206000002_meeting_review_stage1b.sql';
+COMMIT;

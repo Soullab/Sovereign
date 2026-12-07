@@ -11,19 +11,39 @@ room: Session Room — Meeting
 human_activity: a small team returns together, and then each alone, to a meeting they held. MAIA is present as an invited participant who offers readings when asked; the people decide what was said, what was decided and what continues.
 
 surfaces:
-  # Only the future Meeting review path is claimed, so this contract becomes
-  # load-bearing (screenshots + experience_verification required) only when the
-  # Stage 1b build creates it. Indicative path; the source owner may rename it.
-  - app/studio/encounters/[id]/meeting/**
+  # The Meeting review page (Stage 1b). The dynamic segment is [encounterId], not the
+  # indicative [id]: Next.js requires one slug name per level and the Encounter page
+  # already uses [encounterId].
+  - app/studio/encounters/[encounterId]/meeting/**
   # Related, NOT claimed here (other lanes and contracts keep them):
   #   app/studio/session-room/**, app/api/studio/encounters/**, app/api/scribe/**,
   #   app/open/session-room/**, app/open/threshold/** (session-room-inherited.md).
 
 change_class: experiential
 experiential_debt: >-
-  No screenshots and no lived walk. Ratification of this draft ratifies design
-  intent and limits only. The experiential contract is complete only after a
-  designed surface exists and the participants of a real meeting have walked it.
+  Walked only by a synthetic rehearsal (four invented people, one operator). The
+  experiential contract is complete only after the participants of a real meeting
+  have walked it; acceptance point 12 (are they talking about their meeting or the
+  tool?) cannot be answered by a rehearsal.
+
+screenshot_desktop: docs/design/contracts/screenshots/session-room-meeting-desktop.png
+screenshot_mobile: docs/design/contracts/screenshots/session-room-meeting-mobile.png
+experience_verification: >
+  Walked 2026-12-06 on branch feature/meeting-review-stage1b-20261206, in the
+  in-app browser against a local `next dev --webpack` render (1280×900 and
+  390×844), backed by a throwaway Postgres holding only the schema and invented
+  rehearsal data. Signed in as a synthetic participant. Observed on the page:
+  first arrival offers only "Take part in this review"; "Bring a meeting" turns
+  pasted lines into a record each line of which reads "only you see this yet";
+  speaker names are matched to people by hand; saying yes to "Keep my words"
+  shares only that person's line; "That's me" confirms; a line chosen in the
+  record becomes a proposed commitment, which "We decided this" records with the
+  accepter's name; "Withdraw my words" (with its plain confirmation) replaces the
+  line with "Withdrawn by the speaker" and sets the commitment aside, offering
+  "Write it in my own words". The richer end state in the screenshots was
+  produced by scripts/rehearse-meeting-review.ts (62 checks passed, including
+  six gate negative controls). Not observed: any real member, any real meeting,
+  a phone, or a second person acting at the same time in the browser.
 
 # ── Governing law ───────────────────────────────────────────────────────────
 principles:

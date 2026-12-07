@@ -108,11 +108,33 @@ describe('M-R5 · Stop beats everything', () => {
     expect(cog.requests).toHaveLength(1);
   });
 
-  it('only the host resumes', async () => {
+  it('the person who paused lifts their own pause; the host alone cannot', async () => {
     const { state, cog } = await companionMeeting();
     await run(state, [{ type: 'stop', at: 11, actorId: BRAM }], cog);
-    expect(await applyEvent(state, { type: 'resume', at: 12, actorId: BRAM }, cog)).toEqual({ ok: false, refusal: 'not_host' });
-    expect(await applyEvent(state, { type: 'resume', at: 12, actorId: ADA }, cog)).toEqual({ ok: true });
+    expect(await applyEvent(state, { type: 'resume', at: 12, actorId: ADA }, cog)).toEqual({ ok: true, note: 'still_paused' });
+    expect(state.stopped).toBe(true);
+    expect(await applyEvent(state, { type: 'resume', at: 13, actorId: BRAM }, cog)).toEqual({ ok: true });
+    expect(state.stopped).toBe(false);
+  });
+
+  it('every participant together can lift a pause the pauser has not lifted', async () => {
+    const { state, cog } = await companionMeeting();
+    await run(state, [{ type: 'stop', at: 11, actorId: BRAM }], cog);
+    for (const [i, who] of [ADA, CLEO].entries()) {
+      expect(await applyEvent(state, { type: 'resume', at: 12 + i, actorId: who }, cog)).toEqual({ ok: true, note: 'still_paused' });
+    }
+    // Everyone except the pauser is not everyone.
+    expect(await applyEvent(state, { type: 'resume', at: 14, actorId: DOV }, cog)).toEqual({ ok: true, note: 'still_paused' });
+    expect(state.stopped).toBe(true);
+    expect(await applyEvent(state, { type: 'resume', at: 15, actorId: BRAM }, cog)).toEqual({ ok: true });
+    expect(state.stopped).toBe(false);
+  });
+
+  it('two pauses each need lifting', async () => {
+    const { state, cog } = await companionMeeting();
+    await run(state, [{ type: 'stop', at: 11, actorId: BRAM }, { type: 'stop', at: 12, actorId: CLEO }], cog);
+    expect(await applyEvent(state, { type: 'resume', at: 13, actorId: BRAM }, cog)).toEqual({ ok: true, note: 'still_paused' });
+    expect(await applyEvent(state, { type: 'resume', at: 14, actorId: CLEO }, cog)).toEqual({ ok: true });
   });
 
   it('never resumes while a revocation stands', async () => {
