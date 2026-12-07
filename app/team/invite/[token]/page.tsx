@@ -84,6 +84,13 @@ export default async function InviteAcceptPage({
   }
 
   const currentMemberId = await getSessionMemberId();
+  // Whether the signed-in member holds the invited address. Only the yes/no reaches the browser.
+  let signedInMatchesInvite = false;
+  if (currentMemberId) {
+    const me = await query<{ email: string | null }>('SELECT email FROM members WHERE id = $1', [currentMemberId]);
+    const mine = (me.rows[0]?.email ?? '').trim().toLowerCase();
+    signedInMatchesInvite = mine !== '' && mine === invite.email.trim().toLowerCase();
+  }
   const inviterName = invite.invited_by_name || invite.invited_by_username;
 
   return (
@@ -93,6 +100,7 @@ export default async function InviteAcceptPage({
       inviterName={inviterName}
       message={invite.message}
       currentMemberId={currentMemberId}
+      signedInMatchesInvite={signedInMatchesInvite}
     />
   );
 }

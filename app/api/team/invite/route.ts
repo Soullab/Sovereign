@@ -2,9 +2,9 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getMemberIdFromRequest } from '@/lib/auth/getMemberFromRequest';
 import { query } from '@/lib/db/postgres';
 import { sendEmail } from '@/lib/email/sendEmail';
-import { addMemberToTeam, canInviteToTeam, isTeamMember } from '@/lib/team/teamMembership';
-import { buildExistingMemberEmail, buildNewInviteEmail, MAX_INVITE_NOTE_CHARS } from '@/lib/team/inviteEmail';
-import { deliveryFromSend, rateLimitScopeFromSend } from '@/lib/team/inviteDelivery';
+import { canInviteToTeam } from '@/lib/team/teamMembership';
+import { buildNewInviteEmail, MAX_INVITE_NOTE_CHARS } from '@/lib/team/inviteEmail';
+import { deliveryFromSend, rateLimitScopeFromSend, refusalReasonFromSend } from '@/lib/team/inviteDelivery';
 
 export const dynamic = 'force-dynamic';
 
@@ -80,7 +80,7 @@ export async function POST(request: NextRequest) {
     : (body as { role?: unknown })?.role === 'viewer' ? 'viewer'
     : 'member';
 
-  // Inviter display name — used in both the new-invite and existing-member emails.
+  // Inviter display name, used in the invitation email.
   const inviterRes = await query<{ name: string | null; username: string }>(
     `SELECT name, username FROM members WHERE id = $1`,
     [memberId]
@@ -90,66 +90,12 @@ export async function POST(request: NextRequest) {
 
   const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? 'https://soullab.life';
 
-  // ── Existing member ────────────────────────────────────────────────
-  // They already have a Soullab account. Don't dead-end: add them to the
-  // inviter's workspace and point them at sign-in (no invite token needed).
-  const existing = await query<{ id: string }>(
-    `SELECT id FROM members WHERE LOWER(email) = $1`,
-    [normalizedEmail]
-  );
-  if (existing.rows.length > 0) {
-    const existingMemberId = existing.rows[0].id;
-    /* F · membership is OBSERVED, not inferred from the insert's return value:
-       addMemberToTeam() returns false for both a swallowed failure and an
-       already-existing membership. */
-    await addMemberToTeam(requestedTeamId, existingMemberId, invitedRole);
-    const addedToTeam = await isTeamMember(requestedTeamId, existingMemberId);
-    if (!addedToTeam) {
-      return NextResponse.json(
-        { error: 'Could not add that member to the Co-Lab — nothing was sent' },
-        { status: 500 }
-      );
-    }
+  /* Everyone is invited the same way. This route deliberately does not look up whether the address
+     already has a Soullab account: an existing account holder gets the same pending invite and the
+     same email, and joins the Co-Lab only by accepting it (POST /api/team/invite/[token], which
+     requires them to be signed in with that address). Nothing here adds anyone to a team, and the
+     response is the same shape for every address, so it cannot be used to learn who has an account. */
 
-    const signinUrl = `${appUrl}/signin`;
-    const existingMail = buildExistingMemberEmail({ inviterName, message, signinUrl });
-    const existingSend = await sendEmail({
-      purpose: 'invite:team',
-      from: FROM,
-      to: normalizedEmail,
-      subject: existingMail.subject,
-      idempotencyKey: `invite:team:existing:${existingMemberId}`,
-      // Admission re-checks all of this against the database; it is not trusted from here.
-      teamInvite: {
-        kind: 'existing_member', teamId: requestedTeamId, inviterId: memberId,
-        recipientMemberId: existingMemberId,
-      },
-      html: existingMail.html,
-      text: existingMail.text,
-    });
-    // Non-fatal — the member was still added to the workspace — but the
-    // refusal is REPORTED. `sendEmail` resolves on a provider refusal, so the
-    // try/catch this replaces could never have observed one.
-    if (!existingSend.success) {
-      console.error(
-        `[team/invite] existing-member email NOT SENT delivery=${deliveryFromSend(existingSend)} failureKind=${existingSend.failureKind ?? 'unclassified'} providerCode=${existingSend.providerCode ?? 'unnamed'}`
-      );
-    }
-
-    // `delivery: 'accepted'` means the mail provider accepted the message for sending — not that it
-    // arrived. `emailSent` is kept for older callers and means exactly the same thing.
-    return NextResponse.json({
-      ok: true,
-      alreadyMember: true,
-      addedToTeam,
-      inviteCreated: false,
-      delivery: deliveryFromSend(existingSend),
-      ...(rateLimitScopeFromSend(existingSend) ? { rateLimit: rateLimitScopeFromSend(existingSend) } : {}),
-      emailSent: existingSend.success,
-    }, { headers: NO_STORE });
-  }
-
-  // ── New person ─────────────────────────────────────────────────────
   // Check for an existing pending invite for this email.
   /* D · A pending invite is identified by (email, destination), not email alone.
      Matching on email alone recycled ANY live token for that person — including
@@ -205,7 +151,7 @@ export async function POST(request: NextRequest) {
     idempotencyKey: `invite:team:${inviteId}`,
     // Admission re-checks the invite (pending, unexpired, this Co-Lab, this address), the inviter's
     // authority and the sending limits. Re-inviting inside the per-invite window is suppressed there.
-    teamInvite: { kind: 'invite', teamId: requestedTeamId, inviterId: memberId, inviteId },
+    teamInvite: { teamId: requestedTeamId, inviterId: memberId, inviteId },
     html: inviteMail.html,
     text: inviteMail.text,
   });
@@ -229,6 +175,7 @@ export async function POST(request: NextRequest) {
     inviteId,
     delivery,
     ...(rateLimitScopeFromSend(inviteSend) ? { rateLimit: rateLimitScopeFromSend(inviteSend) } : {}),
+    ...(refusalReasonFromSend(inviteSend) ? { refusal: refusalReasonFromSend(inviteSend) } : {}),
     inviteUrl: acceptUrl,
     expiresAt,
     emailSent: inviteSend.success,

@@ -138,7 +138,7 @@ export interface SendEmailOptions {
   /** Opaque origin reference for a practitioner send (scheduled_sends id, portrait slug). Never content. */
   sourceRef?: string;
   /**
-   * REQUIRED for purpose `invite:team`: which invitation (or existing-member notice) this is, for
+   * REQUIRED for purpose `invite:team`: which invitation this is, for
    * which Co-Lab, and who is sending it. Admission (lib/email/teamInviteMailCapacity.ts) re-checks
    * all of it against the database and fails closed without it. Ids only — never content.
    */

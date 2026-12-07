@@ -1,7 +1,8 @@
 /**
  * TEAM-INVITE-MAIL-01 — links are revocable and a revoked/expired/used link works nowhere.
  * Revoking deletes the row, so "revoked" and "never existed" are the same thing to every path.
- * Receiving the email grants nothing: accept and register still run their own checks.
+ * Receiving the email grants nothing: accept still requires sign-in and an email match, and the old
+ * token-only register route is closed (a new person signs up the normal way, then accepts).
  */
 jest.mock('@/lib/auth/getMemberFromRequest', () => ({ getMemberIdFromRequest: jest.fn() }));
 jest.mock('@/lib/db/postgres', () => ({ query: jest.fn() }));
@@ -10,12 +11,6 @@ jest.mock('@/lib/team/teamMembership', () => ({
   addMemberToTeam: jest.fn(async () => true),
   canInviteToTeam: jest.fn(),
   isTeamMember: jest.fn(async () => true),
-}));
-jest.mock('@/lib/auth/passwordUtils', () => ({ hashPassword: jest.fn(async () => 'hash') }));
-jest.mock('@/lib/auth/serverSessions', () => ({
-  createSession: jest.fn(async () => ({ sessionToken: 't', expiresAt: new Date() })),
-  setSessionCookie: jest.fn(async () => undefined),
-  setAccessCookies: jest.fn(async () => undefined),
 }));
 
 import { NextRequest } from 'next/server';
@@ -125,28 +120,46 @@ describe('revoking an invite', () => {
 });
 
 describe('a revoked, expired or used link does not work', () => {
-  it('after revocation, accept and register both say the invite is not found and grant nothing', async () => {
+  it('after revocation, accept says the invite is not found and grants nothing', async () => {
     expect((await DELETE(call('DELETE'), params('tok-1'))).status).toBe(200);
     expect((await ACCEPT(call('POST'), params('tok-1'))).status).toBe(404);
-    const reg = await REGISTER(call('POST', { name: 'G', username: 'guest', password: 'longenough1' }), params('tok-1'));
-    expect(reg.status).toBe(404);
     expect(addMemberToTeam).not.toHaveBeenCalled();
-    expect(wrote(/INSERT INTO members/i)).toBe(false);
   });
-  it('an expired link is refused by accept (410) and by register (410), with no account or membership', async () => {
+  it('an expired link is refused by accept (410), with no membership and the invite left unaccepted', async () => {
     invite = live({ expires_at: past() });
     expect((await ACCEPT(call('POST'), params('tok-1'))).status).toBe(410);
-    const reg = await REGISTER(call('POST', { name: 'G', username: 'guest', password: 'longenough1' }), params('tok-1'));
-    expect(reg.status).toBe(410);
     expect(addMemberToTeam).not.toHaveBeenCalled();
-    expect(wrote(/INSERT INTO members/i)).toBe(false);
     expect(wrote(/UPDATE team_invites SET accepted_at/i)).toBe(false);
   });
-  it('an already-used link is refused by accept (409) and by register (409)', async () => {
+  it('an already-used link is refused by accept (409)', async () => {
     invite = live({ accepted_at: past() });
     expect((await ACCEPT(call('POST'), params('tok-1'))).status).toBe(409);
-    const reg = await REGISTER(call('POST', { name: 'G', username: 'guest', password: 'longenough1' }), params('tok-1'));
-    expect(reg.status).toBe(409);
+    expect(addMemberToTeam).not.toHaveBeenCalled();
+  });
+});
+
+describe('the token-only register route is closed', () => {
+  const body = { name: 'G', username: 'guest', password: 'longenough1' };
+  it('a live invite creates no account, no membership, no session, and answers 410 with a plain pointer', async () => {
+    const res = await REGISTER();
+    expect(res.status).toBe(410);
+    const d = await res.json();
+    expect(d.error).toMatch(/Sign in or create your account/i);
+    expect(d.reason).toBe('invite_register_closed');
+    expect(mockQuery).not.toHaveBeenCalled(); // not even a lookup
+    expect(addMemberToTeam).not.toHaveBeenCalled();
+    expect(res.headers.get('set-cookie')).toBeNull();
+  });
+  it.each([
+    ['revoked', () => { invite = null; }],
+    ['expired', () => { invite = live({ expires_at: past() }); }],
+    ['used', () => { invite = live({ accepted_at: past() }); }],
+    ['the inviter registering as the invitee', () => { mockAuth.mockResolvedValue(ADMIN_OF_TEAM); }],
+  ])('%s: the answer is the same and nothing is created', async (_l, arrange) => {
+    arrange();
+    const res = await REGISTER();
+    expect(res.status).toBe(410);
+    expect(wrote(/INSERT INTO members/i)).toBe(false);
     expect(addMemberToTeam).not.toHaveBeenCalled();
   });
 });
@@ -162,6 +175,13 @@ describe('delivery is not access', () => {
     expect((await ACCEPT(call('POST'), params('tok-1'))).status).toBe(403);
     expect(addMemberToTeam).not.toHaveBeenCalled();
     expect(wrote(/UPDATE team_invites SET accepted_at/i)).toBe(false);
+  });
+  it('an existing account holder joins only by accepting, with the invited role', async () => {
+    invite = live({ role: 'admin' });
+    expect(addMemberToTeam).not.toHaveBeenCalled();
+    expect((await ACCEPT(call('POST'), params('tok-1'))).status).toBe(200);
+    expect(addMemberToTeam).toHaveBeenCalledWith(TEAM, ADMIN_OF_TEAM, 'admin');
+    expect(wrote(/UPDATE team_invites SET accepted_at/i)).toBe(true);
   });
   it('the matching member joins the Co-Lab the invite names, with the role it carries', async () => {
     invite = live({ role: 'viewer' });

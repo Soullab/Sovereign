@@ -64,32 +64,3 @@ export function buildNewInviteEmail(args: {
     `,
   };
 }
-
-export function buildExistingMemberEmail(args: {
-  inviterName: string;
-  message?: string | null;
-  signinUrl: string;
-}): { subject: string; html: string; text: string } {
-  const name = mailSafeName(args.inviterName);
-  return {
-    subject: `${name} added you to the Soullab Co-lab`,
-    text: [
-      `${name} added you to the Soullab team workspace.`,
-      ...(args.message ? ['', `"${args.message}"`] : []),
-      '',
-      'You already have a Soullab account. Sign in to join the conversation:',
-      args.signinUrl,
-    ].join('\n'),
-    html: `
-          <div style="font-family:sans-serif;max-width:480px;margin:0 auto;padding:32px;">
-            <h2 style="color:#d4b896;">You're in the Soullab Co-lab</h2>
-            <p>${escapeHtml(name)} added you to the Soullab team workspace.</p>
-            ${noteHtml(args.message)}
-            <p>You already have a Soullab account — just sign in to join the conversation.</p>
-            <a href="${escapeHtml(args.signinUrl)}" style="${BUTTON_STYLE}">
-              Sign in to Soullab
-            </a>
-          </div>
-      `,
-  };
-}

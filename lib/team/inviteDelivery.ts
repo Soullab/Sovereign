@@ -27,6 +27,7 @@ export function deliveryFromSend(r: SendShape): InviteDelivery {
     case 'team_invite_duplicate': return 'duplicate_suppressed';
     case 'team_invite_rate_limited':
     case 'team_invite_limit_reached': return 'rate_limited';
+    case 'team_invite_colab_not_approved':
     case 'team_invite_not_sendable':
     case 'team_invite_scope_refused': return 'refused';
     default:
@@ -34,6 +35,13 @@ export function deliveryFromSend(r: SendShape): InviteDelivery {
       // lost the response. That is not the same as "failed".
       return r.failureKind === 'exception' ? 'unconfirmed' : 'failed';
   }
+}
+
+/** Why an intentional refusal happened, when the screen has plain words for it. */
+export type RefusalReason = 'colab_not_approved';
+
+export function refusalReasonFromSend(r: Pick<SendEmailResult, 'providerCode'>): RefusalReason | undefined {
+  return r.providerCode === 'team_invite_colab_not_approved' ? 'colab_not_approved' : undefined;
 }
 
 export function rateLimitScopeFromSend(r: Pick<SendEmailResult, 'providerCode'>): RateLimitScope | undefined {
@@ -44,11 +52,10 @@ export function rateLimitScopeFromSend(r: Pick<SendEmailResult, 'providerCode'>)
 
 export interface InviteResponse {
   ok?: boolean;
-  alreadyMember?: boolean;
-  addedToTeam?: boolean;
   inviteCreated?: boolean;
   delivery?: InviteDelivery;
   rateLimit?: RateLimitScope;
+  refusal?: RefusalReason;
   inviteUrl?: string;
   expiresAt?: string;
 }
@@ -61,7 +68,7 @@ export interface InviteOutcomeView {
   copyLink?: string;
 }
 
-function notSentReason(delivery: Exclude<InviteDelivery, 'accepted'>, rateLimit: RateLimitScope | undefined, person: 'invite' | 'member'): string {
+function notSentReason(delivery: Exclude<InviteDelivery, 'accepted'>, rateLimit: RateLimitScope | undefined): string {
   switch (delivery) {
     case 'unconfirmed':
       return "We couldn't confirm whether the email went out.";
@@ -72,9 +79,7 @@ function notSentReason(delivery: Exclude<InviteDelivery, 'accepted'>, rateLimit:
         ? 'This invite has reached its email limit — share the link instead.'
         : 'We have reached the limit for invitation emails for now. Try again later.';
     case 'duplicate_suppressed':
-      return person === 'invite'
-        ? 'An email for this invite was already attempted in the last 24 hours, so we did not send another.'
-        : 'An email for this person was already attempted in the last 24 hours, so we did not send another.';
+      return 'An email for this invite was already attempted in the last 24 hours, so we did not send another.';
     default:
       return 'Something went wrong on our side when sending it.';
   }
@@ -82,30 +87,16 @@ function notSentReason(delivery: Exclude<InviteDelivery, 'accepted'>, rateLimit:
 
 export function describeInviteOutcome(d: InviteResponse, email: string): InviteOutcomeView {
   const delivery = d.delivery;
+  const link = d.inviteUrl ? { copyLink: d.inviteUrl } : {};
 
   // A response with no `delivery` (an older server) supports no claim about the email at all.
   if (!delivery) {
-    return d.alreadyMember
-      ? { tone: 'ok', title: `${email} added to the Co-lab`, detail: 'They already have a Soullab account.' }
-      : {
-          tone: 'ok',
-          title: 'Invite created',
-          detail: 'You can copy the invite link and send it to them.',
-          ...(d.inviteUrl ? { copyLink: d.inviteUrl } : {}),
-        };
-  }
-
-  if (d.alreadyMember) {
-    const added = `${email} added to the Co-lab`;
-    return delivery === 'accepted'
-      ? {
-          tone: 'ok', title: added,
-          detail: 'They already have a Soullab account. Email accepted for sending, with a sign-in link.',
-        }
-      : {
-          tone: 'warn', title: added,
-          detail: `${delivery === 'unconfirmed' ? '' : 'The email was not sent. '}${notSentReason(delivery, d.rateLimit, 'member')} They can sign in to Soullab as usual.`,
-        };
+    return {
+      tone: 'ok',
+      title: 'Invite created',
+      detail: 'You can copy the invite link and send it to them.',
+      ...link,
+    };
   }
 
   if (delivery === 'accepted') {
@@ -115,12 +106,23 @@ export function describeInviteOutcome(d: InviteResponse, email: string): InviteO
       detail: 'Email accepted for sending. We cannot confirm it has arrived.',
     };
   }
+
+  // The founder has not switched on automatic email for this Co-Lab: nothing was attempted.
+  if (delivery === 'refused' && d.refusal === 'colab_not_approved') {
+    return {
+      tone: 'warn',
+      title: `Invite created for ${email}`,
+      detail: "Automatic email isn't switched on for this Co-Lab yet. Share the link instead.",
+      ...link,
+    };
+  }
+
   return {
     tone: 'warn',
     title: `Invite created for ${email}`,
-    detail: `${delivery === 'unconfirmed' ? '' : 'The email was not sent. '}${notSentReason(delivery, d.rateLimit, 'invite')}${
+    detail: `${delivery === 'unconfirmed' ? '' : 'The email was not sent. '}${notSentReason(delivery, d.rateLimit)}${
       delivery === 'duplicate_suppressed' ? ' Their invite now lasts another 7 days.' : ''
     }${delivery === 'rate_limited' && d.rateLimit === 'invite_cap' ? '' : ' You can copy the invite link and send it to them yourself.'}`,
-    ...(d.inviteUrl ? { copyLink: d.inviteUrl } : {}),
+    ...link,
   };
 }

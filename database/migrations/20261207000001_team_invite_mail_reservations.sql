@@ -22,11 +22,9 @@ END $$;
 
 CREATE TABLE IF NOT EXISTS team_invite_mail_reservations (
   id                  uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  kind                text NOT NULL CHECK (kind IN ('invite', 'existing_member')),
   invite_id           uuid REFERENCES team_invites(id) ON DELETE SET NULL,
   inviter_id          uuid REFERENCES members(id) ON DELETE SET NULL,
   team_id             uuid REFERENCES studio_teams(id) ON DELETE SET NULL,
-  recipient_member_id uuid REFERENCES members(id) ON DELETE SET NULL,
   reserved_at         timestamptz NOT NULL DEFAULT now()
 );
 
@@ -36,14 +34,14 @@ CREATE INDEX IF NOT EXISTS idx_team_invite_mail_res_inviter_time
   ON team_invite_mail_reservations (inviter_id, reserved_at);
 CREATE INDEX IF NOT EXISTS idx_team_invite_mail_res_invite
   ON team_invite_mail_reservations (invite_id);
-CREATE INDEX IF NOT EXISTS idx_team_invite_mail_res_member_team
-  ON team_invite_mail_reservations (team_id, recipient_member_id);
+CREATE INDEX IF NOT EXISTS idx_team_invite_mail_res_team_time
+  ON team_invite_mail_reservations (team_id, reserved_at);
 
 DO $$
 BEGIN
   IF (SELECT COUNT(*) FROM information_schema.columns
        WHERE table_schema = 'public' AND table_name = 'team_invite_mail_reservations'
-         AND column_name IN ('id','kind','invite_id','inviter_id','team_id','recipient_member_id','reserved_at')) <> 7 THEN
+         AND column_name IN ('id','invite_id','inviter_id','team_id','reserved_at')) <> 5 THEN
     RAISE EXCEPTION 'team_invite_mail_reservations: unexpected column shape';
   END IF;
   IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public'

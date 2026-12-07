@@ -5,12 +5,13 @@
  * (practitionerMailCapacity.ts) it has its own reservation table and its own advisory lock, and it
  * NEVER reads or consumes the sign-in-code budget (senderCapacity.ts, lock (1179796564, 1)).
  *
- * Authorization is re-checked at admission, not trusted from the caller:
- *   - new invitee: the invite row exists, is pending, unexpired, bound to the named Co-Lab, its
- *     email is the single recipient, and the sender currently passes canInviteToTeam for that Co-Lab;
- *   - existing member ("you're in" mail): the recipient is a member of that Co-Lab with that email,
- *     and the sender currently passes canInviteToTeam.
- * A revoked invite is a deleted row, so it simply fails the first check.
+ * Authorization is re-checked at admission, not trusted from the caller: the invite row exists, is
+ * pending, unexpired, bound to the named Co-Lab, its email is the single recipient, and the sender
+ * currently passes canInviteToTeam for that Co-Lab. A revoked invite is a deleted row, so it simply
+ * fails that check. The Co-Lab must also have been approved by the founder (colab_invite_mail_grants);
+ * an unapproved or revoked Co-Lab is refused, checked inside the locked transaction. An existing
+ * account holder is invited exactly like anyone else: same invite, same email, and they join the
+ * Co-Lab only by accepting.
  *
  * Privacy: a reservation holds ids and timestamps only — never a recipient address, subject or body.
  *
@@ -42,15 +43,10 @@ export function isTeamInvitePurpose(purpose: string): boolean {
 }
 
 export interface TeamInviteSendContext {
-  /** 'invite' = an invitation link to someone without an account; 'existing_member' = "you're in". */
-  kind: 'invite' | 'existing_member';
   teamId: string;
   /** The signed-in member sending this email (the one whose authority is re-checked). */
   inviterId: string;
-  /** Required for kind 'invite'. */
-  inviteId?: string;
-  /** Required for kind 'existing_member'. */
-  recipientMemberId?: string;
+  inviteId: string;
 }
 
 export interface TeamInviteSendRequest {
@@ -63,6 +59,7 @@ export interface TeamInviteSendRequest {
 export type TeamInviteSendCode =
   | 'team_invite_scope_refused'
   | 'team_invite_not_sendable'
+  | 'team_invite_colab_not_approved' // the founder has not switched on automatic email for this Co-Lab
   | 'team_invite_duplicate'
   | 'team_invite_rate_limited'   // a daily or per-minute limit: trying later can work
   | 'team_invite_limit_reached'  // the permanent per-invite cap: this invite will not be emailed again
@@ -112,9 +109,7 @@ export async function reserveTeamInviteSend(
     !senderMatchesMailbox(request.from, MANAGED_AUTH_MAILBOX) ||
     recipient === null || mailbox === null || recipient.trim().toLowerCase() !== mailbox ||
     !ctx || !UUID.test(ctx.teamId ?? '') || !UUID.test(ctx.inviterId ?? '') ||
-    (ctx.kind === 'invite' && !UUID.test(ctx.inviteId ?? '')) ||
-    (ctx.kind === 'existing_member' && !UUID.test(ctx.recipientMemberId ?? '')) ||
-    (ctx.kind !== 'invite' && ctx.kind !== 'existing_member')
+    !UUID.test(ctx.inviteId ?? '')
   ) {
     return refuse(
       'provider_error', 'team_invite_scope_refused',
@@ -133,50 +128,46 @@ export async function reserveTeamInviteSend(
       await client.query('SELECT pg_advisory_xact_lock($1, $2)', [LOCK_NAMESPACE, LOCK_KEY]);
 
       // ── Re-validate the thing being emailed ──────────────────────────────
-      if (ctx.kind === 'invite') {
-        // FOR SHARE: a concurrent revoke (DELETE) waits until this admission has finished.
-        const inv = await client.query<{
-          email: string | null; team_id: string | null; accepted_at: string | null; live: boolean;
-        }>(
-          `SELECT email, team_id, accepted_at, (expires_at > clock_timestamp()) AS live
-             FROM team_invites WHERE id = $1 FOR SHARE`,
-          [ctx.inviteId],
+      // FOR SHARE: a concurrent revoke (DELETE) waits until this admission has finished.
+      const inv = await client.query<{
+        email: string | null; team_id: string | null; accepted_at: string | null; live: boolean;
+      }>(
+        `SELECT email, team_id, accepted_at, (expires_at > clock_timestamp()) AS live
+           FROM team_invites WHERE id = $1 FOR SHARE`,
+        [ctx.inviteId],
+      );
+      const row = inv.rows[0];
+      if (!row) return notSendable('That invitation no longer exists (it may have been revoked).');
+      if (row.accepted_at) return notSendable('That invitation has already been accepted.');
+      if (!row.live) return notSendable('That invitation has expired.');
+      if ((row.team_id ?? '').toLowerCase() !== ctx.teamId.toLowerCase()) {
+        return notSendable('That invitation is not for this Co-Lab.');
+      }
+      if ((row.email ?? '').trim().toLowerCase() !== mailbox) {
+        return notSendable('That invitation was created for a different email address.');
+      }
+
+      // ── Founder approval of this Co-Lab (checked under the lock) ──────────
+      const grant = await client.query<{ approved_at: string | null; revoked_at: string | null }>(
+        `SELECT approved_at, revoked_at FROM colab_invite_mail_grants WHERE team_id = $1`,
+        [ctx.teamId],
+      );
+      const g = grant.rows[0];
+      if (!g || !g.approved_at || g.revoked_at) {
+        return refuse(
+          'provider_error', 'team_invite_colab_not_approved',
+          'Automatic invitation email is not switched on for this Co-Lab.', false,
         );
-        const row = inv.rows[0];
-        if (!row) return notSendable('That invitation no longer exists (it may have been revoked).');
-        if (row.accepted_at) return notSendable('That invitation has already been accepted.');
-        if (!row.live) return notSendable('That invitation has expired.');
-        if ((row.team_id ?? '').toLowerCase() !== ctx.teamId.toLowerCase()) {
-          return notSendable('That invitation is not for this Co-Lab.');
-        }
-        if ((row.email ?? '').trim().toLowerCase() !== mailbox) {
-          return notSendable('That invitation was created for a different email address.');
-        }
-      } else {
-        const mem = await client.query<{ ok: number }>(
-          `SELECT 1 AS ok
-             FROM studio_team_members tm
-             JOIN members m ON m.id = tm.member_id
-            WHERE tm.team_id = $1 AND tm.member_id = $2 AND LOWER(m.email) = $3`,
-          [ctx.teamId, ctx.recipientMemberId, mailbox],
-        );
-        if (mem.rows.length !== 1) {
-          return notSendable('That person is not a member of this Co-Lab with that email address.');
-        }
       }
 
       // ── Limits ───────────────────────────────────────────────────────────
-      const targetSql = ctx.kind === 'invite'
-        ? `kind = 'invite' AND invite_id = $1`
-        : `kind = 'existing_member' AND team_id = $1 AND recipient_member_id = $2`;
-      const targetParams = ctx.kind === 'invite' ? [ctx.inviteId] : [ctx.teamId, ctx.recipientMemberId];
       const target = await client.query<{ in_window: string; total: string }>(
         `SELECT
            COUNT(*) FILTER (WHERE reserved_at > clock_timestamp() - INTERVAL '${TEAM_INVITE_MAIL_PER_INVITE.windowHours} hours')::text AS in_window,
            COUNT(*)::text AS total
          FROM team_invite_mail_reservations
-         WHERE ${targetSql}`,
-        targetParams,
+         WHERE invite_id = $1`,
+        [ctx.inviteId],
       );
       const inWindow = toCount(target.rows[0]?.in_window);
       const total = toCount(target.rows[0]?.total);
@@ -235,16 +226,9 @@ export async function reserveTeamInviteSend(
 
       // Ids and timestamps only. No recipient address, subject or body.
       await client.query(
-        `INSERT INTO team_invite_mail_reservations
-           (kind, invite_id, inviter_id, team_id, recipient_member_id)
-         VALUES ($1, $2, $3, $4, $5)`,
-        [
-          ctx.kind,
-          ctx.kind === 'invite' ? ctx.inviteId : null,
-          ctx.inviterId,
-          ctx.teamId,
-          ctx.kind === 'existing_member' ? ctx.recipientMemberId : null,
-        ],
+        `INSERT INTO team_invite_mail_reservations (invite_id, inviter_id, team_id)
+         VALUES ($1, $2, $3)`,
+        [ctx.inviteId, ctx.inviterId, ctx.teamId],
       );
       return { admitted: true };
     });

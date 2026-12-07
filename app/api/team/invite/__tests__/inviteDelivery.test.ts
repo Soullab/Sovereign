@@ -20,7 +20,7 @@ import { NextRequest } from 'next/server';
 import { getMemberIdFromRequest } from '@/lib/auth/getMemberFromRequest';
 import { query } from '@/lib/db/postgres';
 import { sendEmail } from '@/lib/email/sendEmail';
-import { canInviteToTeam } from '@/lib/team/teamMembership';
+import { addMemberToTeam, canInviteToTeam } from '@/lib/team/teamMembership';
 import { POST } from '../route';
 
 const mockAuth = getMemberIdFromRequest as jest.Mock;
@@ -30,7 +30,6 @@ const mockCanInvite = canInviteToTeam as jest.Mock;
 
 const INVITER = '11111111-1111-4111-8111-111111111111';
 const TEAM = '22222222-2222-4222-8222-222222222222';
-const EXISTING = '33333333-3333-4333-8333-333333333333';
 const EXPIRES = '2027-01-01T00:00:00.000Z';
 
 const req = (body: unknown) =>
@@ -61,7 +60,7 @@ beforeEach(() => {
     if (/SELECT id, token FROM team_invites/i.test(text)) return { rows: pending, rowCount: pending.length };
     if (/SELECT name, username FROM members/i.test(text)) return { rows: [inviterRow], rowCount: 1 };
     if (/SELECT id FROM members WHERE LOWER\(email\)/i.test(text)) {
-      return existingMember ? { rows: [{ id: EXISTING }], rowCount: 1 } : { rows: [], rowCount: 0 };
+      return existingMember ? { rows: [{ id: 'existing-member' }], rowCount: 1 } : { rows: [], rowCount: 0 };
     }
     return { rows: [], rowCount: 0 };
   });
@@ -91,7 +90,7 @@ describe('new person: invite created, email accepted for sending', () => {
     const s = sentWith();
     expect(s.purpose).toBe('invite:team');
     expect(s.to).toBe('guest@example.com');
-    expect(s.teamInvite).toEqual({ kind: 'invite', teamId: TEAM, inviterId: INVITER, inviteId: 'invite-1' });
+    expect(s.teamInvite).toEqual({ teamId: TEAM, inviterId: INVITER, inviteId: 'invite-1' });
   });
 });
 
@@ -147,22 +146,16 @@ describe('spam hardening', () => {
     expect(s.html).not.toContain('N'.repeat(81));
     expect(s.text).not.toContain('N'.repeat(81));
   });
-  it('sends a text/plain alternative that carries the link, for a new person and an existing member', async () => {
+  it('sends a text/plain alternative that carries the link', async () => {
     await POST(req({ email: 'g@example.com', teamId: TEAM, message: 'hello' }));
     const t = (mockSend.mock.calls[0][0] as { text: string }).text;
     expect(t).toMatch(/\/team\/invite\/tok-1/);
     expect(t).toContain('hello');
-    mockSend.mockClear();
-    existingMember = true;
-    await POST(req({ email: 'g@example.com', teamId: TEAM }));
-    expect((mockSend.mock.calls[0][0] as { text: string }).text).toMatch(/\/signin/);
   });
   it('marks every response that carries inviteUrl private, no-store', async () => {
     const res = await POST(req({ email: 'g@example.com', teamId: TEAM }));
     expect((await res.clone().json()).inviteUrl).toBeDefined();
     expect(res.headers.get('Cache-Control')).toBe('private, no-store');
-    existingMember = true;
-    expect((await POST(req({ email: 'g@example.com', teamId: TEAM }))).headers.get('Cache-Control')).toBe('private, no-store');
   });
 });
 
@@ -177,7 +170,7 @@ describe('duplicate protection', () => {
     expect(d).toMatchObject({ inviteCreated: true, inviteId: 'invite-0', delivery: 'duplicate_suppressed', expiresAt: EXPIRES });
     expect(d.inviteUrl).toMatch(/tok-0$/);
     // The same invite id is what admission counts against.
-    expect(sentWith().teamInvite).toMatchObject({ kind: 'invite', inviteId: 'invite-0' });
+    expect(sentWith().teamInvite).toMatchObject({ inviteId: 'invite-0' });
   });
 });
 
@@ -196,21 +189,56 @@ describe('authorization is unchanged', () => {
   });
 });
 
-describe('existing member ("you\'re in" email)', () => {
-  beforeEach(() => { existingMember = true; });
-  it('says whether the email was accepted, creates no invite, and returns no link', async () => {
-    const d = await (await POST(req({ email: 'guest@example.com', teamId: TEAM }))).json();
-    expect(d).toMatchObject({ ok: true, alreadyMember: true, addedToTeam: true, inviteCreated: false, delivery: 'accepted', emailSent: true });
-    expect(d.inviteUrl).toBeUndefined();
-    expect(inserts()).toHaveLength(0);
-    expect(sentWith().teamInvite).toEqual({
-      kind: 'existing_member', teamId: TEAM, inviterId: INVITER, recipientMemberId: EXISTING,
-    });
+describe('an existing account holder is invited like anyone else, and joins only by accepting', () => {
+  const lookups = () => mockQuery.mock.calls.filter((c) => /FROM members WHERE LOWER\(email\)/i.test(String(c[0])));
+
+  it('is NOT added to the Co-Lab at invite time', async () => {
+    existingMember = true;
+    await POST(req({ email: 'guest@example.com', teamId: TEAM, role: 'admin' }));
+    expect(addMemberToTeam).not.toHaveBeenCalled();
   });
-  it('still adds the member when the email is refused, and says the email did not go', async () => {
-    mockSend.mockResolvedValue({ success: false, failureKind: 'rate_limited', providerCode: 'team_invite_rate_limited' });
-    const d = await (await POST(req({ email: 'guest@example.com', teamId: TEAM }))).json();
-    expect(d).toMatchObject({ alreadyMember: true, addedToTeam: true, delivery: 'rate_limited', emailSent: false });
+  it('gets the same pending invite (with the invited role) and the same single invitation email', async () => {
+    existingMember = true;
+    const d = await (await POST(req({ email: 'guest@example.com', teamId: TEAM, role: 'admin' }))).json();
+    expect(inserts()).toHaveLength(1);
+    expect(inserts()[0][1]).toEqual(['guest@example.com', INVITER, null, TEAM, 'admin']);
+    expect(mockSend).toHaveBeenCalledTimes(1);
+    expect(sentWith().teamInvite).toEqual({ teamId: TEAM, inviterId: INVITER, inviteId: 'invite-1' });
+    expect(sentWith().html).toMatch(/Accept invitation/);
+    expect(d).toMatchObject({ ok: true, inviteCreated: true, delivery: 'accepted' });
+  });
+  it('the route never asks whether the address has an account', async () => {
+    existingMember = true;
+    await POST(req({ email: 'guest@example.com', teamId: TEAM }));
+    expect(lookups()).toHaveLength(0);
+  });
+  it('the response has exactly the same shape (keys) for an existing and a new address, and no account-existence fields', async () => {
+    existingMember = true;
+    const withAccount = await (await POST(req({ email: 'a@example.com', teamId: TEAM }))).json();
+    existingMember = false;
+    const without = await (await POST(req({ email: 'b@example.com', teamId: TEAM }))).json();
+    expect(Object.keys(withAccount).sort()).toEqual(Object.keys(without).sort());
+    for (const k of ['alreadyMember', 'addedToTeam', 'existing', 'isExistingMember']) {
+      expect(k in withAccount).toBe(false);
+    }
+  });
+  it('the same holds when the email is refused or unapproved', async () => {
+    mockSend.mockResolvedValue({ success: false, failureKind: 'provider_error', providerCode: 'team_invite_colab_not_approved' });
+    existingMember = true;
+    const a = await (await POST(req({ email: 'a@example.com', teamId: TEAM }))).json();
+    existingMember = false;
+    const b = await (await POST(req({ email: 'b@example.com', teamId: TEAM }))).json();
+    expect(Object.keys(a).sort()).toEqual(Object.keys(b).sort());
+    expect(a).toMatchObject({ delivery: 'refused', refusal: 'colab_not_approved', inviteCreated: true });
+  });
+});
+
+describe('Co-Lab not approved for automatic email', () => {
+  it('still creates the invite and returns the link, and says which refusal it was', async () => {
+    mockSend.mockResolvedValue({ success: false, failureKind: 'provider_error', providerCode: 'team_invite_colab_not_approved' });
+    const d = await (await POST(req({ email: 'g@example.com', teamId: TEAM }))).json();
+    expect(d).toMatchObject({ ok: true, inviteCreated: true, delivery: 'refused', refusal: 'colab_not_approved', emailSent: false });
+    expect(d.inviteUrl).toMatch(/tok-1/);
   });
 });
 
@@ -223,15 +251,6 @@ describe('member-supplied text is HTML-escaped in the email', () => {
     expect(html).not.toContain('<img');
     expect(html).toContain('&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt; &amp; more');
     expect(html).toContain('&lt;img src=x onerror=alert(1)&gt;Kelly');
-  });
-  it('escapes them for an existing member too', async () => {
-    existingMember = true;
-    inviterRow = { name: '"><b>Kelly</b>', username: 'kelly' };
-    await POST(req({ email: 'guest@example.com', teamId: TEAM, message: '<a href="javascript:1">hi</a>' }));
-    const { html } = sentWith();
-    expect(html).not.toContain('<b>');
-    expect(html).not.toContain('<a href="javascript');
-    expect(html).toContain('&lt;a href=&quot;javascript:1&quot;&gt;hi&lt;/a&gt;');
   });
   it('keeps a display name from breaking the subject onto a second line', async () => {
     inviterRow = { name: 'Kelly\r\nBcc: x@example.com', username: 'kelly' };

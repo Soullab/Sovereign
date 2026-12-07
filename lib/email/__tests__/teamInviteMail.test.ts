@@ -41,32 +41,27 @@ const TEAM = '22222222-2222-4222-8222-222222222222';
 const OTHER_TEAM = '99999999-9999-4999-8999-999999999999';
 const INVITER = '11111111-1111-4111-8111-111111111111';
 const INVITE = '33333333-3333-4333-8333-333333333333';
-const MEMBER = '44444444-4444-4444-8444-444444444444';
 const FROM = 'Soullab <noreply@soullab.life>';
 const RECIPIENT = 'guest@example.invalid';
 
 const inviteReq = (over: Record<string, unknown> = {}) => ({
   purpose: 'invite:team', from: FROM, to: RECIPIENT,
-  context: { kind: 'invite' as const, teamId: TEAM, inviterId: INVITER, inviteId: INVITE },
-  ...over,
-});
-const memberReq = (over: Record<string, unknown> = {}) => ({
-  purpose: 'invite:team', from: FROM, to: RECIPIENT,
-  context: { kind: 'existing_member' as const, teamId: TEAM, inviterId: INVITER, recipientMemberId: MEMBER },
+  context: { teamId: TEAM, inviterId: INVITER, inviteId: INVITE },
   ...over,
 });
 
 interface Script {
   invite?: { email?: string | null; team_id?: string | null; accepted_at?: string | null; live?: boolean } | null;
-  memberOk?: boolean;
+  grant?: { approved_at: string | null; revoked_at: string | null } | null;
   inWindow?: number; total?: number;
   inviterDay?: number; teamDay?: number; minute?: number; day?: number;
   fail?: boolean;
 }
+const approvedGrant = { approved_at: '2026-01-01T00:00:00Z', revoked_at: null };
 const liveInvite = { email: RECIPIENT, team_id: TEAM, accepted_at: null, live: true };
 
 function db(s: Script = {}) {
-  const script = { invite: liveInvite, memberOk: true, ...s };
+  const script = { invite: liveInvite, grant: approvedGrant, ...s };
   mockTransaction.mockImplementation(async (fn) => {
     if (script.fail) throw new Error('db down');
     return fn({
@@ -76,8 +71,8 @@ function db(s: Script = {}) {
         if (sql.includes('FROM team_invites')) {
           return { rows: script.invite ? [script.invite] : [], rowCount: script.invite ? 1 : 0 };
         }
-        if (sql.includes('studio_team_members')) {
-          return { rows: script.memberOk ? [{ ok: 1 }] : [], rowCount: script.memberOk ? 1 : 0 };
+        if (sql.includes('colab_invite_mail_grants')) {
+          return { rows: script.grant ? [script.grant] : [], rowCount: script.grant ? 1 : 0 };
         }
         if (sql.includes('in_window')) {
           return { rows: [{ in_window: String(script.inWindow ?? 0), total: String(script.total ?? 0) }], rowCount: 1 };
@@ -124,11 +119,6 @@ describe('reserveTeamInviteSend — success', () => {
     expect(inserted()).toBe(true);
     expect(mockCanInvite).toHaveBeenCalledWith(TEAM, INVITER);
   });
-  it('admits the "you\'re in" mail to a current member of the Co-Lab', async () => {
-    db();
-    expect(await reserveTeamInviteSend(memberReq())).toEqual({ admitted: true });
-    expect(inserted()).toBe(true);
-  });
   it('takes only its own advisory lock (1179796564, 3)', async () => {
     db();
     await reserveTeamInviteSend(inviteReq());
@@ -174,17 +164,40 @@ describe('reserveTeamInviteSend — authorization re-checked at admission', () =
     db({ invite: { ...liveInvite, email: 'Guest@Example.Invalid' } });
     expect(await reserveTeamInviteSend(inviteReq({ to: 'GUEST@example.invalid' }))).toEqual({ admitted: true });
   });
-  it('refuses the existing-member mail when the recipient is not a member of that Co-Lab', async () => {
-    db({ memberOk: false });
-    expect(await reserveTeamInviteSend(memberReq())).toMatchObject({ admitted: false, code: 'team_invite_not_sendable' });
+});
+
+describe('reserveTeamInviteSend — founder approval of the Co-Lab', () => {
+  it.each([
+    ['has no grant row', { grant: null }],
+    ['was revoked', { grant: { approved_at: '2026-01-01T00:00:00Z', revoked_at: '2026-02-01T00:00:00Z' } }],
+    ['has a row that was never approved', { grant: { approved_at: null, revoked_at: null } }],
+  ] as Array<[string, Script]>)('an unapproved Co-Lab (%s) is refused, non-paging, with no reservation', async (_l, script) => {
+    db(script);
+    expect(await reserveTeamInviteSend(inviteReq())).toMatchObject({
+      admitted: false, kind: 'provider_error', code: 'team_invite_colab_not_approved', retryable: false,
+    });
     expect(inserted()).toBe(false);
   });
-  it('checks membership AND the recipient email in one query', async () => {
+  it('an approved Co-Lab is admitted, and the grant is read for the invite\'s own Co-Lab', async () => {
     db();
-    await reserveTeamInviteSend(memberReq());
-    const q = mockQuery.mock.calls.find((c) => String(c[0]).includes('studio_team_members'))!;
-    expect(String(q[0])).toMatch(/LOWER\(m\.email\)/);
-    expect(q[1]).toEqual([TEAM, MEMBER, RECIPIENT]);
+    expect(await reserveTeamInviteSend(inviteReq())).toEqual({ admitted: true });
+    const q = mockQuery.mock.calls.find((c) => String(c[0]).includes('colab_invite_mail_grants'))!;
+    expect(q[1]).toEqual([TEAM]);
+  });
+  it('is checked under the advisory lock and before any count or insert', async () => {
+    db();
+    await reserveTeamInviteSend(inviteReq());
+    const sqls = mockQuery.mock.calls.map((c) => String(c[0]));
+    const lock = sqls.findIndex((q) => q.includes('pg_advisory_xact_lock'));
+    const grant = sqls.findIndex((q) => q.includes('colab_invite_mail_grants'));
+    expect(lock).toBe(0);
+    expect(grant).toBeGreaterThan(lock);
+    expect(grant).toBeLessThan(sqls.findIndex((q) => q.includes('in_window')));
+    expect(grant).toBeLessThan(sqls.findIndex((q) => q.includes('INSERT INTO')));
+  });
+  it('an approved Co-Lab does not escape the limits', async () => {
+    db({ inWindow: 1 });
+    expect(await reserveTeamInviteSend(inviteReq())).toMatchObject({ code: 'team_invite_duplicate' });
   });
 });
 
@@ -197,9 +210,8 @@ describe('reserveTeamInviteSend — scope', () => {
     ['two recipients', { to: [RECIPIENT, 'b@example.invalid'] }],
     ['a display-name recipient', { to: `Guest <${RECIPIENT}>` }],
     ['no context', { context: undefined }],
-    ['a non-uuid team', { context: { kind: 'invite', teamId: 'not-a-uuid', inviterId: INVITER, inviteId: INVITE } }],
-    ['an invite with no invite id', { context: { kind: 'invite', teamId: TEAM, inviterId: INVITER } }],
-    ['a member notice with no member id', { context: { kind: 'existing_member', teamId: TEAM, inviterId: INVITER } }],
+    ['a non-uuid team', { context: { teamId: 'not-a-uuid', inviterId: INVITER, inviteId: INVITE } }],
+    ['an invite with no invite id', { context: { teamId: TEAM, inviterId: INVITER } }],
   ])('refuses %s before touching the database', async (_label, over) => {
     db();
     expect(await reserveTeamInviteSend(inviteReq(over as Record<string, unknown>))).toMatchObject({
@@ -225,13 +237,6 @@ describe('reserveTeamInviteSend — quotas (rate_limited, never a transport-wide
     });
     db({ inWindow: 0, total: 2 });
     expect(await reserveTeamInviteSend(inviteReq())).toEqual({ admitted: true });
-  });
-  it('applies the same per-recipient limits to the existing-member mail', async () => {
-    db({ inWindow: 1, total: 1 });
-    expect(await reserveTeamInviteSend(memberReq())).toMatchObject({ code: 'team_invite_duplicate' });
-    const q = mockQuery.mock.calls.find((c) => String(c[0]).includes('in_window'))!;
-    expect(String(q[0])).toContain(`kind = 'existing_member'`);
-    expect(q[1]).toEqual([TEAM, MEMBER]);
   });
   it('limits one inviter to 20 a day', async () => {
     db({ inviterDay: TEAM_INVITE_MAIL_PER_INVITER_PER_DAY });
@@ -281,13 +286,6 @@ describe('reserveTeamInviteSend — call order', () => {
       sqls.findIndex((q) => q.includes('INSERT INTO')),
     );
   });
-  it('the same holds for the existing-member mail', async () => {
-    db();
-    await reserveTeamInviteSend(memberReq());
-    const sqls = mockQuery.mock.calls.map((c) => String(c[0]));
-    expect(sqls[0]).toContain('pg_advisory_xact_lock');
-    expect(sqls.findIndex((q) => q.includes('in_window'))).toBeGreaterThan(0);
-  });
 });
 
 describe('reserveTeamInviteSend — fails closed', () => {
@@ -303,6 +301,7 @@ describe('reserveTeamInviteSend — fails closed', () => {
         query: async (sql: string) => {
           mockQuery(sql);
           if (sql.includes('FROM team_invites')) return { rows: [liveInvite], rowCount: 1 };
+          if (sql.includes('colab_invite_mail_grants')) return { rows: [approvedGrant], rowCount: 1 };
           if (sql.includes('in_window')) return { rows: [{ in_window: 'NaN', total: '0' }], rowCount: 1 };
           return { rows: [], rowCount: 0 };
         },
@@ -313,7 +312,7 @@ describe('reserveTeamInviteSend — fails closed', () => {
   it('canInviteToTeam failing closed (false) means no reservation', async () => {
     db();
     mockCanInvite.mockResolvedValue(false);
-    expect((await reserveTeamInviteSend(memberReq())).admitted).toBe(false);
+    expect((await reserveTeamInviteSend(inviteReq())).admitted).toBe(false);
   });
 });
 
@@ -325,7 +324,7 @@ describe('sendEmail routing for invite:team', () => {
   const go = (extra: Record<string, unknown> = {}) =>
     sendEmail({
       purpose: 'invite:team', from: FROM, to: RECIPIENT, subject: 's', html: '<p>h</p>', provider: smtp,
-      teamInvite: { kind: 'invite', teamId: TEAM, inviterId: INVITER, inviteId: INVITE },
+      teamInvite: { teamId: TEAM, inviterId: INVITER, inviteId: INVITE },
       ...extra,
     });
 
@@ -344,6 +343,8 @@ describe('sendEmail routing for invite:team', () => {
     ['accepted invite', () => db({ invite: { ...liveInvite, accepted_at: 'x' } }), 'team_invite_not_sendable'],
     ['wrong Co-Lab', () => db({ invite: { ...liveInvite, team_id: OTHER_TEAM } }), 'team_invite_not_sendable'],
     ['wrong recipient', () => db({ invite: { ...liveInvite, email: 'other@example.invalid' } }), 'team_invite_not_sendable'],
+    ['unapproved Co-Lab', () => db({ grant: null }), 'team_invite_colab_not_approved'],
+    ['revoked Co-Lab approval', () => db({ grant: { approved_at: 'x', revoked_at: 'y' } }), 'team_invite_colab_not_approved'],
     ['duplicate inside the window', () => db({ inWindow: 1 }), 'team_invite_duplicate'],
     ['per-invite total', () => db({ total: 3 }), 'team_invite_limit_reached'],
     ['per-Co-Lab daily quota', () => db({ teamDay: 20 }), 'team_invite_rate_limited'],
@@ -417,7 +418,7 @@ describe('sign-in reliability: invitations never touch the sign-in budget', () =
     mockSend.mockResolvedValue({ accepted: true, providerMessageId: 'id-2' });
     await sendEmail({
       purpose: 'invite:team', from: FROM, to: RECIPIENT, subject: 's', html: 'h', provider: smtp,
-      teamInvite: { kind: 'invite', teamId: TEAM, inviterId: INVITER, inviteId: INVITE },
+      teamInvite: { teamId: TEAM, inviterId: INVITER, inviteId: INVITE },
     });
     expect(mockQuery.mock.calls.some((c) => String(c[0]).includes('auth_email_challenges'))).toBe(false);
     expect(mockQuery.mock.calls.some((c) => String(c[0]).includes('smtp_reserved_at'))).toBe(false);
@@ -429,7 +430,7 @@ describe('sign-in reliability: invitations never touch the sign-in budget', () =
     db({ day: 50, minute: 5, inviterDay: 20, teamDay: 20 });
     const refused = await sendEmail({
       purpose: 'invite:team', from: FROM, to: RECIPIENT, subject: 's', html: 'h', provider: smtp,
-      teamInvite: { kind: 'invite', teamId: TEAM, inviterId: INVITER, inviteId: INVITE },
+      teamInvite: { teamId: TEAM, inviterId: INVITER, inviteId: INVITE },
     });
     expect(refused.success).toBe(false);
 
