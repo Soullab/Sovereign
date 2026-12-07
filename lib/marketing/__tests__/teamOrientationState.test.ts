@@ -148,7 +148,7 @@ describe('writing', () => {
 });
 
 describe('the records O4 may read', () => {
-  it('include the note, offered invitations, saved answers, the roadmap, draft titles and roles; no Library', async () => {
+  it('include the note, offered invitations, the roadmap, draft titles and roles; no Library', async () => {
     mockQuery
       .mockResolvedValueOnce({ rows: ROWS }) // readOrientation
       .mockResolvedValueOnce({ rows: [row('q-saved', { kind: 'question', text: 'Where are samples?', answer: 'In the example folder.', savedAsRecord: true })] });
@@ -157,10 +157,10 @@ describe('the records O4 may read', () => {
 
     const records = await collectWorkspaceRecords(SUPPORT);
     const kinds = new Set(records.map((r) => r.kind));
-    expect([...kinds].sort()).toEqual(['answer', 'draft', 'invitation', 'roadmap', 'role', 'where']);
+    // F2 (founder ruling 2026-12-06): saved answers are not read while shared records are off.
+    expect([...kinds].sort()).toEqual(['draft', 'invitation', 'roadmap', 'role', 'where']);
     expect(records.filter((r) => r.kind === 'invitation').map((r) => r.id)).toEqual(['invitation:i-mine']);
-    // The quote is the founder's answer; the question is only the citation title.
-    expect(records.find((r) => r.kind === 'answer')).toMatchObject({ title: 'Where are samples?', text: 'In the example folder.' });
+    expect(records.find((r) => r.kind === 'answer')).toBeUndefined();
     // Draft bodies are never read; only the title and standing.
     expect(records.find((r) => r.kind === 'draft')?.text).toBe('Example concept. Concept, Drafting, version 2.');
     expect(mockRoles).toHaveBeenCalledWith('member-s');

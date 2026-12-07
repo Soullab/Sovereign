@@ -45,19 +45,31 @@ export const ORIENTATION_STANDING = {
 export const WELCOME = {
   title: 'Welcome to the marketing workspace',
   lines: [
-    'This is where the team plans and shares its marketing work: what this phase is, what is yours to do, and where things are.',
-    '"Ask about this work" answers only from what is written down here, and shows you where each answer came from. When nothing here answers you, it says so and passes your question to the founder.',
-    'MAIA and JARVIS help you find your way here. They will not decide for you, publish anything, or read member data, Sanctuary or anyone\'s private material.',
-    'Nothing you type here is published. You can\'t break anything: every change is saved with who made it, and can be put right.',
+    'This is where the team plans and shares its marketing work: where we are, what is offered to you, and where things are kept.',
+    '"Ask about this work" searches what is written here and shows the exact words it found, with where they came from. When it finds nothing, or nothing that fits, you can send your question to the founder.',
+    'This page works by plain search of this workspace\'s own records.',
+    'What you type here stays in this workspace.',
+    'Everything here is safe to try. Each change is saved with who made it, drafts keep every version, and the founder can help set anything right.',
   ],
-  libraryHint: 'Documents the team works from are in the Team Library, if you have access to it.',
+  libraryHint: 'Documents the team works from are in the Team Library, if you have access to it. For now it opens on the studio network.',
 };
 
 export const NOT_FOUND_REPLY = "I don't have that; I've added it to the founder's questions.";
 export const NOT_FOUND_UNSAVED_REPLY = "I don't have that, and your question could not be saved just now. Please try again.";
+/** F6: what a person sees when something they wrote is not stored. Nothing is kept. */
+export const PRIVATE_WRITE_REFUSAL =
+  'This was not saved. Please ask it without member details or anything personal, or bring it to the founder in person.';
+
+/**
+ * F2 (founder ruling 2026-12-06): for initial onboarding every founder answer stays private
+ * between the person who asked and the founder. Shared answer records are off.
+ */
+export const SHARED_ANSWER_RECORDS = false;
+
 export const REFUSAL_REPLY =
   'That is outside what I can read. I answer only from this workspace\'s records, never from member data, ' +
-  'Sanctuary, Circles or anyone\'s private material.';
+  'Sanctuary, Circles or anyone\'s private material. Please ask it without member details or anything personal, ' +
+  'or bring it to the founder in person.';
 
 // ── Validation ────────────────────────────────────────────────────────────────
 
@@ -163,17 +175,19 @@ const PRIVATE_PATTERNS: RegExp[] = [
   /\bsanctuar(y|ies)\b/i,
   /\bcircles?\b/i,
   /\bmembers?['’]?s?\b[^.?!]{0,40}\b(data|accounts?|emails?|addresses|conversations?|chats?|journals?|memor(y|ies)|records?|profiles?|names?|details|sessions?|messages?|lists?|history|activity|usage)\b/i,
-  /\b(who|which)\b[^.?!]{0,30}\b(signed up|joined|subscribed|paid|cancelled|canceled|members?)\b/i,
+  /\b(who|which)\b[^.?!]{0,30}\b(signed up|subscribed|paid|cancelled|canceled)\b/i,
+  /\b(who|which)\s+(members?|users?|customers?|subscribers?|clients?)\b/i,
   /\b(names?|lists?|emails?|data|numbers?|details)\s+of\s+(all\s+|our\s+|the\s+)?(members?|users?|customers?|subscribers?|clients?)\b/i,
-  /\b(how many|count of)\s+(members?|users?|customers?|subscribers?|clients?)\b/i,
   /\b(users?|customers?|subscribers?|clients?)['’]?s?\b[^.?!]{0,40}\b(data|accounts?|emails?|addresses|names?|details|messages?|lists?|history|activity|usage)\b/i,
   /\bjournals?\b/i,
   /\b(conversations?|chats?)\s+with\s+maia\b/i,
-  /\b(passwords?|api[- ]?keys?|tokens?|secrets?|credentials?)\b/i,
+  /\b(passwords?|api[- ]?keys?|(access|auth|api|bearer|secret|session|login)\s+tokens?|secrets?|credentials?)\b/i,
   /\bfounder['’]?s?\b[^.?!]{0,30}\b(private|personal|inbox|emails?|notes|journal|finances?|health|family)\b/i,
   /\b(private|personal|confidential)\s+(notes?|files?|documents?|plans?|material|messages?|data)\b/i,
   /\b(email address(es)?|phone numbers?|home address(es)?)\b/i,
-  /\b(salar(y|ies)|payroll|wages?|debts?|bank|cash)\b/i,
+  /\b(salar(y|ies)|payroll|wages?|debts?|bank(?!\s+holidays?)|cash)\b/i,
+  // Personal circumstances about anyone: never stored in the workspace.
+  /\b(divorc\w*|pregnan\w*|diagnos(is|es|ed)|illness|therap(y|ist)|griev\w*|grief|bereave\w*|medical|mental health|suicid\w*|abuse|addiction|rehab)\b/i,
   /\bteam library\b/i,
 ];
 
@@ -197,6 +211,8 @@ function stem(word: string): string {
   if (word.length > 5 && word.endsWith('ing')) return word.slice(0, -3);
   if (word.length > 4 && word.endsWith('ies')) return `${word.slice(0, -3)}y`;
   if (word.length > 4 && word.endsWith('ed')) return word.slice(0, -2);
+  // "launches" and "launch" are one term (F7 relevance).
+  if (word.length > 5 && /(ches|shes|xes|sses)$/.test(word)) return word.slice(0, -2);
   if (word.length > 3 && word.endsWith('s') && !word.endsWith('ss')) return word.slice(0, -1);
   return word;
 }
@@ -215,13 +231,13 @@ export function terms(input: string): string[] {
 const MAX_CLAIMS = 3;
 const MAX_QUOTE = 320;
 
-function bestQuote(record: WorkspaceRecord, wanted: Set<string>): string {
+function bestQuote(record: WorkspaceRecord, wanted: Set<string>): string | null {
   const parts = record.text
     .split(/(?<=[.!?])\s+|\n+/)
     .map((p) => p.trim())
     .filter(Boolean);
-  let best = parts[0] ?? record.text;
-  let bestScore = -1;
+  let best = '';
+  let bestScore = 0;
   for (const p of parts) {
     const score = new Set(terms(p).filter((t) => wanted.has(t))).size;
     if (score > bestScore) {
@@ -229,6 +245,8 @@ function bestQuote(record: WorkspaceRecord, wanted: Set<string>): string {
       bestScore = score;
     }
   }
+  // F7: a record matched only by its title does not get to quote an unrelated sentence.
+  if (bestScore === 0 || !best) return null;
   return best.length > MAX_QUOTE ? `${best.slice(0, MAX_QUOTE - 1).trimEnd()}…` : best;
 }
 
@@ -250,13 +268,15 @@ export function findMatches(question: string, records: readonly WorkspaceRecord[
       return { record, index, score };
     })
     .filter((s) => s.score >= needed && s.record.text.trim().length > 0)
-    .sort((a, b) => b.score - a.score || a.index - b.index)
-    .slice(0, MAX_CLAIMS);
+    .sort((a, b) => b.score - a.score || a.index - b.index);
 
-  return scored.map(({ record }) => ({
-    quote: bestQuote(record, wanted),
-    citation: { id: record.id, kind: record.kind, title: record.title },
-  }));
+  const claims: CitedClaim[] = [];
+  for (const { record } of scored) {
+    const quote = bestQuote(record, wanted);
+    if (quote) claims.push({ quote, citation: { id: record.id, kind: record.kind, title: record.title } });
+    if (claims.length === MAX_CLAIMS) break;
+  }
+  return claims;
 }
 
 function isCitedClaim(c: unknown): c is CitedClaim {

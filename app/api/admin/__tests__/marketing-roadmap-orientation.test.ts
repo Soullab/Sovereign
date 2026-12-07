@@ -41,7 +41,7 @@ jest.mock('@/lib/marketing/teamOrientationState', () => ({
 import { GET, POST } from '../marketing-roadmap/orientation/route';
 import * as routeModule from '../marketing-roadmap/orientation/route';
 import { MARKETING_WORKSPACE_ROLES } from '@/lib/admin/marketingWorkspaceRoles';
-import { NOT_FOUND_REPLY, REFUSAL_REPLY } from '@/lib/marketing/teamOrientation';
+import { NOT_FOUND_REPLY, PRIVATE_WRITE_REFUSAL, REFUSAL_REPLY } from '@/lib/marketing/teamOrientation';
 
 const URL_ = 'http://localhost/api/admin/marketing-roadmap/orientation';
 const getReq = () => new NextRequest(URL_);
@@ -62,7 +62,7 @@ const RECORDS = [
 const WRITES = {
   where: { action: 'where', lines: ['One line'], expectedVersion: null },
   invite: { action: 'invite', addressedTo: PERSON, title: 'Try the example', steps: ['Open it'], estimate: 'About 10 minutes' },
-  answer: { action: 'answer', id: ID, answer: 'Here it is.', saveAsRecord: true, expectedVersion: 'v1' },
+  answer: { action: 'answer', id: ID, answer: 'Here it is.', saveAsRecord: false, expectedVersion: 'v1' },
 };
 
 beforeEach(() => {
@@ -126,7 +126,7 @@ describe('only the founder writes O2, offers O3 and answers O5', () => {
     s.answerQuestion.mockResolvedValue({ ok: true, value: { id: ID } });
     for (const body of Object.values(WRITES)) expect((await POST(postReq(body))).status).toBe(200);
     expect(s.saveWhere).toHaveBeenCalledWith(['One line'], null, { memberId: 'member-f', role: 'founder' });
-    expect(s.answerQuestion).toHaveBeenCalledWith(ID, 'Here it is.', true, 'v1', { memberId: 'member-f', role: 'founder' });
+    expect(s.answerQuestion).toHaveBeenCalledWith(ID, 'Here it is.', false, 'v1', { memberId: 'member-f', role: 'founder' });
   });
 
   it('a stale O2 version is a conflict', async () => {
@@ -252,5 +252,53 @@ describe('reading', () => {
   it('is not cached', async () => {
     mockCheck.mockResolvedValue(SUPPORT);
     expect((await GET(getReq())).headers.get('cache-control')).toBe('no-store');
+  });
+});
+
+describe('F6 · one privacy screen on everything written (founder ruling 2026-12-06)', () => {
+  const PRIVATE = [
+    'What are members writing in Sanctuary?',
+    'Fictional Member X told me about her divorce, should we feature her story?',
+    "Can you send me the members' email addresses?",
+  ];
+
+  it.each(PRIVATE)('a question to the founder is refused and stored nowhere: %s', async (text) => {
+    mockCheck.mockResolvedValue(SUPPORT);
+    for (const body of [{ action: 'question', text }, { action: 'question', text, invitationId: ID }]) {
+      const res = await POST(postReq(body));
+      expect(res.status).toBe(422);
+      expect(((await res.json()) as { error: string }).error).toBe(PRIVATE_WRITE_REFUSAL);
+    }
+    noStateTouched();
+  });
+
+  it('an invitation note is refused and stored nowhere when it carries private material', async () => {
+    mockCheck.mockResolvedValue(SUPPORT);
+    const res = await POST(postReq({ action: 'respond', id: ID, response: 'reshaped', note: 'Only if I can see the member list with their emails', expectedVersion: 'v1' }));
+    expect(res.status).toBe(422);
+    noStateTouched();
+  });
+
+  it('an ordinary question to the founder is stored', async () => {
+    mockCheck.mockResolvedValue(SUPPORT);
+    const res = await POST(postReq({ action: 'question', text: 'How many members do we hope to welcome by March?' }));
+    expect(res.status).toBe(200);
+    expect(s.createQuestion).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('F2 · founder answers stay private for initial onboarding', () => {
+  it('refuses to keep an answer as a shared record, and saves nothing', async () => {
+    mockCheck.mockResolvedValue(FOUNDER);
+    const res = await POST(postReq({ ...WRITES.answer, saveAsRecord: true }));
+    expect(res.status).toBe(409);
+    expect(s.answerQuestion).not.toHaveBeenCalled();
+  });
+
+  it('saves a private answer', async () => {
+    mockCheck.mockResolvedValue(FOUNDER);
+    s.answerQuestion.mockResolvedValue({ ok: true, value: { id: ID } });
+    expect((await POST(postReq(WRITES.answer))).status).toBe(200);
+    expect(s.answerQuestion.mock.calls[0][2]).toBe(false);
   });
 });

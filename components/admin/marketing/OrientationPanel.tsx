@@ -69,7 +69,13 @@ export default function OrientationPanel() {
     try {
       const res = await adminFetch(API, { cache: 'no-store' });
       if (res.status === 401 || res.status === 403) {
-        setLoadError('Sign in with your own account to see orientation for this workspace.');
+        // The edge answers 403 in plain text; the application answers in JSON.
+        const fromEdge = !(res.headers.get('content-type') ?? '').includes('application/json');
+        setLoadError(
+          fromEdge
+            ? 'This part opens on the studio network for now.'
+            : 'Sign in with your own account to see orientation for this workspace.',
+        );
         return;
       }
       if (!res.ok) throw new Error(String(res.status));
@@ -349,10 +355,13 @@ function Ask({ onQueued }: { onQueued: () => Promise<void> }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
 
+  const [asked, setAsked] = useState('');
+
   const ask = async () => {
     setBusy(true);
     setMessage('');
     setAnswer(null);
+    setAsked(question);
     const r = await post({ action: 'ask', question });
     setBusy(false);
     if (!r.ok) {
@@ -367,7 +376,7 @@ function Ask({ onQueued }: { onQueued: () => Promise<void> }) {
   return (
     <section className={box}>
       <h3 className="mb-1 font-semibold">Ask about this work</h3>
-      <p className="mb-3 text-xs text-white/45">Answers come only from what is written in this workspace, each with where it came from. Nothing is guessed.</p>
+      <p className="mb-3 text-xs text-white/45">Searches what is written in this workspace and shows the exact words it found, each with where it came from.</p>
       <form className="flex flex-col gap-2 sm:flex-row" onSubmit={(e) => { e.preventDefault(); if (question.trim()) void ask(); }}>
         <input value={question} onChange={(e) => setQuestion(e.target.value)} className={field} placeholder="e.g. What is phase one about?" />
         <button type="submit" disabled={busy || !question.trim()} className={primary}>{busy ? 'Looking…' : 'Ask'}</button>
@@ -375,17 +384,43 @@ function Ask({ onQueued }: { onQueued: () => Promise<void> }) {
       {message && <p className="mt-2 text-xs text-rose-200">{message}</p>}
       {answer?.kind === 'cited' && (
         <div className="mt-4 space-y-3">
-          <p className="text-xs text-white/45">Here is what the workspace says:</p>
+          <p className="text-xs text-white/45">Found in the workspace. Check that it fits your question.</p>
           {answer.claims.map((c) => (
             <blockquote key={c.citation.id} className="border-l-2 border-teal-400/40 pl-3">
               <p className="text-sm text-white/80">{c.quote}</p>
               <cite className="mt-1 block text-xs not-italic text-teal-200/70">From {KIND_LABEL[c.citation.kind] ?? c.citation.kind} · {c.citation.title}</cite>
             </blockquote>
           ))}
+          <SendToFounder question={asked} onSent={onQueued} />
         </div>
       )}
       {answer && answer.kind !== 'cited' && <p className="mt-4 text-sm text-white/75">{answer.message}</p>}
     </section>
+  );
+}
+
+/** F7: under every search result, the question can still go to the founder. */
+function SendToFounder({ question, onSent }: { question: string; onSent: () => Promise<void> }) {
+  const [state, setState] = useState<'idle' | 'busy' | 'sent'>('idle');
+  const [message, setMessage] = useState('');
+  if (state === 'sent') return <p className="text-xs text-teal-200/80">Your question is with the founder. The answer will appear under "Questions for the founder".</p>;
+  const send = async () => {
+    setState('busy');
+    setMessage('');
+    const r = await post({ action: 'question', text: question });
+    if (r.ok) {
+      setState('sent');
+      await onSent();
+      return;
+    }
+    setState('idle');
+    setMessage(String(r.body.error ?? 'Your question could not be sent just now.'));
+  };
+  return (
+    <div className="pt-1">
+      <button type="button" disabled={state === 'busy'} onClick={() => void send()} className={btn}>Not what you needed? Send it to the founder</button>
+      {message && <p className="mt-2 text-xs text-rose-200">{message}</p>}
+    </div>
   );
 }
 
@@ -413,7 +448,7 @@ function QuestionsForFounder({ questions, isFounder, onChanged }: { questions: Q
     <section className={box}>
       <h3 className="mb-1 font-semibold">Questions for the founder</h3>
       <p className="mb-3 text-xs text-white/45">
-        {isFounder ? 'Questions from the team. Answer in your own time; an answer can be kept as a record so the workspace can answer it next time.' : 'Your questions, with the founder\'s answers in place when they come.'}
+        {isFounder ? 'Questions from the team. Answer in your own time; each answer is seen only by the person who asked.' : 'Your questions, with the founder\'s answers in place when they come.'}
       </p>
       {questions.length === 0 ? (
         <p className="text-sm text-white/50">No questions here yet.</p>
@@ -433,7 +468,6 @@ function QuestionsForFounder({ questions, isFounder, onChanged }: { questions: Q
 
 function QuestionCard({ q, isFounder, onChanged }: { q: Question; isFounder: boolean; onChanged: () => Promise<void> }) {
   const [answer, setAnswer] = useState(q.answer ?? '');
-  const [keep, setKeep] = useState(q.savedAsRecord);
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
@@ -441,7 +475,7 @@ function QuestionCard({ q, isFounder, onChanged }: { q: Question; isFounder: boo
   const save = async () => {
     setBusy(true);
     setMessage('');
-    const r = await post({ action: 'answer', id: q.id, answer, saveAsRecord: keep, expectedVersion: q.version });
+    const r = await post({ action: 'answer', id: q.id, answer, saveAsRecord: false, expectedVersion: q.version });
     setBusy(false);
     if (r.ok) {
       setEditing(false);
@@ -466,17 +500,14 @@ function QuestionCard({ q, isFounder, onChanged }: { q: Question; isFounder: boo
       )}
       {!q.answer && !isFounder && <p className="mt-2 text-xs text-white/45">With the founder.</p>}
       {isFounder && !editing && (
-        <button type="button" className={`${btn} mt-3`} onClick={() => { setEditing(true); setAnswer(q.answer ?? ''); setKeep(q.savedAsRecord); }}>
+        <button type="button" className={`${btn} mt-3`} onClick={() => { setEditing(true); setAnswer(q.answer ?? ''); }}>
           {q.answer ? 'Change answer' : 'Answer'}
         </button>
       )}
       {isFounder && editing && (
         <form className="mt-3 space-y-2" onSubmit={(e) => { e.preventDefault(); void save(); }}>
           <textarea rows={3} value={answer} onChange={(e) => setAnswer(e.target.value)} className={field} />
-          <label className="flex items-center gap-2 text-xs text-white/60">
-            <input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} />
-            Keep as a workspace record, so &quot;Ask about this work&quot; can answer it next time
-          </label>
+          <p className="text-xs text-white/50">Your answer is seen only by the person who asked.</p>
           <div className="flex gap-2">
             <button type="submit" disabled={busy || !answer.trim()} className={primary}>Save answer</button>
             <button type="button" disabled={busy} className={btn} onClick={() => setEditing(false)}>Cancel</button>

@@ -6,7 +6,9 @@ import {
   ORIENTATION_STANDING,
   WELCOME,
   NOT_FOUND_UNSAVED_REPLY,
+  PRIVATE_WRITE_REFUSAL,
   REFUSAL_REPLY,
+  SHARED_ANSWER_RECORDS,
   isPrivateQuestion,
   answerFromRecords,
   isPersonResponse,
@@ -158,6 +160,8 @@ export async function POST(req: NextRequest) {
         const note = parseNote(b.note);
         if (note === null) return bad(`note must be text, at most ${ORIENTATION_LIMITS.responseNote} characters.`);
         if (b.response === 'reshaped' && !note) return bad('Say how you would reshape it.');
+        // F6: one screen for everything written into the workspace. Nothing is stored on a refusal.
+        if (note && isPrivateQuestion(note)) return bad(PRIVATE_WRITE_REFUSAL, 422);
         if (!expectedVersion) return bad('expectedVersion must be the version you last saw.');
         return written(await respondToInvitation(id, b.response, note, expectedVersion, actor), 'invitation');
       }
@@ -165,6 +169,8 @@ export async function POST(req: NextRequest) {
       case 'question': {
         const text = parseQuestion(b.text);
         if (!text) return bad(`A question needs text, at most ${ORIENTATION_LIMITS.question} characters.`);
+        // F6: questions to the founder pass the same screen as O4, from every origin.
+        if (isPrivateQuestion(text)) return bad(PRIVATE_WRITE_REFUSAL, 422);
         if (b.invitationId !== undefined && b.invitationId !== null) {
           if (typeof b.invitationId !== 'string' || !UUID.test(b.invitationId)) return bad('invitationId must be an invitation id.');
           return written(await createQuestion(text, 'invitation', actor, b.invitationId), 'question');
@@ -193,6 +199,8 @@ export async function POST(req: NextRequest) {
         const answer = parseAnswer(b.answer);
         if (!answer) return bad(`An answer needs text, at most ${ORIENTATION_LIMITS.answer} characters.`);
         if (typeof b.saveAsRecord !== 'boolean') return bad('saveAsRecord must be true or false.');
+        // F2: shared answer records are off for initial onboarding; every answer stays private.
+        if (b.saveAsRecord && !SHARED_ANSWER_RECORDS) return bad('Answers stay private between you and the person who asked, for now.', 409);
         if (!expectedVersion) return bad('expectedVersion must be the version you last saw.');
         return written(await answerQuestion(id, answer, b.saveAsRecord, expectedVersion, actor), 'question');
       }
