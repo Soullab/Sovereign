@@ -100,7 +100,7 @@ function systemPrompt() {
     '',
     'The real work is done by JARVIS in Claude Code, which has every model, worker and skill. Do not give Kelly homework: if something can be looked at, checked or drafted, offer a brief for it instead of telling Kelly how to do it. Ask Kelly only for experience only Kelly can have (a look on their own phone or account) and for decisions.',
     'The <project_standing> block may include the shared work-in-progress list and the decisions Kelly has made. Use them, and do not say work is done unless the list says done.',
-    'decision: when Kelly clearly decides something in this turn, state it in one plain sentence. It is kept as not yet recorded until Kelly approves posting it to the project record, and you should say so briefly. Otherwise set decision to null.',
+    'decision: when Kelly clearly decides something in this turn, state it in one plain sentence. It is shown to Kelly with a "Record this" button and is written down only if Kelly clicks it; even then it is not yet in the project record. Otherwise set decision to null.',
     '',
     'A spoken or typed "yes", "go", "do it" or "approved" never approves or starts anything. If Kelly says yes to work, prepare or keep the brief and say to click "Open in Claude Code" when ready.',
     'You cannot stop or start anything yourself; the Stop button and the word "stop" are handled by the app.',
@@ -194,7 +194,9 @@ function briefMarkdown(brief) {
 // MAIN composes it from the item as it stands in the shared list; Kelly reads
 // it in Claude Code and presses Send there (V-1).
 function resolveMarkdown(itemText) {
-  const item = clip(itemText, 400);
+  // The item exactly as it stands in the list (control characters aside), so
+  // the session in Claude Code can find and claim that same line.
+  const item = String(itemText ?? '').replace(/[\u0000-\u001f\u007f\u2028\u2029]/g, ' ').trim().slice(0, 2000);
   return [
     'JARVIS, please resolve this item from the work list for me.',
     '',
@@ -208,6 +210,14 @@ function resolveMarkdown(itemText) {
   ].join('\n');
 }
 
+// Which work-list items Resolve may hand over: ready, needs you, or unmarked.
+function isResolvable(itemText) {
+  const m = /^\[([^\]]*)\]/.exec(String(itemText ?? '').trim());
+  if (!m) return true;
+  const state = m[1].trim().toLowerCase().replace(/\s+/g, ' ');
+  return state === 'ready' || state === 'needs you';
+}
+
 // "Stop" is honoured whether it was spoken or typed (V-2: voice may always stop).
 const STOP_PHRASES = new Set(['stop', 'stop it', 'stop talking', 'stop speaking', 'jarvis stop', 'stop jarvis', 'be quiet', 'quiet', 'shush', 'enough', 'cancel', 'never mind', 'nevermind']);
 function isStopUtterance(text) {
@@ -217,5 +227,5 @@ function isStopUtterance(text) {
 
 module.exports = {
   P4_TIERS, REPLY_SCHEMA, BRIEF_SCHEMA, STANDING_EXCLUSIONS,
-  systemPrompt, validateReply, validateBrief, speechText, briefMarkdown, resolveMarkdown, isStopUtterance,
+  systemPrompt, validateReply, validateBrief, speechText, briefMarkdown, resolveMarkdown, isResolvable, isStopUtterance,
 };

@@ -57,14 +57,12 @@
     // Resolve hands one item to JARVIS in Claude Code (founder, 2026-12-06).
     // Running and done items have nothing to resolve.
     const item = (it) => {
-      const m = /^\[([a-z ]{2,20})\]\s*(.*)$/i.exec(it.text);
-      const state = m ? m[1].toLowerCase().replace(/\s+/g, '-') : '';
+      const m = /^\[([^\]]{1,30})\]\s*(.*)$/.exec(it.text);
+      const state = m ? m[1].trim().toLowerCase().replace(/[^a-z]+/g, '-') : '';
       const label = m ? `<span class="workState ${esc(state)}">${esc(m[1])}</span> ${esc(m[2])}` : esc(it.text);
-      // Only work that has not started can be resolved. Each later stage is
-      // named exactly (founder review, 2026-12-06): in review is not merged,
-      // merged is not live, live is not accepted.
-      const STARTED = ['running', 'in-review', 'merged', 'live', 'accepted', 'done'];
-      const canResolve = it.id && !STARTED.includes(state);
+      // Only work not yet started can be resolved: ready, needs you, or no
+      // state. MAIN applies the same rule (review of #2595).
+      const canResolve = Boolean(it.id && it.resolvable === true);
       const action = !canResolve ? ''
         : T.resolved.has(it.id)
           ? '<span class="workSent">Opened in Claude Code: press Send there</span>'
@@ -87,7 +85,15 @@
     const opts = r.options.length
       ? `<div class="talkOptions">${r.options.map((o, i) => `<button class="btn ${i === 0 ? 'primary' : ''}" data-talk="choose" data-label="${esc(o.label)}" title="${esc(o.detail)}" ${T.busy ? 'disabled' : ''}>${esc(o.label)}</button>`).join('')}</div>`
       : '';
-    const decision = r.decision ? `<div class="rowMeta">Noted as your decision, not yet recorded: ${esc(r.decision)}</div>` : '';
+    // A decision is only written down when Kelly clicks "Record this"
+    // (founder decision 2026-12-06: "Yes, click to record").
+    const decision = r.decision && t.decision_id
+      ? `<div class="talkDecision"><span class="talkLabel">Decision heard</span> ${esc(r.decision)}
+          ${t.recorded
+            ? '<div class="rowMeta">Written down on this Mac. Not yet in the project record.</div>'
+            : `<div class="actions"><button class="btn subtle" data-talk="record" data-decision="${esc(t.decision_id)}" ${T.busy ? 'disabled' : ''}>Record this</button></div>`}
+        </div>`
+      : '';
     const brief = r.brief && t.brief_id && showBrief
       ? `<div class="talkBrief"><b>Ready for Claude Code: ${esc(r.brief.title)}</b>
           <div>${esc(r.brief.objective)}</div>
@@ -162,7 +168,9 @@
     try {
       const w = await api.talk('work');
       if (w && Array.isArray(w.now) && Array.isArray(w.decisions)) {
-        const items = Array.isArray(w.items) ? w.items.filter((it) => it && typeof it.id === 'string' && typeof it.text === 'string') : [];
+        const items = Array.isArray(w.items)
+          ? w.items.filter((it) => it && typeof it.id === 'string' && typeof it.text === 'string').map((it) => ({ id: it.id, text: it.text, resolvable: it.resolvable === true }))
+          : [];
         const st = w.status && typeof w.status === 'object' ? w.status : {};
         const ok = (v) => (['ok', 'missing', 'unreadable'].includes(v) ? v : 'unreadable');
         T.work = { now: w.now.map(String), decisions: w.decisions.map(String), items, status: { now: ok(st.now), decisions: ok(st.decisions) } };
@@ -336,6 +344,14 @@
       const ta = document.getElementById('talkTyped');
       const text = ta ? ta.value : T.typed;
       T.typed = ''; await ask(text, false); return;
+    }
+    if (act === 'record') {
+      // Kelly's click is the only thing that writes a decision down.
+      b.disabled = true;
+      let r;
+      try { r = await api.talk('record-decision', { decision_id: b.dataset.decision }); } catch { r = { ok: false }; }
+      if (!r?.ok) T.error = r?.reason || 'That decision could not be written down.';
+      await loadConversation(); await loadWork(); render(); return;
     }
     if (act === 'resolve') {
       // One click hands the item to JARVIS in Claude Code; Kelly presses Send there (V-1).

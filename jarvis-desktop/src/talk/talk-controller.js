@@ -18,6 +18,7 @@
 
 const { createTalkGate } = require('./talk-gate.js');
 const SHAPE = require('./reply-shape.js');
+const { forPrompt } = require('./shared-work.js');
 
 const MAX_TEXT = 2000;
 const MAX_BRIEFS = 20;
@@ -42,7 +43,8 @@ function createTalkController(deps) {
   let note = null;             // a plain-language note about the last voice attempt
   const briefs = new Map();    // brief_id -> brief (main-composed)
   let briefSeq = 0;
-  let epoch = 0;               // bumped by Start over; a reply begun before it is dropped
+  let epoch = 0;
+  let decisionSeq = 0;               // bumped by Start over; a reply begun before it is dropped
 
   // ---- the conversation survives closing the app (2026-12-06, R3) ----------
   // Everything loaded is re-validated, so an edited file cannot add an action.
@@ -88,8 +90,16 @@ function createTalkController(deps) {
       } else if (t.who === 'jarvis' && t.reply) {
         let reply;
         try { reply = SHAPE.validateReply(t.reply); } catch { continue; }
-        const briefId = typeof t.brief_id === 'string' && briefs.has(t.brief_id) ? t.brief_id : null;
-        turns.push({ who: 'jarvis', reply, brief_id: briefId, opened: Boolean(t.opened) && Boolean(briefId) });
+        // A card is only kept if the brief it opens is the brief it shows.
+        const briefId = typeof t.brief_id === 'string' && briefs.has(t.brief_id) && reply.brief
+          && sameBrief(briefs.get(t.brief_id), reply.brief) ? t.brief_id : null;
+        const decisionId = reply.decision && typeof t.decision_id === 'string' && /^d\d+-[a-z0-9]+$/.test(t.decision_id) ? t.decision_id : null;
+        turns.push({
+          who: 'jarvis', reply, brief_id: briefId, opened: Boolean(t.opened) && Boolean(briefId),
+          decision_id: decisionId,
+          decision_words: decisionId && typeof t.decision_words === 'string' ? t.decision_words.slice(0, MAX_TEXT) : '',
+          recorded: Boolean(decisionId && t.recorded),
+        });
       } else if (t.who === 'jarvis' && typeof t.text === 'string') {
         turns.push({ who: 'jarvis', text: t.text.slice(0, 600) });
       }
@@ -172,12 +182,17 @@ function createTalkController(deps) {
     return publish();
   }
 
+  function sameBrief(a, b) {
+    return JSON.stringify(SHAPE.validateBrief(a)) === JSON.stringify(SHAPE.validateBrief(b));
+  }
+
   function rememberBrief(brief) {
     if (!brief) return null;
     // The same work drafted again keeps its one card (founder, 2026-12-06:
-    // "organize this better").
+    // "organize this better"), but only if every part of it is the same, so
+    // the card shown is always the brief opened (review of #2595).
     for (const [id, b] of briefs) {
-      if (b.title === brief.title && b.objective === brief.objective) return id;
+      if (sameBrief(b, brief)) return id;
     }
     const id = `b${++briefSeq}-${Date.now().toString(36)}`;
     briefs.set(id, brief);
@@ -246,17 +261,43 @@ function createTalkController(deps) {
     const reply = result.reply;
     history = [...history, { role: 'user', content: `Kelly says: ${text}` }, { role: 'assistant', content: JSON.stringify(reply) }].slice(-MAX_HISTORY);
     const briefId = rememberBrief(reply.brief);
-    if (reply.decision && shared) {
-      try { shared.appendDecision(reply.decision); } catch { note = 'That decision could not be written down on this Mac.'; }
-    }
-    addTurn({ who: 'jarvis', reply, brief_id: briefId, opened: false });
-    persist();
     const willSpeak = began.generation === gate.generation;
+    // A decision is only offered, with "Record this"; nothing is written down
+    // until Kelly clicks (founder decision 2026-12-06: "Yes, click to record").
+    // Nothing is offered for a reply that arrived after Stop.
+    const decisionId = reply.decision && willSpeak ? `d${++decisionSeq}-${Date.now().toString(36)}` : null;
+    addTurn({
+      who: 'jarvis', reply, brief_id: briefId, opened: false,
+      decision_id: decisionId, decision_words: decisionId ? text : '', recorded: false,
+    });
+    persist();
     if (willSpeak) speak(reply, began.generation).catch(() => { note = 'George\'s voice failed for this reply.'; publish(); });
     return { ok: true, reply, brief_id: briefId, spoken: willSpeak ? 'starting' : 'stopped' };
   }
 
-  // The shared list and decisions, added to the standing as data.
+  // "Record this": Kelly's click is the only thing that writes a decision down.
+  // The renderer names a decision id MAIN issued; MAIN finds the reply it came
+  // with and writes that, with Kelly's own words from that turn.
+  function recordDecision(req) {
+    const id = req && typeof req === 'object' ? req.decision_id : null;
+    if (typeof id !== 'string' || !/^d\d+-[a-z0-9]+$/.test(id)) return { ok: false, reason: 'That decision is no longer available.' };
+    const turn = turns.find((t) => t.decision_id === id && t.reply && t.reply.decision);
+    if (!turn) return { ok: false, reason: 'That decision is no longer available.' };
+    if (turn.recorded) return { ok: true, already: true };
+    if (!shared) return { ok: false, reason: 'There is nowhere to write it down on this Mac.' };
+    let r;
+    try { r = shared.appendDecision(turn.reply.decision, turn.decision_words); } catch {
+      return { ok: false, reason: 'That decision could not be written down on this Mac.' };
+    }
+    if (!r) return { ok: false, reason: 'That decision is empty.' };
+    turns = turns.map((t) => (t.decision_id === id ? { ...t, recorded: true } : t));
+    persist();
+    return { ok: true, duplicate: r.duplicate };
+  }
+
+  // The shared list and decisions, added to the standing as data. Every line
+  // is cleaned and its angle brackets neutralised, so nothing in the list can
+  // close the standing block or pose as Kelly (review of #2595).
   function withSharedWork(standing) {
     if (!shared) return standing;
     let w;
@@ -265,7 +306,7 @@ function createTalkController(deps) {
     const say = (status, list, empty) => {
       if (status === 'unreadable') return '(COULD NOT BE READ just now. Say plainly that you cannot see it; never say nothing is happening.)';
       if (status === 'missing') return '(no list kept yet)';
-      return list.length ? list.map((x) => `- ${x}`).join('\n') : empty;
+      return list.length ? list.map((x) => `- ${forPrompt(x)}`).join('\n') : empty;
     };
     if (!w) w = { now: [], decisions: [], status: { now: 'unreadable', decisions: 'unreadable' } };
     parts.push(`Work in progress, kept by JARVIS in Claude Code:\n${say(w.status?.now, w.now, '(nothing listed)')}`);
@@ -276,7 +317,11 @@ function createTalkController(deps) {
   function work() {
     const unread = { now: [], decisions: [], items: [], status: { now: 'unreadable', decisions: 'unreadable' } };
     if (!shared) return unread;
-    try { return shared.read(); } catch { return unread; }
+    let w;
+    try { w = shared.read(); } catch { return unread; }
+    // The screen is told which items Resolve may hand over, decided here by
+    // the same rule resolveItem applies; the full text stays in MAIN.
+    return { ...w, items: w.items.map((it) => ({ id: it.id, text: it.text, resolvable: SHAPE.isResolvable(it.raw) })) };
   }
 
   function briefUrl(brief) {
@@ -304,11 +349,12 @@ function createTalkController(deps) {
     const id = req && typeof req === 'object' ? req.item_id : null;
     const item = shared ? shared.findItem(id) : null;
     if (!item) return { ok: false, reason: 'That item has changed or is no longer on the list.' };
-    // Work already claimed or further along is never handed over twice.
-    if (/^\[(running|in review|merged|live|accepted|done)\]/i.test(item.text)) {
-      return { ok: false, reason: 'That work has already started, so it was not handed over again.' };
+    // Only work not yet started can be handed over: ready, needs you, or no
+    // state at all. Anything else (running, in review, blocked, …) is refused.
+    if (!SHAPE.isResolvable(item.raw)) {
+      return { ok: false, reason: 'That work has already started or is not ready, so it was not handed over.' };
     }
-    const url = `${CLAUDE_CODE_NEW}?q=${encodeURIComponent(SHAPE.resolveMarkdown(item.text))}`;
+    const url = `${CLAUDE_CODE_NEW}?q=${encodeURIComponent(SHAPE.resolveMarkdown(item.raw))}`;
     await openExternal(url);
     return { ok: true };
   }
@@ -329,7 +375,7 @@ function createTalkController(deps) {
     if (child) { try { child.kill('SIGKILL'); } catch { /* ignore */ } }
   }
 
-  return { state, availability, listenBegin, listenEnd, listenCancel, ask, stop, openBrief, forget, conversation, work, resolveItem, shutdown, briefUrl, gate };
+  return { state, availability, listenBegin, listenEnd, listenCancel, ask, stop, openBrief, forget, conversation, work, resolveItem, recordDecision, shutdown, briefUrl, gate };
 }
 
 module.exports = { createTalkController, CLAUDE_CODE_NEW };

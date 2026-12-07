@@ -70,6 +70,7 @@ contextBridge.exposeInMainWorld('jarvis', {
     if (p.wav instanceof Uint8Array) req.wav = p.wav;
     if (typeof p.brief_id === 'string') req.brief_id = p.brief_id;
     if (typeof p.item_id === 'string') req.item_id = p.item_id;
+    if (typeof p.decision_id === 'string') req.decision_id = p.decision_id;
     if (p.heard === true) req.heard = true;
     return ipcRenderer.invoke('jarvis:talk', req);
   },

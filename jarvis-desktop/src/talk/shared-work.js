@@ -7,10 +7,19 @@
 //   decisions.md  decisions Kelly made in conversation, NOT YET RECORDED in
 //                 the owner record until posted with Kelly's yes
 //
-// Desktop only READS now.md, and only APPENDS one line at a time to
-// decisions.md. It never starts, changes or deletes work. The folder is 0700,
-// the files 0600, and a symlink in either place is refused. Nothing here
-// leaves the Mac except as context Claude thinks with.
+// Desktop only READS now.md. It APPENDS to decisions.md only when Kelly clicks
+// "Record this" (founder decision 2026-12-06: "Yes, click to record"). It never
+// starts, changes or deletes work.
+//
+// The files stay on this Mac, but their text is sent to Anthropic as context
+// each time JARVIS thinks, and an item's text goes into Claude Code when Kelly
+// clicks Resolve.
+//
+// Safety (review of #2595): the folder and files must belong to this user and
+// not be writable by others; symlinks, FIFOs and anything but a regular file
+// are refused before opening; control characters are removed; text bound for
+// the model has its angle brackets neutralised so it cannot close or forge the
+// standing block.
 
 const fs = require('node:fs');
 const crypto = require('node:crypto');
@@ -20,76 +29,107 @@ const os = require('node:os');
 const NOW = 'now.md';
 const DECISIONS = 'decisions.md';
 const MAX_READ = 64 * 1024;
+const MAX_ITEM = 2000;
+const MAX_SHOWN = 400;
 const MAX_DECISION = 400;
+const MAX_WORDS = 300;
 
 function defaultDir() {
   return path.join(os.homedir(), '.jarvis', 'work');
 }
 
+const myUid = typeof process.getuid === 'function' ? process.getuid() : null;
+function ownedAndPrivate(st) {
+  if (myUid !== null && st.uid !== myUid) return false;
+  return (st.mode & 0o022) === 0;   // nobody else may write to it
+}
+
+// Control characters (including a lone \r and Unicode line separators) become
+// spaces, so one item is always one line.
+function clean(s) {
+  return String(s ?? '').replace(/[\u0000-\u001f\u007f\u2028\u2029]/g, ' ').replace(/ {2,}/g, ' ').trim();
+}
+
+// For text that goes into the model's <project_standing> block.
+function forPrompt(s) {
+  return clean(s).replace(/</g, '‹').replace(/>/g, '›');
+}
+
 function createSharedWork(dir = defaultDir()) {
-  function dirOk() {
+  function dirState() {
     try {
       const st = fs.lstatSync(dir);
-      return st.isDirectory() && !st.isSymbolicLink();
-    } catch { return false; }
+      if (st.isSymbolicLink() || !st.isDirectory() || !ownedAndPrivate(st)) return 'unreadable';
+      return 'ok';
+    } catch (e) {
+      return e && e.code === 'ENOENT' ? 'missing' : 'unreadable';
+    }
   }
 
   function ensureDir() {
     fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-    if (!dirOk()) throw new Error('work folder refused');
     const st = fs.lstatSync(dir);
+    if (st.isSymbolicLink() || !st.isDirectory() || (myUid !== null && st.uid !== myUid)) throw new Error('work folder refused');
     if ((st.mode & 0o077) !== 0) fs.chmodSync(dir, 0o700);
+  }
+
+  // Open a regular file that belongs to this user, without following links or
+  // blocking on a FIFO. Returns { fd, st } or throws with a code.
+  function openRegular(file, flags) {
+    const pre = fs.lstatSync(file);
+    if (!pre.isFile() || !ownedAndPrivate(pre)) { const e = new Error('refused'); e.code = 'EREFUSED'; throw e; }
+    const fd = fs.openSync(file, flags | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
+    const st = fs.fstatSync(fd);
+    if (!st.isFile() || st.ino !== pre.ino || st.dev !== pre.dev) { fs.closeSync(fd); const e = new Error('refused'); e.code = 'EREFUSED'; throw e; }
+    return { fd, st };
   }
 
   // Returns { status, text }. "missing" means there is no list yet;
   // "unreadable" means one exists (or should) but could not be read. Neither
   // may ever be shown as an empty, calm list (founder review, 2026-12-06).
   function readText(name) {
+    const ds = dirState();
+    if (ds !== 'ok') return { status: ds, text: '' };
+    let opened;
     try {
-      const st = fs.lstatSync(dir);
-      if (st.isSymbolicLink() || !st.isDirectory()) return { status: 'unreadable', text: '' };
-    } catch (e) {
-      return { status: e && e.code === 'ENOENT' ? 'missing' : 'unreadable', text: '' };
-    }
-    const file = path.join(dir, name);
-    let fd;
-    try {
-      fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
-      const st = fs.fstatSync(fd);
-      if (!st.isFile()) return { status: 'unreadable', text: '' };
-      const len = Math.min(st.size, MAX_READ);
+      opened = openRegular(path.join(dir, name), fs.constants.O_RDONLY);
+      const len = Math.min(opened.st.size, MAX_READ);
       const buf = Buffer.alloc(len);
-      fs.readSync(fd, buf, 0, len, Math.max(0, st.size - len)); // the newest part if it is long
-      return { status: 'ok', text: buf.toString('utf8') };
+      const got = fs.readSync(opened.fd, buf, 0, len, 0);   // the top of the list, where active work is
+      let text = buf.subarray(0, got).toString('utf8');
+      if (opened.st.size > MAX_READ) text = text.slice(0, Math.max(0, text.lastIndexOf('\n')));   // never a cut-off line
+      return { status: 'ok', text };
     } catch (e) {
       return { status: e && e.code === 'ENOENT' ? 'missing' : 'unreadable', text: '' };
     } finally {
-      if (fd !== undefined) try { fs.closeSync(fd); } catch { /* ignore */ }
+      if (opened) try { fs.closeSync(opened.fd); } catch { /* ignore */ }
     }
   }
 
   // Lines that start with "- " are items; everything else (headings, blanks) is
-  // left out of the screen. Each item is plain text, never markup.
-  function items(text) {
-    return String(text || '').split(/\r?\n/)
+  // left out. Each item keeps its full text (raw) for Resolve, and a shorter
+  // plain version for the screen.
+  function rawItems(text) {
+    return String(text || '').split('\n')
       .map((l) => l.trim())
       .filter((l) => l.startsWith('- '))
-      .map((l) => l.slice(2).replace(/\*\*/g, '').slice(0, 400));
+      .map((l) => clean(l.slice(2)).slice(0, MAX_ITEM))
+      .filter(Boolean);
   }
+  const shown = (raw) => raw.replace(/\*\*/g, '').slice(0, MAX_SHOWN);
 
-  // A stable id for an item, from its own text. MAIN finds the item again by
-  // this id, so the renderer never sends item text back (founder, 2026-12-06:
-  // "a Resolve option with each issue").
+  // A stable id for an item, from its full text. MAIN finds the item again by
+  // this id, so the renderer never sends item text back.
   const idFor = (text) => `w${crypto.createHash('sha256').update(text).digest('hex').slice(0, 16)}`;
 
   function read() {
     const n = readText(NOW);
     const d = readText(DECISIONS);
-    const now = items(n.text).slice(-40);
+    const raws = rawItems(n.text).slice(0, 40);
     return {
-      now,
-      decisions: items(d.text).slice(-40),
-      items: now.map((text) => ({ id: idFor(text), text })),
+      now: raws.map(shown),
+      decisions: rawItems(d.text).slice(-40).map(shown),
+      items: raws.map((raw) => ({ id: idFor(raw), text: shown(raw), raw })),
       status: { now: n.status, decisions: d.status },
     };
   }
@@ -100,27 +140,43 @@ function createSharedWork(dir = defaultDir()) {
     return read().items.find((it) => it.id === id) || null;
   }
 
-  // One decision, one line, appended. Returns the line written, or null.
-  function appendDecision(text, date = new Date()) {
-    const t = String(text || '').replace(/\s+/g, ' ').replace(/\*\*/g, '').trim().slice(0, MAX_DECISION);
+  // One decision, one line, appended only on Kelly's click. Kelly's own words
+  // are kept with it where there are any. A decision already written down is
+  // not written twice. Returns { line, duplicate }.
+  function appendDecision(text, kellyWords, date = new Date()) {
+    const t = clean(text).replace(/\*\*/g, '').slice(0, MAX_DECISION);
     if (!t) return null;
+    const words = clean(kellyWords).replace(/\*\*/g, '').replace(/"/g, '”').slice(0, MAX_WORDS);
     ensureDir();
-    const day = date.toISOString().slice(0, 10);
-    const line = `- ${day} · ${t} (Kelly, said to JARVIS Desktop.) **NOT YET RECORDED.**\n`;
     const file = path.join(dir, DECISIONS);
-    const flags = fs.constants.O_WRONLY | fs.constants.O_APPEND | fs.constants.O_CREAT | fs.constants.O_NOFOLLOW;
-    const fd = fs.openSync(file, flags, 0o600);
+    const day = date.toISOString().slice(0, 10);
+    const who = words
+      ? `(Kelly: "${words}", recorded by Kelly's click in JARVIS Desktop.)`
+      : '(JARVIS\'s note of the decision, recorded by Kelly\'s click in JARVIS Desktop.)';
+    const line = `- ${day} · ${t} ${who} **NOT YET RECORDED.**`;
+    let fd;
     try {
-      if (!fs.fstatSync(fd).isFile()) throw new Error('decisions file refused');
+      try {
+        fd = openRegular(file, fs.constants.O_RDWR | fs.constants.O_APPEND).fd;
+      } catch (e) {
+        if (e.code !== 'ENOENT') throw e;
+        fd = fs.openSync(file, fs.constants.O_RDWR | fs.constants.O_APPEND | fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_NOFOLLOW, 0o600);
+      }
+      const st = fs.fstatSync(fd);
       fs.fchmodSync(fd, 0o600);
-      fs.writeSync(fd, line);
+      const existing = st.size > 0 ? Buffer.alloc(Math.min(st.size, MAX_READ)) : Buffer.alloc(0);
+      if (existing.length) fs.readSync(fd, existing, 0, existing.length, st.size - existing.length);
+      const before = existing.toString('utf8');
+      if (rawItems(before).some((l) => l.includes(` · ${t} (`))) return { line, duplicate: true };
+      const lead = st.size > 0 && !before.endsWith('\n') ? '\n' : '';
+      fs.writeSync(fd, `${lead}${line}\n`);
     } finally {
-      fs.closeSync(fd);
+      if (fd !== undefined) try { fs.closeSync(fd); } catch { /* ignore */ }
     }
-    return line.trim();
+    return { line, duplicate: false };
   }
 
   return { read, findItem, appendDecision, dir };
 }
 
-module.exports = { createSharedWork, defaultDir, NOW, DECISIONS };
+module.exports = { createSharedWork, defaultDir, forPrompt, clean, NOW, DECISIONS };
