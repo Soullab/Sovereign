@@ -2,6 +2,12 @@
 
 import { usePathname } from "next/navigation";
 
+/** Routes whose own chrome carries the maturity claim and whose bottom edge holds controls on phones. */
+export function betaBadgeYieldsOnPhone(pathname: string | null | undefined): boolean {
+  if (!pathname) return false;
+  return pathname === "/astrology/pro-preview" || pathname.startsWith("/astrology/pro-preview/");
+}
+
 /**
  * BetaBanner — platform-wide beta watermark.
  *
@@ -39,6 +45,11 @@ import { usePathname } from "next/navigation";
  *   the control. The landing nav renders its own equivalent beta chip inside
  *   the nav chrome (components/landing/LandingNav.tsx), keeping the honest
  *   beta claim visible; this component stands down on that route only.
+ * - Astrology Studio on phones applies the same yield rule: its bottom edge holds
+ *   real controls ("Open your chart", the Ask bar), and the bottom-centre badge
+ *   covered their words (founder phone walk, 2026-12-07). The studio header
+ *   carries its own maturity marker ("Private preview"), so on phones the badge
+ *   stands down there; md and up keep it in the top-right corner.
  * - Respects `env(safe-area-inset-top)` / `env(safe-area-inset-right)` so it
  *   clears the iOS notch in the PWA / Capacitor build.
  * - Persistent / non-dismissable by design: beta status is an honest claim about
@@ -57,7 +68,7 @@ export function BetaBanner() {
     return null;
   }
 
-  return (
+  const badge = (
     // On phones the top-right corner holds real controls (Room picker, House links), and a
     // floating badge there covered them (founder screenshots, 2026-11-05). Phones get it at
     // the bottom centre instead; wider screens keep the top-right corner.
@@ -75,4 +86,16 @@ export function BetaBanner() {
       </div>
     </div>
   );
+
+  // Astrology Studio on phones: hidden below md; `md:contents` leaves the badge exactly as
+  // elsewhere on wider screens.
+  if (betaBadgeYieldsOnPhone(pathname)) {
+    return (
+      <div className="hidden md:contents" data-beta-badge-phone-yield>
+        {badge}
+      </div>
+    );
+  }
+
+  return badge;
 }
