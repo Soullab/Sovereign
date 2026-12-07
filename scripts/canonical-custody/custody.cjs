@@ -71,7 +71,10 @@ async function main() {
   const repo = need('GITHUB_REPOSITORY', /^[\w.-]+\/[\w.-]+$/);
   const appModes = ['check', 'relay', 'sweep', 'admit'];
   const gh = G.client({ token: appModes.includes(mode) ? await appInstallationToken(repo, mode) : need('GH_TOKEN') });
-  const p = () => G.ports(gh, { repo, canonicalBranch: CANONICAL, appId: env('CUSTODY_APP_ID') || undefined });
+  // canonical-admit only: GITHUB_RUN_ID and the job's GITHUB_TOKEN (actions: read) read this
+  // run's canonical-admission approvals (founder interim gate). Absent → the gate fails closed.
+  const gateGh = mode === 'admit' && env('GATE_TOKEN') ? G.client({ token: env('GATE_TOKEN') }) : undefined;
+  const p = () => G.ports(gh, { repo, canonicalBranch: CANONICAL, appId: env('CUSTODY_APP_ID') || undefined, runId: mode === 'admit' ? env('GITHUB_RUN_ID') : undefined, gateGh });
 
   if (mode === 'check') {
     const r = await O.runCheck(p(), { prNumber: Number(need('PR_NUMBER', /^\d+$/)), headHint: env('HEAD_HINT') || undefined });

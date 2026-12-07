@@ -10,12 +10,18 @@
 //              canonical-custody environment; pull_request_target jobs bound to the canonical base.
 //   relay      canonical-custody-review-relay.yml: inert trigger, no checkout, no secrets.
 //   falsifier  canonical-custody-falsifiers.yml: runs PR code by design, so holds nothing.
+//
+// founder interim gate: a job in the canonical-admission environment is the founder's approval
+// and nothing else (no checkout, action, secret, expression or permission); only the workflow
+// that runs `custody.cjs admit` may use that environment, and its admitting job must need it.
 
 const BASE = 'clean-main-no-secrets';
 const PR_REF = /github\.event\.pull_request\.head\.(sha|ref)|github\.head_ref|refs\/pull\/|merge_commit_sha|github\.event\.workflow_run\.head_(sha|branch)/;
 const ENV_ASSIGN = /^\s+[A-Z][A-Z0-9_]*:\s*\$\{\{.*\}\}\s*$/;
 const BEFORE_REF = /\n?\s+ref:\s*\$\{\{ github\.event\.before \}\}\s*(\n|$)/;
 const EXPR_KEY_LINE = /^\s*(-\s+)?[A-Za-z_][A-Za-z0-9_-]*:\s*\$\{\{.*\}\}\s*$/;
+const GATE_ENV = /^\s{4}environment:\s*canonical-admission\s*$/m;
+const ADMITS = /custody\.cjs admit\b/;
 
 function lines(text) {
   return String(text).split(/\r?\n/);
@@ -114,14 +120,27 @@ function lintWorkflow(text, { role } = {}) {
     }
   });
 
-  for (const job of jobs(text)) {
+  const all = jobs(text);
+  const gateJobs = all.filter((j) => GATE_ENV.test(j.lines.join('\n'))).map((j) => j.name);
+  for (const job of all) {
     const body = job.lines.join('\n');
+    const isGate = gateJobs.includes(job.name);
+    if (!isGate && /canonical-admission/.test(body)) add('GATE_ENVIRONMENT_MISUSE', `job ${job.name}: canonical-admission only as the scalar \`environment: canonical-admission\` of the gate job`);
+    if (isGate) {
+      if (!ADMITS.test(text)) add('GATE_ENVIRONMENT_MISUSE', `job ${job.name}: only the canonical-admit workflow may use the canonical-admission environment`);
+      if (!/^\s{4}permissions:\s*\{\}\s*$/m.test(body)) add('GATE_JOB_NOT_INERT', `job ${job.name}: the gate job holds no permission (permissions: {})`);
+      if (/uses:|secrets\.|actions\/checkout|\$\{\{|^\s{4}(env|services|container):/m.test(body)) add('GATE_JOB_NOT_INERT', `job ${job.name}: the gate job uses no action, checkout, secret, expression, env, service or container`);
+    }
+    if (ADMITS.test(body)) {
+      const needs = job.lines.map((l) => /^\s{4}needs:\s*(.+)$/.exec(l)).filter(Boolean).flatMap((m) => m[1].split(/[\s,[\]]+/).filter(Boolean));
+      if (!needs.some((n) => gateJobs.includes(n))) add('GATE_NOT_REQUIRED', `job ${job.name}: the admitting job must need the canonical-admission gate job`);
+    }
     const hasEnv = /^\s{4}environment:\s*canonical-custody\s*$/m.test(body);
     if (/secrets\.CANONICAL_CUSTODY_/.test(body) && !hasEnv) add('SECRET_OUTSIDE_ENVIRONMENT', `job ${job.name}: custody App secrets outside the canonical-custody environment`);
     const ifLine = job.lines.find((l) => /^ {4}if:/.test(l)) || '';
     if (trig.includes('pull_request_target') && /pull_request_target/.test(ifLine) && !ifLine.includes(`github.event.pull_request.base.ref == '${BASE}'`)) add('BASE_CONDITION', `job ${job.name}: pull_request_target job must be bound to the ${BASE} base`);
     if (!ifLine && trig.length > 1) add('BASE_CONDITION', `job ${job.name}: route each job explicitly by event`);
-    if (hasEnv && !ifLine.includes(`github.ref == 'refs/heads/${BASE}'`)) add('REF_GUARD', `job ${job.name}: a canonical-custody environment job must be guarded by github.ref == refs/heads/${BASE} (defence in depth; the environment branch policy is the control)`);
+    if ((hasEnv || isGate) && !ifLine.includes(`github.ref == 'refs/heads/${BASE}'`)) add('REF_GUARD', `job ${job.name}: a canonical-custody or canonical-admission environment job must be guarded by github.ref == refs/heads/${BASE} (defence in depth; the environment branch policy is the control)`);
     for (const st of steps(job)) {
       const s = st.join('\n');
       if (/uses:\s*actions\/checkout@/.test(s)) {

@@ -5,9 +5,9 @@
 
 const fs = require('fs');
 const path = require('path');
-const { FIXTURES, helpers, ids, CONTRACT_TEXT, SHIPPED_CUSTODIANS_TEXT, CANDIDATE_CUSTODIANS_TEXT, FOUNDER_INTERIM_LABEL, REPO } = require('./fixtures.cjs');
+const { FIXTURES, helpers, ids, GATE, CONTRACT_TEXT, SHIPPED_CUSTODIANS_TEXT, CANDIDATE_CUSTODIANS_TEXT, FOUNDER_INTERIM_LABEL, REPO } = require('./fixtures.cjs');
 
-const { state, review, reviews, record, interimRecord, custodiansSrc, body, files, commit, commits, activatedShippedText } = helpers;
+const { state, review, reviews, record, interimRecord, custodiansSrc, body, files, commit, commits, activatedShippedText, gate, gateState, approval } = helpers;
 const { H0, H1, H2, C1, COVENANT, SOULLAB } = ids;
 
 function load(libDir) {
@@ -44,6 +44,7 @@ function brief(r) {
 function fakePorts(states, extra = {}) {
   const calls = [];
   let i = 0;
+  let gi = 0;
   const ports = {
     canonicalBranch: 'clean-main-no-secrets',
     calls,
@@ -56,6 +57,12 @@ function fakePorts(states, extra = {}) {
     async startCheck(a) { calls.push(['startCheck', a]); return { id: calls.length, head_sha: a.head_sha }; },
     async completeCheck(run, a) { calls.push(['completeCheck', Object.assign({ run_id: run && run.id }, a)]); },
     async postCompleted(a) { calls.push(['postCompleted', a]); },
+    async getGateEvidence() {
+      calls.push(['getGateEvidence']);
+      const g = Array.isArray(extra.gates) ? extra.gates[Math.min(gi++, extra.gates.length - 1)] : extra.gate;
+      if (g instanceof Error) throw g;
+      return g;
+    },
     async merge(a) { calls.push(['merge', a]); if (extra.mergeThrows) throw new Error('merge refused'); return { merged: true, sha: 'm'.repeat(40) }; },
     async listOpenCanonicalPrs() { calls.push(['listOpenCanonicalPrs']); return extra.openPrs || []; },
     async latestCustodyCheck(sha) { calls.push(['latestCustodyCheck', sha]); return (extra.latest || {})[sha] || null; },
@@ -106,6 +113,7 @@ function fingerprintChecks(D) {
     paths: state({ files: files('lib/safety/other.ts') }),
     reviews: state({ reviews: reviews(review(C1), review(ids.C2, { state: 'COMMENTED' })) }),
     commits: state({ commits: commits(commit(H0), commit(H1)) }),
+    gate: state({ gate: gate() }),
   };
   const f0 = D.admissionFingerprint(base);
   return Object.entries(variants).map(([k, s]) => [`FP·${k} · the admission fingerprint covers ${k}`, () => D.admissionFingerprint(s) !== f0]);
@@ -503,6 +511,135 @@ function asyncChecks(M) {
       const w = await vp.listFirstParentCommits();
       return w.incomplete === true && Array.isArray(w.shas) && w.shas.length > 0;
     }],
+    // ── founder interim GATE custody ──
+    ['OG1 · gate admission: gate evidence read in admit, merged at the pinned SHA, message names the run, approver and label, never a reviewer', async () => {
+      const s = gateState({ gate: undefined });
+      const p = fakePorts([s, s], { gate: gate() });
+      const r = await O.runAdmit(p, { prNumber: 4242, expectedHeadSha: H1 });
+      const m = merged(p.calls);
+      const msg = m.length ? m[0][1].commit_message : '';
+      return r.merged === true && r.custody_mode === 'founder_interim_gate' && m.length === 1 && m[0][1].sha === H1
+        && p.calls.filter(([k]) => k === 'getGateEvidence').length === 2
+        && msg.includes(`Canonical-Admit-Run: ${GATE.ADMIT_RUN}`) && msg.includes('Canonical-Custody-Mode: founder_interim_gate')
+        && msg.includes(`Canonical-Custody-Approver: Soullab (${SOULLAB.id})`) && msg.includes(FOUNDER_INTERIM_LABEL) && !/Canonical-Custody-Reviewer/.test(msg);
+    }],
+    ['OG2 · gate admission: approvals that change between evaluation and merge abort (fingerprint)', async () => {
+      const s = gateState({ gate: undefined });
+      const p = fakePorts([s, s], { gates: [gate(), gate({ approvals: [approval(SOULLAB), approval(SOULLAB, { state: 'rejected' })] })] });
+      const r = await O.runAdmit(p, { prNumber: 4242, expectedHeadSha: H1 });
+      return r.merged === false && r.reason === 'ADMISSION_FINGERPRINT_CHANGED' && merged(p.calls).length === 0;
+    }],
+    ['OG3 · gate admission without approval: RED, no merge, no success ever posted', async () => {
+      const s = gateState({ gate: undefined });
+      const p = fakePorts([s, s], { gate: gate({ approvals: [] }) });
+      const r = await O.runAdmit(p, { prNumber: 4242, expectedHeadSha: H1 });
+      return r.merged === false && r.reason === 'GATE_APPROVAL_ABSENT' && merged(p.calls).length === 0 && !p.calls.some(([, a]) => a && a.conclusion === 'success');
+    }],
+    ['OG4 · gate evidence read throws: INSTRUMENT_ERROR, no merge', async () => {
+      const s = gateState({ gate: undefined });
+      const p = fakePorts([s, s], { gate: new Error('approvals api down') });
+      const r = await O.runAdmit(p, { prNumber: 4242, expectedHeadSha: H1 });
+      return r.merged === false && r.reason === 'GATE_EVIDENCE_UNAVAILABLE' && merged(p.calls).length === 0;
+    }],
+    ['OG5 · the ordinary check never reads gate evidence and stays RED for gate-mode Class A', async () => {
+      const p = fakePorts(gateState({ gate: undefined }), { gate: gate() });
+      await O.runCheck(p, { prNumber: 4242 });
+      const c = lastConclusion(p.calls);
+      return c.conclusion === 'failure' && /CLASS_A_AWAITING_ADMISSION/.test(c.title) && !p.calls.some(([k]) => k === 'getGateEvidence');
+    }],
+    ['OG5b · gate mode in the check phase never claims the custody chain holds (it says the gate is pending)', async () => {
+      const r = D.decide(gateState({ gate: undefined }), { phase: 'check' });
+      const p = fakePorts(gateState({ gate: undefined }));
+      await O.runCheck(p, { prNumber: 4242 });
+      const c = lastConclusion(p.calls);
+      return r.reason === 'CLASS_A_AWAITING_ADMISSION' && r.gate_required === true && r.custody_chain_satisfied !== true
+        && /founder interim gate/.test(c.summary) && !/the custody chain holds/.test(c.summary);
+    }],
+    ['OG6 · a gate-mode success left on an open PR is reset by the sweep', async () => {
+      const p = fakePorts(gateState({ gate: undefined }), { openPrs: [{ number: 4242, head_sha: H1 }], latest: { [H1]: { status: 'completed', conclusion: 'success', title: 'PASS · FOUNDER_INTERIM_GATE_SATISFIED' } } });
+      await O.runSweep(p);
+      const c = lastConclusion(p.calls);
+      return !!c && c.conclusion === 'failure';
+    }],
+    ['VG1 · verifier: a gate admission whose canonical-admit run carries the founder approval is ADMITTED and recorded as interim', async () => {
+      const p = fakePorts(null, { pushed: ['g1'], evidence: { g1: prEvidence(gateState()) } });
+      const r = await O.runVerify(p, { issueNumber: 1913 });
+      const posted = p.calls.filter(([k]) => k === 'postIssueComment');
+      return r.exceptions.length === 0 && r.records.length === 1 && posted.length === 1 && posted[0][1].includes(FOUNDER_INTERIM_LABEL) && /founder_interim_gate/.test(posted[0][1]) && /approver `Soullab`/.test(posted[0][1]);
+    }],
+    ['VG2 · verifier: a gate-mode merge with no recorded canonical-admit run is an exception', async () => {
+      const p = fakePorts(null, { pushed: ['g2'], evidence: { g2: prEvidence(gateState({ gate: { unavailable: true, error: 'no Canonical-Admit-Run line' } })) } });
+      const r = await O.runVerify(p, { issueNumber: 1913 });
+      return r.exceptions.length === 1 && r.exceptions[0].reasons.includes('CHAIN_NOT_SATISFIED_AT_MERGE');
+    }],
+    ['VG3 · verifier: a gate-mode merge whose run was approved by someone else is an exception', async () => {
+      const p = fakePorts(null, { pushed: ['g3'], evidence: { g3: prEvidence(gateState({ gate: gate({ approvals: [approval(C1)] }) })) } });
+      const r = await O.runVerify(p, { issueNumber: 1913 });
+      return r.exceptions.length === 1 && r.exceptions[0].result.reason === 'GATE_APPROVER_MISMATCH';
+    }],
+    ['VG4 · verifier: a gate-mode merge whose approved run bound an older head is an exception', async () => {
+      const p = fakePorts(null, { pushed: ['g4'], evidence: { g4: prEvidence(gateState({ gate: gate({ head: H0 }) })) } });
+      const r = await O.runVerify(p, { issueNumber: 1913 });
+      return r.exceptions.length === 1 && r.exceptions[0].result.reason === 'GATE_HEAD_MOVED';
+    }],
+    ['AG1 · adapter: gate evidence is the executing run (GITHUB_RUN_ID) and its approvals, read with the gate token', async () => {
+      const json = (d) => ({ ok: true, status: 200, headers: { get: () => '' }, text: async () => JSON.stringify(d) });
+      const seen = [];
+      const fetchImpl = async (url, init) => {
+        seen.push([url, init.headers.authorization]);
+        if (/\/actions\/runs\/555\/approvals/.test(url)) return json([{ environments: [{ name: 'canonical-admission', id: 1 }], state: 'approved', user: { id: SOULLAB.id, login: 'Soullab', type: 'User' }, comment: 'ok' }]);
+        if (/\/actions\/runs\/555$/.test(url)) return json({ id: 555, path: '.github/workflows/canonical-admit.yml', event: 'workflow_dispatch', head_branch: 'clean-main-no-secrets', display_title: `canonical-admit #7 @ ${H1}` });
+        return { ok: false, status: 404, headers: { get: () => '' }, text: async () => '{}' };
+      };
+      const gh = M.G.client({ token: 'app', fetchImpl });
+      const gateGh = M.G.client({ token: 'gate', fetchImpl });
+      const g = await M.G.ports(gh, { repo: 'o/r', canonicalBranch: 'clean-main-no-secrets', runId: '555', gateGh }).getGateEvidence();
+      return g.current_run_id === 555 && g.run.id === 555 && g.run.display_title === `canonical-admit #7 @ ${H1}` && g.approvals.items.length === 1
+        && g.approvals.items[0].user.id === SOULLAB.id && g.approvals.items[0].environments[0].name === 'canonical-admission'
+        && seen.length === 2 && seen.every(([, a]) => a === 'Bearer gate');
+    }],
+    ['AG1b · adapter: the run id is the executing run, never the id the run record reports', async () => {
+      const json = (d) => ({ ok: true, status: 200, headers: { get: () => '' }, text: async () => JSON.stringify(d) });
+      const fetchImpl = async (url) => (/\/approvals/.test(url) ? json([]) : json({ id: 556, path: '.github/workflows/canonical-admit.yml', event: 'workflow_dispatch', head_branch: 'clean-main-no-secrets', display_title: 'x' }));
+      const g = await M.G.readGateEvidence(M.G.client({ token: 'gate', fetchImpl }), 'o/r', '555');
+      return g.current_run_id === 555 && g.run.id === 556;
+    }],
+    ['AG2 · adapter: no run id configured means no gate evidence (fails closed)', async () => {
+      const gh = M.G.client({ token: 'app', fetchImpl: async () => { throw new Error('no network expected'); } });
+      const g = await M.G.ports(gh, { repo: 'o/r', canonicalBranch: 'clean-main-no-secrets', gateGh: gh }).getGateEvidence();
+      return !!g && g.unavailable === true;
+    }],
+    ['AG3 · adapter: the verifier binds a merge to the canonical-admit run named in its merge message, and to no other', async () => {
+      const json = (d) => ({ ok: true, status: 200, headers: { get: () => '' }, text: async () => JSON.stringify(d) });
+      const runs = [];
+      const fetchImpl = async (url) => {
+        const m = /\/actions\/runs\/(\d+)(\/approvals)?$/.exec(url.split('?')[0]);
+        if (m) { runs.push(m[1]); return json(m[2] ? [] : { id: Number(m[1]), path: '.github/workflows/canonical-admit.yml', event: 'workflow_dispatch', head_branch: 'clean-main-no-secrets', display_title: 't' }); }
+        return { ok: false, status: 404, headers: { get: () => '' }, text: async () => '{}' };
+      };
+      const vp = M.G.verifierPorts(M.G.client({ token: 't', fetchImpl }), { repo: 'o/r', canonicalBranch: 'clean-main-no-secrets', issueNumber: 1913 });
+      const named = await vp.gateEvidenceFor('CAE-01 canonical-admit: PR #7\n\nCanonical-Admission: canonical-admit\nCanonical-Admit-Run: 8812\n');
+      const none = await vp.gateEvidenceFor('Merge pull request #7 from x/y');
+      const two = await vp.gateEvidenceFor('Canonical-Admit-Run: 1\nCanonical-Admit-Run: 2\n');
+      return named.current_run_id === 8812 && named.run.id === 8812 && runs.every((x) => x === '8812') && none.unavailable === true && two.unavailable === true;
+    }],
+    ['AG4 · adapter: the verifier merge evidence carries the gate of the canonical-admit run named in the merge commit message', async () => {
+      const json = (d) => ({ ok: true, status: 200, headers: { get: () => '' }, text: async () => JSON.stringify(d) });
+      const MSHA = '9'.repeat(40);
+      const PARENT = '8'.repeat(40);
+      const base = adapterFetch({ pulls: [{ number: 7, state: 'closed', merged_at: '2026-12-06T13:00:00Z', merge_commit_sha: MSHA, base: { ref: 'clean-main-no-secrets' }, head: { sha: 'f'.repeat(40) } }] });
+      const fetchImpl = async (url) => {
+        const u = url.split('?')[0];
+        if (u.endsWith(`/commits/${MSHA}`)) return json({ parents: [{ sha: PARENT }], commit: { message: `CAE-01 canonical-admit: PR #7\n\nCanonical-Admission: canonical-admit\nCanonical-Admit-Run: 8812\n` } });
+        if (/\/issues\/7\/timeline$/.test(u)) return json([]);
+        if (/\/actions\/runs\/8812\/approvals$/.test(u)) return json([{ environments: [{ name: 'canonical-admission' }], state: 'approved', user: { id: SOULLAB.id, login: 'Soullab', type: 'User' } }]);
+        if (/\/actions\/runs\/8812$/.test(u)) return json({ id: 8812, path: '.github/workflows/canonical-admit.yml', event: 'workflow_dispatch', head_branch: 'clean-main-no-secrets', display_title: `canonical-admit #7 @ ${'f'.repeat(40)}` });
+        return base(url);
+      };
+      const vp = M.G.verifierPorts(M.G.client({ token: 't', fetchImpl }), { repo: 'o/r', canonicalBranch: 'clean-main-no-secrets', issueNumber: 1913 });
+      const ev = await vp.getMergeEvidence(MSHA);
+      return ev.kind === 'pr' && ev.pr_number === 7 && ev.state.gate && ev.state.gate.current_run_id === 8812 && ev.state.gate.approvals.items[0].user.id === SOULLAB.id;
+    }],
   ];
 }
 
@@ -550,6 +687,33 @@ function lintChecks(M) {
         && /GITHUB_OUTPUT/.test(fs.readFileSync(path.join(REPO, 'scripts/canonical-custody/custody.cjs'), 'utf8'));
     }],
     ['#2574 review 4 · lint FAILS a before-ref checkout in a workflow that is not push-only', () => fails(custody.replace('ref: clean-main-no-secrets', 'ref: ${{ github.event.before }}'), 'custody', 'PR_REF')],
+    ['GL1 · canonical-admit carries an inert founder-approval gate job in canonical-admission and the admit job needs it', () => {
+      const admit = WF('canonical-admit.yml');
+      const js = L.jobs(admit);
+      const g = js.find((j) => j.name === 'founder-approval');
+      const a = js.find((j) => j.name === 'admit');
+      return !!g && !!a && /^\s{4}environment:\s*canonical-admission\s*$/m.test(g.lines.join('\n')) && /^\s{4}permissions:\s*\{\}\s*$/m.test(g.lines.join('\n'))
+        && /^\s{4}needs:\s*\[?\s*founder-approval\s*\]?\s*$/m.test(a.lines.join('\n')) && /^\s{4}environment:\s*canonical-custody\s*$/m.test(a.lines.join('\n'));
+    }],
+    ['GL2 · lint FAILS when the admit job no longer needs the gate job', () => fails(WF('canonical-admit.yml').replace(/\n    needs: founder-approval/, ''), 'custody', 'GATE_NOT_REQUIRED')],
+    ['GL3 · lint FAILS a gate job that checks out code', () => fails(WF('canonical-admit.yml').replace('      - name: Founder approval', '      - uses: actions/checkout@v4\n        with:\n          ref: clean-main-no-secrets\n          persist-credentials: false\n      - name: Founder approval'), 'custody', 'GATE_JOB_NOT_INERT')],
+    ['GL4 · lint FAILS a gate job that reads a secret', () => fails(WF('canonical-admit.yml').replace('    environment: canonical-admission\n', '    environment: canonical-admission\n    env:\n      K: ${{ secrets.ANY }}\n'), 'custody', 'GATE_JOB_NOT_INERT')],
+    ['GL5 · lint FAILS a gate job holding any permission', () => fails(WF('canonical-admit.yml').replace(/(environment: canonical-admission\n\s+permissions:) \{\}/, '$1\n      actions: read'), 'custody', 'GATE_JOB_NOT_INERT')],
+    ['GL6 · lint FAILS a gate job using any action', () => fails(WF('canonical-admit.yml').replace('      - name: Founder approval', '      - uses: actions/github-script@v7\n      - name: Founder approval'), 'custody', 'GATE_JOB_NOT_INERT')],
+    ['GL7 · lint FAILS canonical-admission used by a workflow that does not admit', () => fails(custody.replace('    environment: canonical-custody\n', '    environment: canonical-admission\n'), 'custody', 'GATE_ENVIRONMENT_MISUSE')],
+    ['GL8 · only canonical-admit.yml enters the canonical-admission environment (any workflow, any spelling of the key)', () => {
+      const all = fs.readdirSync(path.join(REPO, '.github/workflows')).filter((n) => /\.ya?ml$/.test(n));
+      return sameSet(all.filter((n) => /environment:\s*(\{[^}]*)?(name:\s*)?['"]?canonical-admission/.test(WF(n))), ['canonical-admit.yml']);
+    }],
+    ['GL7b · lint FAILS canonical-admission entered through the mapping form (the gate rules would not see it)', () => fails(WF('canonical-admit.yml').replace('    environment: canonical-admission\n', '    environment:\n      name: canonical-admission\n'), 'custody', 'GATE_ENVIRONMENT_MISUSE')],
+    ['GL9 · lint FAILS a gate job without the canonical github.ref guard', () => fails(WF('canonical-admit.yml').replace(/(  founder-approval:\n    if:) github\.ref == 'refs\/heads\/clean-main-no-secrets'/, "$1 always()"), 'custody', 'REF_GUARD')],
+    ['GL10 · the run name binds PR and head for the approver; admit reads approvals with actions: read, the verifier too', () => {
+      const admit = WF('canonical-admit.yml');
+      const v = WF('canonical-custody-verify.yml');
+      const a = L.jobs(admit).find((j) => j.name === 'admit').lines.join('\n');
+      return /^run-name: \$\{\{ format\('canonical-admit #\{0\} @ \{1\}', inputs\.pr_number, inputs\.expected_head_sha\) \}\}\s*$/m.test(admit)
+        && /\n\s+actions: read\n/.test(a) && /GATE_TOKEN: \$\{\{ github\.token \}\}/.test(a) && /\n\s+actions: read\n/.test(v);
+    }],
     ['S25/S26 · triggers cover every metadata and review event (E2 §C6)', () => {
       const t = L.triggerTypes(custody, 'pull_request_target');
       const r = L.triggerTypes(WF('canonical-custody-review-relay.yml'), 'pull_request_review');
@@ -595,12 +759,15 @@ function contractChecks(M) {
       const r = M.D.bootstrapReadiness({ contract: { text: CONTRACT_TEXT }, custodians: { text: activatedShippedText() } });
       return r.ready === true && r.reasons.length === 0;
     }],
-    ['RD5 · A7: the live custodian file is bootstrap-ready and names SoullabCovenant (297414131), never an agent-reachable identity', () => {
+    ['RD5 · gate: the live custodian file is ready, its sole active record is the founder_interim_gate record for Soullab (7103224), declared agent-reachable, and cae-founder-interim-01 is superseded', () => {
       const r = M.D.bootstrapReadiness({ contract: { text: CONTRACT_TEXT }, custodians: { text: SHIPPED_CUSTODIANS_TEXT } });
       const v = JSON.parse(SHIPPED_CUSTODIANS_TEXT);
       const act = v.records.filter((x) => x.status === 'active');
-      return r.ready === true && act.length === 1 && act[0].github_login === 'SoullabCovenant' && act[0].github_user_id === 297414131
-        && act[0].custody_mode === 'founder_interim' && !v.agent_reachable_identities.some((a) => a.github_user_id === act[0].github_user_id);
+      const old = v.records.find((x) => x.record_id === 'cae-founder-interim-01');
+      return r.ready === true && act.length === 1 && act[0].github_login === 'Soullab' && act[0].github_user_id === 7103224
+        && act[0].custody_mode === 'founder_interim_gate' && act[0].agent_reachable === true && act[0].approval_environment === 'canonical-admission'
+        && act[0].admission_label === FOUNDER_INTERIM_LABEL && act[0].distinct_from_founder_assertion === false && /1913/.test(act[0].authorized_by_founder_act)
+        && !!old && old.status === 'superseded' && /no credentials/.test(JSON.stringify(old.revocation_or_supersession)) && act[0].supersedes === old.record_id;
     }],
     ['RD3 · #2574 review 4: an invalid contract is not ready', () => M.D.bootstrapReadiness({ contract: { text: '{}' }, custodians: { text: activatedShippedText() } }).reasons.includes('CONTRACT_INVALID')],
     ['RD4 · #2574 review 4: a placeholder identity marked active is malformed, not ready', () => M.D.bootstrapReadiness({ contract: { text: CONTRACT_TEXT }, custodians: { text: activatedShippedText({ github_login: '<PENDING_FOUNDER_CONFIRMATION>', github_user_id: 0 }) } }).reasons.includes('CUSTODIANS_MALFORMED')],
