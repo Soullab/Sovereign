@@ -219,6 +219,16 @@
             close
         }
     }
+
+    # BOOK-IDEA-HOLD · edge hold (2026-12-08). Founder ruling 2026-12-08 ("Yes,
+    # block it"), held pending security review. Owner: #1983. Retire only when
+    # the APPLICATION rejects a non-founder request with this deny inactive.
+    @book_idea_hold path /api/book-studio/drafts/from-idea /api/book-studio/drafts/from-idea/
+    handle @book_idea_hold {
+        respond "Endpoint disabled" 403 {
+            close
+        }
+    }
 }
 
 # Local development - no TLS
