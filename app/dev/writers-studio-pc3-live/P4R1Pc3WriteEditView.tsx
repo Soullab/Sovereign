@@ -4,11 +4,12 @@ import { conversationIsAbout } from '@/lib/writersStudio/conversationPassage';
 import { TRY_EXAMPLE_WORDS } from '@/lib/writersStudio/exampleOrigin';
 import type { ExampleOriginRef } from '@/lib/writersStudio/exampleOrigin';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { apiFetch } from '@/lib/http/apiBase';
+import { apiFetch, getValidMemberId } from '@/lib/http/apiBase';
 import { MaiaNotYetNote } from './MaiaQuestionsOnlyCopy';
 import { studioPathById, unheadedPlaceName } from '@/lib/writersStudio/studioPaths';
 import { Shell } from '@/app/writers-studio/full-redesign/Shell';
 import { capturePagePlace, restorePagePlace, type PagePlace } from '@/lib/writersStudio/pageReturn';
+import { bookmarkRestorePlan, caretOffsetsIn, loadLivingBookmark, placeCaretIn, saveLivingBookmark } from '@/lib/writersStudio/livingBookmark';
 import { WriteManuscriptRail, WriteRoom, isWriteRoomReadbackCurrent, type WriteBlock, type WriteRoomReadback } from '@/app/writers-studio/full-redesign/WriteRoom';
 import { WRITE_COPY } from '@/app/writers-studio/full-redesign/fixtures';
 import { WRITE_GEOMETRY, appearanceVars } from '@/app/writers-studio/full-redesign/tokens';
@@ -130,6 +131,8 @@ export type P4R1Pc3WriteEditViewProps = {
   initial: string;
 
   focusId: string | null;
+  /** Unit 3: the return chose this chapter from the saved place, with no hand-off; put the writer back where they were in it */
+  livingBookmarkReturn?: { sectionId: string; nonce: number } | null;
   held: Pc3HeldPassage | null;
   onFocusSection: (id: string) => void;
   onHoldPassage: (section: RebuildSection, start: number, end: number, text: string) => void;
@@ -464,6 +467,128 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
   useEffect(() => {
     setBlankArrivalDismissed(false);
   }, [props.focusId]);
+
+  /* Unit 3, the Living Bookmark (founder 2026-12-06): where the writer was in each chapter is kept on this device, per account,
+     as numbers only (lib/writersStudio/livingBookmark.ts). Nothing is kept until the writer has done something on this visit, so
+     an arrival can never overwrite the place it is about to restore; and once the writer has acted, nothing is restored over it. */
+  const writerActed = useRef(false);
+  const lastCaret = useRef<{ sectionId: string; start: number; end: number } | null>(null);
+  const bodyOfNow = useRef(props.writing.bodyOf);
+  bodyOfNow.current = props.writing.bodyOf;
+  const savedRevisionNow = useRef(props.writing.currentRevisionId);
+  savedRevisionNow.current = props.writing.currentRevisionId;
+  const savedRevision = (): number | null => {
+    try {
+      const r = savedRevisionNow.current();
+      return Number.isSafeInteger(r) && r >= 0 ? r : null;
+    } catch {
+      return null;
+    }
+  };
+  const bookmarkManuscript = useRef(props.context.manuscriptId);
+  bookmarkManuscript.current = props.context.manuscriptId;
+  const bookmarkSurface = (sectionId: string) => {
+    const editor = document.querySelector<HTMLElement>(`[data-write-editor][data-section-id="${CSS.escape(sectionId)}"]`);
+    const area = editor ? null : document.querySelector<HTMLTextAreaElement>(`[data-whole-manuscript-section="${CSS.escape(sectionId)}"] textarea`);
+    /* the element that actually scrolls the chapter: its own pane on wide screens, the whole page on a phone (walk 2026-12-06) */
+    let scroller: HTMLElement | null = null;
+    for (let el = (editor ?? area)?.parentElement ?? null; el && el !== document.body && el !== document.documentElement; el = el.parentElement) {
+      if (/(auto|scroll)/.test(getComputedStyle(el).overflowY) && el.scrollHeight > el.clientHeight) { scroller = el; break; }
+    }
+    scroller = scroller ?? (document.scrollingElement as HTMLElement | null);
+    return { editor, area, scroller };
+  };
+  const keepBookmark = (sectionId: string | null) => {
+    if (!sectionId || !writerActed.current || roomOpen.current) return;
+    const { editor, area, scroller } = bookmarkSurface(sectionId);
+    if (!scroller) return;
+    const caretNow = editor ? caretOffsetsIn(editor)
+      : area && document.activeElement === area ? { start: area.selectionStart, end: area.selectionEnd } : null;
+    if (caretNow) lastCaret.current = { sectionId, ...caretNow };
+    const caret = lastCaret.current?.sectionId === sectionId ? lastCaret.current : { start: 0, end: 0 };
+    saveLivingBookmark(getValidMemberId(), bookmarkManuscript.current, sectionId, {
+      caretStart: caret.start, caretEnd: caret.end, scrollTop: scroller.scrollTop, bodyLength: bodyOfNow.current(sectionId).length,
+      /* only when nothing is waiting to save: then the acknowledged revision describes the words on the page */
+      draftRevision: props.writing.hasUnsavedWork() ? null : savedRevision(),
+    });
+  };
+  const keepBookmarkNow = useRef(keepBookmark);
+  keepBookmarkNow.current = keepBookmark;
+  useEffect(() => {
+    let timer: number | null = null;
+    const soon = () => {
+      if (timer !== null) return;
+      timer = window.setTimeout(() => { timer = null; keepBookmarkNow.current(focusNow.current ?? null); }, 600);
+    };
+    const acted = () => { writerActed.current = true; soon(); };
+    const leave = () => keepBookmarkNow.current(focusNow.current ?? null);
+    /* beforeinput: dictation, IME and other input that arrives without a key or pointer still counts as the writer acting */
+    const gestures = ['pointerdown', 'keydown', 'beforeinput', 'wheel', 'touchstart'] as const;
+    gestures.forEach((g) => document.addEventListener(g, acted, { capture: true, passive: true }));
+    document.addEventListener('scroll', soon, true);
+    document.addEventListener('selectionchange', soon);
+    window.addEventListener('pagehide', leave);
+    const hidden = () => { if (document.visibilityState === 'hidden') leave(); };
+    document.addEventListener('visibilitychange', hidden);
+    return () => {
+      if (timer !== null) window.clearTimeout(timer);
+      leave();
+      gestures.forEach((g) => document.removeEventListener(g, acted, { capture: true }));
+      document.removeEventListener('scroll', soon, true);
+      document.removeEventListener('selectionchange', soon);
+      window.removeEventListener('pagehide', leave);
+      document.removeEventListener('visibilitychange', hidden);
+    };
+  }, []);
+  /* when a save is acknowledged, the kept place takes the new revision, so a cursor kept just after typing can still return */
+  const revisionShown = savedRevision();
+  const unsavedShown = props.writing.hasUnsavedWork();
+  useEffect(() => {
+    if (!unsavedShown) keepBookmarkNow.current(focusNow.current ?? null);
+  }, [revisionShown, unsavedShown]);
+  /* the chapter the writer is leaving keeps its place before the next one shows */
+  const bookmarkedFocus = useRef(props.focusId);
+  if (bookmarkedFocus.current !== props.focusId) {
+    keepBookmark(bookmarkedFocus.current ?? null);
+    bookmarkedFocus.current = props.focusId;
+  }
+  useEffect(() => {
+    const ask = props.livingBookmarkReturn;
+    if (!ask || ask.sectionId !== props.focusId || writerActed.current) return;
+    const kept = loadLivingBookmark(getValidMemberId(), props.context.manuscriptId, ask.sectionId);
+    if (!kept) return;
+    /* the page may still be laying out: wait (up to five seconds) until the chapter is on the page and tall enough to reach
+       the kept position, then put it back, held inside the page as it is */
+    const started = Date.now();
+    let timer = 0;
+    const apply = () => {
+      if (writerActed.current || focusNow.current !== ask.sectionId) return;
+      const { editor, area, scroller } = bookmarkSurface(ask.sectionId);
+      const body = bodyOfNow.current(ask.sectionId);
+      const shown = (editor || area) && (body.length === 0 || (editor ? (editor.textContent ?? '').length > 0 : area!.value.length > 0));
+      const reach = scroller ? scroller.scrollHeight - scroller.clientHeight : -1;
+      const waited = Date.now() - started > 5000;
+      if (!scroller || !shown || (reach < kept.scrollTop && !waited)) {
+        if (!waited) timer = window.setTimeout(apply, 100);
+        return;
+      }
+      const textLength = editor ? (editor.textContent ?? '').length : area ? area.value.length : 0;
+      const plan = bookmarkRestorePlan(kept, {
+        bodyLength: body.length, editorTextLength: textLength, maxScrollTop: reach,
+        draftRevision: props.writing.hasUnsavedWork() ? null : savedRevision(),
+      });
+      scroller.scrollTop = plan.scrollTop;
+      if (plan.caret) {
+        lastCaret.current = { sectionId: ask.sectionId, ...plan.caret };
+        /* the cursor is put back without focusing the editor, so no keyboard opens on a touch screen */
+        if (editor) placeCaretIn(editor, plan.caret.start, plan.caret.end);
+        else if (area) area.setSelectionRange(plan.caret.start, plan.caret.end);
+      }
+    };
+    timer = window.setTimeout(apply, 0);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [props.livingBookmarkReturn?.nonce, props.focusId]);
 
   useEffect(() => {
     if (!props.workspaceOpen) {

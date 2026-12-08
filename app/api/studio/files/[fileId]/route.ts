@@ -5,7 +5,8 @@ import db from '@/lib/db/postgres';
 import { cookies } from 'next/headers';
 import { getMemberIdFromRequest } from '@/lib/auth/getMemberFromRequest';
 import { getPractitionerIdForMember } from '@/lib/studio/getPractitionerIdForMember';
-import { resolveCurrentTeamId, COLAB_TEAM_COOKIE } from '@/lib/team/colabTeams';
+import { resolveCurrentTeamId, COLAB_TEAM_COOKIE, canActInTeam } from '@/lib/team/colabTeams';
+import { attachmentDisposition, isUuid } from '@/lib/studio/fileLinks';
 import { readFile } from 'fs/promises';
 import { existsSync } from 'fs';
 import path from 'path';
@@ -94,7 +95,7 @@ export async function GET(
     return new NextResponse(fileBuffer, {
       headers: {
         'Content-Type': file.mime_type,
-        'Content-Disposition': `attachment; filename="${file.original_name}"`,
+        'Content-Disposition': attachmentDisposition(file.original_name),
         'Content-Length': file.size_bytes.toString(),
       },
     });
@@ -154,6 +155,10 @@ export async function PATCH(
       updateParams.push(fileScope);
       // If promoting to colab scope, require teamId
       if (fileScope !== 'personal' && bodyTeamId) {
+        // #1819: a file can only be placed in a Co-Lab its owner belongs to.
+        if (!isUuid(bodyTeamId) || !(await canActInTeam(memberId, bodyTeamId))) {
+          return NextResponse.json({ success: false, error: 'Not a member of that Co-Lab' }, { status: 403 });
+        }
         updateFields.push(`team_id = $${updateParams.length + 1}`);
         updateParams.push(bodyTeamId);
       }
