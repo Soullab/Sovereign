@@ -43,6 +43,7 @@ import {
   getClientIP,
   buildRateLimitHeaders,
 } from '@/lib/auth/rateLimiter';
+import { AUTH_RATE_LIMITS, emailRateLimitRefusal } from '@/lib/auth/authRateLimits';
 import { memberRef } from '@/lib/privacy/memberRef';
 
 const ENDPOINT = 'members/send-verification';
@@ -107,6 +108,13 @@ export async function POST(request: NextRequest) {
         { status: 400 }
       );
     }
+
+    // Per destination address, independent of IP and of which member id asked.
+    const emailLimit = await emailRateLimitRefusal(
+      targetEmail, ENDPOINT, AUTH_RATE_LIMITS.verification.emailMax,
+      {}, 'Too many verification requests. Please try again later.',
+    );
+    if (emailLimit) return emailLimit;
 
     // A body address that disagrees with the record is refused rather than
     // honoured or silently ignored. The legitimate caller (register-local)

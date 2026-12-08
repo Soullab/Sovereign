@@ -17,11 +17,14 @@ export const runtime = 'nodejs';
 import { NextRequest, NextResponse } from 'next/server';
 import crypto from 'crypto';
 import { cookies } from 'next/headers';
-import { query } from '@/lib/db/postgres';
+import { query, transaction } from '@/lib/db/postgres';
 import { createSession, setSessionCookie } from '@/lib/auth/serverSessions';
 import { recordSignIn } from '@/lib/auth/recordSignIn';
+import { getClientIP } from '@/lib/auth/rateLimiter';
+import { insertMemberWithProvenEmail, memberCreationRefusalResponse } from '@/lib/auth/memberCreation';
 import { jwtVerify, createRemoteJWKSet } from 'jose';
-import { providerVerifiedEmail } from '@/lib/auth/nativeOAuthIdentity';
+import { providerVerifiedEmail, type VerifiedProviderEmail } from '@/lib/auth/nativeOAuthIdentity';
+import { accountCreationIpRefusal } from '@/lib/auth/authRateLimits';
 
 // Apple's JWKS endpoint for verifying identity tokens
 const APPLE_JWKS = createRemoteJWKSet(new URL('https://appleid.apple.com/auth/keys'));
@@ -49,7 +52,7 @@ async function safeQuery(
 // not the Service ID used in web flows.
 async function verifyIdentityToken(identityToken: string): Promise<{
   sub: string;
-  email?: string;
+  email?: VerifiedProviderEmail;
   email_verified?: boolean;
 }> {
   // For native iOS, the aud is the bundle ID
@@ -128,7 +131,7 @@ export async function POST(req: NextRequest) {
   // Only an email Apple verified, read from the verified token. Without one, a
   // returning member is still found by their linked Apple account (sub) below;
   // nobody is ever matched by an email the app sent.
-  const email = tokenData.email ?? '';
+  const email: VerifiedProviderEmail | null = tokenData.email ?? null;
   const name = [clientGivenName, clientFamilyName].filter(Boolean).join(' ');
 
   console.log(`[APPLE-NATIVE] Token verified (email ${email ? 'present' : 'absent'})`);
@@ -163,30 +166,48 @@ export async function POST(req: NextRequest) {
       // Check if member exists by email
       const byEmail = email
         ? await safeQuery(
-            'SELECT id, username, name, onboarded, onboarding_step FROM members WHERE email = $1 LIMIT 1',
+            'SELECT id, username, name, onboarded, onboarding_step FROM members WHERE lower(email) = $1 LIMIT 2',
             [email]
           )
         : { rows: [] };
+
+      if (byEmail.rows.length > 1) {
+        // More than one account carries this email: do not choose one for the person. A link that
+        // already exists (above) still signs in; a new link is not made.
+        console.warn(`[APPLE-NATIVE] Email matches more than one account (count ${byEmail.rows.length}); not linking`);
+        return NextResponse.json(
+          { error: 'We could not sign you in with Apple. Please sign in another way.', code: 'EMAIL_AMBIGUOUS' },
+          { status: 409 }
+        );
+      }
 
       if (byEmail.rows.length > 0) {
         memberData = byEmail.rows[0];
         memberId = memberData.id as string;
         console.log(`[APPLE-NATIVE] Linking to existing member: ${memberId}`);
       } else {
-        // Create new member
+        // Create new member (limited per address)
+        const creationLimit = await accountCreationIpRefusal(req);
+        if (creationLimit) return creationLimit;
         const username =
           (email ? email.split('@')[0] : 'apple').replace(/[^a-zA-Z0-9]/g, '') +
           crypto.randomBytes(2).toString('hex');
         const passkey = 'APPLE-' + crypto.randomBytes(6).toString('hex').toUpperCase();
 
-        const created = await query(
-          `INSERT INTO members (username, name, email, passkey, onboarded, onboarding_step, created_at)
-           VALUES ($1, $2, $3, $4, false, 'begin', NOW())
-           RETURNING id, username, name, onboarded, onboarding_step`,
-          [username, name || 'Member', email || null, passkey]
+        memberData = await transaction((client) =>
+          insertMemberWithProvenEmail(client, {
+            email: email || null,
+            proof: email ? { kind: 'provider-verified', email } : null,
+            columns: {
+              username,
+              name: name || 'Member',
+              passkey,
+              onboarded: false,
+              onboarding_step: 'begin',
+            },
+            returning: ['username', 'name', 'onboarded', 'onboarding_step'],
+          })
         );
-
-        memberData = created.rows[0];
         memberId = memberData.id as string;
         isNew = true;
         console.log(`[APPLE-NATIVE] Created new member: ${memberId}`);
@@ -205,7 +226,7 @@ export async function POST(req: NextRequest) {
     // Create server session
     const session = await createSession({
       memberId,
-      ipAddress: req.headers.get('x-forwarded-for')?.split(',')[0] || '127.0.0.1',
+      ipAddress: getClientIP(req),
       userAgent: req.headers.get('user-agent') || 'apple-native-ios',
     });
 
@@ -270,6 +291,8 @@ export async function POST(req: NextRequest) {
       sessionToken: session.sessionToken,
     });
   } catch (error) {
+    const refusal = memberCreationRefusalResponse(error);
+    if (refusal) return refusal;
     const msg = error instanceof Error ? error.message : 'Unknown';
     console.error('[APPLE-NATIVE] Error:', msg);
     return NextResponse.json({ error: 'Sign-in failed' }, { status: 500 });

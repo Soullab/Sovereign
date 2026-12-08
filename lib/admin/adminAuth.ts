@@ -12,6 +12,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { query } from '@/lib/db/postgres';
+import { getClientIP } from '@/lib/auth/rateLimiter';
 
 export type AdminRole = 'founder' | 'cto' | 'practitioner_admin' | 'operations' | 'tester';
 
@@ -50,10 +51,7 @@ export async function checkAdminAuth(
   allowedRoles: AdminRole[] = ALL_ADMIN_ROLES,
   routeOverride?: string,
 ): Promise<AdminAuthResult> {
-  const ip =
-    req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ??
-    req.headers.get('x-real-ip') ??
-    'unknown';
+  const ip = getClientIP(req);
   const route = routeOverride ?? req.nextUrl.pathname;
 
   // --- Path 1: VERIFIED member session ---

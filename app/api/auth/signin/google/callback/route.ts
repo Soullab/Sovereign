@@ -16,9 +16,13 @@ export const runtime = 'nodejs';
 import { NextRequest, NextResponse } from 'next/server';
 import crypto from 'crypto';
 import { cookies } from 'next/headers';
-import { query } from '@/lib/db/postgres';
+import { query, transaction } from '@/lib/db/postgres';
 import { createSession, setSessionCookie } from '@/lib/auth/serverSessions';
 import { recordSignIn } from '@/lib/auth/recordSignIn';
+import { providerVerifiedEmail } from '@/lib/auth/nativeOAuthIdentity';
+import { getClientIP } from '@/lib/auth/rateLimiter';
+import { accountCreationIpRefusal } from '@/lib/auth/authRateLimits';
+import { insertMemberWithProvenEmail, MemberCreationRefused } from '@/lib/auth/memberCreation';
 
 // Safe query wrapper
 async function safeQuery(
@@ -133,11 +137,16 @@ export async function GET(req: NextRequest) {
 
     const userInfo = await userRes.json();
     const providerUserId = String(userInfo.id);
-    const email = String(userInfo.email || '').toLowerCase();
+    // Only an email Google marked verified may find a member or be stored.
+    // Without one, only the linked provider account can sign a member in.
+    const email = providerVerifiedEmail({
+      email: userInfo.email,
+      email_verified: userInfo.verified_email ?? userInfo.email_verified,
+    });
     const name = String(userInfo.name || '');
     const picture = String(userInfo.picture || '');
 
-    console.log(`[OAUTH] Google user: ${email}`);
+    console.log(`[OAUTH] Google user verified (email ${email ? 'present' : 'absent'})`);
 
     // Check oauth_accounts table exists
     const tableCheck = await safeQuery('SELECT 1 FROM oauth_accounts LIMIT 1');
@@ -167,10 +176,19 @@ export async function GET(req: NextRequest) {
       console.log(`[OAUTH] Existing link: ${memberId}`);
     } else {
       // Check if member exists by email
-      const byEmail = await safeQuery(
-        'SELECT id, username, name, onboarded, onboarding_step FROM members WHERE email = $1 LIMIT 1',
-        [email]
-      );
+      const byEmail = email
+        ? await safeQuery(
+            'SELECT id, username, name, onboarded, onboarding_step FROM members WHERE lower(email) = $1 LIMIT 2',
+            [email]
+          )
+        : { rows: [] };
+
+      if (byEmail.rows.length > 1) {
+        // More than one account carries this email: do not choose one for the person. A link that
+        // already exists (above) still signs in; a new link is not made.
+        console.warn(`[OAUTH] Email matches more than one account (count ${byEmail.rows.length}); not linking`);
+        return NextResponse.redirect(`${baseUrl}/oauth-success?ok=0&code=EMAIL_AMBIGUOUS`);
+      }
 
       if (byEmail.rows.length > 0) {
         // Link to existing member
@@ -178,19 +196,28 @@ export async function GET(req: NextRequest) {
         memberId = memberData.id as string;
         console.log(`[OAUTH] Linking to existing member: ${memberId}`);
       } else {
-        // Create new member
-        const username = email.split('@')[0].replace(/[^a-zA-Z0-9]/g, '') +
+        // Create new member (limited per address)
+        if (await accountCreationIpRefusal(req)) {
+          return NextResponse.redirect(`${baseUrl}/oauth-success?ok=0&code=RATE_LIMITED`);
+        }
+        const username = (email ? email.split('@')[0] : 'google').replace(/[^a-zA-Z0-9]/g, '') +
           crypto.randomBytes(2).toString('hex');
         const passkey = 'GOOGLE-' + crypto.randomBytes(6).toString('hex').toUpperCase();
 
-        const created = await query(
-          `INSERT INTO members (username, name, email, passkey, onboarded, onboarding_step, created_at)
-           VALUES ($1, $2, $3, $4, false, 'begin', NOW())
-           RETURNING id, username, name, onboarded, onboarding_step`,
-          [username, name || 'Member', email, passkey]
+        memberData = await transaction((client) =>
+          insertMemberWithProvenEmail(client, {
+            email: email || null,
+            proof: email ? { kind: 'provider-verified', email } : null,
+            columns: {
+              username,
+              name: name || 'Member',
+              passkey,
+              onboarded: false,
+              onboarding_step: 'begin',
+            },
+            returning: ['username', 'name', 'onboarded', 'onboarding_step'],
+          })
         );
-
-        memberData = created.rows[0];
         memberId = memberData.id as string;
         isNew = true;
         console.log(`[OAUTH] Created new member: ${memberId}`);
@@ -201,15 +228,15 @@ export async function GET(req: NextRequest) {
         `INSERT INTO oauth_accounts (member_id, provider, provider_user_id, email, profile_data, created_at)
          VALUES ($1, 'google', $2, $3, $4, NOW())
          ON CONFLICT (provider, provider_user_id) DO UPDATE
-         SET email = EXCLUDED.email, profile_data = EXCLUDED.profile_data`,
-        [memberId, providerUserId, email, JSON.stringify({ name, picture })]
+         SET email = COALESCE(EXCLUDED.email, oauth_accounts.email), profile_data = EXCLUDED.profile_data`,
+        [memberId, providerUserId, email || null, JSON.stringify({ name, picture })]
       );
     }
 
     // Create server session and set cookies (required for middleware auth)
     const session = await createSession({
       memberId,
-      ipAddress: req.headers.get('x-forwarded-for')?.split(',')[0] || '127.0.0.1',
+      ipAddress: getClientIP(req),
       userAgent: req.headers.get('user-agent') || 'google-oauth'
     });
 
@@ -276,6 +303,9 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.redirect(successUrl.toString());
   } catch (error) {
+    if (error instanceof MemberCreationRefused) {
+      return NextResponse.redirect(`${baseUrl}/oauth-success?ok=0&code=${error.code}`);
+    }
     console.error('[OAUTH] Error:', error);
     const errMsg = error instanceof Error ? error.message : 'Unknown';
     return NextResponse.redirect(`${baseUrl}/oauth-success?ok=0&code=EXCEPTION&detail=${encodeURIComponent(errMsg.slice(0, 100))}`);

@@ -59,8 +59,18 @@ describe('one predicate, two routes', () => {
   });
 
   it('registration still sets no role or tier from the passkey', () => {
+    // The row is written by the shared helper; the route supplies the columns.
     const src = code(REGISTER);
-    const insert = src.slice(src.indexOf('INSERT INTO members'), src.indexOf('RETURNING id, username'));
+    const call = src.slice(src.indexOf('insertMemberWithProvenEmail(client'), src.indexOf('returning: ['));
+    expect(call.length).toBeGreaterThan(0);
+    expect(call).toMatch(/passkey:/);
+    expect(call).not.toMatch(/\broles\b/);
+    expect(call).not.toMatch(/\btier\b/);
+
+    // The helper's own INSERT names only the columns it was given plus the proven email.
+    const helper = code('lib/auth/memberCreation.ts');
+    const insert = helper.slice(helper.indexOf('INSERT INTO members'), helper.indexOf('RETURNING'));
+    expect(insert.length).toBeGreaterThan(0);
     expect(insert).not.toMatch(/\broles\b/);
     expect(insert).not.toMatch(/\btier\b/);
   });

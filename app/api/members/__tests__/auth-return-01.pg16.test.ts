@@ -94,7 +94,7 @@ function installSuccessfulDatabase() {
   let insertedSession: { id: string; memberId: string; token: string } | null = null;
   mockClientQuery.mockImplementation(async (sql: string, params: unknown[] = []) => {
     if (sql.includes('pg_advisory_xact_lock')) return { rows: [], rowCount: 1 };
-    if (sql.includes('SELECT id FROM members WHERE LOWER(email)')) return { rows: [], rowCount: 0 };
+    if (/SELECT id FROM members WHERE lower\(email\)/i.test(sql)) return { rows: [], rowCount: 0 };
     if (sql.includes('SELECT id FROM members WHERE LOWER(username)')) return { rows: [], rowCount: 0 };
     if (sql.includes('INSERT INTO members')) {
       return {

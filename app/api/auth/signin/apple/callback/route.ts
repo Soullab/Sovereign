@@ -16,9 +16,13 @@ export const runtime = 'nodejs';
 import { NextRequest, NextResponse } from 'next/server';
 import crypto from 'crypto';
 import { cookies } from 'next/headers';
-import { query } from '@/lib/db/postgres';
+import { query, transaction } from '@/lib/db/postgres';
 import { createSession, setSessionCookie } from '@/lib/auth/serverSessions';
 import { recordSignIn } from '@/lib/auth/recordSignIn';
+import { providerVerifiedEmail, type VerifiedProviderEmail } from '@/lib/auth/nativeOAuthIdentity';
+import { accountCreationIpRefusal } from '@/lib/auth/authRateLimits';
+import { getClientIP } from '@/lib/auth/rateLimiter';
+import { insertMemberWithProvenEmail, MemberCreationRefused } from '@/lib/auth/memberCreation';
 import { SignJWT, jwtVerify, createRemoteJWKSet } from 'jose';
 
 // Apple's JWKS endpoint for verifying id_tokens
@@ -72,7 +76,7 @@ async function generateClientSecret(): Promise<string> {
 // Parse and verify Apple's id_token
 async function verifyIdToken(idToken: string): Promise<{
   sub: string;
-  email?: string;
+  email?: VerifiedProviderEmail;
   email_verified?: boolean;
 }> {
   const { payload } = await jwtVerify(idToken, APPLE_JWKS, {
@@ -80,10 +84,12 @@ async function verifyIdToken(idToken: string): Promise<{
     audience: process.env.APPLE_CLIENT_ID,
   });
 
+  // Only an email Apple marked verified in the verified token is returned.
+  const verifiedEmail = providerVerifiedEmail(payload as { email?: unknown; email_verified?: unknown });
   return {
     sub: payload.sub as string,
-    email: payload.email as string | undefined,
-    email_verified: payload.email_verified as boolean | undefined,
+    email: verifiedEmail ?? undefined,
+    email_verified: verifiedEmail !== null,
   };
 }
 
@@ -146,13 +152,13 @@ export async function POST(req: NextRequest) {
 
     // Verify id_token to get user info
     let providerUserId: string;
-    let email = '';
+    let email: VerifiedProviderEmail | null = null;
 
     if (idToken) {
       try {
         const tokenData = await verifyIdToken(idToken);
         providerUserId = tokenData.sub;
-        email = tokenData.email || '';
+        email = tokenData.email ?? null;
       } catch (e) {
         console.error('[APPLE] id_token verification failed:', e);
         const errMsg = e instanceof Error ? e.message : 'Unknown';
@@ -192,10 +198,10 @@ export async function POST(req: NextRequest) {
 
       const verified = await verifyIdToken(newIdToken);
       providerUserId = verified.sub;
-      email = verified.email || '';
+      email = verified.email ?? null;
     }
 
-    console.log(`[APPLE] User: ${email || providerUserId}`);
+    console.log(`[APPLE] Token verified (email ${email ? 'present' : 'absent'})`);
 
     // Check oauth_accounts table
     const tableCheck = await safeQuery('SELECT 1 FROM oauth_accounts LIMIT 1');
@@ -226,29 +232,45 @@ export async function POST(req: NextRequest) {
       // Check by email
       const byEmail = email
         ? await safeQuery(
-            'SELECT id, username, name, onboarded, onboarding_step FROM members WHERE email = $1 LIMIT 1',
-            [email.toLowerCase()]
+            'SELECT id, username, name, onboarded, onboarding_step FROM members WHERE lower(email) = $1 LIMIT 2',
+            [email]
           )
         : { rows: [] };
+
+      if (byEmail.rows.length > 1) {
+        // More than one account carries this email: do not choose one for the person. A link that
+        // already exists (above) still signs in; a new link is not made.
+        console.warn(`[APPLE] Email matches more than one account (count ${byEmail.rows.length}); not linking`);
+        return NextResponse.redirect(`${baseUrl}/oauth-success?ok=0&code=EMAIL_AMBIGUOUS`);
+      }
 
       if (byEmail.rows.length > 0) {
         memberData = byEmail.rows[0];
         memberId = memberData.id as string;
         console.log(`[APPLE] Linking to existing: ${memberId}`);
       } else {
-        // Create new member
+        // Create new member (limited per address)
+        if (await accountCreationIpRefusal(req)) {
+          return NextResponse.redirect(`${baseUrl}/oauth-success?ok=0&code=RATE_LIMITED`);
+        }
         const username = (email ? email.split('@')[0] : 'apple').replace(/[^a-zA-Z0-9]/g, '') +
           crypto.randomBytes(2).toString('hex');
         const passkey = 'APPLE-' + crypto.randomBytes(6).toString('hex').toUpperCase();
 
-        const created = await query(
-          `INSERT INTO members (username, name, email, passkey, onboarded, onboarding_step, created_at)
-           VALUES ($1, $2, $3, $4, false, 'begin', NOW())
-           RETURNING id, username, name, onboarded, onboarding_step`,
-          [username, userName || 'Member', email.toLowerCase() || null, passkey]
+        memberData = await transaction((client) =>
+          insertMemberWithProvenEmail(client, {
+            email: email ?? null,
+            proof: email ? { kind: 'provider-verified', email } : null,
+            columns: {
+              username,
+              name: userName || 'Member',
+              passkey,
+              onboarded: false,
+              onboarding_step: 'begin',
+            },
+            returning: ['username', 'name', 'onboarded', 'onboarding_step'],
+          })
         );
-
-        memberData = created.rows[0];
         memberId = memberData.id as string;
         isNew = true;
         console.log(`[APPLE] Created: ${memberId}`);
@@ -259,15 +281,15 @@ export async function POST(req: NextRequest) {
         `INSERT INTO oauth_accounts (member_id, provider, provider_user_id, email, profile_data, created_at)
          VALUES ($1, 'apple', $2, $3, $4, NOW())
          ON CONFLICT (provider, provider_user_id) DO UPDATE
-         SET email = EXCLUDED.email, profile_data = EXCLUDED.profile_data`,
-        [memberId, providerUserId, email.toLowerCase() || null, JSON.stringify({ name: userName })]
+         SET email = COALESCE(EXCLUDED.email, oauth_accounts.email), profile_data = EXCLUDED.profile_data`,
+        [memberId, providerUserId, email ?? null, JSON.stringify({ name: userName })]
       );
     }
 
     // Create server session and set cookies (required for middleware auth)
     const session = await createSession({
       memberId,
-      ipAddress: req.headers.get('x-forwarded-for')?.split(',')[0] || '127.0.0.1',
+      ipAddress: getClientIP(req),
       userAgent: req.headers.get('user-agent') || 'apple-oauth'
     });
 
@@ -334,6 +356,9 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.redirect(successUrl.toString());
   } catch (error) {
+    if (error instanceof MemberCreationRefused) {
+      return NextResponse.redirect(`${baseUrl}/oauth-success?ok=0&code=${error.code}`);
+    }
     console.error('[APPLE] Error:', error);
     const errMsg = error instanceof Error ? error.message : 'Unknown';
     return NextResponse.redirect(`${baseUrl}/oauth-success?ok=0&code=EXCEPTION&detail=${encodeURIComponent(errMsg.slice(0, 100))}`);

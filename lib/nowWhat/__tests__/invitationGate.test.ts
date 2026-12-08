@@ -163,12 +163,14 @@ describe('acceptance — an existing member is never locked out', () => {
 });
 
 describe('account creation gated; sign-in never gated (structural)', () => {
-  it('account-creating fields live solely inside CreateForm', () => {
+  it('no account-creating field exists on the page: CreateForm collects nothing', () => {
     const create = functionBody(page, 'CreateForm');
+    expect(create).not.toContain('<input');
     for (const marker of ['autoComplete="new-password"', 'placeholder="Your name"', 'placeholder="Email"']) {
-      expect(create).toContain(marker);
-      expect(countOf(page, marker)).toBe(countOf(create, marker));
+      expect(page).not.toContain(marker);
     }
+    // An account is made by signing in with an emailed code; without a session the person is sent there.
+    expect(create).toContain("/signin?method=code&next=");
   });
 
   it('the uninvited state mounts SignInForm and NOT CreateForm', () => {
@@ -232,13 +234,14 @@ describe('single resolver — page and route cannot drift', () => {
     expect(route).toMatch(/status:\s*403/);
   });
 
-  it('the route refuses before any account write', () => {
+  it('the route refuses before it looks at the session, and writes no member', () => {
     const body = route.slice(route.indexOf('export async function POST'));
     const gateAt = body.indexOf('invitedFieldContext(next)');
-    const insertAt = body.search(/INSERT INTO members/i);
+    const sessionAt = body.indexOf('getMemberIdFromRequest(');
     expect(gateAt).toBeGreaterThan(-1);
-    expect(insertAt).toBeGreaterThan(-1);
-    expect(insertAt).toBeGreaterThan(gateAt);
+    expect(sessionAt).toBeGreaterThan(gateAt);
+    expect(route).not.toMatch(/INSERT INTO members|UPDATE members|insertMemberWithProvenEmail|createSession/i);
+    expect(route).toContain('SIGN_IN_REQUIRED');
   });
 });
 

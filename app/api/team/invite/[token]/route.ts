@@ -81,7 +81,7 @@ export async function POST(
   const { token } = await params;
 
   const memberId = await getMemberIdFromRequest(request);
-  if (!memberId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!memberId) return NextResponse.json({ error: 'Unauthorized', code: 'SIGN_IN_REQUIRED' }, { status: 401 });
 
   const invite = await query<{
     id: string; email: string | null; accepted_at: string | null; expires_at: string;
@@ -127,7 +127,7 @@ export async function POST(
   const claimantEmail = (claimant.rows[0]?.email ?? '').trim().toLowerCase();
   if (!claimantEmail || claimantEmail !== (row.email ?? '').trim().toLowerCase()) {
     return NextResponse.json(
-      { error: 'This invitation was sent to a different email address' },
+      { error: 'This invitation was sent to a different email address', code: 'INVITE_EMAIL_MISMATCH' },
       { status: 403 }
     );
   }

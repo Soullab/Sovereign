@@ -16,13 +16,17 @@ const mockQuery = jest.fn(async (sql: string, params?: unknown[]): Promise<Rows>
   calls.push({ sql, params });
   if (sql.includes('SELECT 1 FROM oauth_accounts')) return { rows: [{}] };
   if (sql.includes('FROM oauth_accounts oa')) return { rows: linkRows };
-  if (sql.includes('FROM members WHERE email')) return { rows: emailRows };
+  if (/WHERE lower\(email\) = \$1/.test(sql)) return { rows: emailRows };
   if (sql.includes('INSERT INTO members'))
     return { rows: [{ id: 'new-member', username: 'u', name: 'Member', onboarded: false, onboarding_step: 'begin' }] };
   if (sql.includes('SELECT m.tier')) return { rows: [{ tier: 'free', roles: ['member'] }] };
   return { rows: [] };
 });
-jest.mock('@/lib/db/postgres', () => ({ query: (s: string, p?: unknown[]) => mockQuery(s, p) }));
+jest.mock('@/lib/db/postgres', () => ({
+  query: (s: string, p?: unknown[]) => mockQuery(s, p),
+  transaction: (fn: (c: { query: (s: string, p?: unknown[]) => Promise<Rows> }) => unknown) =>
+    fn({ query: (s: string, p?: unknown[]) => mockQuery(s, p) }),
+}));
 jest.mock('@/lib/auth/serverSessions', () => ({
   createSession: async () => ({ sessionToken: 'tok', expiresAt: new Date('2027-01-01T00:00:00Z') }),
   setSessionCookie: async () => undefined,
@@ -57,7 +61,7 @@ const req = (path: string, body: Record<string, unknown>) =>
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body),
   });
-const emailLookups = () => calls.filter((c) => c.sql.includes('FROM members WHERE email'));
+const emailLookups = () => calls.filter((c) => /WHERE lower\(email\) = \$1/.test(c.sql));
 const memberInsert = () => calls.find((c) => c.sql.includes('INSERT INTO members'));
 const oauthInsert = () => calls.find((c) => c.sql.includes('INSERT INTO oauth_accounts'));
 
@@ -77,7 +81,7 @@ describe('Google native sign-in', () => {
     const res = await g({ email: VICTIM });
     expect(res.status).toBe(200);
     expect(emailLookups()).toHaveLength(0);
-    expect(memberInsert()?.params?.[2]).toBeNull();
+    expect(memberInsert()?.sql).not.toMatch(/\bemail\b/);
     expect(oauthInsert()?.params?.[2]).toBeNull();
     expect(((await res.json()) as { member: { id: string } }).member.id).toBe('new-member');
   });
@@ -86,7 +90,7 @@ describe('Google native sign-in', () => {
     googleClaims = { sub: 'g-x', aud: 'our-client', email: VICTIM, email_verified: 'false' };
     await g({});
     expect(emailLookups()).toHaveLength(0);
-    expect(memberInsert()?.params?.[2]).toBeNull();
+    expect(memberInsert()?.sql).not.toMatch(/\bemail\b/);
   });
 
   it('still links an existing member by a Google-verified email', async () => {
@@ -134,7 +138,7 @@ describe('Apple native sign-in', () => {
     const res = await a({ email: VICTIM });
     expect(res.status).toBe(200);
     expect(emailLookups()).toHaveLength(0);
-    expect(memberInsert()?.params?.[2]).toBeNull();
+    expect(memberInsert()?.sql).not.toMatch(/\bemail\b/);
     expect(oauthInsert()?.params?.[2]).toBeNull();
   });
 

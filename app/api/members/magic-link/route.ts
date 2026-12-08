@@ -19,11 +19,8 @@ import { query } from '@/lib/db/postgres';
 import { randomBytes } from 'crypto';
 import { sendEmail, SENDERS } from '@/lib/email/sendEmail';
 import { memberRef } from '@/lib/privacy/memberRef';
-import {
-  checkRateLimit,
-  getClientIP,
-  buildRateLimitHeaders
-} from '@/lib/auth/rateLimiter';
+import { getClientIP } from '@/lib/auth/rateLimiter';
+import { AUTH_RATE_LIMITS, emailRateLimitRefusal, rateLimitRefusal } from '@/lib/auth/authRateLimits';
 import { createSession, revokeSession } from '@/lib/auth/serverSessions';
 import { recordSignIn } from '@/lib/auth/recordSignIn';
 import { getNextOnboardingStep } from '@/lib/onboarding/state';
@@ -62,15 +59,12 @@ export async function POST(request: NextRequest) {
 
   const clientIP = getClientIP(request);
 
-  // Rate limit: 3 magic link requests per 15 minutes per IP
-  const rateLimitResult = await checkRateLimit(clientIP, 'ip', ENDPOINT);
-  if (!rateLimitResult.allowed) {
-    const headers = buildRateLimitHeaders(rateLimitResult);
-    return NextResponse.json(
-      { error: 'Too many requests. Please try again later.' },
-      { status: 429, headers }
-    );
-  }
+  // Per address, and (below) per email independent of address.
+  const ipLimit = await rateLimitRefusal(
+    clientIP, 'ip', ENDPOINT, AUTH_RATE_LIMITS.magicLinkRequest.ipMax,
+    {}, 'Too many requests. Please try again later.',
+  );
+  if (ipLimit) return ipLimit;
 
   try {
     const { email } = await request.json();
@@ -80,7 +74,13 @@ export async function POST(request: NextRequest) {
     }
 
     const normalizedEmail = email.toLowerCase().trim();
-    console.log(`[MAGIC-LINK] Request for: ${normalizedEmail}`);
+
+    // Per email, independent of IP, so rotating addresses does not reset it.
+    const emailLimit = await emailRateLimitRefusal(
+      normalizedEmail, ENDPOINT, AUTH_RATE_LIMITS.magicLinkRequest.emailMax,
+      {}, 'Too many requests. Please try again later.',
+    );
+    if (emailLimit) return emailLimit;
 
     // Check if member exists with this email (case-insensitive)
     const memberResult = await safeQuery(
@@ -257,7 +257,7 @@ The Soullab Team
       );
     }
 
-    console.log(`[MAGIC-LINK] Email sent to: ${normalizedEmail} (existing: ${isExistingMember}, resendId: ${delivery.id ?? 'none'})`);
+    console.log(`[MAGIC-LINK] Email sent (existing: ${isExistingMember}, resendId: ${delivery.id ?? 'none'})`);
 
     trackOnboarding({ event: 'magic_link_sent', email: normalizedEmail, path: 'POST /api/members/magic-link', metadata: { isExistingMember } });
 
@@ -420,7 +420,7 @@ export async function GET(request: NextRequest) {
       // New user — email is verified, send them to /signup to finish (collect a
       // name, create the account via /api/members/register-email). The navy
       // /signup reads ?verified=true&email= and renders its completion state.
-      console.log(`[MAGIC-LINK] New user email verified: ${record.email}`);
+      console.log('[MAGIC-LINK] New user email verified');
       const signupUrl = new URL('/signup', baseUrl);
       signupUrl.searchParams.set('email', record.email as string);
       signupUrl.searchParams.set('verified', 'true');

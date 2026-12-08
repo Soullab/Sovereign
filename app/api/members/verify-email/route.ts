@@ -9,9 +9,16 @@ export const dynamic = 'force-dynamic'
 
 import { NextRequest, NextResponse } from 'next/server';
 import { query } from '@/lib/db/postgres';
+import { getClientIP } from '@/lib/auth/rateLimiter';
+import { AUTH_RATE_LIMITS, rateLimitRefusal } from '@/lib/auth/authRateLimits';
 
 export async function POST(request: NextRequest) {
   try {
+    const ipLimit = await rateLimitRefusal(
+      getClientIP(request), 'ip', 'members/verify-email', AUTH_RATE_LIMITS.verification.tokenIpMax,
+    );
+    if (ipLimit) return ipLimit;
+
     const body = await request.json();
     const { token } = body;
 

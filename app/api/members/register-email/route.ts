@@ -5,7 +5,15 @@ export const dynamic = 'force-dynamic';
 import { randomUUID } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { transaction } from '@/lib/db/postgres';
-import { consumeRegistrationProof, lockRegistrationProof, RegistrationProofError } from '@/lib/auth/registrationProof';
+import {
+  insertMemberWithProvenEmail,
+  lockEmailForMemberCreation,
+  MemberCreationRefused,
+  memberCreationRefusalResponse,
+  REGISTRATION_PROOF_COOKIE,
+  registrationProofFromRequest,
+} from '@/lib/auth/memberCreation';
+import { accountCreationEmailRefusal, accountCreationIpRefusal, RateLimitedError } from '@/lib/auth/authRateLimits';
 import { generateSecureToken, hashPassword } from '@/lib/auth/passwordUtils';
 import { setSessionCookies } from '@/lib/auth/setSessionCookies';
 import { revokeSession } from '@/lib/auth/serverSessions';
@@ -20,14 +28,14 @@ import { memberRef } from '@/lib/privacy/memberRef';
 const ENDPOINT = '/api/members/register-email';
 const NO_STORE = { 'Cache-Control': 'private, no-store' };
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
-const PROOF_COOKIE = 'maia_registration_proof';
+const PROOF_COOKIE = REGISTRATION_PROOF_COOKIE;
 
 function json(body: unknown, status = 200, headers: Record<string, string> = {}) {
   return NextResponse.json(body, { status, headers: { ...NO_STORE, ...headers } });
 }
 
 class RegistrationConflict extends Error {
-  constructor(readonly field: 'email' | 'username') {
+  constructor(readonly field: 'username') {
     super(`${field} is already registered`);
     this.name = 'RegistrationConflict';
   }
@@ -60,8 +68,7 @@ export async function POST(request: NextRequest) {
     const username = typeof body?.username === 'string' ? body.username.trim() : '';
     const password = typeof body?.password === 'string' ? body.password : '';
     const name = typeof body?.name === 'string' ? body.name.trim() : '';
-    const bodyProof = typeof body?.registrationProof === 'string' ? body.registrationProof.trim() : '';
-    const registrationProof = bodyProof || request.cookies.get(PROOF_COOKIE)?.value || '';
+    const registrationProof = registrationProofFromRequest(request, body);
     const requestedReturn = normalizeReturnDestination(body?.next, '/home');
 
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
@@ -74,11 +81,19 @@ export async function POST(request: NextRequest) {
       return json({ error: 'Password must be at least 12 characters.' }, 400);
     }
     if (!registrationProof) {
-      return json({ error: 'A verified registration proof is required.' }, 403);
+      return memberCreationRefusalResponse(new MemberCreationRefused('EMAIL_PROOF_REQUIRED'))!;
     }
+    // Attempts that have not validated a proof count against the address only;
+    // the per-email limit is charged inside the transaction once the proof for
+    // this exact email has validated.
+    const creationLimit = await accountCreationIpRefusal(request);
+    if (creationLimit) return creationLimit;
 
     // Slow password work occurs before the transaction, while the proof remains
-    // unconsumed. The transaction then performs only bounded indexed work.
+    // unconsumed. The proof lookup is by digest. The lower(email) duplicate
+    // check and the LOWER(username) check have no supporting index (members has
+    // a plain index on username only), so they scan members while the advisory
+    // locks are held.
     const passwordHash = await hashPassword(password);
     const memberId = randomUUID();
     const sessionId = randomUUID();
@@ -90,51 +105,43 @@ export async function POST(request: NextRequest) {
     const userAgent = request.headers.get('user-agent') || '';
 
     const created = await transaction(async (client) => {
-      await client.query(
-        `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`,
-        [`AUTH-RETURN-01:register:${email}`],
-      );
+      await lockEmailForMemberCreation(client, email);
       await client.query(
         `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`,
         [`AUTH-RETURN-01:username:${username.toLowerCase()}`],
       );
 
-      // Establish proof authority before disclosing conflicts or creating a
-      // member. Retain the proof lock until the whole transaction completes.
-      await lockRegistrationProof(client, {
-        proof: registrationProof, email,
-      });
-
-      const emailConflict = await client.query(
-        `SELECT id FROM members WHERE LOWER(email) = $1 LIMIT 1`,
-        [email],
-      );
-      if (emailConflict.rows.length) throw new RegistrationConflict('email');
-      const usernameConflict = await client.query(
-        `SELECT id FROM members WHERE LOWER(username) = LOWER($1) LIMIT 1`,
-        [username],
-      );
-      if (usernameConflict.rows.length) throw new RegistrationConflict('username');
-
-      const memberResult = await client.query(
-        `INSERT INTO members (
-           id, passkey, username, password_hash, name, email, onboarding_step
-         ) VALUES ($1, $2, $3, $4, $5, $6, 'faq')
-         RETURNING id, username, name, onboarded, onboarding_step,
-                   COALESCE(tier, 'free') AS tier,
-                   COALESCE(roles, ARRAY['member']::TEXT[]) AS roles`,
-        [memberId, syntheticPasskey, username, passwordHash, displayName, email],
-      );
-      const member = memberResult.rows[0] as {
+      // One shared creation path: email lock, proof, duplicate-email check,
+      // then the insert, then the proof is consumed. The proof is established
+      // before any conflict is disclosed. Proof, member and session commit
+      // together or all roll back.
+      const member = await insertMemberWithProvenEmail(client, {
+        email,
+        proof: { kind: 'registration-proof', proof: registrationProof },
+        columns: {
+          id: memberId,
+          passkey: syntheticPasskey,
+          username,
+          password_hash: passwordHash,
+          name: displayName,
+          onboarding_step: 'faq',
+        },
+        returning: ['username', 'name', 'onboarded', 'onboarding_step', "COALESCE(tier, 'free') AS tier", "COALESCE(roles, ARRAY['member']::TEXT[]) AS roles"],
+        afterProofValid: async () => {
+          const limited = await accountCreationEmailRefusal(email);
+          if (limited) throw new RateLimitedError(limited);
+        },
+        beforeInsert: async (tx) => {
+          const usernameConflict = await tx.query(
+            `SELECT id FROM members WHERE LOWER(username) = LOWER($1) LIMIT 1`,
+            [username],
+          );
+          if (usernameConflict.rows.length) throw new RegistrationConflict('username');
+        },
+      }) as unknown as {
         id: string; username: string; name: string; onboarded: boolean;
         onboarding_step: string | null; tier: 'free'; roles: Array<'member'>;
       };
-
-      // The member now exists for the proof's immediate foreign key. Proof,
-      // member and session still commit together or all roll back on failure.
-      await consumeRegistrationProof(client, {
-        proof: registrationProof, email, memberId,
-      });
 
       await client.query(
         `INSERT INTO auth_sessions (
@@ -213,18 +220,12 @@ export async function POST(request: NextRequest) {
         recovery: { action: 'signin', path: '/signin' },
       }, 503);
     }
-    if (error instanceof RegistrationProofError) {
-      const status = error.code === 'REGISTRATION_PROOF_CONSUMED' ? 409 : 403;
-      return json({ error: error.message, reason: error.code }, status);
-    }
+    if (error instanceof RateLimitedError) return error.response;
+    const refusal = memberCreationRefusalResponse(error);
+    if (refusal) return refusal;
     if (error instanceof RegistrationConflict) {
       return json(
-        {
-          error: error.field === 'email'
-            ? 'An account with this email already exists. Try signing in instead.'
-            : 'Username already taken. Please choose a different one.',
-          reason: `registration_${error.field}_conflict`,
-        },
+        { error: 'Username already taken. Please choose a different one.', reason: 'registration_username_conflict' },
         409,
       );
     }

@@ -6,15 +6,20 @@
  * new one. An email sent by the app alongside the token is never used for
  * either: the server cannot tell whose it is.
  */
+declare const providerVerifiedBrand: unique symbol;
+
+/** An email that providerVerifiedEmail returned. Only that function makes one. */
+export type VerifiedProviderEmail = string & { readonly [providerVerifiedBrand]: true };
+
 export function providerVerifiedEmail(claims: {
   email?: unknown;
   email_verified?: unknown;
-}): string | null {
+}): VerifiedProviderEmail | null {
   const verified = claims.email_verified === true || claims.email_verified === 'true';
   if (!verified) return null;
   if (typeof claims.email !== 'string') return null;
   const email = claims.email.trim().toLowerCase();
-  return email.includes('@') ? email : null;
+  return email.includes('@') ? (email as VerifiedProviderEmail) : null;
 }
 
 /**
