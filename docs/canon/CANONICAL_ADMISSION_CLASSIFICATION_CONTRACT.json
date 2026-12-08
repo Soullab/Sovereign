@@ -54,7 +54,8 @@
       { "path": "app/api/memory/", "source": "ruling 3 (shared sacred paths, E3R1 C4)" },
       { "path": "components/memory/", "source": "ruling 3 (shared sacred paths, E3R1 C4)" },
       { "path": "app/api/consciousness/", "source": "ruling 3 (shared sacred paths, E3R1 C4)" },
-      { "path": "app/api/sovereignty/", "source": "founder ruling 1a (2026-12-07, #1819): member-data sovereignty routes" }
+      { "path": "app/api/sovereignty/", "source": "founder ruling 1a (2026-12-07, #1819): member-data sovereignty routes" },
+      { "path": "__tests__/sanctuary-between-route-memory-boundary.test.ts", "source": "E3R1 C4 coverage (#1819 C-1, #2619): the Sanctuary memory-boundary test that pins a Class A guarantee" }
     ],
     "frontier-dependent": [
       { "path": "lib/ai/ClaudeService.ts", "source": "E2 C3" },

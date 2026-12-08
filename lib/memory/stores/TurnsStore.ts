@@ -315,7 +315,21 @@ export const TurnsStore = {
   },
 
   /**
-   * Delete all turns for a session (Sanctuary purge)
+   * Sanctuary purge, scoped to the verified member: deletes only that member's
+   * own turns in the session. A session id alone never authorizes deleting
+   * another member's turns.
+   */
+  async deleteBySessionIdForMember(sessionId: string, memberId: string): Promise<number> {
+    const result = await query(
+      `DELETE FROM conversation_turns WHERE session_id = $1 AND user_id = $2`,
+      [sessionId, memberId]
+    );
+    return result.rowCount ?? 0;
+  },
+
+  /**
+   * Delete all turns for a session, regardless of owner. Not for request paths:
+   * use deleteBySessionIdForMember wherever a member initiates the purge.
    */
   async deleteBySessionId(sessionId: string): Promise<number> {
     const result = await query(
