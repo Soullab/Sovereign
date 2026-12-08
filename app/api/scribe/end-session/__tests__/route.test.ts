@@ -10,10 +10,12 @@
  */
 jest.mock('@/lib/db/postgres', () => ({ query: jest.fn(), transaction: jest.fn() }));
 jest.mock('@/lib/auth/getMemberFromRequest', () => ({ getMemberIdFromRequest: jest.fn() }));
+jest.mock('@/lib/recovery/r20DeletionLedger', () => ({ sealR20DeletionLedger: jest.fn(async () => ({ sealed: true })) }));
 
 import { POST, GET } from '../route';
 import { query, transaction } from '@/lib/db/postgres';
 import { getMemberIdFromRequest } from '@/lib/auth/getMemberFromRequest';
+import { sealR20DeletionLedger } from '@/lib/recovery/r20DeletionLedger';
 
 const mockQuery = query as jest.MockedFunction<typeof query>;
 const mockTx = transaction as jest.MockedFunction<typeof transaction>;
@@ -115,6 +117,73 @@ describe('purge eligibility', () => {
     expect(res.status).toBe(200);
     expect((await res.json()).mode).toBe('sanctuary');
     expect(mockTx).toHaveBeenCalledTimes(1);
+  });
+
+  it('the purge records its restore record AND seals the ledger in the SAME transaction (R20, #1793)', async () => {
+    withSession(sessionRow({ mode: 'sanctuary' }));
+    const sqls: string[] = [];
+    const txClient = {
+      query: async (sql: string, params: any[] = []) => {
+        sqls.push(sql);
+        if (/to_regclass/.test(sql)) return { rows: [{ present: true }] };
+        if (/SELECT member_id FROM maia_sessions/.test(sql)) return { rows: [{ member_id: ME }] };
+        if (/DELETE FROM conversation_turns/.test(sql)) {
+          expect(params).toEqual([SID, ME]);
+          return { rows: [{ id: 't-1', exchange_id: 'ex-1' }], rowCount: 1 };
+        }
+        if (/INSERT INTO deletion_manifests/.test(sql)) return { rows: [{ id: 'm-1' }], rowCount: 1 };
+        return { rows: [], rowCount: 0 };
+      },
+    };
+    mockTx.mockImplementation(async (cb: never) =>
+      (cb as unknown as (c: unknown) => Promise<unknown>)(txClient));
+    (sealR20DeletionLedger as jest.Mock).mockImplementation(async (...args: unknown[]) => {
+      sqls.push(args.length ? '<<SEAL in tx>>' : '<<CONFIRM after commit>>');
+    });
+    const res = await POST(post({ sessionId: SID }));
+    // D1: the seal is the LAST statement in the transaction; nothing runs between it and commit.
+    const sealAt = sqls.indexOf('<<SEAL in tx>>');
+    expect(sealAt).toBeGreaterThan(sqls.findIndex((x) => /UPDATE maia_sessions\s+SET status = 'completed'/.test(x)));
+    expect(sqls[sealAt + 1]).toBe('<<CONFIRM after commit>>');
+    expect(sqls.length).toBe(sealAt + 2);
+    expect(res.status).toBe(200);
+    expect(mockTx).toHaveBeenCalledTimes(1);
+    expect(sqls.some((s) => /INSERT INTO deletion_manifests/.test(s))).toBe(true);
+    expect(sqls.some((s) => /INSERT INTO provenance_tombstones/.test(s))).toBe(true);
+    // Per-row tombstones only: never a session-wide scope (another member may share the id).
+    expect(sqls.some((s) => /deletion_manifest_scopes/.test(s))).toBe(false);
+    // Sealed with the purge's own transaction client, before commit.
+    expect(sealR20DeletionLedger).toHaveBeenCalledWith(undefined, txClient);
+    expect(mockQuery.mock.calls.some(([s]) => /DELETE FROM conversation_turns/.test(String(s)))).toBe(false);
+  });
+
+  it('a seal failure fails the request and leaves nothing purged (rollback)', async () => {
+    withSession(sessionRow({ mode: 'sanctuary' }));
+    (sealR20DeletionLedger as jest.Mock).mockRejectedValueOnce(Object.assign(new Error('x'), { code: 'R20_LEDGER_MISSING' }));
+    mockTx.mockImplementation(async (cb: never) =>
+      (cb as unknown as (c: unknown) => Promise<unknown>)({
+        query: async (sql: string) => {
+          if (/to_regclass/.test(sql)) return { rows: [{ present: true }] };
+          if (/SELECT member_id FROM maia_sessions/.test(sql)) return { rows: [{ member_id: ME }] };
+          if (/DELETE FROM conversation_turns/.test(sql)) return { rows: [{ id: 't-1', exchange_id: 'ex-1' }], rowCount: 1 };
+          if (/INSERT INTO deletion_manifests/.test(sql)) return { rows: [{ id: 'm-1' }], rowCount: 1 };
+          return { rows: [], rowCount: 0 };
+        },
+      }));
+    const res = await POST(post({ sessionId: SID }));
+    expect(res.status).toBeGreaterThanOrEqual(500);
+  });
+
+  it('a server error returns a generic message: no error detail, path or stack reaches the client (F3)', async () => {
+    withSession(sessionRow({ mode: 'sanctuary' }));
+    const err = jest.spyOn(console, 'error').mockImplementation(() => {});
+    mockTx.mockRejectedValueOnce(new Error('ENOENT: /srv/fictional/secret/ledger.json'));
+    const res = await POST(post({ sessionId: SID }));
+    const body = await res.json();
+    expect(res.status).toBe(500);
+    expect(body).toEqual({ error: 'Failed to end session' });
+    expect(JSON.stringify(body)).not.toMatch(/fictional|ENOENT|ledger/);
+    err.mockRestore();
   });
 
   it('an ANONYMOUS sanctuary session is never purged — nobody can authorize it', async () => {

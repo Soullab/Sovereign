@@ -5,23 +5,27 @@
  * Triggers either Sanctuary purge or Continuity summary pipeline.
  *
  * Request body:
- *   memberId?: string   — optional claim; must equal the verified member if sent
  *   sessionId: string   — maia_sessions.id
  *   isSanctuary: boolean
  *   endedAt?: string    — ISO timestamp (optional, defaults to now)
+ *   memberId?: string   — optional claim; must equal the verified member if sent
  *
  * Ownership: the member is ONLY the server-verified session member. A body
- * memberId is a claim, never authority. A session owned by another member is
- * refused before anything is written or purged.
+ * memberId is a claim, never authority. Whether the session is the member's is
+ * decided by the one ownership predicate (lib/recovery/sessionOwnership.ts).
+ * A session that is not theirs is never finalized; in Sanctuary the member may
+ * still erase their own words in it, restore-durably (R20, #1793).
  */
 
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { finalizeSession } from '@/lib/sovereign/sessionFinalizer';
 import { requireMemberId } from '@/lib/auth/session';
 import { query } from '@/lib/db/postgres';
 import { TurnsStore } from '@/lib/memory/stores/TurnsStore';
+import { SanctuaryPurgeRefused } from '@/lib/recovery/sanctuaryPurge';
+import { SESSION_OWNED_BY_MEMBER_SQL } from '@/lib/recovery/sessionOwnership';
 
-export async function POST(req: Request) {
+export async function POST(req: NextRequest) {
   let memberId: string;
   try {
     memberId = await requireMemberId();
@@ -30,7 +34,7 @@ export async function POST(req: Request) {
   }
 
   try {
-    const body = await req.json();
+    const body = await req.json().catch(() => ({} as Record<string, unknown>));
 
     const claimedMemberId = body?.memberId;
     const sessionId = body?.sessionId;
@@ -51,20 +55,8 @@ export async function POST(req: Request) {
       );
     }
 
-    // The session is the caller's only if its row is theirs (or has no owner
-    // yet) AND it holds no other member's turns. Anything else is foreign.
-    const owner = await query(
-      `SELECT
-         (SELECT member_id::text FROM maia_sessions WHERE id = $1) AS owner,
-         EXISTS (SELECT 1 FROM conversation_turns
-                  WHERE session_id = $1 AND user_id::text IS DISTINCT FROM $2) AS foreign_turns`,
-      [sessionId, memberId]
-    );
-    const existingOwner: string | null = owner.rows[0]?.owner ?? null;
-    const foreignTurns = owner.rows[0]?.foreign_turns === true;
-    const ownsSession =
-      !foreignTurns &&
-      (existingOwner === null || existingOwner.toLowerCase() === memberId.toLowerCase());
+    const owned = await query(`SELECT ${SESSION_OWNED_BY_MEMBER_SQL} AS owned`, [sessionId, memberId]);
+    const ownsSession = owned.rows[0]?.owned === true;
 
     if (!ownsSession) {
       if (isSanctuary) {
@@ -88,6 +80,11 @@ export async function POST(req: Request) {
 
     return NextResponse.json(result);
   } catch (err: any) {
+    if (err instanceof SanctuaryPurgeRefused && err.code === 'NOT_OWNER') {
+      // Non-disclosing: absent and not-yours are indistinguishable.
+      return NextResponse.json({ ok: false, error: 'Session not found' }, { status: 404 });
+    }
+    // Details stay in the server log; the client gets a generic message (#1793 F3).
     console.error('[session/finalize] Error:', err);
     return NextResponse.json(
       { ok: false, error: 'Session could not be finalized' },

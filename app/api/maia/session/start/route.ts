@@ -19,6 +19,7 @@ export const dynamic = 'force-dynamic'
 
 import { NextRequest, NextResponse } from 'next/server'
 import { query } from '@/lib/db/postgres'
+import { NO_FOREIGN_SESSION_EVIDENCE_SQL } from '@/lib/recovery/sessionOwnership'
 import { requireMemberId } from '@/lib/auth/session'
 
 const VALID_PRIVACY_MODES = ['sanctuary', 'standard', 'full'] as const
@@ -91,8 +92,7 @@ export async function POST(request: NextRequest) {
       )
       SELECT $1, $2::text::uuid, $3, $4, $5, $6, $7, NOW(), NOW(), 'active'
        WHERE EXISTS (SELECT 1 FROM maia_sessions WHERE id = $1)
-          OR NOT EXISTS (SELECT 1 FROM conversation_turns
-                          WHERE session_id = $1 AND user_id::text IS DISTINCT FROM $2::text)
+          OR ${NO_FOREIGN_SESSION_EVIDENCE_SQL}
       ON CONFLICT (id) DO UPDATE SET
         last_activity_at = NOW(),
         maia_mode = EXCLUDED.maia_mode,

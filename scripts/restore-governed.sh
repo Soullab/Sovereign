@@ -15,6 +15,12 @@
 #   1. PRESERVES the live deletion_manifests / deletion_manifest_scopes /
 #      provenance_tombstones tables before restoring (they must survive even
 #      if the incoming dump predates them).
+#   1a. REQUIRES and verifies the independent R20 deletion ledger
+#      (R20_LEDGER_FILE / R20_HIGH_WATER_FILE / R20_LEDGER_KEY_FILE). The ledger
+#      is the deletion authority a database restore cannot roll back; a fresh
+#      target has no other record of deletions made after the backup. Missing,
+#      unauthenticated or stale (older than the dump's or target's own deletion
+#      records) → refuse. Its rows are merged before the sweep (#1793).
 #   2. Restores the dump.
 #   3. RE-APPLIES the preserved manifests/scopes/tombstones.
 #   4. SWEEPS: deletes any restored row that is tombstoned or falls inside a
@@ -111,8 +117,25 @@ case "$governance_count" in
 esac
 
 PRESERVE_FILE="$(mktemp /tmp/s5-governance-preserve.XXXXXX)"
-cleanup_preserve() { rm -f -- "$PRESERVE_FILE"; }
+LEDGER_SQL_FILE="$(mktemp /tmp/r20-ledger-restore.XXXXXX)"
+cleanup_preserve() { rm -f -- "$PRESERVE_FILE" "$LEDGER_SQL_FILE" "${SEQ_SAVE_FILE:-}"; }
 trap cleanup_preserve EXIT
+
+# ── 1a. Independent deletion authority (R20 ledger) — REQUIRED ────────────────
+# The target's own governance tables are not enough: a fresh target has none,
+# and any target can be older than the latest deletion. The independent,
+# HMAC-authenticated R20 ledger (lib/recovery/r20DeletionLedger.ts) is the
+# deletion authority a database restore cannot roll back. Fail closed when it
+# is missing, unauthenticated, or stale against its high-water record.
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+TSX_BIN="${TSX_BIN:-$REPO_ROOT/node_modules/.bin/tsx}"
+[ -x "$TSX_BIN" ] || fail "R20: deletion-ledger verifier unavailable; refusing restore"
+if ! ledger_report="$(cd "$REPO_ROOT" && "$TSX_BIN" scripts/r20-ledger-restore-sql.ts "$LEDGER_SQL_FILE" 2>&1)"; then
+  fail "R20: deletion ledger missing, unauthenticated or stale ($(printf '%s' "$ledger_report" | tail -1 | tr -cd 'A-Z0-9_' | cut -c1-48)); refusing restore"
+fi
+[ -s "$LEDGER_SQL_FILE" ] || fail "R20: deletion ledger export empty; refusing restore"
+echo "   $(printf '%s' "$ledger_report" | tail -1)"
 if [ "$governance_count" = 3 ]; then
   echo "📥 Preserving deletion manifests/scopes/tombstones → $PRESERVE_FILE"
   if ! "${PG_DUMP[@]}" --data-only --column-inserts --on-conflict-do-nothing -t deletion_manifests -t deletion_manifest_scopes -t provenance_tombstones > "$PRESERVE_FILE" 2>/dev/null; then
@@ -159,6 +182,47 @@ if stream_raw_dump | awk '
   fail "R20: dump contains explicit transaction control; refusing non-atomic governed restore"
 fi
 
+# Advance every tombstoned table's id sequence past its highest tombstoned id
+# (see 4a). Idempotent and forward-only; also re-run if a restore rolls back.
+emit_sequence_advance() {
+  cat <<'SQL'
+DO $$
+DECLARE
+  k RECORD;
+  seq TEXT;
+  hi BIGINT;
+  cur BIGINT;
+BEGIN
+  IF to_regclass('public.provenance_tombstones') IS NULL THEN RETURN; END IF;
+  FOR k IN SELECT DISTINCT object_kind FROM public.provenance_tombstones LOOP
+    IF to_regclass('public.' || k.object_kind) IS NULL THEN CONTINUE; END IF;
+    seq := pg_get_serial_sequence('public.' || quote_ident(k.object_kind), 'id');
+    IF seq IS NULL THEN CONTINUE; END IF;
+    SELECT max(object_id::bigint) INTO hi FROM public.provenance_tombstones
+     WHERE object_kind = k.object_kind AND object_id ~ '^[0-9]{1,18}$';
+    IF hi IS NULL THEN CONTINUE; END IF;
+    EXECUTE format('SELECT GREATEST(COALESCE(max(id), 0), $1) FROM %I', k.object_kind) INTO cur USING hi;
+    EXECUTE format('SELECT GREATEST(last_value, $1) FROM %s', seq) INTO cur USING cur;
+    PERFORM setval(seq, cur, true);
+    RAISE NOTICE '[PROVENANCE] restore: % id sequence advanced past tombstoned ids', k.object_kind;
+  END LOOP;
+END $$;
+SQL
+}
+
+# ── 1b. Sequence values survive a rollback — save the live ones ─────────────
+# Sequences are not transactional. A dump sets every sequence to its dump-time
+# value; if this restore then refuses and rolls back, the rows come back but the
+# sequences stay rewound, and the live database would reissue tombstoned ids
+# (#1793 rehearsal). Save the target's current values; on any failure below,
+# put them back (never lower than they are) and re-advance past tombstoned ids.
+SEQ_SAVE_FILE="$(mktemp "${TMPDIR:-/tmp}/r20-seq-save.XXXXXX")"
+"${PSQL[@]}" -X -A -t -c "
+  SELECT format('SELECT pg_catalog.setval(%L, GREATEST(%s, (SELECT last_value FROM %I.%I)), true);',
+                quote_ident(schemaname) || '.' || quote_ident(sequencename), last_value, schemaname, sequencename)
+    FROM pg_sequences WHERE schemaname = 'public' AND last_value IS NOT NULL" > "$SEQ_SAVE_FILE" ||
+  fail "R20: cannot read the target's sequence values; refusing restore"
+
 # ── 2–4. Restore + governance reapply + sweep — ONE transaction ─────────────
 # A later compatibility, governance, or sweep error must roll the restored rows
 # back. No intermediate resurrection may commit.
@@ -166,6 +230,9 @@ echo "📦 Restoring, re-applying governance, and sweeping in one transaction...
 LANE_SQL="SET s5.restore_lane = 'governed';"
 {
   echo "$LANE_SQL"
+  # Ledger rows load into session-temporary tables first; they survive the
+  # dump's empty search_path because they are referenced as pg_temp.* below.
+  cat "$LEDGER_SQL_FILE"
   stream_governed_dump
   cat <<'SQL'
 DO $$
@@ -183,6 +250,46 @@ SQL
   if [ -s "$PRESERVE_FILE" ]; then
     stream_preserved_governance
   fi
+  # ── 3b. Ledger freshness + merge ────────────────────────────────────────────
+  # Every deletion record the dump or the live target holds must already be in
+  # the ledger; otherwise the ledger is older than the data (stale, or a seal is
+  # owed) and cannot be trusted to carry later deletions: refuse. Then merge the
+  # ledger so deletions made after the backup are enforced by the sweep below.
+  cat <<'SQL'
+DO $$
+DECLARE missing BIGINT;
+BEGIN
+  SELECT count(*) INTO missing FROM public.deletion_manifests m
+   WHERE NOT EXISTS (SELECT 1 FROM pg_temp.r20_ledger_manifests l WHERE l.id = m.id);
+  IF missing > 0 THEN
+    RAISE EXCEPTION 'R20: deletion ledger is older than the restored or live deletion records (% manifest(s) unsealed); refusing restore', missing;
+  END IF;
+  SELECT count(*) INTO missing FROM public.deletion_manifest_scopes s
+   WHERE NOT EXISTS (SELECT 1 FROM pg_temp.r20_ledger_scopes l WHERE l.id = s.id);
+  IF missing > 0 THEN
+    RAISE EXCEPTION 'R20: deletion ledger is older than the restored or live deletion scopes (% unsealed); refusing restore', missing;
+  END IF;
+  SELECT count(*) INTO missing FROM public.provenance_tombstones t
+   WHERE NOT EXISTS (SELECT 1 FROM pg_temp.r20_ledger_tombstones l
+                      WHERE l.object_kind = t.object_kind AND l.object_id = t.object_id);
+  IF missing > 0 THEN
+    RAISE EXCEPTION 'R20: deletion ledger is older than the restored or live tombstones (% unsealed); refusing restore', missing;
+  END IF;
+
+  INSERT INTO public.deletion_manifests (id, reason_class, incident_ref, authorized_by, executed_at, created_at, note)
+  SELECT id, reason_class, incident_ref, authorized_by, executed_at, created_at, note FROM pg_temp.r20_ledger_manifests
+  ON CONFLICT (id) DO NOTHING;
+  INSERT INTO public.deletion_manifest_scopes (id, manifest_id, table_name, session_id, member_id, window_start, window_end)
+  SELECT id, manifest_id, table_name, session_id, member_id, window_start, window_end FROM pg_temp.r20_ledger_scopes
+  ON CONFLICT (id) DO NOTHING;
+  INSERT INTO public.provenance_tombstones (id, manifest_id, object_kind, object_id, tombstoned_at)
+  SELECT id, manifest_id, object_kind, object_id, tombstoned_at FROM pg_temp.r20_ledger_tombstones
+  ON CONFLICT (object_kind, object_id) DO NOTHING;
+
+  RAISE NOTICE '[PROVENANCE] R20 ledger generation % merged before sweep',
+    (SELECT generation FROM pg_temp.r20_ledger_meta);
+END $$;
+SQL
   cat <<'SQL'
 DO $$
 DECLARE
@@ -321,6 +428,13 @@ BEGIN
   RAISE NOTICE '[PROVENANCE] restore sweep complete — % row(s) refused resurrection', total;
 END $$;
 SQL
+  # ── 4a. Never reissue a tombstoned id ────────────────────────────────────────
+  # A dump restores each sequence to its value at dump time. For tables with
+  # sequence-generated ids, rows created after the restore would then receive
+  # ids that are already tombstoned, and the NEXT governed restore would delete
+  # another member's new row (#1793 independent verification). Advance every
+  # tombstoned table's id sequence past its highest tombstoned id.
+  emit_sequence_advance
   # ── 4b. Re-apply in-place anonymizations ─────────────────────────────────────
   # Tombstones re-delete rows; they cannot re-apply an UPDATE. A dump taken before
   # an in-place anonymization would silently restore the identifiers it removed.
@@ -342,7 +456,70 @@ BEGIN
   RAISE NOTICE '[PROVENANCE] restore re-anonymization (LM-03c): % interruption-ledger row(s) re-anonymized', n;
 END $$;
 SQL
-} | "${PSQL_ATOMIC[@]}" >/dev/null
+  # ── 4c. Re-apply Sanctuary session-content clears (R20, #1793) ──────────────
+  # A Sanctuary purge keeps the session's lifecycle row and clears its content
+  # fields in place, recording a re-apply record (object_kind
+  # 'maia_sessions:content_cleared', object_id = session id). A dump taken before
+  # the purge still holds that content; clear it again. Idempotent. The record's
+  # kind names no table, so the tombstone sweep and the insert refusal skip it.
+  cat <<'SQL'
+DO $$
+DECLARE n int := 0;
+BEGIN
+  IF to_regclass('public.maia_sessions') IS NOT NULL THEN
+    UPDATE public.maia_sessions s
+       SET conversation_history = NULL, summary = NULL
+      FROM public.provenance_tombstones p
+     WHERE p.object_kind = 'maia_sessions:content_cleared'
+       AND p.object_id = s.id::text
+       AND (s.conversation_history IS NOT NULL OR s.summary IS NOT NULL);
+    GET DIAGNOSTICS n = ROW_COUNT;
+  END IF;
+  RAISE NOTICE '[PROVENANCE] restore re-apply: % Sanctuary session content clear(s) re-applied', n;
+END $$;
+SQL
+  # ── 4d. Re-apply Writer journey-answer withdrawals (R20, #1793 W7) ──────────
+  # A withdrawal keeps the answer row and sets withdrawn_at; its Co-Lab copy is
+  # soft-deleted. Both are recorded as a re-apply record (object_kind
+  # 'writer_studio_journey_answers:withdrawn', object_id = answer id). A dump taken
+  # before the withdrawal still shows the answer and its copy; withdraw and hide
+  # them again. Idempotent. The kind names no table, so the sweep skips it.
+  cat <<'SQL'
+DO $$
+DECLARE a int := 0; m int := 0;
+BEGIN
+  IF to_regclass('public.writer_studio_journey_answers') IS NOT NULL THEN
+    UPDATE public.writer_studio_journey_answers w
+       SET withdrawn_at = COALESCE(d.executed_at, now())
+      FROM public.provenance_tombstones p
+      JOIN public.deletion_manifests d ON d.id = p.manifest_id
+     WHERE p.object_kind = 'writer_studio_journey_answers:withdrawn'
+       AND p.object_id = w.id::text
+       AND w.withdrawn_at IS NULL;
+    GET DIAGNOSTICS a = ROW_COUNT;
+    IF to_regclass('public.team_messages') IS NOT NULL THEN
+      UPDATE public.team_messages tm
+         SET deleted_at = now(), deleted_by = w.member_id,
+             deleted_reason = 'withdrawn by its author from the beta journey'
+        FROM public.writer_studio_journey_answers w
+        JOIN public.provenance_tombstones p
+          ON p.object_kind = 'writer_studio_journey_answers:withdrawn' AND p.object_id = w.id::text
+       WHERE tm.id = w.colab_message_id
+         AND tm.sender_id = w.member_id
+         AND tm.deleted_at IS NULL;
+      GET DIAGNOSTICS m = ROW_COUNT;
+    END IF;
+  END IF;
+  RAISE NOTICE '[PROVENANCE] restore re-apply: % journey answer withdrawal(s), % Co-Lab cop(ies) re-hidden', a, m;
+END $$;
+SQL
+} | "${PSQL_ATOMIC[@]}" >/dev/null || {
+  # Rolled back. Rows are as they were; sequences are not (see 1b).
+  if { cat "$SEQ_SAVE_FILE"; emit_sequence_advance; } | "${PSQL[@]}" -X -q >/dev/null 2>&1; then
+    fail "R20: restore refused and rolled back; target unchanged (sequence values re-applied)"
+  fi
+  fail "R20: restore refused and rolled back; RE-APPLYING SEQUENCE VALUES FAILED — do not serve new writes until scripts/restore-governed.sh section 4a is re-run"
+}
 
 # Verify only after the atomic transaction committed.
 restored_governance_count="$("${PSQL[@]}" -X -A -t -c "$GOVERNANCE_SQL" 2>/dev/null)" ||

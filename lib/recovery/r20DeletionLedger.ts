@@ -50,12 +50,53 @@ export type R20LedgerPayload = Readonly<{
   tombstones: readonly R20TombstoneRecord[];
 }>;
 
+/**
+ * Records a write-ahead seal's database transaction until a later seal
+ * observes how it ended. The listed manifests (and their scopes and
+ * tombstones) were sealed BEFORE that transaction committed: if it aborted,
+ * they never existed and are dropped; if it committed, they stand. Content-free:
+ * a transaction id, the cluster's system identifier and manifest ids.
+ */
+export type R20PendingSeal = Readonly<{
+  xact_id: string;
+  system_id: string;
+  manifest_ids: readonly string[];
+}>;
+
+/**
+ * A pending seal that was closed by an operator, not by observing its
+ * transaction (#1793 F2). Its records are honoured as committed, but this is
+ * an ADMINISTRATIVE resolution of a deletion obligation, never evidence that a
+ * purge physically happened. It stays in every later generation, under the HMAC.
+ */
+export type R20AdministrativeResolution = Readonly<{
+  basis: 'pending_seal_cluster_unavailable';
+  xact_id: string;
+  system_id: string;
+  manifest_ids: readonly string[];
+  resolved_at: string;
+  resolved_on_system_id: string;
+  authorized_by: string;
+  /** What the operator's probe of the original cluster's address returned. Never proof the cluster is gone. */
+  original_probe: 'unreachable';
+  /**
+   * Set when a later seal finds the "lost" cluster is in fact the one it is
+   * sealing against: the resolution was mistaken, and that seal settled the
+   * original transaction the ordinary way (committed: kept; aborted: dropped).
+   */
+  withdrawn?: Readonly<{ at: string; reason: 'original_cluster_reachable'; outcome: 'committed' | 'aborted' }>;
+}>;
+
 type LedgerUnsigned = Readonly<{
   protocol: typeof LEDGER_PROTOCOL;
   generation: number;
   captured_at: string;
   payload_sha256: string;
   payload: R20LedgerPayload;
+  /** Present only while a write-ahead seal's commit is unconfirmed. */
+  pending?: R20PendingSeal;
+  /** Carried forward forever once present. */
+  administrative_resolutions?: readonly R20AdministrativeResolution[];
 }>;
 
 export type R20LedgerEnvelope = LedgerUnsigned & Readonly<{ hmac_sha256: string }>;
@@ -164,8 +205,11 @@ function verifyEnvelope(envelope: R20LedgerEnvelope, key: Buffer): void {
     captured_at: envelope.captured_at,
     payload_sha256: envelope.payload_sha256,
     payload: envelope.payload,
+    ...(envelope.pending ? { pending: envelope.pending } : {}),
+    ...(envelope.administrative_resolutions ? { administrative_resolutions: envelope.administrative_resolutions } : {}),
   };
   if (!constantEqual(envelope.hmac_sha256, hmac(key, unsigned))) throw new R20LedgerError('R20_LEDGER_HMAC_INVALID');
+  if (envelope.pending !== undefined) validatePending(envelope.pending);
   if (!constantEqual(envelope.payload_sha256, sha256(stableJson(envelope.payload)))) throw new R20LedgerError('R20_LEDGER_PAYLOAD_HASH_INVALID');
   validatePayload(envelope.payload);
 }
@@ -203,6 +247,83 @@ function validatePayload(payload: R20LedgerPayload): void {
   }
 }
 
+function validatePending(pending: R20PendingSeal): void {
+  if (!pending || !/^[0-9]{1,20}$/.test(String(pending.xact_id)) || !/^[0-9]{1,20}$/.test(String(pending.system_id))
+      || !Array.isArray(pending.manifest_ids) || pending.manifest_ids.length === 0) {
+    throw new R20LedgerError('R20_LEDGER_PENDING_INVALID');
+  }
+}
+
+/** The payload without the records a pending (now known aborted) seal added. */
+function withoutManifests(payload: R20LedgerPayload, ids: readonly string[]): R20LedgerPayload {
+  const drop = new Set(ids);
+  return {
+    manifests: payload.manifests.filter((r) => !drop.has(r.id)),
+    scopes: payload.scopes.filter((r) => !drop.has(r.manifest_id)),
+    tombstones: payload.tombstones.filter((r) => !drop.has(r.manifest_id)),
+  };
+}
+
+/**
+ * Settle the previous write-ahead seal against the database it ran in.
+ * Committed → its records stand. Aborted → its records are dropped (they never
+ * existed, so a restore must not act on them). Anything that cannot be
+ * determined → refuse (fail closed); nothing is guessed.
+ */
+async function settledBaseline(q: R20Queryable, existing: R20LedgerEnvelope): Promise<{
+  payload: R20LedgerPayload; resolutions: readonly R20AdministrativeResolution[] | undefined;
+}> {
+  const pending = existing.pending;
+  let resolutions = existing.administrative_resolutions;
+  const self = await q.query(
+    `SELECT pg_current_xact_id()::text AS xact_id, (SELECT system_identifier::text FROM pg_control_system()) AS system_id`,
+  );
+  const here = self.rows[0] ?? {};
+
+  if (!pending) {
+    // A resolution made while its "lost" cluster was in fact alive (#1793 F2,
+    // verification 4): this seal runs on that cluster, so settle the original
+    // transaction the ordinary way instead of letting the mistake jam the ledger.
+    let payload = existing.payload;
+    const open = (resolutions ?? []).filter((r) => !r.withdrawn && r.system_id === String(here.system_id));
+    if (open.length === 0) return { payload, resolutions };
+    const settled = new Map<string, 'committed' | 'aborted'>();
+    for (const r of open) {
+      const outcome = await xactOutcome(q, r.xact_id, r.manifest_ids);
+      if (outcome === 'aborted') payload = withoutManifests(payload, r.manifest_ids);
+      settled.set(r.xact_id, outcome);
+    }
+    const at = new Date().toISOString();
+    resolutions = (resolutions ?? []).map((r) => (!r.withdrawn && settled.has(r.xact_id) && r.system_id === String(here.system_id)
+      ? { ...r, withdrawn: { at, reason: 'original_cluster_reachable' as const, outcome: settled.get(r.xact_id)! } }
+      : r));
+    return { payload, resolutions };
+  }
+
+  if (String(here.system_id) !== pending.system_id) throw new R20LedgerError('R20_LEDGER_PENDING_UNRESOLVED');
+  if (String(here.xact_id) === pending.xact_id) return { payload: existing.payload, resolutions }; // sealed twice in one transaction
+  const outcome = await xactOutcome(q, pending.xact_id, pending.manifest_ids);
+  return {
+    payload: outcome === 'aborted' ? withoutManifests(existing.payload, pending.manifest_ids) : existing.payload,
+    resolutions,
+  };
+}
+
+/** committed / aborted (with none of its records present); anything else refuses (fail closed). */
+async function xactOutcome(q: R20Queryable, xactId: string, manifestIds: readonly string[]): Promise<'committed' | 'aborted'> {
+  const st = await q.query(`SELECT pg_xact_status($1::xid8) AS status`, [xactId]);
+  const status = st.rows[0]?.status ?? null;
+  if (status === 'committed') return 'committed';
+  if (status === 'aborted') {
+    const present = await q.query(
+      `SELECT count(*)::int AS n FROM deletion_manifests WHERE id::text = ANY($1::text[])`, [manifestIds],
+    );
+    if (Number(present.rows[0]?.n ?? 0) !== 0) throw new R20LedgerError('R20_LEDGER_PENDING_UNRESOLVED');
+    return 'aborted';
+  }
+  throw new R20LedgerError('R20_LEDGER_PENDING_UNRESOLVED');
+}
+
 function assertPayloadNonRegression(previous: R20LedgerPayload, current: R20LedgerPayload): void {
   const assertRows = <T>(
     prior: readonly T[], present: readonly T[], key: (row: T) => string,
@@ -225,16 +346,18 @@ function assertPayloadNonRegression(previous: R20LedgerPayload, current: R20Ledg
   assertRows(previous.tombstones, current.tombstones, (row) => `${row.object_kind} ${row.object_id}`);
 }
 
-async function currentPayload(): Promise<R20LedgerPayload> {
-  const manifests = await query<any>(
+type R20Queryable = Pick<TransactionClient, 'query'>;
+
+async function currentPayload(q: R20Queryable): Promise<R20LedgerPayload> {
+  const manifests = await q.query(
     `SELECT id::text, reason_class, incident_ref, authorized_by, executed_at, created_at, note
        FROM deletion_manifests ORDER BY created_at, id`,
   );
-  const scopes = await query<any>(
+  const scopes = await q.query(
     `SELECT id::text, manifest_id::text, table_name, session_id, member_id, window_start, window_end
        FROM deletion_manifest_scopes ORDER BY manifest_id, table_name, id`,
   );
-  const tombstones = await query<any>(
+  const tombstones = await q.query(
     `SELECT id::text, manifest_id::text, object_kind, object_id, tombstoned_at
        FROM provenance_tombstones ORDER BY object_kind, object_id, id`,
   );
@@ -257,13 +380,28 @@ async function currentPayload(): Promise<R20LedgerPayload> {
   return payload;
 }
 
-export type R20LedgerPaths = Readonly<{ ledgerFile: string; highWaterFile: string; keyFile: string }>;
+export type R20LedgerPaths = Readonly<{
+  ledgerFile: string;
+  highWaterFile: string;
+  keyFile: string;
+  /**
+   * Optional second, independently held high-water record (#1793, limit 2b).
+   * When configured it is REQUIRED on every verify and written on every seal,
+   * so rolling back the ledger and its primary high-water together no longer
+   * passes: the anchor still holds the later generation. It narrows the limit
+   * only as far as the anchor lives somewhere that rollback cannot reach; WHERE
+   * it lives is a placement decision, not code.
+   */
+  anchorFile?: string;
+}>;
 
 export function r20LedgerPathsFromEnv(): R20LedgerPaths {
+  const anchor = process.env.R20_HIGH_WATER_ANCHOR_FILE;
   return {
     ledgerFile: requiredPath(process.env.R20_LEDGER_FILE, 'R20_LEDGER_FILE_MISSING'),
     highWaterFile: requiredPath(process.env.R20_HIGH_WATER_FILE, 'R20_HIGH_WATER_FILE_MISSING'),
     keyFile: requiredPath(process.env.R20_LEDGER_KEY_FILE, 'R20_LEDGER_KEY_FILE_MISSING'),
+    ...(anchor ? { anchorFile: requiredPath(anchor, 'R20_HIGH_WATER_ANCHOR_FILE_INVALID') } : {}),
   };
 }
 
@@ -278,13 +416,49 @@ export function verifyR20DeletionLedger(paths: R20LedgerPaths = r20LedgerPathsFr
   const ledgerHash = sha256(ledger.bytes);
   if (ledger.value.generation !== high.value.generation) throw new R20LedgerError('R20_LEDGER_STALE_GENERATION');
   if (!constantEqual(ledgerHash, high.value.ledger_sha256)) throw new R20LedgerError('R20_LEDGER_STALE_DIGEST');
+  if (paths.anchorFile) {
+    const anchor = parseJson<R20HighWater>(paths.anchorFile, 'R20_HIGH_WATER_ANCHOR_MISSING');
+    verifyHighWater(anchor.value, key);
+    if (anchor.value.generation !== ledger.value.generation) throw new R20LedgerError('R20_LEDGER_STALE_ANCHOR');
+    if (!constantEqual(ledgerHash, anchor.value.ledger_sha256)) throw new R20LedgerError('R20_LEDGER_STALE_ANCHOR');
+  }
   return { envelope: ledger.value, highWater: high.value, ledgerSha256: ledgerHash };
 }
 
-export async function sealR20DeletionLedger(paths: R20LedgerPaths = r20LedgerPathsFromEnv()): Promise<{
+/** Seals serialize on one transaction-scoped advisory lock, so two seals can never interleave reads and writes. */
+const R20_SEAL_LOCK_SQL = `SELECT pg_advisory_xact_lock(hashtext('soullab.r20.deletion-ledger.seal'))`;
+
+/**
+ * Mirror the deletion substrate into the independent ledger.
+ *
+ * With `tx`, the seal runs INSIDE the caller's transaction and reads its
+ * uncommitted deletion records (write-ahead): the ledger then holds the
+ * deletion before the deletion commits, and a seal failure rolls the deletion
+ * back instead of leaving it committed but restorable (#1793). It must be the
+ * caller's LAST statement before commit. The records it adds are marked
+ * pending with the transaction's id; the next seal settles them (committed →
+ * kept, aborted → dropped), so a transaction that fails after its seal never
+ * leaves phantom records behind. A restore refuses while a seal is pending.
+ *
+ * Without `tx`, it opens its own read transaction: post-commit callers, and
+ * the confirmation right after a write-ahead commit. Either way it holds the
+ * seal lock until that transaction ends.
+ */
+export async function sealR20DeletionLedger(
+  paths: R20LedgerPaths = r20LedgerPathsFromEnv(),
+  tx?: TransactionClient,
+): Promise<{
   sealed: true; generation: number; changed: boolean; payloadSha256: string;
 }> {
   const key = keyBytes(paths.keyFile);
+  if (tx) return sealWithin(tx, paths, key, true);
+  return transaction((own) => sealWithin(own, paths, key, false));
+}
+
+async function sealWithin(q: R20Queryable, paths: R20LedgerPaths, key: Buffer, writeAhead: boolean): Promise<{
+  sealed: true; generation: number; changed: boolean; payloadSha256: string;
+}> {
+  await q.query(R20_SEAL_LOCK_SQL);
   const allowInitialize = process.env.R20_LEDGER_ALLOW_INITIALIZE === 'true';
   const ledgerExists = fs.existsSync(paths.ledgerFile);
   const highExists = fs.existsSync(paths.highWaterFile);
@@ -295,26 +469,58 @@ export async function sealR20DeletionLedger(paths: R20LedgerPaths = r20LedgerPat
 
   let existing: R20LedgerEnvelope | null = null;
   let high: R20HighWater | null = null;
+  // A newly configured anchor is created only by an explicit operator act.
+  const anchorInit = !!paths.anchorFile && !fs.existsSync(paths.anchorFile)
+    && process.env.R20_HIGH_WATER_ANCHOR_ALLOW_INITIALIZE === 'true';
   if (ledgerExists && highExists) {
-    const verified = verifyR20DeletionLedger(paths);
+    const verified = verifyR20DeletionLedger(anchorInit ? { ...paths, anchorFile: undefined } : paths);
     existing = verified.envelope;
     high = verified.highWater;
   } else if (!allowInitialize) {
     throw new R20LedgerError('R20_HIGH_WATER_MISSING');
   }
 
-  const payload = await currentPayload();
+  const settled = existing ? await settledBaseline(q, existing) : null;
+  const baseline = settled?.payload ?? null;
+  const payload = await currentPayload(q);
   const payloadHash = sha256(stableJson(payload));
-  if (existing) {
-    assertPayloadNonRegression(existing.payload, payload);
-    if (existing.payload_sha256 === payloadHash) {
-      return { sealed: true, generation: existing.generation, changed: false, payloadSha256: payloadHash };
+  if (baseline) assertPayloadNonRegression(baseline, payload);
+
+  let pending: R20PendingSeal | undefined;
+  if (writeAhead) {
+    const known = new Set((baseline?.manifests ?? []).map((m) => m.id));
+    const added = payload.manifests.filter((m) => !known.has(m.id)).map((m) => m.id);
+    if (added.length > 0) {
+      const self = await q.query(
+        `SELECT pg_current_xact_id()::text AS xact_id, (SELECT system_identifier::text FROM pg_control_system()) AS system_id`,
+      );
+      // Same transaction sealing again: keep every manifest it has added so far.
+      const carried = existing?.pending && String(self.rows[0]?.xact_id) === existing.pending.xact_id
+        ? existing.pending.manifest_ids.filter((id) => !added.includes(id)) : [];
+      pending = { xact_id: String(self.rows[0]?.xact_id), system_id: String(self.rows[0]?.system_id), manifest_ids: [...carried, ...added] };
+      validatePending(pending);
     }
   }
 
+  if (!anchorInit && existing && existing.payload_sha256 === payloadHash && stableJson(existing.pending ?? null) === stableJson(pending ?? null)
+      && stableJson(existing.administrative_resolutions ?? null) === stableJson(settled?.resolutions ?? null)) {
+    return { sealed: true, generation: existing.generation, changed: false, payloadSha256: payloadHash };
+  }
+
   const generation = (high?.generation ?? 0) + 1;
+  writeLedger(paths, key, generation, payloadHash, payload, pending, settled?.resolutions);
+  return { sealed: true, generation, changed: true, payloadSha256: payloadHash };
+}
+
+function writeLedger(
+  paths: R20LedgerPaths, key: Buffer, generation: number, payloadHash: string,
+  payload: R20LedgerPayload, pending: R20PendingSeal | undefined,
+  resolutions: readonly R20AdministrativeResolution[] | undefined,
+): void {
   const unsigned: LedgerUnsigned = {
     protocol: LEDGER_PROTOCOL, generation, captured_at: new Date().toISOString(), payload_sha256: payloadHash, payload,
+    ...(pending ? { pending } : {}),
+    ...(resolutions && resolutions.length > 0 ? { administrative_resolutions: resolutions } : {}),
   };
   const envelope: R20LedgerEnvelope = { ...unsigned, hmac_sha256: hmac(key, unsigned) };
   const ledgerBytes = Buffer.from(`${stableJson(envelope)}
@@ -323,9 +529,115 @@ export async function sealR20DeletionLedger(paths: R20LedgerPaths = r20LedgerPat
   const highUnsigned: HighWaterUnsigned = {
     protocol: HIGH_WATER_PROTOCOL, generation, ledger_sha256: sha256(ledgerBytes), updated_at: new Date().toISOString(),
   };
-  atomicWrite(paths.highWaterFile, `${stableJson({ ...highUnsigned, hmac_sha256: hmac(key, highUnsigned) })}
-`);
-  return { sealed: true, generation, changed: true, payloadSha256: payloadHash };
+  const highBytes = `${stableJson({ ...highUnsigned, hmac_sha256: hmac(key, highUnsigned) })}
+`;
+  // Anchor first: if a crash lands between the writes, the anchor is AHEAD
+  // and verification refuses (loud), never behind.
+  if (paths.anchorFile) atomicWrite(paths.anchorFile, highBytes);
+  atomicWrite(paths.highWaterFile, highBytes);
+}
+
+/**
+ * Operator-only way out of a pending seal that can no longer be settled
+ * (#1793 F2): the database cluster it ran in is gone (disaster recovery), so
+ * pg_xact_status cannot be asked and every seal and restore refuses with
+ * R20_LEDGER_PENDING_UNRESOLVED.
+ *
+ * Direction: the pending records are kept as COMMITTED and the mark is cleared.
+ * A restore then honours those deletions (it may remove content its member
+ * asked to delete even if that purge never committed) and can never bring
+ * content back. Dropping the records is deliberately not offered: that is the
+ * direction that could resurrect.
+ *
+ * Authority: a name is recorded, never trusted. The act needs (1) the ledger
+ * key and write access to the ledger, high-water and anchor, which is the
+ * custody boundary; (2) a two-step: `planPendingR20Resolution` prints a
+ * confirmation bound to this exact ledger generation and pending seal, and the
+ * act refuses any other value (a stale or replayed confirmation fails);
+ * (3) R20_LEDGER_RESOLVE_PENDING_AS_COMMITTED=true; (4) a connection to the
+ * CURRENT cluster, which must not be the pending seal's cluster (if it is, the
+ * ordinary seal can settle it and this refuses).
+ *
+ * The result is recorded in the signed ledger as an administrative resolution,
+ * distinct from a verified purge, and carried by every later generation.
+ */
+/** The operator's probe of the ORIGINAL cluster's address. */
+export type R20OriginalClusterProbe = () => Promise<{ reachable: true; system_id: string } | { reachable: false }>;
+
+export async function planPendingR20Resolution(
+  q: R20Queryable,
+  probeOriginal: R20OriginalClusterProbe,
+  paths: R20LedgerPaths = r20LedgerPathsFromEnv(),
+): Promise<{ confirmation: string; generation: number; manifestIds: number }> {
+  const key = keyBytes(paths.keyFile);
+  const { envelope } = verifyR20DeletionLedger(paths);
+  const pending = envelope.pending;
+  if (!pending) throw new R20LedgerError('R20_LEDGER_NOT_PENDING');
+  await assertPendingClusterGone(q, pending, probeOriginal);
+  return { confirmation: resolutionConfirmation(key, envelope.generation, pending), generation: envelope.generation, manifestIds: pending.manifest_ids.length };
+}
+
+export async function resolvePendingR20SealAsCommitted(
+  q: R20Queryable,
+  opts: Readonly<{ authorizedBy: string; confirmation: string; probeOriginal: R20OriginalClusterProbe }>,
+  paths: R20LedgerPaths = r20LedgerPathsFromEnv(),
+): Promise<{ generation: number; manifestIds: number }> {
+  if (process.env.R20_LEDGER_RESOLVE_PENDING_AS_COMMITTED !== 'true') throw new R20LedgerError('R20_LEDGER_RESOLVE_NOT_ENABLED');
+  const authorizedBy = typeof opts.authorizedBy === 'string' ? opts.authorizedBy.trim() : '';
+  if (!/^[A-Za-z0-9._:@ -]{2,80}$/.test(authorizedBy)) throw new R20LedgerError('R20_LEDGER_RESOLVE_AUTHORIZER_REQUIRED');
+  const key = keyBytes(paths.keyFile);
+  await q.query(R20_SEAL_LOCK_SQL);
+  const { envelope, highWater } = verifyR20DeletionLedger(paths);
+  const pending = envelope.pending;
+  if (!pending) throw new R20LedgerError('R20_LEDGER_NOT_PENDING');
+  const given = String(opts.confirmation ?? '');
+  if (!/^[0-9a-f]{16}$/.test(given)
+      || !constantEqual(sha256(given), sha256(resolutionConfirmation(key, envelope.generation, pending)))) {
+    throw new R20LedgerError('R20_LEDGER_RESOLVE_CONFIRMATION_INVALID');
+  }
+  const here = await assertPendingClusterGone(q, pending, opts.probeOriginal);
+  const resolution: R20AdministrativeResolution = {
+    basis: 'pending_seal_cluster_unavailable',
+    xact_id: pending.xact_id,
+    system_id: pending.system_id,
+    manifest_ids: [...pending.manifest_ids],
+    resolved_at: new Date().toISOString(),
+    resolved_on_system_id: here,
+    authorized_by: authorizedBy,
+    original_probe: 'unreachable',
+  };
+  const generation = highWater.generation + 1;
+  writeLedger(paths, key, generation, envelope.payload_sha256, envelope.payload, undefined,
+    [...(envelope.administrative_resolutions ?? []), resolution]);
+  return { generation, manifestIds: pending.manifest_ids.length };
+}
+
+function resolutionConfirmation(key: Buffer, generation: number, pending: R20PendingSeal): string {
+  return hmac(key, { op: 'r20.resolve-pending-as-committed', generation, pending }).slice(0, 16);
+}
+
+/**
+ * Refuse unless the pending seal's cluster is neither the current one nor
+ * answering at the original address. An unreachable address is NOT proof the
+ * cluster is gone; that is why a resolution is recorded as administrative and
+ * self-withdraws if a later seal runs on that cluster after all. Returns the
+ * current cluster's system id.
+ */
+async function assertPendingClusterGone(
+  q: R20Queryable, pending: R20PendingSeal, probeOriginal: R20OriginalClusterProbe,
+): Promise<string> {
+  const r = await q.query(`SELECT system_identifier::text AS system_id FROM pg_control_system()`);
+  const here = String(r.rows[0]?.system_id ?? '');
+  if (!/^[0-9]{1,20}$/.test(here)) throw new R20LedgerError('R20_LEDGER_RESOLVE_CLUSTER_UNKNOWN');
+  if (here === pending.system_id) throw new R20LedgerError('R20_LEDGER_PENDING_RESOLVABLE');
+  if (typeof probeOriginal !== 'function') throw new R20LedgerError('R20_LEDGER_RESOLVE_ORIGINAL_PROBE_REQUIRED');
+  let probe: Awaited<ReturnType<R20OriginalClusterProbe>>;
+  try { probe = await probeOriginal(); } catch { throw new R20LedgerError('R20_LEDGER_RESOLVE_ORIGINAL_PROBE_FAILED'); }
+  if (probe.reachable) {
+    if (probe.system_id === pending.system_id) throw new R20LedgerError('R20_LEDGER_PENDING_RESOLVABLE');
+    throw new R20LedgerError('R20_LEDGER_RESOLVE_ORIGINAL_MISMATCH');
+  }
+  return here;
 }
 
 async function ensureRow(
