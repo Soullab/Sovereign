@@ -150,6 +150,11 @@ export interface MaiaConsciousnessResponse {
     id: string;
   };
   metadata: any;
+  /**
+   * Present only when the turn used Team Library material. Post-turn writers that derive
+   * personal memory from the answer must skip such a turn; the ledger links it to sources.
+   */
+  teamLibrary?: { sourceIds: string[] };
 }
 
 /**
@@ -486,7 +491,7 @@ export async function generateMaiaTurn(input: MaiaConsciousnessInput): Promise<M
         ? retrieveGovernedKnowledge(message).catch(() => [] as GovernedRetrievalHit[])
         : Promise.resolve([] as GovernedRetrievalHit[]),
       // Team Library (B4, ruling F-C): founder-only, re-verified from the session inside.
-      teamLibraryMaterialForTurn({ message, userId, sanctuary: isSanctuary }),
+      teamLibraryMaterialForTurn({ message, userId, sanctuary: isSanctuary, sessionId, exchangeId }),
     ]);
     governedHits = governed;
     teamMaterial = team;
@@ -495,6 +500,10 @@ export async function generateMaiaTurn(input: MaiaConsciousnessInput): Promise<M
     // Counts and the refusal reason only; never the member's words or any passage.
     console.log(`📚 [Knowledge] governed=${governedHits.length} team=${teamMaterial.citations.length} (${teamMaterial.reason})`);
   }
+  // A turn that used Team Library material forms no personal memory from its answer: the
+  // writeback below is skipped, and the service's own memory step sees a non-longterm mode.
+  const teamTurn = teamMaterial?.reason === 'retrieved';
+  const turnMemoryMode: typeof memoryMode = teamTurn && memoryMode === 'longterm' ? 'continuity' : memoryMode;
   const governedKnowledgeAddendum = [
     formatGovernedKnowledgeAddendum(governedHits),
     teamMaterial?.block ?? null,
@@ -518,7 +527,7 @@ export async function generateMaiaTurn(input: MaiaConsciousnessInput): Promise<M
         ...context,
         userId,      // 🔑 Explicitly include userId for TurnsStore cross-session persistence
         traceId,     // 📊 For memory usage audit trail (consistent across orchestrator + service)
-        memoryMode,  // 🧠 Permission gate for memory operations
+        memoryMode: turnMemoryMode,  // 🧠 Permission gate for memory operations (never longterm on a Team Library turn)
         // 🧠 MEMORY BUNDLE: Inject compressed context from multi-bucket retrieval
         memoryContext: memoryContext || undefined,
         memoryBundle: memoryBundle ? {
@@ -840,6 +849,11 @@ export async function generateMaiaTurn(input: MaiaConsciousnessInput): Promise<M
   if (isSanctuary) {
     console.log('🛡️ [MemoryWriteback] Skipped - Sanctuary mode (absolute boundary)');
     writebackResult = { wrote: false, reason: 'sanctuary' };
+  } else if (teamTurn) {
+    // Team Library material is the team's, not the founder's own: an answer quoting it is
+    // never promoted into personal memory. The turn's link to its sources is in the ledger.
+    console.log('📝 [MemoryWriteback] Skipped - turn used Team Library material');
+    writebackResult = { wrote: false, reason: 'team_material' };
   } else if (memoryMode === 'longterm') {
     try {
       const writebackStartTime = Date.now();
@@ -882,6 +896,9 @@ export async function generateMaiaTurn(input: MaiaConsciousnessInput): Promise<M
 
   const response: MaiaConsciousnessResponse = {
     message: maiaResult.text,
+    ...(teamTurn && teamMaterial
+      ? { teamLibrary: { sourceIds: [...new Set(teamMaterial.citations.map((c) => c.source_id))] } }
+      : {}),
     consciousness: consciousnessAnalysis,
     route: {
       endpoint: '/api/consciousness/orchestrator',

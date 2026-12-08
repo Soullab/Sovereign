@@ -11,7 +11,11 @@
  *   4. Policy     → retrieveTeamKnowledge reads the asker's role from the database and
  *                   applies TEAM_RETRIEVAL_ASKER_ROLES (founder only in the pilot) and the
  *                   founder's maia_readable collections, in SQL, before ranking.
- *   5. Record     → which sources were read, under the asker's name. Never the question text.
+ *   5. Record     → which sources were read, under the asker's name, with the session and
+ *                   exchange the answer is recorded under (provenance). Never the question text.
+ *
+ * A turn that receives material is marked on the orchestrator's response (`teamLibrary`), and
+ * no post-turn writer may derive the founder's personal memory from its answer.
  *
  * Every failure is closed: no material, and the turn continues without it.
  */
@@ -26,6 +30,9 @@ export interface TurnInput {
   /** The turn's member id as the route resolved it. Compared, never trusted. */
   userId: string | null | undefined;
   sanctuary: boolean;
+  /** Where the answer will be recorded, so the transcript turn links to its sources. */
+  sessionId?: string | null;
+  exchangeId?: string | null;
 }
 
 export interface TurnMaterial {
@@ -39,15 +46,20 @@ export interface TurnDeps {
   enabled: () => boolean;
   sessionMemberId: () => Promise<string | null>;
   retrieve: typeof retrieveTeamKnowledge;
-  record: (memberId: string, sourceIds: string[]) => Promise<void>;
+  record: (memberId: string, sourceIds: string[], turn: { sessionId: string | null; exchangeId: string | null }) => Promise<void>;
 }
 
 export const defaultTurnDeps: TurnDeps = {
   enabled: teamLibraryEnabled,
   sessionMemberId: async () => (await getCurrentSession())?.memberId ?? null,
   retrieve: retrieveTeamKnowledge,
-  record: (memberId, sourceIds) =>
-    logEvent(memberId, 'search', null, { via: 'maia_turn', sources: sourceIds }),
+  record: (memberId, sourceIds, turn) =>
+    logEvent(memberId, 'search', null, {
+      via: 'maia_turn',
+      sources: sourceIds,
+      session_id: turn.sessionId,
+      exchange_id: turn.exchangeId,
+    }),
 };
 
 const NOTHING = (reason: TurnMaterial['reason']): TurnMaterial => ({ block: null, citations: [], reason });
@@ -69,7 +81,7 @@ export async function teamLibraryMaterialForTurn(
 
     const sourceIds = [...new Set(result.citations.map((c) => c.source_id))];
     try {
-      await deps.record(memberId, sourceIds);
+      await deps.record(memberId, sourceIds, { sessionId: input.sessionId ?? null, exchangeId: input.exchangeId ?? null });
     } catch {
       // A read that cannot be recorded is not served: provenance is part of the grant.
       return NOTHING('failed');

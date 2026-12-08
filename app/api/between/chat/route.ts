@@ -2420,9 +2420,11 @@ This user is in guest mode (no authenticated identity).
     });
 
     // 🌀 SELFLET POST: boundary detection + message delivery (non-blocking)
+    // A turn that used Team Library material forms no selflet from its answer.
     const SELFLET_WRITE_ENABLED =
       process.env.MAIA_SELFLET_WRITE_ENABLED === '1' &&
-      selfletEligible;
+      selfletEligible &&
+      !orchestratorResult?.teamLibrary;
 
     if (SELFLET_WRITE_ENABLED) {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
