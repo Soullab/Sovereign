@@ -7,8 +7,11 @@
  * role: null  = revoke admin access
  * role: 'cto' = grant that specific role
  *
- * GRANT AUTHORITY: only OWNERS (admin_role 'founder' or 'cto'), or shared-password
- * auth, may grant/revoke. This is the platform-authority boundary — see
+ * GRANT AUTHORITY: only SIGNED-IN OWNERS (admin_role 'founder' or 'cto') may
+ * grant/revoke, and only a signed-in founder may grant 'founder' or change a
+ * founder's role (lib/admin/founderGrant.ts, #2422 LCC-2 finding F1, 2026-12-05).
+ * The shared admin password is refused: it names no one and reports itself as
+ * 'founder', so it could otherwise mint founders. This is the platform-authority boundary — see
  * memory project_platform_admin_jurisdiction: one admin_role model, owners-only
  * grant power, and admin authority is platform stewardship ONLY (this route
  * writes members.admin_role and nothing else — it never touches relationship data).
@@ -23,6 +26,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { transaction } from '@/lib/db/postgres';
 import { checkAdminAuth, adminUnauthorized, AdminRole, GRANTABLE_ADMIN_ROLES } from '@/lib/admin/adminAuth';
+import { founderGrantRefusal } from '@/lib/admin/founderGrant';
 
 export const dynamic = 'force-dynamic';
 
@@ -32,6 +36,12 @@ const OWNER_ROLES: AdminRole[] = ['founder', 'cto'];
 export async function POST(req: NextRequest) {
   const auth = await checkAdminAuth(req, OWNER_ROLES);
   if (!auth.authed) return adminUnauthorized();
+  if (auth.via !== 'member' || !auth.memberId) {
+    return NextResponse.json(
+      { error: 'Admin roles can only be changed by a signed-in owner. The shared admin password is not accepted here.' },
+      { status: 403 },
+    );
+  }
 
   let body: { memberId?: string; role?: AdminRole | null };
   try {
@@ -67,6 +77,10 @@ export async function POST(req: NextRequest) {
         return { status: 404 as const, error: 'Member not found' };
       }
       const oldRole = cur.rows[0].admin_role;
+
+      // Only a signed-in founder makes or unmakes a founder.
+      const refusal = founderGrantRefusal(auth.role, oldRole, newRole);
+      if (refusal) return { status: 403 as const, error: refusal };
 
       // Self-protection: never leave the platform with zero founders. If the
       // target is currently a founder and this change would drop that (revoke
