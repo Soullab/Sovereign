@@ -206,8 +206,10 @@
     const canPress = !T.busy || listening;
     const speaking = T.gate.state === 'speaking' || T.gate.speech_alive;
     const count = T.turns.length + (T.pending ? 1 : 0);
+    // In the cockpit the work list is drawn beside the conversation, not in it.
+    const inCockpit = Boolean(el.closest('.cockpit'));
     el.innerHTML = `<section class="talkPanel talkSimple">
-      ${workHtml()}
+      ${inCockpit ? '' : workHtml()}
       <div class="workTurns">${threadHtml()}</div>
       ${T.error ? `<div class="callout bad">${esc(T.error)}</div>` : ''}
       ${T.gate.note ? `<div class="callout slate">${esc(T.gate.note)}</div>` : ''}
@@ -246,6 +248,7 @@
     } catch { /* keep what is shown */ }
   }
 
+  const workListeners = new Set();
   function applyWork(w) {
     if (!w || !Array.isArray(w.now) || !Array.isArray(w.decisions)) return;
     const items = Array.isArray(w.items)
@@ -256,6 +259,9 @@
     const count = (v) => (Number.isInteger(v) && v >= 0 ? v : 0);
     const updated = typeof w.updated === 'string' && !Number.isNaN(Date.parse(w.updated)) ? w.updated : null;
     T.work = { now: w.now.map(String), decisions: w.decisions.map(String), items, needs_you: count(w.needs_you), security: count(w.security), updated, cut: Boolean(w.cut && w.cut.now), status: { now: ok(st.now), decisions: ok(st.decisions) } };
+    // The cockpit (Stage 2) draws from this same list, the one truth both
+    // views read; it is told whenever the list changes.
+    for (const cb of workListeners) { try { cb(T.work); } catch { /* a listener never breaks the talk */ } }
   }
 
   async function loadWork() {
@@ -519,6 +525,18 @@
   });
 
   window.JarvisTalk = {
+    // The current work list, and a way to hear when it changes (Stage 2).
+    work() { return T.work; },
+    onWork(cb) { if (typeof cb === 'function') workListeners.add(cb); return () => workListeners.delete(cb); },
+    refreshWork() { return loadWork().then(render); },
+    // Words put in the message box for Kelly to send, or not. Nothing is sent.
+    prefill(text) {
+      T.typed = String(text || '');
+      render();
+      const ta = document.getElementById('talkTyped');
+      if (ta) { ta.value = T.typed; ta.focus(); ta.setSelectionRange(T.typed.length, T.typed.length); }
+      updateCount();
+    },
     mount() {
       render();
       if (!T.avail) refreshAvailability();

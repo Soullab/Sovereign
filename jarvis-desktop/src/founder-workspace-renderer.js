@@ -11,7 +11,8 @@ const $evidenceRoot = document.getElementById('evidenceRoot');
 
 const state = {
   vm: null,
-  view: loadSession('jfw:b5:view') || 'today',
+  // The cockpit is the default view (Stage 2, 2026-12-08); Today is history.
+  view: loadSession('jfw:b5:view') || 'cockpit',
   context: loadJsonSession('jfw:b5:context'),
   evidence: null,
   error: null,
@@ -250,7 +251,7 @@ function setContext(ctx, goWork = true) {
 }
 function clearContext() { state.context = null; saveContext(); resetGraphFocus(); render(); }
 function setView(view) {
-  if (!['today','work','library','graph','monitor','system'].includes(view)) view = 'today';
+  if (!['cockpit','today','work','library','graph','monitor','system'].includes(view)) view = 'cockpit';
   if (view==='graph' && state.view!=='graph') resetGraphFocus();
   state.view = view; saveSession('jfw:b5:view', view); render();
 }
@@ -261,6 +262,13 @@ function render() {
   renderRail();
   // The Library, like Work, never waits for the workspace read model: it is read from MAIN's own saved record.
   if (state.view === 'library') { $main.innerHTML = '<div class="wrap"><div id="libraryPanel"></div></div>'; if (window.JarvisLibrary) window.JarvisLibrary.mount(); renderEvidence(); return; }
+  // The cockpit draws only from the shared work list; it never waits for the
+  // workspace read model either, and covers the window (Stage 2).
+  if (state.view === 'cockpit') {
+    $main.innerHTML = '<div id="cockpitRoot"></div>';
+    if (window.JarvisCockpit) window.JarvisCockpit.mount({ build: state.vm?.provenance?.artifact?.app_build_sha || '' });
+    renderEvidence(); return;
+  }
   // Work is just the conversation; it never waits for the workspace read model.
   if (state.view === 'work') { $main.innerHTML = `<div class="wrap">${renderWork()}</div>`; if (window.JarvisTalk) window.JarvisTalk.mount(); renderEvidence(); return; }
   if (state.loading && !state.vm) { $main.innerHTML = '<div class="loading">Reading live governed state…</div>'; renderEvidence(); return; }
@@ -289,8 +297,9 @@ function setBadge(k,v) { const el=document.querySelector(`[data-badge="${k}"]`);
 
 function renderContextBar() {
   // Work is only the conversation: no context bar there (2026-12-06).
-  $contextBar.style.display = state.view === 'work' || state.view === 'library' ? 'none' : '';
-  if (state.view === 'work' || state.view === 'library') { $contextBar.innerHTML = ''; return; }
+  const bare = ['cockpit','work','library'].includes(state.view);
+  $contextBar.style.display = bare ? 'none' : '';
+  if (bare) { $contextBar.innerHTML = ''; return; }
   if (!state.context) {
     $contextBar.innerHTML = `<span class="label">Context</span><span class="muted">Nothing selected yet. Choose something from Today or Monitor, or open a live Work Unit.</span><span class="spacer"></span><button class="btn subtle" data-action="refresh">Refresh</button>`;
     return;
