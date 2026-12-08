@@ -71,6 +71,17 @@ function forPrompt(s) {
   return clean(s).replace(/</g, '‹').replace(/>/g, '›');
 }
 
+// An item waiting on Kelly: its state marker says "needs you", and it is
+// not marked done ("[done] (was [needs you])" is history, not a wait).
+function needsKelly(item) {
+  const t = String(item || '').toLowerCase();
+  return /^\[needs you\]/.test(t);
+}
+// A security or safety item, by its own words.
+function isSecurity(item) {
+  return !/^\[done\]/i.test(String(item || '')) && /\b(security|safety)\b/i.test(String(item || ''));
+}
+
 function createSharedWork(dir = defaultDir()) {
   function dirState() {
     try {
@@ -124,7 +135,7 @@ function createSharedWork(dir = defaultDir()) {
       if (opened.st.size > MAX_READ) {
         text = fromEnd ? text.slice(text.indexOf('\n') + 1) : text.slice(0, Math.max(0, text.lastIndexOf('\n')));
       }
-      return { status: 'ok', text };
+      return { status: 'ok', text, cut: opened.st.size > MAX_READ, updated: opened.st.mtime.toISOString() };
     } catch (e) {
       return { status: e && e.code === 'ENOENT' ? 'missing' : 'unreadable', text: '' };
     } finally {
@@ -154,11 +165,20 @@ function createSharedWork(dir = defaultDir()) {
   function read() {
     const n = readText(NOW);
     const d = readText(DECISIONS, true);
-    const raws = rawItems(n.text).slice(0, 40);
+    // The whole list, never the first 40: a decision waiting on Kelly or a
+    // security item must never disappear because the list grew (founder
+    // ruling 2026-12-08; Stage 1). The list keeps its own order; the counts
+    // of items that need Kelly and of security or safety items travel with it.
+    // MAX_READ still bounds the read; `cut` says when the file was longer.
+    const raws = rawItems(n.text);
     return {
       now: raws.map((r) => shown(capped(r))),
-      decisions: rawItems(d.text).slice(-40).map((r) => shown(capped(r))),
+      decisions: rawItems(d.text).map((r) => shown(capped(r))),
       items: raws.map((full) => ({ id: idFor(full), text: shown(capped(full)), raw: capped(full), whole: full.length <= MAX_ITEM })),
+      needs_you: raws.filter(needsKelly).length,
+      security: raws.filter(isSecurity).length,
+      updated: n.updated || null,
+      cut: { now: Boolean(n.cut), decisions: Boolean(d.cut) },
       status: { now: n.status, decisions: d.status },
     };
   }
@@ -217,4 +237,4 @@ function createSharedWork(dir = defaultDir()) {
   return { read, findItem, appendDecision, dir };
 }
 
-module.exports = { createSharedWork, defaultDir, forPrompt, clean, NOW, DECISIONS };
+module.exports = { createSharedWork, defaultDir, forPrompt, clean, needsKelly, isSecurity, NOW, DECISIONS };

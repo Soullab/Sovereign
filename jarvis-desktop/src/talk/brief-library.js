@@ -23,8 +23,6 @@ const SHAPE = require('./reply-shape.js');
 const MAX_ENTRIES = 1000;
 const ID_RE = /^b\d+-[a-z0-9]+$/;
 const FALLBACK_TITLE = 'Work brief from JARVIS';
-// shared-work.js reads at most this many items from now.md.
-const WORK_LIST_READ_LIMIT = 40;
 const MIN_TITLE_CHARS = 8;
 const UNLISTED = 'Not on the work list yet';
 const UNREADABLE = 'The work list can\'t be read right now';
@@ -190,8 +188,9 @@ function createBriefLibrary({ store = null, now = () => new Date(), max = MAX_EN
     return {
       ok: true, entries: out,
       work_list: readable ? 'ok' : (status === 'missing' ? 'missing' : 'unreadable'),
-      // Only the first items of the list are read; an unmatched brief may be further down.
-      list_may_be_cut: readable && items.length >= WORK_LIST_READ_LIMIT,
+      // The whole list is read (Stage 1, 2026-12-08); it can be cut only when
+      // now.md is longer than shared-work.js reads, and then it says so.
+      list_may_be_cut: readable && Boolean(work && work.cut && work.cut.now),
       saved: !failed,
       // When this run moved an unreadable Library file aside, else null.
       set_aside_at: (store && store.setAsideAt) || null,

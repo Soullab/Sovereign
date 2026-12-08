@@ -61,6 +61,14 @@
   // The shared work list, kept by JARVIS in Claude Code. Each item once, with
   // its state (founder, 2026-12-06: "organize this better"). The renderer
   // never writes it; Resolve and Record this send only ids MAIN issued.
+  // A date Kelly can read: "today 16:46", or "Dec 7, 16:46".
+  function whenText(iso) {
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '';
+    const hm = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    return d.toDateString() === new Date().toDateString() ? `today ${hm}` : `${d.toLocaleDateString([], { month: 'short', day: 'numeric' })}, ${hm}`;
+  }
+
   function workHtml() {
     const w = T.work || { now: [], decisions: [], items: [], status: {} };
     // Not knowing is never shown as calm (founder review, 2026-12-06).
@@ -87,9 +95,13 @@
     const list = (w.items && w.items.length ? w.items : w.now.map((text) => ({ id: null, text })));
     const now = list.length ? `<ul class="workList">${list.map(item).join('')}</ul>` : '<div class="muted">Nothing in progress.</div>';
     const dec = w.decisions.length
-      ? `<details class="talkBriefMore" data-keep="decisions"><summary>Your decisions not yet recorded (${w.decisions.length})</summary><ul class="workList">${w.decisions.map((x) => `<li>${esc(x.replace(/\s*NOT YET RECORDED\.?\s*$/i, ''))}</li>`).join('')}</ul></details>`
+      ? `<details class="talkBriefMore" data-keep="decisions"><summary>Your decisions (${w.decisions.length})</summary><ul class="workList">${w.decisions.map((x) => `<li>${esc(x.replace(/\s*NOT YET RECORDED\.?\s*$/i, ''))}</li>`).join('')}</ul></details>`
       : '';
-    return `<details class="talkWork" ${T.workOpen ? 'open' : ''}><summary><b>Work in progress</b> <span class="muted">· ${w.now.length} item${w.now.length === 1 ? '' : 's'} · shared with JARVIS in Claude Code</span></summary>${now}${dec}</details>`;
+    const needs = w.needs_you ? ` · <b class="workNeeds">${w.needs_you} need${w.needs_you === 1 ? 's' : ''} you</b>` : '';
+    const sec = w.security ? ` · ${w.security} security or safety` : '';
+    const when = w.updated ? ` · updated ${esc(whenText(w.updated))}` : '';
+    const cut = w.cut ? '<div class="callout bad">The work list is longer than JARVIS Desktop reads. Items past this point are not shown.</div>' : '';
+    return `<details class="talkWork" ${T.workOpen ? 'open' : ''}><summary><b>Work in progress</b> <span class="muted">· ${w.now.length} item${w.now.length === 1 ? '' : 's'}${needs}${sec}${when}</span></summary>${now}${cut}${dec}</details>`;
   }
 
   // One reply is one plain answer (2026-12-06). Choices show only when JARVIS
@@ -98,7 +110,7 @@
     const r = t.reply;
     const answer = esc(r.answer).split(/\n{2,}/).map((p) => `<p>${p}</p>`).join('');
     const opts = r.options.length
-      ? `<div class="talkOptions">${r.options.map((o, i) => `<button class="btn ${i === 0 ? 'primary' : ''}" data-talk="choose" data-label="${esc(o.label)}" title="${esc(o.detail)}" ${T.busy ? 'disabled' : ''}>${esc(o.label)}</button>`).join('')}</div>`
+      ? `<div class="talkOptions">${r.options.map((o, i) => `<button class="btn ${i === 0 ? 'primary' : ''}" data-talk="choose" data-label="${esc(o.label)}" title="${esc(o.detail)}" ${T.busy ? 'disabled' : ''}>${esc(o.label)}</button>`).join('')}<span class="muted talkOptionsHint">Nothing is decided by clicking: a choice goes into your message box for you to send.</span></div>`
       : '';
     // A decision is only written down when Kelly clicks "Record this"
     // (founder decision 2026-12-06: "Yes, click to record").
@@ -241,7 +253,9 @@
       : [];
     const st = w.status && typeof w.status === 'object' ? w.status : {};
     const ok = (v) => (['ok', 'missing', 'unreadable'].includes(v) ? v : 'unreadable');
-    T.work = { now: w.now.map(String), decisions: w.decisions.map(String), items, status: { now: ok(st.now), decisions: ok(st.decisions) } };
+    const count = (v) => (Number.isInteger(v) && v >= 0 ? v : 0);
+    const updated = typeof w.updated === 'string' && !Number.isNaN(Date.parse(w.updated)) ? w.updated : null;
+    T.work = { now: w.now.map(String), decisions: w.decisions.map(String), items, needs_you: count(w.needs_you), security: count(w.security), updated, cut: Boolean(w.cut && w.cut.now), status: { now: ok(st.now), decisions: ok(st.decisions) } };
   }
 
   async function loadWork() {
@@ -438,7 +452,15 @@
       if (r?.ok) T.resolved.add(id); else T.error = r?.reason || 'Could not open Claude Code.';
       await loadWork(); render(); return;
     }
-    if (act === 'choose') { await ask(`I choose: ${b.dataset.label}`, false); return; }
+    // Stage 1: an option only puts its words in the message box. Nothing is
+    // sent, and nothing is decided, until Kelly sends it in their own words.
+    if (act === 'choose') {
+      const ta = document.getElementById('talkTyped');
+      T.typed = String(b.dataset.label || '');
+      if (ta) { ta.value = T.typed; ta.focus(); ta.setSelectionRange(T.typed.length, T.typed.length); }
+      updateCount();
+      return;
+    }
     if (act === 'forget') {
       if (!window.confirm('Start over? This clears the conversation on this Mac. Your briefs stay in Soullab\'s Akashic; Start over doesn\'t remove them.')) return;
       T.turns = []; T.error = ''; try { await api.talk('forget'); } catch {} render(); return;
