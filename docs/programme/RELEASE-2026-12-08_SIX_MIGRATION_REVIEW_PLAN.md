@@ -17,10 +17,12 @@
 
 ## Release candidate scope
 
-The target is the commit that adds this plan on top of `bfff31aad`. That release head is a merge of
+The target is the commit that updates this plan on top of `5c01b273a`. That release head is a merge of
 the running production line (`9681eae06`) with canonical `clean-main-no-secrets` at `beacecf34`,
-plus a type-check baseline update. Every migration below comes from canonical. The production line
-adds none.
+plus a type-check baseline update, this plan (first added in `678d28134`) and a lockfile-only
+dependency patch (`5c01b273a`: cross-spawn, dompurify, ws). Every migration below comes from
+canonical. The production line adds none. The dependency patch changes no migration and no reader
+file named below.
 
 ## Exact production-pending set
 
