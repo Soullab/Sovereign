@@ -10,6 +10,7 @@
 
 import { withTimeout } from '@/lib/utils/withTimeout';
 import { pushVoiceDebug } from '@/lib/voice/voiceDebugBus';
+import { clearLivingBookmarks } from '@/lib/writersStudio/livingBookmark';
 
 // Hard fallback for iOS/Capacitor - NEVER use relative /api on mobile
 const FALLBACK_API_BASE_URL = 'https://soullab.life';
@@ -219,6 +220,7 @@ export function getValidMemberId(): string | null {
       localStorage.removeItem('memberId');
       localStorage.removeItem('explorerName');
       localStorage.removeItem('signup_completed');
+      clearLivingBookmarks();   // the Writer's Studio's cursor and scroll positions go with the sign-in record (one rule, founder 2026-12-06)
       return null;
     }
 
@@ -359,6 +361,9 @@ export function clearAuthState(): void {
   // Primary session
   localStorage.removeItem('beta_user');
   localStorage.removeItem('beta_users'); // Legacy plaintext store
+
+  // Writer's Studio: where this account was on the page (Unit 3)
+  clearLivingBookmarks();
 
   // Member identity
   localStorage.removeItem('memberId');
