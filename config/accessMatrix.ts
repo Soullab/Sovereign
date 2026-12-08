@@ -717,7 +717,13 @@ export const ACCESS_RULES: AccessRule[] = [
   // Member API — contribution is participation, open to all
   { regex: /^\/api\/commons\/contributions\/[^/]+$/, minTier: 'free', notes: 'Contribution detail — depth' },
   { exact: '/api/commons/contributions/my-offerings', minTier: 'free', notes: 'User offerings — depth' },
-  { exact: '/api/stripe/membership/checkout', minTier: 'free', notes: 'Create checkout' },
+  { exact: '/api/stripe/membership/checkout', minTier: 'free', notes: 'Create membership checkout — handler binds memberId to the verified session and refuses a divergent body id (S1-W1)' },
+  // S1-W1: mapped explicitly so neither route depends on the permissive unmapped default (#717).
+  // Both stay reachable without a session BY DESIGN (guest MAIA session, anonymous patron gift);
+  // identity is never taken from the body — each handler resolves it from the verified session
+  // and refuses a divergent body memberId (403).
+  { exact: '/api/stripe/checkout', methods: ['POST'], public: true, notes: 'Patron contribution checkout — public page; attributed to the verified session member or anonymous; body memberId must match the session (S1-W1)' },
+  { exact: '/api/maia/session/start', methods: ['POST'], public: true, notes: 'MAIA session registration — guest or member; member_id from the verified session only; never re-owns another member’s session row (S1-W1)' },
 
   // Circles API (Phase 1)
   { prefix: '/api/circles', minTier: 'free', notes: 'Circles API — DECLARED free; ENFORCED founder-only by requireCircleAccess() in lib/circles/circleAccess.ts (CIRCLE-04 R1). Layouts do not run for route handlers, so the gate is in the routes.' },

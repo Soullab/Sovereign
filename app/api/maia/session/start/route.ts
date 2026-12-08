@@ -13,12 +13,19 @@
  *   voiceEnabled?: boolean — Whether voice is enabled (default: false)
  *
  * Idempotent: ON CONFLICT DO UPDATE (safe to call multiple times)
+ *
+ * Identity (S1-W1): the member is the VERIFIED SESSION member, never the body.
+ * `memberId` in the body is a claim only; if present it must equal the session
+ * member or the request is refused (403). A guest (no session, no claim) still
+ * registers a guest session. An existing session row owned by another member is
+ * never touched.
  */
 
 export const dynamic = 'force-dynamic'
 
 import { NextRequest, NextResponse } from 'next/server'
 import { query } from '@/lib/db/postgres'
+import { getMemberIdFromRequest } from '@/lib/auth/getMemberFromRequest'
 
 const VALID_PRIVACY_MODES = ['sanctuary', 'standard', 'full'] as const
 const VALID_MAIA_MODES = ['normal', 'patient', 'scribe'] as const
@@ -29,7 +36,7 @@ export async function POST(request: NextRequest) {
 
     const {
       sessionId,
-      memberId,
+      memberId: claimedMemberId,
       anonId,
       privacyMode = 'standard',
       maiaMode = 'normal',
@@ -48,6 +55,15 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         { ok: false, error: 'sessionId too long (max 100 chars)' },
         { status: 400 }
+      )
+    }
+
+    // Identity comes from the verified session only.
+    const memberId = await getMemberIdFromRequest(request)
+    if (claimedMemberId != null && claimedMemberId !== memberId) {
+      return NextResponse.json(
+        { ok: false, error: 'identity_mismatch' },
+        { status: 403 }
       )
     }
 
@@ -78,6 +94,8 @@ export async function POST(request: NextRequest) {
         anon_id = COALESCE(EXCLUDED.anon_id, maia_sessions.anon_id),
         maia_mode = EXCLUDED.maia_mode,
         voice_enabled = EXCLUDED.voice_enabled
+      WHERE maia_sessions.member_id IS NULL
+         OR maia_sessions.member_id = EXCLUDED.member_id
       RETURNING id, started_at, status
       `,
       [
@@ -93,7 +111,15 @@ export async function POST(request: NextRequest) {
 
     const session = result.rows[0]
 
-    console.log(`[session/start] Session ${sessionId} registered (member: ${memberId || 'guest'})`)
+    // No row back = the id already belongs to a different member; refuse, change nothing.
+    if (!session) {
+      return NextResponse.json(
+        { ok: false, error: 'session_not_owned' },
+        { status: 403 }
+      )
+    }
+
+    console.log(`[session/start] Session ${sessionId} registered (${memberId ? 'member' : 'guest'})`)
 
     return NextResponse.json({
       ok: true,
