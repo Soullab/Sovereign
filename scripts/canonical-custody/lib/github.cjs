@@ -10,6 +10,10 @@ const API = 'https://api.github.com';
 
 function client({ token, fetchImpl = globalThis.fetch, apiBase = API } = {}) {
   if (!token) throw new Error('no GitHub token');
+  // Last rate-limit state GitHub reported for this token (x-ratelimit-* headers). The recovery
+  // sweep reads it so that it never spends the installation's whole hourly budget: the custody
+  // check on new PR heads and canonical-admit share that budget and must keep headroom.
+  let budget = null;
   async function request(method, path, body) {
     const res = await fetchImpl(path.startsWith('http') ? path : `${apiBase}${path}`, {
       method,
@@ -22,6 +26,10 @@ function client({ token, fetchImpl = globalThis.fetch, apiBase = API } = {}) {
       },
       body: body ? JSON.stringify(body) : undefined,
     });
+    const remaining = Number(res.headers.get('x-ratelimit-remaining'));
+    if (res.headers.get('x-ratelimit-remaining') !== null && Number.isFinite(remaining)) {
+      budget = { remaining, reset: Number(res.headers.get('x-ratelimit-reset')) || null };
+    }
     const text = await res.text();
     const data = text ? JSON.parse(text) : null;
     if (!res.ok) {
@@ -45,7 +53,7 @@ function client({ token, fetchImpl = globalThis.fetch, apiBase = API } = {}) {
     }
     return { items, complete: false };
   }
-  return { request, get, paginate };
+  return { request, get, paginate, budget: () => budget };
 }
 
 const pickUser = (u) => (u ? { id: u.id, login: u.login, type: u.type } : null);
@@ -170,6 +178,8 @@ function ports(gh, { repo, canonicalBranch, checkName = 'canonical-custody', app
     log,
     getState: (n) => gatherState(gh, { repo, prNumber: n, canonicalBranch }),
     getGateEvidence: () => readGateEvidence(gateGh, repo, runId),
+    // null when no response has reported a budget yet; the sweep then proceeds as before.
+    rateBudget: () => (typeof gh.budget === 'function' ? gh.budget() : null),
     async startCheck(a) {
       const { data } = await gh.request('POST', `/repos/${repo}/check-runs`, Object.assign(checkBody(a), { status: 'in_progress', started_at: new Date().toISOString() }));
       return data;
