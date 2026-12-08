@@ -96,7 +96,7 @@ import { studioPathById } from '@/lib/writersStudio/studioPaths';
 import { persistMaiaEditorialOutcome, type MaiaOutcomeRefusal, type MaiaOutcomeResult } from './maiaOutcome';
 import { detectNoopAdjustment, type NoopAdjustmentReason } from './noopProposal';
 import { evaluateUnchangedProposal } from './unchangedProposal';
-import { acceptedEditChangedInstruction, standingEditInstruction } from './appliedEditStands';
+import { acceptedEditChangedInstruction, acceptedEditPlaceUnconfirmedInstruction, standingEditInstruction } from './appliedEditStands';
 
 /** ⭐ The capability owns its model pin. ⛔ Never chosen by HTTP. */
 export const EDITORIAL_MODEL = process.env.MAIA_EDITORIAL_MODEL || 'claude-opus-5';
@@ -522,7 +522,11 @@ export async function runEditorialTurn(
       workPaused ? workQuestionsOnlyInstruction() : '',
       // The writer's own "Use it" stands on the page: stay in the conversation; a further edit replaces it (2026-12-02).
       standing && !workPaused ? standingEditInstruction(standing.canUndo) : '',
-      editChangedByHand && !workPaused ? acceptedEditChangedInstruction() : '',
+      /* Same gate, two true accounts: the passage was changed, or only the text around it was (walk 2026-12-04). */
+      editChangedByHand && !workPaused
+        ? (assembly.acceptedEditPlaceUnconfirmed === true
+          ? acceptedEditPlaceUnconfirmedInstruction() : acceptedEditChangedInstruction())
+        : '',
       // The Work's Studio program, in its own posture (registry by id; never client-supplied text).
       workPath ? workPath.studioPosture : workProgramUncertain ? workProgramUncertainInstruction() : '',
       // Last, so the writer's own length choice outranks every default shape.

@@ -1,0 +1,18 @@
+-- Rollback for 20261205000003_soul_portrait_recipient_lock.sql (SOUL-PORTRAIT-RECIPIENT-LOCK-01).
+--
+-- Refuses if any lock row exists: dropping them would let every sent portrait be emailed to
+-- any address again. Remove the rows deliberately first if that is really intended.
+BEGIN;
+SET LOCAL lock_timeout = '5s';
+
+DO $$
+BEGIN
+  IF to_regclass('public.soul_portrait_recipient_locks') IS NOT NULL
+     AND EXISTS (SELECT 1 FROM soul_portrait_recipient_locks) THEN
+    RAISE EXCEPTION 'Refusing rollback: soul_portrait_recipient_locks holds recipient locks.';
+  END IF;
+END $$;
+
+DROP TABLE IF EXISTS soul_portrait_recipient_locks;
+
+COMMIT;

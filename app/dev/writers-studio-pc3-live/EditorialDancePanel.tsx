@@ -29,8 +29,9 @@ import FocusConversation from './FocusConversation';
 import { CORRECTION_OFFER_ACCEPT, CORRECTION_OFFER_COPY, CORRECTION_OFFER_DECLINE, correctionOfferFor } from '@/lib/writersStudio/correctionOffer';
 import { createWriterCorrection } from '@/lib/writersStudio/writerCorrectionsClient';
 import P4R1VoiceCapture from './P4R1VoiceCapture';
-import { cardBaseFor } from '@/lib/writersStudio/conversationPassage';
+import { cardBaseFor, PLACE_UNCONFIRMED_NOTE } from '@/lib/writersStudio/conversationPassage';
 import { TURN_SHOWN_IN_FULL_LIMIT } from '@/lib/writersStudio/wordsHeldInThread';
+import { EARLIER_CONVERSATION_NOTE, EARLIER_CONVERSATION_PASSAGE_LABEL } from '@/lib/writersStudio/earlierConversations';
 
 /** A passage act the writer chose: plain data, so a held act runs with the
  *  panel's current props rather than those from before the gates were met. */
@@ -117,6 +118,8 @@ export interface EditorialDancePanelProps {
    *  first. The writer chooses which to continue (or starts a new one); nothing is chosen
    *  for them, and anything they already asked is held until they do. */
   conversationChoices?: readonly RebuildEditorialThread[];
+  /** The writer reopened this conversation although its words are no longer on the page: read and talk only. */
+  reopenedEarlier?: boolean;
   onChooseConversation?: (threadId: string) => void;
   onStartNewConversation?: () => void;
   /** Plain, writer-facing text when the opening failed (nothing was sent or recorded). */
@@ -862,9 +865,13 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
     const turns = props.thread?.turns ?? [];
     const versionById = new Map(versions.map((v) => [v.id, v] as const));
     const application = props.thread?.application;
+    /* The standing edit's wording is on the page once but its place is unconfirmed (`recovery.placeUnconfirmed`). */
+    const placeUnconfirmedNow = Boolean(application && !application.undone
+      && application.placeUnconfirmed === true && application.atItsPlace !== true);
     const appliedWording = application && !application.undone
       ? versionById.get(application.versionId)?.wording ?? null : null;
-    const earlier = props.earlierThread ?? null;
+    /* ⛔ Never beside a reopened earlier conversation: it is not "the previous wording" of this one. */
+    const earlier = props.reopenedEarlier ? null : props.earlierThread ?? null;
     const earlierApp = earlier?.application;
     const earlierUndoable = Boolean(earlierApp && !earlierApp.undone && earlierApp.canUndo && props.onUndo);
     // An option row offers Undo only when its wording is the applied wording.
@@ -964,6 +971,13 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
                   I offered this on an edit you have since undone, so it may change more than I meant. Look at the changes shown above before you use it.
                 </p>
               ) : null}
+              {/* Walk 2026-12-04: the text AROUND the passage changed, so the place cannot be confirmed and nothing can be
+                  applied here. Said by the Studio, with the true reason and the way on; the conversation stays. */}
+              {applied && placeUnconfirmedNow ? (
+                <p className="ws-stage-option-moved" data-stage-place-unconfirmed role="note">
+                  {PLACE_UNCONFIRMED_NOTE}
+                </p>
+              ) : null}
               {applied ? (
                 <div className="ws-stage-option-actions">
                   <span>You used this.</span>
@@ -972,10 +986,19 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
               ) : (
                 <div className="ws-stage-option-actions">
                   <button type="button" className="is-primary" data-stage-use
-                    disabled={props.busy || Boolean(stageUsing) || !props.onUseVersion || postureBlocksEditorial}
+                    /* ⛔ Place unconfirmed: the server refuses "Use it" here, and the note on the used card says so. A live
+                       button beside that note would offer what cannot be done (review 2026-12-04).
+                       ⛔ Reopened earlier conversation: its words are not on the page, so there is nowhere for this
+                       wording to go. Off, with the reason, like every act that cannot be done here. The two cannot hold
+                       at once: a reopened conversation is bound to no passage, so it has no place to be unconfirmed. */
+                    disabled={props.busy || Boolean(stageUsing) || !props.onUseVersion || postureBlocksEditorial || placeUnconfirmedNow || props.reopenedEarlier === true}
+                    title={placeUnconfirmedNow ? PLACE_UNCONFIRMED_NOTE : props.reopenedEarlier ? EARLIER_CONVERSATION_NOTE : undefined}
                     onClick={() => void useVersion(version)}>{stageUsing === version.id ? 'Using…' : 'Use it'}</button>
-                  <button type="button" data-stage-change disabled={props.busy || props.revisionsPaused}
-                    title={props.revisionsPaused ? PAUSED_NOTE : undefined}
+                  {/* ⛔ Place unconfirmed: "Change it" asks MAIA for another version, and none can be offered here; the
+                      request ended in "MAIA couldn't answer that just now" (review 2026-12-05). Talking stays open.
+                      ⛔ The same holds in a reopened earlier conversation. */}
+                  <button type="button" data-stage-change disabled={props.busy || props.revisionsPaused || placeUnconfirmedNow || props.reopenedEarlier === true}
+                    title={props.revisionsPaused ? PAUSED_NOTE : placeUnconfirmedNow ? PLACE_UNCONFIRMED_NOTE : props.reopenedEarlier ? EARLIER_CONVERSATION_NOTE : undefined}
                     onClick={() => setStageChangeFor(stageChangeFor === version.id ? null : version.id)}>Change it</button>
                   <button type="button" data-stage-talk disabled={props.busy} onClick={talkAbout}>Talk about it</button>
                   {/* WS-DECISION-CONTINUITY: a way to say no. Records nothing by itself; the controller offers (never assumes) to note it. */}
@@ -1009,10 +1032,11 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
       <section className="ws-stage" data-conversation-stage>
         <header className="ws-stage-passage" data-stage-passage>
           <div className="ws-stage-passage-head">
-            <span>The passage we’re working on</span>
+            <span>{props.reopenedEarlier ? EARLIER_CONVERSATION_PASSAGE_LABEL : 'The passage we’re working on'}</span>
             {props.onBackToPage ? <button type="button" onClick={props.onBackToPage}>Back to the page</button> : null}
           </div>
           <p>{props.currentText}</p>
+          {props.reopenedEarlier ? <p className="ws-stage-studio-note" role="note" data-stage-earlier-note>{EARLIER_CONVERSATION_NOTE}</p> : null}
         </header>
 
         <ol className="ws-stage-thread" data-stage-thread aria-label="Your conversation with MAIA about this passage">

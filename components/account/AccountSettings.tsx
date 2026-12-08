@@ -65,6 +65,7 @@ import {
   deleteFailureMessage,
 } from '@/lib/account/accountDataCopy';
 import { useAstrologyTester } from '@/lib/hooks/useAstrologyTester';
+import { clearLivingBookmarks } from '@/lib/writersStudio/livingBookmark';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Types
@@ -874,6 +875,8 @@ export function AccountSettings() {
         localStorage.removeItem('beta_user');
         localStorage.removeItem('maia_settings');
         localStorage.removeItem('maia_account_settings');
+        /* a closed account's Writer's Studio cursor and scroll positions leave the device (contract studio-signout-bookmark-clearing) */
+        clearLivingBookmarks();
         window.location.href = '/';
       } else {
         // The 409 is the route's designed refusal (nothing changed, what is held); a 500 or 401 is shown too.

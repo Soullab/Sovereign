@@ -7,7 +7,7 @@
  * EDITABLE here (founder ruling 2026-11-07, "recommended scope"):
  *   tier            members.tier                   free | personal | pro
  *   role            members.roles (text[])          add / remove one role
- *   admin_level     members.admin_role             founder | cto | operations | practitioner_admin | tester | none
+ *   admin_level     members.admin_role             founder | cto | operations | practitioner_admin | tester | admin_support | none
  *   writers_studio  ops_contacts beta_tester row   metadata.writers_studio_beta true/false
  *
  * SHOWN READ-ONLY (not editable from a web view):
@@ -23,7 +23,8 @@
 import { isIP } from 'node:net';
 import { NextRequest, NextResponse } from 'next/server';
 import type { TransactionClient } from '@/lib/db/postgres';
-import { checkAdminAuth, ALL_ADMIN_ROLES, AdminRole } from '@/lib/admin/adminAuth';
+import { checkAdminAuth, ALL_ADMIN_ROLES, GRANTABLE_ADMIN_ROLES, AdminRole } from '@/lib/admin/adminAuth';
+import { founderGrantRefusal } from '@/lib/admin/founderGrant';
 
 export const OWNER_ROLES: AdminRole[] = ['founder', 'cto'];
 
@@ -111,10 +112,10 @@ export function parseChange(body: unknown): { ok: true; change: PermissionChange
       return { ok: true, change: { permission: 'role', role: b.role, grant: b.grant } };
     }
     case 'admin_level':
-      if (b.value === null || (typeof b.value === 'string' && ALL_ADMIN_ROLES.includes(b.value as AdminRole))) {
+      if (b.value === null || (typeof b.value === 'string' && GRANTABLE_ADMIN_ROLES.includes(b.value as AdminRole))) {
         return { ok: true, change: { permission: 'admin_level', value: b.value as AdminRole | null } };
       }
-      return { ok: false, error: `admin level must be null or one of: ${ALL_ADMIN_ROLES.join(', ')}` };
+      return { ok: false, error: `admin level must be null or one of: ${GRANTABLE_ADMIN_ROLES.join(', ')}` };
     case 'writers_studio':
       if (typeof b.grant !== 'boolean') return { ok: false, error: 'grant must be true or false' };
       return { ok: true, change: { permission: 'writers_studio', grant: b.grant } };
@@ -129,7 +130,7 @@ export function parseChange(body: unknown): { ok: true; change: PermissionChange
 
 export type ApplyOutcome =
   | { status: 200; before: unknown; after: unknown }
-  | { status: 404 | 409; error: string };
+  | { status: 403 | 404 | 409; error: string };
 
 type TargetRow = {
   id: string;
@@ -146,6 +147,11 @@ export async function applyChange(
   actorId: string,
   targetId: string,
   change: PermissionChange,
+  /**
+   * The actor's admin role. Required for an admin-level change that touches
+   * 'founder' (lib/admin/founderGrant.ts); when absent, such a change is refused.
+   */
+  actorRole?: AdminRole,
 ): Promise<ApplyOutcome> {
   const cur = await tx.query<TargetRow>(
     `SELECT id, name, username, email, tier, roles, admin_role
@@ -176,6 +182,10 @@ export async function applyChange(
       const newRole = change.value;
       const losesOwner = oldRole !== null && OWNER_ROLES.includes(oldRole) && (newRole === null || !OWNER_ROLES.includes(newRole));
       const losesFounder = oldRole === 'founder' && newRole !== 'founder';
+
+      // Only a signed-in founder makes or unmakes a founder (a CTO owner cannot).
+      const refusal = founderGrantRefusal(actorRole, oldRole, newRole);
+      if (refusal) return { status: 403, error: refusal };
 
       // Owners cannot remove their own owner standing through this view.
       if (targetId === actorId && (losesFounder || losesOwner)) {

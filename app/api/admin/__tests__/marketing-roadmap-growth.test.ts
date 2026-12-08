@@ -51,7 +51,7 @@ describe('GET /api/admin/marketing-roadmap/growth', () => {
     mockCheck.mockResolvedValue({ authed: false });
     await GET(req());
     const roles = mockCheck.mock.calls[0][1] as string[];
-    expect([...roles].sort()).toEqual(['cto', 'founder', 'operations']);
+    expect([...roles].sort()).toEqual(['admin_support', 'cto', 'founder', 'operations']);
   });
 
   it('serves definitions, standing and shared state, never cached', async () => {

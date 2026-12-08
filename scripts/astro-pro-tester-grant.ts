@@ -5,6 +5,8 @@
  *   npx tsx scripts/astro-pro-tester-grant.ts --grant  <username> --reason "..."
  *   npx tsx scripts/astro-pro-tester-grant.ts --revoke <username> --reason "..."
  *
+ * The admin page (Beta Testers > Astrology Studio testers) is now the preferred path; this script remains.
+ *
  * Every grant and revoke is recorded in the append-only
  * astro_pro_tester_grant_events log, attributed to the founder
  * (ASTRO_PRO_FOUNDER_MEMBER_ID); without that identity the command refuses.

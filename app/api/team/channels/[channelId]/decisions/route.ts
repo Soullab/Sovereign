@@ -52,7 +52,7 @@ export async function POST(
   if (!memberId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
   const { channelId } = await params;
-  const access = await requireChannelAccess(channelId, memberId);
+  const access = await requireChannelAccess(channelId, memberId, 'write');
   if (!access.allowed) {
     return NextResponse.json(
       { error: access.reason ?? 'Forbidden' },
@@ -124,7 +124,7 @@ export async function GET(
   if (!memberId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
   const { channelId } = await params;
-  const access = await requireChannelAccess(channelId, memberId);
+  const access = await requireChannelAccess(channelId, memberId, 'read');
   if (!access.allowed) {
     return NextResponse.json(
       { error: access.reason ?? 'Forbidden' },
