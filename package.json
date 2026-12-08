@@ -298,6 +298,7 @@
     "gates:ws-convergence-c6": "npm run typecheck:ws-convergence-c6 && tsx tests/constitutional/writers-studio/convergenceC6Runner.ts",
     "typecheck:founder-workspace": "tsc -p tsconfig.founder-workspace.json",
     "matrix:founder-workspace": "node tests/constitutional/founder-workspace/matrix.mjs && node tests/constitutional/founder-workspace/b2-matrix.mjs && node tests/constitutional/founder-workspace/b3-matrix.mjs && node tests/constitutional/founder-workspace/b4-matrix.mjs",
+    "verify:jev-longitudinal-calibration": "node tests/constitutional/founder-workspace/jev-calibration-witness.mjs",
     "matrix:voice-doorway": "node tests/constitutional/voice-doorway/matrix.mjs",
     "project:programme-state": "node scripts/builder/founder-workspace/project-programme-state.mjs --summary",
     "observe:instruments": "node scripts/builder/founder-workspace/observe-instruments.mjs",
