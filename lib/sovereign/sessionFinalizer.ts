@@ -121,8 +121,8 @@ export async function finalizeSession(
     // SANCTUARY PATH: Purge turns, store metadata only
     // ═══════════════════════════════════════════════
 
-    // 1. Delete all conversation_turns for this session
-    const turnsDeleted = await TurnsStore.deleteBySessionId(sessionId);
+    // 1. Delete this member's conversation_turns for this session (never another member's)
+    const turnsDeleted = await TurnsStore.deleteBySessionIdForMember(sessionId, memberId);
 
     console.log(
       `🛡️ [SessionFinalizer] Sanctuary purge: ${turnsDeleted} turns deleted for session ${sessionId}`
