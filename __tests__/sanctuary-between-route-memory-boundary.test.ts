@@ -103,7 +103,7 @@ describe('Sanctuary · between route reads and writes no member memory', () => {
   });
 
   it('same-session history remains (in-the-moment continuity is not memory recall)', () => {
-    expect(code(src)).toMatch(/getConversationHistory\(safeSessionId, 20\)/);
+    expect(code(src)).toMatch(/getConversationHistory\(safeSessionId, 20, effectiveUserId\)/);
   });
 });
 
