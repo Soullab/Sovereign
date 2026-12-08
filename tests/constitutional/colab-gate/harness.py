@@ -17,7 +17,7 @@ env_out = subprocess.run(["docker","inspect",CONT,"--format","{{range .Config.En
 PW = re.search(r"^POSTGRES_PASSWORD=(.*)$", env_out, re.M).group(1)
 DB = "colab_gate_test"
 GATE = sys.argv[1] if len(sys.argv) > 1 else "scripts/verify-constitution-colab.ts"
-EXPECTED_BASELINE = "35 passed · 0 failed · 0 warned"
+EXPECTED_BASELINE = "37 passed · 0 failed · 0 warned"
 
 def psql(sql, db=DB, check=True):
     r = subprocess.run(["docker","exec","-i","-e","PGPASSWORD="+PW,CONT,"psql","-U","postgres","-d",db,"-v","ON_ERROR_STOP=1","-q","-At"],input=sql,capture_output=True,text=True)
@@ -34,15 +34,18 @@ CREATE TABLE member_memory_atoms(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), 
 CREATE TABLE sessions(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), practitioner_id uuid, team_id uuid);
 CREATE TABLE team_dm_threads(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), team_id uuid);
 CREATE TABLE team_dm_members(dm_thread_id uuid, member_id uuid REFERENCES members(id));
-CREATE TABLE team_channels(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), team_id uuid REFERENCES studio_teams(id));
+CREATE TABLE team_channels(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), team_id uuid REFERENCES studio_teams(id), is_private boolean NOT NULL DEFAULT false);
 CREATE TABLE team_channel_members(channel_id uuid REFERENCES team_channels(id), member_id uuid REFERENCES members(id));
 CREATE TABLE practitioner_clients(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), practitioner_id uuid REFERENCES practitioners(id));
 CREATE TABLE practitioner_client_notes(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), practitioner_id uuid REFERENCES practitioners(id), client_id uuid REFERENCES practitioner_clients(id), content_enc bytea, content_enc_meta jsonb);
 CREATE TABLE team_invites(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), invited_by uuid REFERENCES members(id), role text, team_id uuid REFERENCES studio_teams(id), accepted_at timestamptz, expires_at timestamptz NOT NULL DEFAULT NOW() + INTERVAL '7 days');
 CREATE TABLE studio_decisions(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), source_channel_id uuid REFERENCES team_channels(id), captured_by_member_id uuid REFERENCES members(id));
 CREATE TABLE studio_tasks(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), member_id uuid REFERENCES members(id), source_channel_id uuid REFERENCES team_channels(id));
+CREATE TABLE encounters(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), practitioner_id uuid NOT NULL REFERENCES practitioners(id) ON DELETE CASCADE, team_id uuid NOT NULL REFERENCES studio_teams(id));
+CREATE TABLE team_messages(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), channel_id uuid NOT NULL REFERENCES team_channels(id), sender_id uuid NOT NULL REFERENCES members(id));
+CREATE TABLE team_reactions(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), message_id uuid NOT NULL REFERENCES team_messages(id), member_id uuid NOT NULL REFERENCES members(id));
 """
-TABLES = "studio_tasks,studio_decisions,team_invites,practitioner_client_notes,practitioner_clients,team_channel_members,team_channels,team_dm_members,team_dm_threads,sessions,member_memory_atoms,practitioner_files,practitioners,studio_team_members,studio_teams,members"
+TABLES = "team_reactions,team_messages,encounters,studio_tasks,studio_decisions,team_invites,practitioner_client_notes,practitioner_clients,team_channel_members,team_channels,team_dm_members,team_dm_threads,sessions,member_memory_atoms,practitioner_files,practitioners,studio_team_members,studio_teams,members"
 
 LEG = "'Legacy anchor retained after founder-authorized Co-Lab reboot; not an active workspace.'"
 BASE = f"""
@@ -81,6 +84,12 @@ INSERT INTO team_invites(invited_by,role,team_id,expires_at) SELECT m.id,'admin'
 INSERT INTO team_invites(invited_by,role,team_id,accepted_at) SELECT m.id,'member',NULL,NOW() FROM members m WHERE m.username='Kelly';
 INSERT INTO studio_decisions(source_channel_id,captured_by_member_id) SELECT c.id,NULL FROM team_channels c JOIN studio_teams t ON t.id=c.team_id WHERE t.name='Soullab Founding Circle';
 INSERT INTO studio_tasks(member_id,source_channel_id) SELECT id,NULL FROM members WHERE username='Pat';
+-- section 8 positive controls: an encounter by a member practitioner on their own Co-Lab; a message and a reaction by members of its Co-Lab (must PASS)
+INSERT INTO encounters(practitioner_id,team_id) SELECT p.id,t.id FROM practitioners p JOIN members m ON m.id=p.member_id, studio_teams t WHERE m.username='Kelly' AND t.name='Team Soullab';
+INSERT INTO team_messages(channel_id,sender_id) SELECT c.id,m.id FROM team_channels c JOIN studio_teams t ON t.id=c.team_id, members m WHERE t.name='Soullab Founding Circle' AND m.username='Kelly';
+INSERT INTO team_reactions(message_id,member_id) SELECT tm.id,m.id FROM team_messages tm, members m WHERE m.username='Pat';
+-- section 8 history that must stay INFO: an encounter retained on a legacy anchor
+INSERT INTO encounters(practitioner_id,team_id) SELECT p.id,t.id FROM practitioners p JOIN members m ON m.id=p.member_id, studio_teams t WHERE m.username='Jondi' AND t.name LIKE '%Old B%';
 """
 
 def reset():
@@ -179,6 +188,15 @@ DEFEATS = [
   "INSERT INTO studio_decisions(source_channel_id,captured_by_member_id) SELECT c.id,m.id FROM team_channels c JOIN studio_teams t ON t.id=c.team_id, members m WHERE t.name='Team Soullab' AND m.username='Pat';", 1, "captured by someone outside the channel's Co-Lab"),
  ("D45 a channel task belonging to a non-member of the channel's Co-Lab",
   "INSERT INTO studio_tasks(member_id,source_channel_id) SELECT m.id,c.id FROM team_channels c JOIN studio_teams t ON t.id=c.team_id, members m WHERE t.name='Team Soullab' AND m.username='Pat';", 1, "channel task(s) belong to someone outside"),
+ # --- section 8 (2026-12-05, #1895 fix lane F5): encounters; reactions in a channel ---
+ ("D46 an encounter on an active Co-Lab its practitioner does not belong to",
+  "INSERT INTO encounters(practitioner_id,team_id) SELECT p.id,t.id FROM practitioners p JOIN members m ON m.id=p.member_id, studio_teams t WHERE m.username='Kelly' AND t.name='Jondi''s Co-Lab';", 1, "encounter(s) sit on an active Co-Lab"),
+ ("D47 an encounter whose practitioner has no member account",
+  "INSERT INTO practitioners(member_id) VALUES (NULL); INSERT INTO encounters(practitioner_id,team_id) SELECT p.id,t.id FROM practitioners p, studio_teams t WHERE p.member_id IS NULL AND t.name='Team Soullab';", 1, "encounter(s) sit on an active Co-Lab"),
+ ("D48 a reaction by someone outside the channel's Co-Lab",
+  "INSERT INTO team_messages(channel_id,sender_id) SELECT c.id,m.id FROM team_channels c JOIN studio_teams t ON t.id=c.team_id, members m WHERE t.name='Team Soullab' AND m.username='Kelly'; INSERT INTO team_reactions(message_id,member_id) SELECT tm.id,m.id FROM team_messages tm JOIN team_channels c ON c.id=tm.channel_id JOIN studio_teams t ON t.id=c.team_id, members m WHERE t.name='Team Soullab' AND m.username='Pat';", 1, "reaction(s) were made by someone outside"),
+ ("D49 DEPARTURE: Pat leaves the Founding Circle but Pat's reaction remains there",
+  "DELETE FROM team_channel_members WHERE member_id=(SELECT id FROM members WHERE username='Pat'); DELETE FROM studio_team_members WHERE member_id=(SELECT id FROM members WHERE username='Pat') AND team_id=(SELECT id FROM studio_teams WHERE name='Soullab Founding Circle');", 1, "reaction(s) were made by someone outside"),
 ]
 # Positive fixtures: must still PASS (the gate must not fail for the wrong reason)
 POSITIVES = [
@@ -188,6 +206,11 @@ POSITIVES = [
   "UPDATE studio_teams SET name='[Legacy 2026-10-21] looks old' WHERE name='Soullab Founding Circle';"),
  ("P3 a new tester who owns their own Co-Lab (the sanctioned onboarding shape) must NOT block the gate",
   "INSERT INTO members(username) VALUES ('Tess'); INSERT INTO studio_teams(name) VALUES ('Tess''s Co-Lab'); INSERT INTO studio_team_members(team_id,member_id,role) SELECT t.id,m.id,'owner' FROM studio_teams t, members m WHERE t.name='Tess''s Co-Lab' AND m.username='Tess'; INSERT INTO member_memory_atoms(member_id,memory_scope,team_id) SELECT m.id,'colab',t.id FROM members m, studio_teams t WHERE m.username='Tess' AND t.name='Tess''s Co-Lab';"),
+ ("P4 a reaction in a PRIVATE channel by a Co-Lab member no longer in that channel stays informational",
+  "UPDATE team_channels SET is_private=true WHERE team_id=(SELECT id FROM studio_teams WHERE name='Soullab Founding Circle'); DELETE FROM team_channel_members WHERE member_id=(SELECT id FROM members WHERE username='Pat');",
+  "departure decision held)  (1)"),  # the information line must actually see the row (non-empty subject)
+ ("P5 more encounters retained on a legacy anchor stay informational",
+  "INSERT INTO encounters(practitioner_id,team_id) SELECT p.id,t.id FROM practitioners p, studio_teams t WHERE t.name LIKE '%Old A%' LIMIT 1;"),
  ("P2 more retained session rows on a legacy anchor stay informational",
   "INSERT INTO sessions(practitioner_id,team_id) SELECT p.id,t.id FROM practitioners p, studio_teams t WHERE t.name LIKE '%Old B%' LIMIT 1;"),
 ]
@@ -227,6 +250,19 @@ MUTANTS = [
  ("M14 drop the invitation-issuer check  [fixture D43 must then pass]",
   "if (inviteIssuer === 0) pass('Every open invitation was issued by someone who may still invite into that Co-Lab');\n  else fail(`${inviteIssuer} open invitation(s) were issued by someone who may not invite into that Co-Lab`);", "pass('removed');",
   "INSERT INTO team_invites(invited_by,role,team_id) SELECT m.id,'member',t.id FROM members m, studio_teams t WHERE m.username='Pat' AND t.name='Soullab Founding Circle';"),
+ # --- section 8 mutants ---
+ ("M15 fail on any encounter (drop the practitioner-membership predicate)",
+  "NOT EXISTS (SELECT 1 FROM studio_team_members x WHERE x.team_id = e.team_id AND x.member_id = pr.member_id)", "TRUE", None),
+ ("M16 fail on any reaction (drop the membership predicate)",
+  "NOT EXISTS (SELECT 1 FROM studio_team_members x WHERE x.team_id = rc.team_id AND x.member_id = r.member_id)", "TRUE", None),
+ ("M17 drop the active-team filter on encounters  [baseline legacy encounter must then FAIL]",
+  "FROM encounters e JOIN practitioners pr ON pr.id = e.practitioner_id JOIN studio_teams t ON t.id = e.team_id\n     WHERE ${ACTIVE} AND", "FROM encounters e JOIN practitioners pr ON pr.id = e.practitioner_id JOIN studio_teams t ON t.id = e.team_id\n     WHERE", None),
+ ("M18 drop the encounter check  [fixture D46 must then pass]",
+  "if (encLeak === 0) pass('Encounters on active Co-Labs all belong to a practitioner who is a member of that Co-Lab');\n  else fail(`${encLeak} encounter(s) sit on an active Co-Lab their practitioner does not belong to`);", "pass('removed');",
+  "INSERT INTO encounters(practitioner_id,team_id) SELECT p.id,t.id FROM practitioners p JOIN members m ON m.id=p.member_id, studio_teams t WHERE m.username='Kelly' AND t.name='Jondi''s Co-Lab';"),
+ ("M19 drop the reaction check  [fixture D48 must then pass]",
+  "if (reactionLeak === 0) pass('Reactions in a channel were all made by a member of that channel’s Co-Lab');\n  else fail(`${reactionLeak} reaction(s) were made by someone outside the channel's Co-Lab`);", "pass('removed');",
+  "INSERT INTO team_messages(channel_id,sender_id) SELECT c.id,m.id FROM team_channels c JOIN studio_teams t ON t.id=c.team_id, members m WHERE t.name='Team Soullab' AND m.username='Kelly'; INSERT INTO team_reactions(message_id,member_id) SELECT tm.id,m.id FROM team_messages tm JOIN team_channels c ON c.id=tm.channel_id JOIN studio_teams t ON t.id=c.team_id, members m WHERE t.name='Team Soullab' AND m.username='Pat';"),
 ]
 
 psql(f"DROP DATABASE IF EXISTS {DB};", db="postgres", check=False)
@@ -249,9 +285,9 @@ for name, mut, exp_code, label in DEFEATS:
     ok = code == exp_code and label in out
     bad += 0 if ok else 1
     print(f"{'KILLED' if ok else 'SURVIVED/WRONG':14} {name}  [exit {code}, want {exp_code}]")
-for name, mut in POSITIVES:
+for name, mut, *must_show in POSITIVES:
     reset(); psql(mut); code, out = run_gate()
-    ok = code == 0 and "0 failed" in out
+    ok = code == 0 and "0 failed" in out and all(x in out for x in must_show)
     bad += 0 if ok else 1
     print(f"{'PASSES' if ok else 'WRONGLY-FAILS':14} {name}  [exit {code}]")
 reset()

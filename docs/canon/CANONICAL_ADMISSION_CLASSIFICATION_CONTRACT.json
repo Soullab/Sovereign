@@ -1,0 +1,117 @@
+{
+  "contract_id": "cae-classification-v1",
+  "schema_version": "1",
+  "canonical_branch": "clean-main-no-secrets",
+  "authority": {
+    "e1": "docs/programme/CANONICAL-ADMISSION-ENFORCEMENT-01_E1_FAIL_CLOSED_ADMISSION_DESIGN_2026-09-23.md",
+    "e2": "docs/programme/CANONICAL-ADMISSION-ENFORCEMENT-01_E2_CUSTODY_CONTRACT_FALSIFIER_DESIGN_2026-09-23.md",
+    "e3": "https://github.com/Soullab/Sovereign/issues/1913#issuecomment-7451390617",
+    "e3r1": "https://github.com/Soullab/Sovereign/issues/1913#issuecomment-7451494159",
+    "rulings_1_6": "https://github.com/Soullab/Sovereign/issues/1913#issuecomment-7451646766",
+    "founder_interim_and_implementation": "https://github.com/Soullab/Sovereign/issues/1913#issuecomment-7451661511"
+  },
+  "consumers": [
+    ".github/workflows/auto-labeler.yml (Layer 1, labels as diagnostic projections)",
+    ".github/workflows/covenant-gates.yml (Layer 2, constitutional obligations)",
+    ".github/workflows/canonical-custody.yml and canonical-admit.yml (Layer 3, custody)"
+  ],
+  "match_semantics": "A floor entry matches a changed path when the path starts with the entry string. Entries ending in '/' are directories; entries without '/' at the end are file or name prefixes (for example 'app/dev/writers-studio' also matches 'app/dev/writers-studio-p4r1/'). The previous name of a rename is a changed path (E3 section 3).",
+  "rank": {
+    "class-a": 4,
+    "frontier-dependent": 3,
+    "class-b": 2,
+    "class-c": 1
+  },
+  "floors": {
+    "class-a": [
+      { "path": "lib/safety/", "source": "E2 C3" },
+      { "path": "lib/memory/", "source": "E2 C3" },
+      { "path": "lib/consciousness/", "source": "E2 C3" },
+      { "path": "lib/session/", "source": "E2 C3" },
+      { "path": "app/api/session/", "source": "E2 C3" },
+      { "path": "docs/canon/CANONICAL_ADMISSION_", "source": "E2 C3 intrinsic; E3 section 3 (admission files)" },
+      { "path": "lib/writersStudio/", "source": "ruling 3 (Writer's Studio, E3 section 3)" },
+      { "path": "lib/writers-studio/", "source": "ruling 3 (Writer's Studio, E3 section 3)" },
+      { "path": "lib/livingWork/", "source": "ruling 3 (Writer's Studio, E3 section 3)" },
+      { "path": "app/writers-studio/", "source": "ruling 3 (Writer's Studio, E3 section 3)" },
+      { "path": "app/api/writers-studio/", "source": "ruling 3 (Writer's Studio, E3 section 3)" },
+      { "path": "app/dev/writers-studio", "source": "ruling 3 (Writer's Studio, E3 section 3; prefix covers -p4r1, -pc3-live ...)" },
+      { "path": "app/press/manuscript/", "source": "ruling 3 (Writer's Studio, E3 section 3)" },
+      { "path": "app/book-studio/", "source": "ruling 3 (Writer's Studio, E3 section 3)" },
+      { "path": "app/api/book-studio/", "source": "ruling 3 (Writer's Studio, E3 section 3)" },
+      { "path": "components/book-studio/", "source": "ruling 3 (Writer's Studio, E3 section 3)" },
+      { "path": "tests/constitutional/writers-studio", "source": "ruling 3 (Writer's Studio, E3 section 3; prefix)" },
+      { "path": ".github/workflows/", "source": "ruling 3 (admission mechanism, E3 section 3; moved up from E2 Class B)" },
+      { "path": ".github/CODEOWNERS", "source": "ruling 3 (admission mechanism, E3 section 3)" },
+      { "path": ".github/actions/", "source": "#2574 security review (LOW): composite actions execute inside workflows, so they carry the .github/workflows/ ruling 3 class. Prospective: the directory does not exist yet. Revertible by founder ruling." },
+      { "path": "scripts/canonical-custody/", "source": "ruling 3 (the check's own source, E3 section 3)" },
+      { "path": "lib/manuscript/", "source": "ruling 3 (shared sacred paths, E3R1 C4)" },
+      { "path": "lib/sanctuary/", "source": "ruling 3 (shared sacred paths, E3R1 C4)" },
+      { "path": "lib/security/phiAccessors/", "source": "ruling 3 (shared sacred paths, E3R1 C4)" },
+      { "path": "lib/soulPortrait/", "source": "ruling 3 (shared sacred paths, E3R1 C4)" },
+      { "path": "app/api/soul-portrait/", "source": "ruling 3 (shared sacred paths, E3R1 C4)" },
+      { "path": "components/soulPortrait/", "source": "ruling 3 (shared sacred paths, E3R1 C4)" },
+      { "path": "app/api/memory/", "source": "ruling 3 (shared sacred paths, E3R1 C4)" },
+      { "path": "components/memory/", "source": "ruling 3 (shared sacred paths, E3R1 C4)" },
+      { "path": "app/api/consciousness/", "source": "ruling 3 (shared sacred paths, E3R1 C4)" },
+      { "path": "app/api/sovereignty/", "source": "founder ruling 1a (2026-12-07, #1819): member-data sovereignty routes" },
+      { "path": "__tests__/sanctuary-between-route-memory-boundary.test.ts", "source": "E3R1 C4 coverage (#1819 C-1, #2619): the Sanctuary memory-boundary test that pins a Class A guarantee" }
+    ],
+    "frontier-dependent": [
+      { "path": "lib/ai/ClaudeService.ts", "source": "E2 C3" },
+      { "path": "lib/ai/modelService.ts", "source": "E2 C3" },
+      { "path": "lib/sovereign/maiaService.ts", "source": "E2 C3" },
+      { "path": "lib/ai/providers/", "source": "E2 C3" }
+    ],
+    "class-b": [
+      { "path": "database/migrations/", "source": "E2 C3; ruling 3 (migrations stay Class B)" },
+      { "path": "lib/auth/", "source": "E2 C3; ruling 3 (authorization stays Class B)" },
+      { "path": "app/api/auth/", "source": "E2 C3; ruling 3 (authorization stays Class B)" },
+      { "path": "scripts/deploy", "source": "E2 C3" }
+    ]
+  },
+  "body_declaration": {
+    "semantics": "Ruling 2: the PR body is diagnostic for custody. It can refuse (missing, conflicting, below the path floor, or Class A not bound to the commit range) and it can never authorize or raise the class.",
+    "checkbox_labels": {
+      "Class A": "class-a",
+      "Frontier-Dependent": "frontier-dependent",
+      "Class B": "class-b",
+      "Class C": "class-c"
+    }
+  },
+  "commit_trailer": {
+    "key": "Canonical-Class",
+    "semantics": "Ruling 2: effective_class = max(path floor, every Canonical-Class trailer on any commit in merge-base..head). A trailer can only raise the class. An unrecognised value is CLASS_DECLARATION_CONFLICT.",
+    "values": {
+      "A": "class-a",
+      "Frontier-Dependent": "frontier-dependent",
+      "B": "class-b",
+      "C": "class-c"
+    }
+  },
+  "labels": {
+    "semantics": "E2R1: labels are diagnostic projections only. They neither authorize nor refuse admission, and neither raise nor lower effective_class.",
+    "class_labels": ["class-a", "class-b", "class-c"],
+    "frontier_label": "frontier-dependent"
+  },
+  "sacred_keywords": ["consent", "sanctuary", "privacy", "manuscript", "memory", "phi", "portrait", "crisis"],
+  "keyword_match_semantics": "A path matches a keyword when one of its tokens equals the keyword. Tokens split the path on '/', '-', '_', '.', whitespace and lower-to-upper camelCase boundaries, compared lower-case.",
+  "custody_app": {
+    "note": "The custody GitHub App's bot identity, read by the post-admission verifier from the base branch (review of #2574, item 6), never from a repository variable. Null until the founder registers the App under a founder-only owner account and records its bot login and immutable user id here through a Class A change. While null, every Class A merge is recorded as an exception (CUSTODY_APP_UNCONFIGURED).",
+    "app_slug": "soullab-canonical-custody",
+    "bot_login": "soullab-canonical-custody[bot]",
+    "bot_user_id": 365647779,
+    "registered": "Founder registered the App on 2026-12-06 under the founder's account @Soullab (GitHub App ID 6086877, installed on Soullab/Sovereign only: checks and contents read/write, pull requests and metadata read). bot_user_id is the bot account's immutable user id (GitHub users API), distinct from the App ID; the App ID is what canonical-custody required-check pinning uses. Folded into the A7 bootstrap admission (#2585) by founder ruling so that no admission is verified against a base without it."
+  },
+  "codeowners_class_a_section": "CLASS A",
+  "excluded": {
+    "docs/**": "E2 C3 and ruling 3: documentation is classed by the risk of the change, not by path. The CODEOWNERS docs/policy and docs/GOVERNANCE*.md entries are resolved in favour of E2.",
+    "**/*.md": "Documentation outside docs/ is classed by risk, as for docs/** (E2 C3, ruling 3).",
+    "Community-Commons/**": "Member-facing writing collection, documentation only (E2 C3, ruling 3).",
+    "database/migrations/**": "Ruling 3: migrations stay Class B as in E2. The CODEOWNERS Class A entry is resolved in favour of E2.",
+    "db/**": "Legacy migration and schema trees; ruling 3 keeps migrations Class B.",
+    "backups/**": "Archival copies outside the build; no runtime path.",
+    ".claude/**": "Agent configuration and notes; no runtime path."
+  },
+  "coverage_falsifier": "E3R1 C4 and ruling 3: any canonical PR that ADDS a path matching a sacred keyword or a CODEOWNERS Class A pattern, and that is neither on the Class A floor nor matched by an excluded entry, fails the canonical-path-coverage check. The excluded map was proposed by the B3 implementation PR and is reviewed at bootstrap admission."
+}

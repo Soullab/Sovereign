@@ -36,7 +36,7 @@
  * module supplies the DECISION.
  */
 
-import { standingWordingInPlace } from './recovery';
+import { standingWordingForOfferingBack } from './recovery';
 import { query } from '@/lib/db/postgres';
 import { locusIsAdoptable } from '../proposalChain/legacyLocus';
 import { orphanedOriginSql } from '@/lib/writers-studio/orphanedEditorialOrigin';
@@ -73,7 +73,7 @@ export interface EditorialRelationship {
   readonly legacyLocus: boolean;
   /**
    * The wording this conversation's own standing accepted edit put on the page, when it is there now, once, in place
-   * (`standingWordingInPlace`). Null otherwise. ⭐ So a writer who selects the passage AS IT NOW READS can be offered
+   * (`standingWordingForOfferingBack`: in place, or on the page once with its place unconfirmed). Null otherwise. ⭐ So a writer who selects the passage AS IT NOW READS can be offered
    * the conversation that made it read that way (founder 2026-12-03). ⛔ Not a ranking and not a choice: every
    * relationship is still returned whole, and none is marked as the one to resume.
    */
@@ -139,7 +139,7 @@ export async function editorialRelationshipsForSection(
      (review 2026-12-03). */
   const standing: (string | null)[] = [];
   for (const x of r.rows) {
-    standing.push(x.has_application === true ? await standingWordingInPlace(identity.memberId, x.thread_id) : null);
+    standing.push(x.has_application === true ? await standingWordingForOfferingBack(identity.memberId, x.thread_id) : null);
   }
 
   return r.rows.map((x, i) => ({

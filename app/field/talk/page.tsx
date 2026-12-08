@@ -1,4 +1,5 @@
 'use client';
+import { clearLivingBookmarks } from '@/lib/writersStudio/livingBookmark';
 
 /**
  * /field/talk — Field voice session
@@ -229,6 +230,7 @@ function FieldTalkContent() {
         localStorage.removeItem('explorerId');
         localStorage.removeItem('explorerName');
         localStorage.removeItem('signup_completed');
+        clearLivingBookmarks();   // the Writer's Studio's cursor and scroll positions go with the sign-in record (one rule, founder 2026-12-06)
         router.replace('/signin');
         return;
       }
@@ -240,6 +242,7 @@ function FieldTalkContent() {
         localStorage.removeItem('explorerId');
         localStorage.removeItem('explorerName');
         localStorage.setItem('maia_session_version', String(SESSION_VERSION));
+        clearLivingBookmarks();   // the Writer's Studio's cursor and scroll positions go with the sign-in record (one rule, founder 2026-12-06)
         router.replace('/signin');
         return;
       }

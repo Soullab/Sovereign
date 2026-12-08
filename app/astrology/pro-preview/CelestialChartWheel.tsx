@@ -400,7 +400,7 @@ export function CelestialChartWheel({
         </p>
       )}
       <p className={styles.wheelCaption}>
-        Anchor dots and aspect lines mark calculated longitudes; glyphs can move slightly to avoid overlap. Independent astronomical precision verification remains pending.
+        Anchor dots and aspect lines mark calculated longitudes; glyphs can move slightly to avoid overlap.
       </p>
       <p className={styles.wheelMobileHelp}>
         On a small screen, use the full-size planet buttons below the wheel for easier selection.

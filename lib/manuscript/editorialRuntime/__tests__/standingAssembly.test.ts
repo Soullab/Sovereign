@@ -165,3 +165,45 @@ test.each([
   expect(r.locusText).toBe(ORIGINAL);
   expect(r.text).toContain('The manuscript reads exactly this wording now.');
 });
+
+/* Walk 2026-12-04: the text around the passage changed. Same gate; a true account of why. */
+describe('the place is unconfirmed because the text AROUND the passage changed', () => {
+  test('nothing stands and nothing can be applied, and MAIA is not told the passage was changed', async () => {
+    fakeProjected.mockResolvedValue({ body: page(SECOND) });
+    fakeRecovery.mockResolvedValue(recovery('v2', { atItsPlace: false, placeUnconfirmed: true, canUndo: false }));
+    const r = await assemble();
+    expect(r.standing).toBeUndefined();
+    expect(r.acceptedEditChangedByHand).toBe(true);
+    expect(r.acceptedEditPlaceUnconfirmed).toBe(true);
+    expect(r.text).toContain('the Studio can no longer confirm the passage\'s place on the page');
+    /* Which wording is which (review 2026-12-05): the printed text is the original; the accepted version is named,
+       and only what is established about it is said. */
+    expect(r.text).toContain('what the passage read BEFORE that edit, not what the edit put on the page');
+    expect(r.text).toContain('The wording they accepted is version v2 below. The section reads that wording exactly once.');
+    expect(r.text).toContain('whether that is still the same place on the page is not established');
+    expect(r.text).not.toMatch(/now reads version|WHICH IS WHAT THE PAGE READS/);
+    expect(r.text).toContain('do not say the writer changed the passage');
+    /* ⛔ It does not assert what the writer did: the same reading results from a rewrite (review 2026-12-04). */
+    expect(r.text).not.toMatch(/has since changed the text around/);
+    expect(r.text).not.toContain('has since changed the passage by hand');
+    expect(r.text).not.toContain('it now reads version');
+  });
+
+  test('⛔ the passage really was changed: the other account stands, and this one is absent', async () => {
+    fakeProjected.mockResolvedValue({ body: page('The harbour stirred,') });
+    fakeRecovery.mockResolvedValue(recovery('v1', { atItsPlace: false }));
+    const r = await assemble();
+    expect(r.acceptedEditChangedByHand).toBe(true);
+    expect(r.acceptedEditPlaceUnconfirmed).toBeUndefined();
+    expect(r.text).toContain('has since changed the passage by hand');
+    expect(r.text).not.toContain('can no longer confirm the passage');
+  });
+
+  test('⛔ in place: neither account', async () => {
+    fakeProjected.mockResolvedValue({ body: page(FIRST) });
+    fakeRecovery.mockResolvedValue(recovery('v1', { atItsPlace: true }));
+    const r = await assemble();
+    expect(r.acceptedEditChangedByHand).toBeUndefined();
+    expect(r.acceptedEditPlaceUnconfirmed).toBeUndefined();
+  });
+});

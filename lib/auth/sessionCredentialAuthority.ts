@@ -28,6 +28,8 @@ export type SessionCredentialAuthority =
       memberId: string;
       tier: string | null;
       roles: unknown;
+      /** members.admin_role, read from the same verified row. Never from the client. */
+      adminRole: string | null;
     }>
   | Readonly<{
       ok: false;
@@ -41,6 +43,7 @@ type AuthorityRow = {
   member_id: string;
   tier: string | null;
   roles: unknown;
+  admin_role: string | null;
 };
 
 function normalizedCredential(
@@ -77,7 +80,7 @@ export async function resolveSessionCredentialAuthority(
   let authority: AuthorityRow | null = null;
   for (const token of tokens) {
     const result = await query<AuthorityRow>(
-      `SELECT s.member_id, m.tier, m.roles
+      `SELECT s.member_id, m.tier, m.roles, m.admin_role
          FROM auth_sessions s
          JOIN members m ON m.id = s.member_id
         WHERE s.session_token = $1
@@ -100,5 +103,6 @@ export async function resolveSessionCredentialAuthority(
     memberId: authority.member_id,
     tier: authority.tier,
     roles: authority.roles,
+    adminRole: typeof authority.admin_role === 'string' ? authority.admin_role : null,
   };
 }

@@ -16,10 +16,13 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, Calculator, ClipboardCopy, Map as MapIcon, Palette, RefreshCw } from 'lucide-react';
+import { ArrowLeft, BookOpen, Calculator, ClipboardCopy, Map as MapIcon, Palette, RefreshCw } from 'lucide-react';
 import { adminFetch } from '@/lib/admin/adminFetch';
 import type { PlanningStatus, StrategicRoadmap } from '@/lib/marketing/strategicRoadmap2027';
 import WritersGrowthPanel from '@/components/admin/marketing/WritersGrowthPanel';
+import TeamRolesPanel from '@/components/admin/marketing/TeamRolesPanel';
+import DraftsPanel from '@/components/admin/marketing/DraftsPanel';
+import OrientationPanel from '@/components/admin/marketing/OrientationPanel';
 
 type Entry = { version: string; changedAt: string; changedByRole: string | null };
 type TaskEntry = Entry & { done: boolean };
@@ -45,7 +48,7 @@ const LEGACY_STATUS_KEY = 'soullab_admin_marketing_studio_status';
 /** Remembers that this browser's old notes were imported or set aside, so the offer isn't repeated. */
 const LEGACY_HANDLED_KEY = 'soullab_admin_marketing_legacy_handled';
 
-const ROLE_LABEL: Record<string, string> = { founder: 'Founder', cto: 'CTO', operations: 'Operations' };
+const ROLE_LABEL: Record<string, string> = { founder: 'Founder', cto: 'CTO', operations: 'Operations', admin_support: 'Admin support' };
 
 function who(entry: Entry | undefined): string {
   if (!entry) return '';
@@ -370,6 +373,14 @@ export default function MarketingRoadmapAdminPage() {
             </button>
             <button
               type="button"
+              onClick={() => router.push('/admin/team-library')}
+              className="flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-xs text-white/60 transition hover:bg-white/5 hover:text-white"
+            >
+              <BookOpen className="h-3.5 w-3.5" />
+              Team Library
+            </button>
+            <button
+              type="button"
               onClick={() => void load()}
               className="flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-xs text-white/60 transition hover:bg-white/5 hover:text-white"
             >
@@ -418,6 +429,30 @@ export default function MarketingRoadmapAdminPage() {
                 </div>
               )}
             </div>
+
+            <Section
+              num="Start here"
+              title="Finding your way"
+              note="Where we are, what is offered to you, and how to get an answer. Nothing here is urgent, and nothing you type is published."
+            >
+              <OrientationPanel />
+            </Section>
+
+            <Section
+              num="Team"
+              title="Our roles this season"
+              note="Each of us writes our own role, in our own words. Everyone here sees every answer, so we can shape our work together."
+            >
+              <TeamRolesPanel />
+            </Section>
+
+            <Section
+              num="Creative"
+              title="Drafts"
+              note="Concepts, essays, stories, newsletters and campaign assets, written and revised together. Approval ends creative review; only the founder authorizes publication, and nothing here sends or posts."
+            >
+              <DraftsPanel tasks={rm.plan.flatMap((m) => m.weeks.flatMap((w) => w.tasks))} />
+            </Section>
 
             <Section
               num="Writer's Studio"

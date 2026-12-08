@@ -13,9 +13,13 @@
  * dated; they are not performance claims.
  */
 import type { AdminRole } from '@/lib/admin/adminAuth';
+import { MARKETING_WORKSPACE_ROLES } from '@/lib/admin/marketingWorkspaceRoles';
 
-/** Internal team only (founder ruling 2026-11-26). Practitioners are a later stage. */
-export const CREATIVE_FIELD_ROLES: AdminRole[] = ['founder', 'cto', 'operations'];
+/**
+ * Internal team only (founder ruling 2026-11-26). Practitioners are a later stage.
+ * The team is the marketing workspace audience, including admin support (ruling 2026-12-05, #2422).
+ */
+export const CREATIVE_FIELD_ROLES: AdminRole[] = MARKETING_WORKSPACE_ROLES;
 
 export type ToolKind = 'image' | 'video' | 'assembly';
 export type ToolEngine = 'local' | 'fal';

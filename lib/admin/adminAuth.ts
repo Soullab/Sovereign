@@ -14,11 +14,24 @@ import { NextRequest, NextResponse } from 'next/server';
 import { query } from '@/lib/db/postgres';
 import { getClientIP } from '@/lib/auth/rateLimiter';
 
-export type AdminRole = 'founder' | 'cto' | 'practitioner_admin' | 'operations' | 'tester';
+export type AdminRole =
+  | 'founder' | 'cto' | 'practitioner_admin' | 'operations' | 'tester' | 'admin_support';
 
+/**
+ * The DEFAULT audience of checkAdminAuth: every admin role EXCEPT `admin_support`.
+ *
+ * Fifteen admin routes call checkAdminAuth with no role list, so they admit whatever is in
+ * this list. `admin_support` (marketing team, founder ruling 2026-12-05, #2422) is admitted
+ * only where a route names it explicitly (see lib/admin/marketingWorkspaceRoles.ts).
+ * Do not add it here: that would open monitoring, bug reports, tester lists, research and
+ * Writer's Studio evidence to it in one line. Pinned by lib/admin/__tests__/adminSupportRole.test.ts.
+ */
 export const ALL_ADMIN_ROLES: AdminRole[] = [
   'founder', 'cto', 'practitioner_admin', 'operations', 'tester',
 ];
+
+/** Every value an owner may grant as members.admin_role. Validation only, never an audience. */
+export const GRANTABLE_ADMIN_ROLES: AdminRole[] = [...ALL_ADMIN_ROLES, 'admin_support'];
 
 export type AdminAuthResult =
   | { authed: true; via: 'member' | 'password'; role: AdminRole; memberId?: string }

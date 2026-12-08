@@ -1,0 +1,22 @@
+-- Rollback for 20261205000006_marketing_drafts.sql (MKT-CC-04, #2422).
+--
+-- Refuses while any draft exists: dropping these tables would destroy the team's creative work.
+-- Export or remove drafts deliberately first; this file never deletes them for you.
+
+BEGIN;
+SET LOCAL lock_timeout = '5s';
+
+DO $$
+BEGIN
+  IF to_regclass('public.marketing_drafts') IS NOT NULL
+     AND EXISTS (SELECT 1 FROM marketing_drafts) THEN
+    RAISE EXCEPTION 'marketing_drafts rollback refused: drafts exist. Export them first.';
+  END IF;
+END $$;
+
+DROP TABLE IF EXISTS marketing_draft_events;
+DROP TABLE IF EXISTS marketing_draft_comments;
+DROP TABLE IF EXISTS marketing_draft_versions;
+DROP TABLE IF EXISTS marketing_drafts;
+
+COMMIT;
