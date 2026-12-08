@@ -348,12 +348,6 @@ export async function healIdentity(): Promise<HealedIdentity | null> {
 }
 
 /**
- * Clear all auth-related local storage (for poisoned states)
- *
- * IMPORTANT: This must be exhaustive. Any leftover identity key can
- * trigger rehydration loops where the app thinks the user is still signed in.
- */
-/**
  * Remove the device-local conversation caches (`maia_conversation_<sessionId>`,
  * written by components/OracleConversation.tsx). They belong to the account
  * that wrote them, so they leave the device with that account's auth state
@@ -375,6 +369,12 @@ export function clearConversationCaches(): void {
   }
 }
 
+/**
+ * Clear all auth-related local storage (for poisoned states)
+ *
+ * IMPORTANT: This must be exhaustive. Any leftover identity key can
+ * trigger rehydration loops where the app thinks the user is still signed in.
+ */
 export function clearAuthState(): void {
   if (typeof window === 'undefined') return;
 
