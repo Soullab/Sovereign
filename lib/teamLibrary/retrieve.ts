@@ -3,8 +3,9 @@
  *
  * F-C is a scoped lift of #1972: MAIA may read a collection the founder has marked
  * maia_readable, only when the founder is the one asking, never on a Sanctuary turn, and
- * only through the governed knowledge path. NOT WIRED: no conversation route imports this
- * module yet. Wiring waits on D-3 (one governed knowledge path for every MAIA route).
+ * only through the governed knowledge path. Conversations reach it only through
+ * turnRetrieval.ts (Sanctuary first, identity re-verified from the session), which the
+ * orchestrator calls beside the governed knowledge retrieval (D-3, one governed path).
  *
  * Built for the destination without rebuilding (MKA-10 R3.2): retrieval takes an access
  * context, and who may have MAIA read team collections is one policy line below. Opening
