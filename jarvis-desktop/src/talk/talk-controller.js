@@ -53,6 +53,10 @@ function createTalkController(deps) {
   const setTimer = deps.setTimeout || setTimeout;
   const store = deps.store || null;   // conversation-store.js; null keeps nothing
   const shared = deps.shared || null; // shared-work.js: the bridge to JARVIS in Claude Code
+  // brief-library.js: a durable record of every brief drafted (founder request
+  // 2026-12-07). Read and record only; it can never open or send a brief, and
+  // "Start over" never clears it.
+  const briefLibrary = deps.library || null;
 
   let child = null;            // the live playback process, if any
   let history = [];            // the model's view of the conversation
@@ -69,10 +73,21 @@ function createTalkController(deps) {
   // validate is dropped, and if the file cannot be used at all JARVIS starts
   // fresh (review of #2591, 2026-12-06).
   function restore() {
-    try { restoreFrom(store ? store.load() : null); } catch {
+    let saved = null;
+    let found = 'unreadable';   // until the file has actually been looked at
+    try {
+      const r = store ? (typeof store.read === 'function' ? store.read() : { status: 'ok', data: store.load() }) : { status: 'missing', data: null };
+      saved = r.data; found = r.status;
+      restoreFrom(saved);
+    } catch {
       history = []; turns = []; briefs.clear(); briefSeq = 0;
       note = 'The saved conversation could not be read, so JARVIS started fresh.';
     }
+    // The Library is seeded once from the briefs this file already holds, but
+    // only when the file was read, or truly is not there. A file that was
+    // refused, damaged or too large leaves the seeding pending, so a later start
+    // can try again. It never stops the app from opening.
+    try { if (briefLibrary && (found === 'ok' || found === 'missing')) briefLibrary.seedOnce(saved); } catch { /* the Library is optional */ }
   }
 
   // The model's context is re-checked too: only "Kelly says" turns and replies
@@ -248,7 +263,13 @@ function createTalkController(deps) {
     const id = `b${++briefSeq}-${Date.now().toString(36)}`;
     briefs.set(id, brief);
     while (briefs.size > MAX_BRIEFS) briefs.delete(briefs.keys().next().value);
+    // The conversation keeps 20; the Library keeps the record.
+    try { if (briefLibrary && !briefLibrary.record(id, brief) && !briefLibrary.saved) libraryNote(); } catch { /* the Library never blocks a brief */ }
     return id;
+  }
+
+  function libraryNote() {
+    note = 'Soullab\'s Akashic could not be saved on this Mac, so a new brief may be missing from it after JARVIS closes.';
   }
 
   async function speak(reply, generation) {
@@ -448,7 +469,18 @@ function createTalkController(deps) {
     await openExternal(url);
     turns = turns.map((t) => (t.brief_id === id ? { ...t, opened: true } : t));
     persist();
+    try { if (briefLibrary) { briefLibrary.markOpened(id); if (!briefLibrary.saved) libraryNote(); } } catch { /* the Library never blocks opening */ }
     return { ok: true, markdown: SHAPE.briefMarkdown(brief) };
+  }
+
+  // The Library, newest first, each brief with its place on the work list.
+  // Read only: the work list is read here, never written, and nothing in the
+  // result can open or send a brief.
+  function library() {
+    if (!briefLibrary) return { ok: true, entries: [], work_list: 'unreadable', list_may_be_cut: false, saved: true, set_aside_at: null };
+    let w = null;
+    try { w = shared ? shared.read() : null; } catch { w = null; }
+    return briefLibrary.list(w);
   }
 
   // Resolve: hand one work-list item to JARVIS in Claude Code. The renderer
@@ -526,7 +558,7 @@ function createTalkController(deps) {
     if (child) { try { child.kill('SIGKILL'); } catch { /* ignore */ } }
   }
 
-  return { state, availability, listenBegin, listenEnd, listenCancel, ask, stop, openBrief, forget, conversation, work, resolveItem, recordDecision, watchWork,
+  return { state, availability, listenBegin, listenEnd, listenCancel, ask, stop, openBrief, forget, conversation, work, library, resolveItem, recordDecision, watchWork,
     // Stopping from outside is final: no later read restarts the watcher.
     stopWatching: () => { watchOpts = null; stopWatching(); },
     shutdown, briefUrl, gate };
