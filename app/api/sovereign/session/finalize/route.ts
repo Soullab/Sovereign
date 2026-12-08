@@ -23,7 +23,7 @@ import { requireMemberId } from '@/lib/auth/session';
 import { query } from '@/lib/db/postgres';
 import { TurnsStore } from '@/lib/memory/stores/TurnsStore';
 import { SanctuaryPurgeRefused } from '@/lib/recovery/sanctuaryPurge';
-import { SESSION_OWNED_BY_MEMBER_SQL } from '@/lib/recovery/sessionOwnership';
+import { FOREIGN_TURNS_IN_SESSION_SQL, SESSION_OWNED_BY_MEMBER_SQL } from '@/lib/recovery/sessionOwnership';
 
 export async function POST(req: NextRequest) {
   let memberId: string;
@@ -55,8 +55,14 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const owned = await query(`SELECT ${SESSION_OWNED_BY_MEMBER_SQL} AS owned`, [sessionId, memberId]);
+    const owned = await query(
+      `SELECT ${SESSION_OWNED_BY_MEMBER_SQL} AS owned, ${FOREIGN_TURNS_IN_SESSION_SQL} AS foreign_turns`,
+      [sessionId, memberId]
+    );
     const ownsSession = owned.rows[0]?.owned === true;
+    // A continuity close summarizes every turn in the session, so it is refused
+    // when the session holds another member's turns, even for the owner.
+    const mayContinue = ownsSession && owned.rows[0]?.foreign_turns !== true;
 
     if (!ownsSession) {
       if (isSanctuary) {
@@ -65,6 +71,13 @@ export async function POST(req: NextRequest) {
         const turnsDeleted = await TurnsStore.deleteBySessionIdForMember(sessionId, memberId);
         return NextResponse.json({ ok: true, sanctuary: true, turnsDeleted });
       }
+      return NextResponse.json(
+        { ok: false, error: 'Session not found' },
+        { status: 404 }
+      );
+    }
+
+    if (!isSanctuary && !mayContinue) {
       return NextResponse.json(
         { ok: false, error: 'Session not found' },
         { status: 404 }

@@ -132,6 +132,23 @@ describe('POST /api/sovereign/session/finalize', () => {
     expect(params).toEqual(['victim_only', OTHER]);
   });
 
+  it("refuses a continuity close of the caller's own row when it holds another member's turns", async () => {
+    mockRequireMemberId.mockResolvedValue(OTHER);
+    mockQuery.mockResolvedValueOnce({ rows: [{ owned: true, foreign_turns: true }] });
+    const res = await finalizePOST(req(url, { sessionId: 'squatted', isSanctuary: false }));
+    expect(res.status).toBe(404);
+    expect(mockFinalizeSession).not.toHaveBeenCalled();
+  });
+
+  it("a Sanctuary close of the caller's own row still runs when it holds another member's turns (the purge is owner-scoped)", async () => {
+    mockRequireMemberId.mockResolvedValue(OWNER);
+    mockQuery.mockResolvedValueOnce({ rows: [{ owned: true, foreign_turns: true }] });
+    mockFinalizeSession.mockResolvedValue({ ok: true, sanctuary: true, turnsDeleted: 1 });
+    const res = await finalizePOST(req(url, { sessionId: 's1', isSanctuary: true }));
+    expect(res.status).toBe(200);
+    expect(mockFinalizeSession).toHaveBeenCalledWith(expect.objectContaining({ memberId: OWNER, isSanctuary: true }));
+  });
+
   it("finalizes the owner's own session as the verified member", async () => {
     mockRequireMemberId.mockResolvedValue(OWNER);
     mockQuery.mockResolvedValue({ rows: [{ owned: true }] });

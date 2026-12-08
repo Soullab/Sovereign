@@ -44,3 +44,15 @@ export const SESSION_OWNED_BY_MEMBER_SQL = `(
          OR (NOT EXISTS (SELECT 1 FROM maia_sessions WHERE id = $1)
              AND ${NO_FOREIGN_SESSION_EVIDENCE_SQL})
        )`;
+
+/**
+ * Another member's conversation turns under session $1 ($2 = the closing
+ * member). A CONTINUITY close is refused when this holds, even for the recorded
+ * owner: the session summary is built from every turn in the session, so it
+ * would carry the other member's words under the owner's id. (A Sanctuary close
+ * is not refused: it purges only the owner's own rows.)
+ */
+export const FOREIGN_TURNS_IN_SESSION_SQL = `EXISTS (
+         SELECT 1 FROM conversation_turns
+          WHERE session_id = $1 AND user_id::text IS DISTINCT FROM $2::text
+       )`;
