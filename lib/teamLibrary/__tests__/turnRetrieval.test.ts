@@ -40,11 +40,13 @@ function deps(over: Partial<TurnDeps> = {}) {
 describe('teamLibraryMaterialForTurn', () => {
   it('serves cited material to the signed-in founder and records which sources were read', async () => {
     const recorded: unknown[] = [];
-    const { d } = deps({ record: async (m, s) => { recorded.push([m, s]); } });
-    const r = await teamLibraryMaterialForTurn({ message: 'what happens at dusk', userId: FOUNDER, sanctuary: false }, d);
+    const { d } = deps({ record: async (m, s, t) => { recorded.push([m, s, t]); } });
+    const r = await teamLibraryMaterialForTurn(
+      { message: 'what happens at dusk', userId: FOUNDER, sanctuary: false, sessionId: 'sess-1', exchangeId: 'ex-1' }, d);
     expect(r.reason).toBe('retrieved');
     expect(r.citations.map((c) => c.key)).toEqual(['T1']);
-    expect(recorded).toEqual([[FOUNDER, ['src-1']]]);
+    // Provenance: the recorded transcript turn is linked to the sources it drew on.
+    expect(recorded).toEqual([[FOUNDER, ['src-1'], { sessionId: 'sess-1', exchangeId: 'ex-1' }]]);
   });
 
   it('does nothing at all on a Sanctuary turn: no flag read, no session, no database, no record', async () => {
@@ -125,5 +127,39 @@ describe('D-3: the orchestrator uses one governed knowledge path', () => {
     expect(src).toMatch(/ainKnowledgeContext: undefined,/);
     expect(src).toMatch(/ainKnowledge: undefined,/);
     expect(src).toMatch(/\n\s+governedKnowledgeAddendum,\n/);
+  });
+});
+
+describe('No personal memory is derived from an answer that used Team Library material', () => {
+  const orch = readFileSync(path.resolve(__dirname, '../../consciousness/maiaOrchestrator.ts'), 'utf8');
+  const route = readFileSync(path.resolve(__dirname, '../../../app/api/between/chat/route.ts'), 'utf8');
+
+  it('marks a turn as a team turn only when material was actually served', () => {
+    expect(orch).toMatch(/const teamTurn = teamMaterial\?\.reason === 'retrieved';/);
+  });
+
+  it('skips the long-term writeback on a team turn, before the longterm branch', () => {
+    const skip = orch.indexOf("writebackResult = { wrote: false, reason: 'team_material' }");
+    const longterm = orch.indexOf("} else if (memoryMode === 'longterm') {");
+    expect(skip).toBeGreaterThan(0);
+    expect(longterm).toBeGreaterThan(skip);
+  });
+
+  it("never hands the service a longterm memory mode on a team turn (its memory step requires longterm)", () => {
+    expect(orch).toMatch(/const turnMemoryMode: typeof memoryMode = teamTurn && memoryMode === 'longterm' \? 'continuity' : memoryMode;/);
+    expect(orch).toMatch(/memoryMode: turnMemoryMode,/);
+    const service = readFileSync(path.resolve(__dirname, '../../sovereign/maiaService.ts'), 'utf8');
+    expect(service).toMatch(/const allowLatticeWrite = memoryMode === 'longterm';/);
+  });
+
+  it('marks the turn on the response, and the route forms no selflet from it', () => {
+    expect(orch).toMatch(/teamLibrary: \{ sourceIds:/);
+    expect(route).toMatch(/selfletEligible &&\n\s+!orchestratorResult\?\.teamLibrary;/);
+  });
+
+  it('turns without material keep their normal memory behaviour', () => {
+    // Without material: no marker, the mode passes through unchanged, writeback runs as before.
+    expect(orch).toMatch(/\.\.\.\(teamTurn && teamMaterial\n?\s*\?/);
+    expect(orch).toMatch(/: memoryMode;/);
   });
 });
