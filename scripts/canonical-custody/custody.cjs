@@ -18,6 +18,10 @@ const fs = require('fs');
 const path = require('path');
 const G = require('./lib/github.cjs');
 const O = require('./lib/orchestrate.cjs');
+
+// Recovery-sweep budget (CAE-01, 2026-12-07). See runSweep in lib/orchestrate.cjs.
+const SWEEP_MAX_EVALUATIONS = 15;
+const SWEEP_RATE_RESERVE = 1500;
 const K = require('./lib/contract.cjs');
 
 const CANONICAL = 'clean-main-no-secrets';
@@ -71,7 +75,10 @@ async function main() {
   const repo = need('GITHUB_REPOSITORY', /^[\w.-]+\/[\w.-]+$/);
   const appModes = ['check', 'relay', 'sweep', 'admit'];
   const gh = G.client({ token: appModes.includes(mode) ? await appInstallationToken(repo, mode) : need('GH_TOKEN') });
-  const p = () => G.ports(gh, { repo, canonicalBranch: CANONICAL, appId: env('CUSTODY_APP_ID') || undefined });
+  // canonical-admit only: GITHUB_RUN_ID and the job's GITHUB_TOKEN (actions: read) read this
+  // run's canonical-admission approvals (founder interim gate). Absent → the gate fails closed.
+  const gateGh = mode === 'admit' && env('GATE_TOKEN') ? G.client({ token: env('GATE_TOKEN') }) : undefined;
+  const p = () => G.ports(gh, { repo, canonicalBranch: CANONICAL, appId: env('CUSTODY_APP_ID') || undefined, runId: mode === 'admit' ? env('GITHUB_RUN_ID') : undefined, gateGh });
 
   if (mode === 'check') {
     const r = await O.runCheck(p(), { prNumber: Number(need('PR_NUMBER', /^\d+$/)), headHint: env('HEAD_HINT') || undefined });
@@ -84,8 +91,11 @@ async function main() {
     return 0;
   }
   if (mode === 'sweep') {
-    const r = await O.runSweep(p());
-    summary(`recovery sweep re-evaluated ${r.evaluated.length} PR(s)${r.errors.length ? `; ${r.errors.length} error(s): ${r.errors.map((e) => `#${e.number} ${e.error}`).join('; ')}` : ''}`);
+    // Budget: a sweep reads every open canonical PR's latest result (one call each) and then
+    // refreshes at most SWEEP_MAX_EVALUATIONS heads (~12 calls each). It stops evaluating, never
+    // resetting, below SWEEP_RATE_RESERVE remaining calls.
+    const r = await O.runSweep(p(), { maxEvaluations: SWEEP_MAX_EVALUATIONS, reserve: SWEEP_RATE_RESERVE });
+    summary(`recovery sweep re-evaluated ${r.evaluated.length} PR(s)${r.deferred && r.deferred.length ? `; ${r.deferred.length} deferred (rate reserve ${SWEEP_RATE_RESERVE})` : ''}${r.errors.length ? `; ${r.errors.length} error(s): ${r.errors.map((e) => `#${e.number} ${e.error}`).join('; ')}` : ''}`);
     return r.errors.length ? 1 : 0;
   }
   if (mode === 'admit') {

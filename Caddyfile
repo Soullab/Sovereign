@@ -198,6 +198,29 @@
             close
         }
     }
+
+    # UNAUTH-ROUTE-HOLD · edge hold (C1, 2026-12-07). Founder ruling 2026-11-29
+    # held these routes pending security review; the application hold (#2484)
+    # is not yet admitted. Owner: #1983. Same removal contract as above: retire
+    # per route only when the APPLICATION rejects an unauthenticated request with
+    # this deny inactive. Storage-consent: only POST is held, so a member's last
+    # choice is kept and still shown.
+    @unauth_route_hold path /api/library/ask-jeeves /api/library/ask-jeeves/ /api/voice/webrtc-session /api/voice/webrtc-session/ /api/sovereignty/delete-my-memory /api/sovereignty/delete-my-memory/
+    handle @unauth_route_hold {
+        respond "Endpoint disabled" 403 {
+            close
+        }
+    }
+
+    @unauth_route_hold_consent_write {
+        path /api/account/storage-consent /api/account/storage-consent/
+        method POST
+    }
+    handle @unauth_route_hold_consent_write {
+        respond "Endpoint disabled" 403 {
+            close
+        }
+    }
 }
 
 # Local development - no TLS
