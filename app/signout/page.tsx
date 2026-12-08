@@ -2,6 +2,7 @@
 
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
+import { clearLivingBookmarks } from '@/lib/writersStudio/livingBookmark';
 
 /**
  * Clears all local auth state and redirects to sign-in.
@@ -18,6 +19,8 @@ export default function SignOutPage() {
     } catch {
       // localStorage unavailable — continue to redirect anyway
     }
+    /* the Writer's Studio's cursor and scroll positions leave the device too (contract studio-signout-bookmark-clearing) */
+    clearLivingBookmarks();
 
     // Clear the maia_member_id cookie (server-side auth)
     document.cookie = 'maia_member_id=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Lax';

@@ -19,17 +19,28 @@ export const dynamic = 'force-dynamic'
 
 import { NextRequest, NextResponse } from 'next/server'
 import { query } from '@/lib/db/postgres'
+import { requireMemberId } from '@/lib/auth/session'
 
 const VALID_PRIVACY_MODES = ['sanctuary', 'standard', 'full'] as const
 const VALID_MAIA_MODES = ['normal', 'patient', 'scribe'] as const
 
 export async function POST(request: NextRequest) {
+  // Ownership comes ONLY from the server-verified session member. A body
+  // memberId is a claim, never authority; an existing session owned by anyone
+  // else is never re-assigned or touched.
+  let memberId: string
+  try {
+    memberId = await requireMemberId()
+  } catch {
+    return NextResponse.json({ ok: false, error: 'Authentication required' }, { status: 401 })
+  }
+
   try {
     const body = await request.json()
 
     const {
       sessionId,
-      memberId,
+      memberId: claimedMemberId,
       anonId,
       privacyMode = 'standard',
       maiaMode = 'normal',
@@ -48,6 +59,13 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         { ok: false, error: 'sessionId too long (max 100 chars)' },
         { status: 400 }
+      )
+    }
+
+    if (claimedMemberId != null && claimedMemberId !== memberId) {
+      return NextResponse.json(
+        { ok: false, error: 'Member claim does not match authenticated session' },
+        { status: 403 }
       )
     }
 
@@ -71,18 +89,20 @@ export async function POST(request: NextRequest) {
         id, member_id, anon_id, privacy_mode, mode, maia_mode, voice_enabled,
         started_at, last_activity_at, status
       )
-      VALUES ($1, $2, $3, $4, $5, $6, $7, NOW(), NOW(), 'active')
+      SELECT $1, $2::text::uuid, $3, $4, $5, $6, $7, NOW(), NOW(), 'active'
+       WHERE EXISTS (SELECT 1 FROM maia_sessions WHERE id = $1)
+          OR NOT EXISTS (SELECT 1 FROM conversation_turns
+                          WHERE session_id = $1 AND user_id::text IS DISTINCT FROM $2::text)
       ON CONFLICT (id) DO UPDATE SET
         last_activity_at = NOW(),
-        member_id = COALESCE(EXCLUDED.member_id, maia_sessions.member_id),
-        anon_id = COALESCE(EXCLUDED.anon_id, maia_sessions.anon_id),
         maia_mode = EXCLUDED.maia_mode,
         voice_enabled = EXCLUDED.voice_enabled
+      WHERE maia_sessions.member_id = EXCLUDED.member_id
       RETURNING id, started_at, status
       `,
       [
         sessionId,
-        memberId || null,
+        memberId,
         anonId || null,
         normalizedPrivacyMode,
         mode,
@@ -92,8 +112,15 @@ export async function POST(request: NextRequest) {
     )
 
     const session = result.rows[0]
+    if (!session) {
+      // The id exists and belongs to someone else (or to no verified member).
+      return NextResponse.json(
+        { ok: false, error: 'Session id unavailable' },
+        { status: 409 }
+      )
+    }
 
-    console.log(`[session/start] Session ${sessionId} registered (member: ${memberId || 'guest'})`)
+    console.log(`[session/start] Session ${sessionId} registered`)
 
     return NextResponse.json({
       ok: true,
@@ -116,7 +143,7 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({
       ok: false,
-      error: error instanceof Error ? error.message : 'Unknown error',
+      error: 'Session could not be started',
     }, { status: 500 })
   }
 }
