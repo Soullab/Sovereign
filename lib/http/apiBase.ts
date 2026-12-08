@@ -348,6 +348,28 @@ export async function healIdentity(): Promise<HealedIdentity | null> {
 }
 
 /**
+ * Remove the device-local conversation caches (`maia_conversation_<sessionId>`,
+ * written by components/OracleConversation.tsx). They belong to the account
+ * that wrote them, so they leave the device with that account's auth state
+ * (#1819). Keys are collected first, then removed, so removal cannot skip keys.
+ */
+export const CONVERSATION_CACHE_PREFIX = 'maia_conversation_';
+
+export function clearConversationCaches(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const keys: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (key && key.startsWith(CONVERSATION_CACHE_PREFIX)) keys.push(key);
+    }
+    for (const key of keys) localStorage.removeItem(key);
+  } catch {
+    // Storage unavailable — nothing cached to clear.
+  }
+}
+
+/**
  * Clear all auth-related local storage (for poisoned states)
  *
  * IMPORTANT: This must be exhaustive. Any leftover identity key can
@@ -384,6 +406,9 @@ export function clearAuthState(): void {
   localStorage.removeItem('maia_session_token'); // Safari/iOS header-based auth
   localStorage.removeItem('maia_session_id');
   localStorage.removeItem('maia_session_date');
+
+  // Cached conversations of this account (#1819)
+  clearConversationCaches();
 }
 
 // Expose healIdentity for console debugging

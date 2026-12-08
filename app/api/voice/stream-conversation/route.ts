@@ -82,7 +82,8 @@ import { logMaiaTurn } from '@/lib/learning/maiaTrainingDataService';
 import { fireAndForgetFieldMonitor } from '@/lib/consciousness/fieldMonitorTelemetry';
 import { storeTrustObservation, inferEngagementProxy, classifyResponseType, isTrustObservationEnabled } from '@/lib/trust/trustObservationService';
 import { getSystemVoiceProfile, getMemberVoicePreferences, mergeVoiceIntent } from '@/lib/voice/voiceControlsService';
-import { getMemberIdFromRequest } from '@/lib/auth/getMemberFromRequest';
+import { resolveSessionBoundIdentity } from '@/lib/auth/sessionBoundIdentity';
+import { unauthenticatedResponse } from '@/lib/auth/authFailure';
 import { classifyConversationDepth, tierToBrevity } from '@/lib/consciousness/conversationDepthClassifier';
 import { resolveCouncil, buildCouncilPromptSection, normalizeGuideId } from '@/lib/consciousness/interpretiveCouncil';
 import { buildMaiaContext } from '@/lib/maia/context/buildMaiaContext';
@@ -633,8 +634,15 @@ export async function POST(req: NextRequest) {
   const isIosPwa = /iPhone|iPad/i.test(ua);
   if (isIosPwa) console.log('[StreamConversation] iOS client detected — PersonaPlex skipped');
 
-  // Resolve member ID: body first, then header fallback (iOS/Safari x-member-id)
-  const userId = bodyUserId || await getMemberIdFromRequest(req);
+  // Member identity comes only from the verified session (cookie or
+  // x-session-token via apiFetch). The body `userId` is a claim: it never selects
+  // a member, and a claim naming a different member is refused (#1819, AUTH-01-D).
+  const identity = await resolveSessionBoundIdentity(req, bodyUserId);
+  if (!identity.ok) {
+    console.warn('[StreamConversation] body userId does not match the verified session — refusing');
+    return unauthenticatedResponse('identity_mismatch');
+  }
+  const userId = identity.memberId;
 
   // Initialize timing instrumentation
   const timer = createVoiceTimer({ turnId, host });

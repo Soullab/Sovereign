@@ -62,6 +62,16 @@ function normalizedCredential(
 }
 
 /**
+ * The same well-formedness rule `resolveSessionCredentialAuthority` applies,
+ * for callers that act on a presented token without resolving a member (sign-out
+ * revocation, #1819). Returns the token, or null when it is absent or malformed.
+ */
+export function wellFormedSessionToken(value: string | null | undefined): string | null {
+  const normalized = normalizedCredential({ source: 'header', presented: value != null, value });
+  return typeof normalized === 'string' ? normalized : null;
+}
+
+/**
  * Validate all supplied credentials. Database failures intentionally propagate
  * to the caller, which decides whether to return unauthenticated or unavailable.
  */
