@@ -570,7 +570,7 @@ test('screen: it is reachable from the navigation and has no way to open, send, 
   assert.match(html, /<button data-view="library">[\s\S]*?Soullab's Akashic/);
   assert.match(html, /<script src="library-renderer\.js"><\/script>/);
   const ws = fs.readFileSync(path.join(src, 'founder-workspace-renderer.js'), 'utf8');
-  assert.match(ws, /\['today','work','library','graph','monitor','system'\]/);
+  assert.match(ws, /\['cockpit','today','work','library','graph','monitor','system'\]/);
   const code = fs.readFileSync(path.join(src, 'library-renderer.js'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
   const verbs = [...code.matchAll(/api\.talk\(\s*'([^']+)'/g)].map((m) => m[1]);
   assert.deepEqual(verbs, ['library'], 'the only request it makes is to read the Library');
