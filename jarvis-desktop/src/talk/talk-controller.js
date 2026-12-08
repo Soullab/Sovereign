@@ -438,8 +438,12 @@ function createTalkController(deps) {
       return list.length ? list.map((x) => `- ${forPrompt(x)}`).join('\n') : empty;
     };
     if (!w) w = { now: [], decisions: [], status: { now: 'unreadable', decisions: 'unreadable' } };
-    parts.push(`Work in progress, kept by JARVIS in Claude Code:\n${say(w.status?.now, w.now, '(nothing listed)')}`);
-    parts.push(`Decisions Kelly made in conversation (NOT YET RECORDED in the project record):\n${say(w.status?.decisions, w.decisions, '(none)')}`);
+    const cutNote = (c) => (c ? '\n(The file is longer than JARVIS Desktop reads; say so if asked about anything not listed.)' : '');
+    parts.push(`Work in progress, kept by JARVIS in Claude Code (the whole list${w.updated ? `, last updated ${w.updated}` : ''}):\n${say(w.status?.now, w.now, '(nothing listed)')}${cutNote(w.cut?.now)}`);
+    // Every kept decision, newest last. Lines marked NOT YET RECORDED were
+    // heard in conversation; the others were recorded by JARVIS in Claude
+    // Code. Either way Kelly has decided them: never ask again (Stage 1).
+    parts.push(`Decisions Kelly has already made (the decisions record, newest last; a line marked NOT YET RECORDED is not yet in the project record). Never ask Kelly to make any of these again, and never offer them as options; cite the decision instead, unless something has materially changed, and then say what changed:\n${say(w.status?.decisions, w.decisions, '(none)')}${cutNote(w.cut?.decisions)}`);
     return parts.filter(Boolean).join('\n\n');
   }
 

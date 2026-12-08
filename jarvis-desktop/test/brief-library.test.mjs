@@ -457,7 +457,9 @@ test('matching: the same title drafted twice is matched for the newest only; a l
   assert.equal(older.status.state, 'unlisted');
   const many = Array.from({ length: 45 }, (_, i) => `[done] Other piece of work number ${i}`);
   const out = listFor(many, [BRIEF], { whole: true });
-  assert.equal(out.list_may_be_cut, true, 'only the first 40 items are read, so "not on the list" may be further down');
+  // Stage 1 (2026-12-08): the whole list is read, so 45 items are not "cut";
+  // a really cut list is covered in stage1-trustworthy-awareness.test.mjs.
+  assert.equal(out.list_may_be_cut, false, 'the whole list is read, so "not on the list" means not on it');
   assert.equal(listFor(['[done] Other piece of work'], [BRIEF], { whole: true }).list_may_be_cut, false);
 });
 

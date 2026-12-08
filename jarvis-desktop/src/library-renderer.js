@@ -132,7 +132,7 @@
     if (L.workList === 'unreadable') root.appendChild(callout('I can\'t read the shared work list right now, so where each brief stands is not shown. This is not the same as nothing happening.'));
     if (L.setAside) root.appendChild(muted('An earlier file for Soullab\'s Akashic couldn\'t be read, so it was kept aside on this Mac and a fresh one started.'));
     if (!L.saved) root.appendChild(callout('Soullab\'s Akashic could not be saved on this Mac, so a new brief may be missing from it after JARVIS closes.'));
-    if (L.cut && L.entries.some((e) => e.status && e.status.state === 'unlisted')) root.appendChild(muted('The work list is long, so a brief shown as not on it may be further down.'));
+    if (L.cut && L.entries.some((e) => e.status && e.status.state === 'unlisted')) root.appendChild(muted('The work list is longer than JARVIS Desktop reads, so a brief shown as not on it may be further down.'));
     root.appendChild(h('div', { class: 'libGrid' },
       h('div', null,
         h('div', { class: 'muted libCount' }, `${shown.length} of ${L.entries.length} brief${L.entries.length === 1 ? '' : 's'}`),
