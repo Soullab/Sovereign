@@ -1,4 +1,8 @@
 name: Canonical Admit
+# What the founder sees on the deployment approval: the PR and the exact head it binds.
+# '#' is passed as an argument: a space followed by '#' starts a YAML comment, which truncated
+# this line and made the whole workflow unparseable (HTTP 422 on dispatch). Title is unchanged.
+run-name: ${{ format('canonical-admit {0}{1} @ {2}', '#', inputs.pr_number, inputs.expected_head_sha) }}
 on:
   workflow_dispatch:
     inputs:
@@ -23,6 +27,13 @@ on:
 # verifier remain the backstops). After a merge the PR is closed and the step posts nothing.
 # Under founder interim custody every admission is labelled
 # "FOUNDER_INTERIM_CUSTODY: not independent concurrence" (issuecomment-7451661511).
+#
+# Founder interim GATE (custody_mode founder_interim_gate): the founder-approval job waits in the
+# canonical-admission environment, whose required reviewer is the founder's account. It does
+# nothing: no checkout, no action, no secret, no permission. The admit job needs it, and then
+# verifies through the run approvals API, with this job's GITHUB_TOKEN (actions: read), that THIS
+# run's canonical-admission deployment was approved, by the recorded founder user id only, for
+# the PR and head named in the run-name above. The App key stays in canonical-custody.
 
 permissions: {}
 
@@ -31,15 +42,26 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  founder-approval:
+    if: github.ref == 'refs/heads/clean-main-no-secrets'
+    runs-on: ubuntu-latest
+    environment: canonical-admission
+    permissions: {}
+    steps:
+      - name: Founder approval of this run (canonical-admission environment)
+        run: echo "canonical-admission approved for this run; canonical-admit verifies the approver and the run itself"
+
   admit:
+    needs: founder-approval
     if: github.ref == 'refs/heads/clean-main-no-secrets'
     runs-on: ubuntu-latest
     environment: canonical-custody
     permissions:
       contents: read
+      actions: read
     steps:
       - name: Check out the custody code from the base branch only
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: clean-main-no-secrets
           persist-credentials: false
@@ -49,6 +71,7 @@ jobs:
         env:
           CUSTODY_APP_ID: ${{ secrets.CANONICAL_CUSTODY_APP_ID }}
           CUSTODY_APP_PRIVATE_KEY: ${{ secrets.CANONICAL_CUSTODY_APP_PRIVATE_KEY }}
+          GATE_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ inputs.pr_number }}
           EXPECTED_HEAD_SHA: ${{ inputs.expected_head_sha }}
         run: node scripts/canonical-custody/custody.cjs admit

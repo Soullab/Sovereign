@@ -26,6 +26,8 @@ function summary(result, extra = []) {
   if (result.custody_mode) lines.push(`- custody_mode: \`${result.custody_mode}\``);
   if (result.custody_label) lines.push(`- **${result.custody_label}**`);
   if (result.reviewer) lines.push(`- reviewer: \`${result.reviewer.login}\` (id ${result.reviewer.id})`);
+  if (result.approver) lines.push(`- approver: \`${result.approver.login}\` (id ${result.approver.id}), environment \`canonical-admission\` on canonical-admit run ${result.admit_run_id}`);
+  if (result.gate_required) lines.push('- founder interim gate: Class A turns green only inside a `canonical-admit` run whose `canonical-admission` environment the founder approved for this PR and head');
   if (result.coverage_gaps && result.coverage_gaps.length) {
     lines.push('- new sacred-looking paths outside the Class A floor and not excluded (E3R1 C4). Add each to the floor, or to the excluded map with a reason, on the base first (a Class A change):');
     for (const g of result.coverage_gaps) lines.push(`  - \`${g.path}\` (${g.keywords.concat(g.codeowners).join(', ')})`);
@@ -65,8 +67,12 @@ function mergeMessage(result, fingerprint, prNumber, sha) {
     `Canonical-Admission: canonical-admit`,
     `Canonical-Admission-Fingerprint: ${fingerprint}`,
     `Canonical-Custody-Mode: ${result.custody_mode}`,
-    `Canonical-Custody-Reviewer: ${result.reviewer.login} (${result.reviewer.id})`,
   ];
+  if (result.custody_mode === 'founder_interim_gate') {
+    lines.push(`Canonical-Admit-Run: ${result.admit_run_id}`, `Canonical-Custody-Approver: ${result.approver.login} (${result.approver.id})`);
+  } else {
+    lines.push(`Canonical-Custody-Reviewer: ${result.reviewer.login} (${result.reviewer.id})`);
+  }
   if (result.custody_label) lines.push('', result.custody_label);
   return lines.join('\n');
 }
@@ -80,9 +86,23 @@ async function runAdmit(ports, { prNumber, expectedHeadSha } = {}) {
     await ports.postCompleted({ head_sha: expectedHeadSha, conclusion: 'failure', title: `${decision} · ${reason}`, summary: [`**${decision} · ${reason}** (canonical-admit)`].concat(extra).join('\n') });
   };
 
+  // Founder interim gate: the approvals of THIS canonical-admit run are read with the state,
+  // and again before the merge (they are in the admission fingerprint).
+  const read = async () => {
+    const s = await ports.getState(n);
+    if (s && s.pr && s.pr.base_ref === ports.canonicalBranch && ports.getGateEvidence) {
+      try {
+        s.gate = await ports.getGateEvidence();
+      } catch (e) {
+        s.gate = { unavailable: true, error: String(e && e.message) };
+      }
+    }
+    return s;
+  };
+
   let s1;
   try {
-    s1 = await ports.getState(n);
+    s1 = await read();
   } catch (e) {
     await red('CURRENT_PR_STATE_UNAVAILABLE', 'INSTRUMENT_ERROR', [`- detail: ${String(e && e.message)}`]);
     return { merged: false, reason: 'CURRENT_PR_STATE_UNAVAILABLE' };
@@ -112,7 +132,7 @@ async function runAdmit(ports, { prNumber, expectedHeadSha } = {}) {
     successPosted = true;
 
     // E3R1 B step 5: re-fetch reviews and records just before the merge call.
-    const s2 = await ports.getState(n);
+    const s2 = await read();
     const fp2 = D.admissionFingerprint(s2);
     if (fp2 !== fp1) {
       await red('ADMISSION_FINGERPRINT_CHANGED', 'REFUSAL', [`- evaluated \`${fp1}\``, `- before merge \`${fp2}\``]);
@@ -130,7 +150,7 @@ async function runAdmit(ports, { prNumber, expectedHeadSha } = {}) {
       await red('ADMISSION_MERGE_FAILED', 'INSTRUMENT_ERROR', [`- detail: ${String(e && e.message)}`]);
       return { merged: false, reason: 'ADMISSION_MERGE_FAILED' };
     }
-    return { merged: true, reason: r2.reason, custody_mode: r2.custody_mode, custody_label: r2.custody_label || null };
+    return { merged: true, reason: r2.reason, custody_mode: r2.custody_mode, custody_label: r2.custody_label || null, admit_run_id: r2.admit_run_id };
   } catch (e) {
     // never leave a success behind on an unfinished admission
     if (successPosted) await red('ADMISSION_FAULT', 'INSTRUMENT_ERROR', [`- detail: ${String(e && e.message)}`]);
@@ -168,7 +188,13 @@ function sweepPlan(entries, { maxEvaluations = 60 } = {}) {
   return { reset, evaluate: queue.slice(0, maxEvaluations).map((q) => q.number) };
 }
 
-async function runSweep(ports, { maxEvaluations = 60 } = {}) {
+// Rate budget (CAE-01, 2026-12-07): with several hundred open canonical PRs a sweep every ten
+// minutes exhausted the custody App's hourly installation budget, and the sweep itself began to
+// fail. Resets are never deferred: they read only what the sweep already holds and they are the
+// sweep's safety duty. Evaluations stop once the remaining budget falls below `reserve`, so the
+// custody check on new heads, the review relay and canonical-admit keep headroom. Deferred
+// evaluations are not errors; staleness ordering picks them up in a later sweep.
+async function runSweep(ports, { maxEvaluations = 60, reserve = 0 } = {}) {
   const prs = await ports.listOpenCanonicalPrs();
   const errors = [];
   const entries = [];
@@ -184,7 +210,12 @@ async function runSweep(ports, { maxEvaluations = 60 } = {}) {
   const plan = sweepPlan(entries, { maxEvaluations });
   const heads = new Map(entries.map((e) => [e.number, e.head_sha]));
   const evaluated = [];
-  for (const n of plan.reset.concat(plan.evaluate)) {
+  const deferred = [];
+  const lowBudget = () => {
+    const b = reserve > 0 && typeof ports.rateBudget === 'function' ? ports.rateBudget() : null;
+    return !!b && Number.isFinite(b.remaining) && b.remaining < reserve;
+  };
+  for (const n of plan.reset) {
     try {
       await runCheck(ports, { prNumber: n, headHint: heads.get(n) });
       evaluated.push(n);
@@ -192,7 +223,16 @@ async function runSweep(ports, { maxEvaluations = 60 } = {}) {
       errors.push({ number: n, error: String(e && e.message) });
     }
   }
-  return { evaluated, reset: plan.reset, errors };
+  for (const n of plan.evaluate) {
+    if (lowBudget()) { deferred.push(n); continue; }
+    try {
+      await runCheck(ports, { prNumber: n, headHint: heads.get(n) });
+      evaluated.push(n);
+    } catch (e) {
+      errors.push({ number: n, error: String(e && e.message) });
+    }
+  }
+  return { evaluated, reset: plan.reset, errors, deferred };
 }
 
 async function runRelay(ports, { headSha } = {}) {
@@ -228,10 +268,13 @@ function verifierComment(sha, v) {
     `### CAE-01 · admission record · \`${sha}\``,
     '',
     `- **${v.custody_label}**`,
-    `- custody_mode: \`${v.custody_mode}\` · reviewer \`${r.reviewer ? r.reviewer.login : '?'}\``,
+    r.approver
+      ? `- custody_mode: \`${v.custody_mode}\` · approver \`${r.approver.login}\` (id ${r.approver.id}) · environment \`canonical-admission\` · canonical-admit run ${r.admit_run_id}`
+      : `- custody_mode: \`${v.custody_mode}\` · reviewer \`${r.reviewer ? r.reviewer.login : '?'}\``,
     v.pr_number ? `- PR: #${v.pr_number}` : '',
     '',
     'Admitted through `canonical-admit` under founder interim custody. Recorded as not independent concurrence; it is not two-person review.',
+    r.approver ? 'The approving account is agent-reachable: this record shows that the gate was approved by that account, not that a human pressed it.' : '',
   ].filter((x) => x !== '').join('\n');
 }
 
@@ -263,7 +306,7 @@ async function runVerify(ports, { issueNumber, forced = false } = {}) {
       exceptions.push(Object.assign({ sha }, v));
       const marker = `<!-- cae-verifier:${sha} -->`;
       if (!(await ports.hasIssueMarker(marker))) await ports.postIssueComment(verifierComment(sha, v), issueNumber);
-    } else if (v.status === 'ADMITTED' && v.custody_mode === 'founder_interim') {
+    } else if (v.status === 'ADMITTED' && (v.custody_mode === 'founder_interim' || v.custody_mode === 'founder_interim_gate')) {
       records.push(Object.assign({ sha }, v));
       const marker = `<!-- cae-verifier-record:${sha} -->`;
       if (!(await ports.hasIssueMarker(marker))) await ports.postIssueComment(verifierComment(sha, v), issueNumber);

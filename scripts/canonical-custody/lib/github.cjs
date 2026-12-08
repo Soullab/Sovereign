@@ -10,6 +10,10 @@ const API = 'https://api.github.com';
 
 function client({ token, fetchImpl = globalThis.fetch, apiBase = API } = {}) {
   if (!token) throw new Error('no GitHub token');
+  // Last rate-limit state GitHub reported for this token (x-ratelimit-* headers). The recovery
+  // sweep reads it so that it never spends the installation's whole hourly budget: the custody
+  // check on new PR heads and canonical-admit share that budget and must keep headroom.
+  let budget = null;
   async function request(method, path, body) {
     const res = await fetchImpl(path.startsWith('http') ? path : `${apiBase}${path}`, {
       method,
@@ -22,6 +26,10 @@ function client({ token, fetchImpl = globalThis.fetch, apiBase = API } = {}) {
       },
       body: body ? JSON.stringify(body) : undefined,
     });
+    const remaining = Number(res.headers.get('x-ratelimit-remaining'));
+    if (res.headers.get('x-ratelimit-remaining') !== null && Number.isFinite(remaining)) {
+      budget = { remaining, reset: Number(res.headers.get('x-ratelimit-reset')) || null };
+    }
     const text = await res.text();
     const data = text ? JSON.parse(text) : null;
     if (!res.ok) {
@@ -45,7 +53,7 @@ function client({ token, fetchImpl = globalThis.fetch, apiBase = API } = {}) {
     }
     return { items, complete: false };
   }
-  return { request, get, paginate };
+  return { request, get, paginate, budget: () => budget };
 }
 
 const pickUser = (u) => (u ? { id: u.id, login: u.login, type: u.type } : null);
@@ -142,14 +150,36 @@ async function gatherState(gh, { repo, prNumber, canonicalBranch, baseSha, shari
   return state;
 }
 
+// The founder interim gate evidence for one canonical-admit run: the run record and its
+// environment approvals (GET /actions/runs/{id}/approvals). Read with a token holding
+// actions: read (the job's GITHUB_TOKEN); the custody App holds no actions permission.
+async function readGateEvidence(gh, repo, runId) {
+  if (!gh || !/^[0-9]+$/.test(String(runId || ''))) return { unavailable: true, error: 'no canonical-admit run id' };
+  const id = Number(runId);
+  const run = await capture(async () => {
+    const r = await gh.get(`/repos/${repo}/actions/runs/${id}`);
+    return { id: r.id, path: r.path, event: r.event, head_branch: r.head_branch, display_title: r.display_title };
+  });
+  const approvals = await capture(async () => {
+    const d = await gh.get(`/repos/${repo}/actions/runs/${id}/approvals`);
+    if (!Array.isArray(d)) return { unavailable: true };
+    return { items: d.map((a) => ({ state: a.state, user: pickUser(a.user), environments: (a.environments || []).map((e) => ({ name: e && e.name })) })) };
+  });
+  return { current_run_id: id, run, approvals };
+}
+
 // Ports for orchestrate.cjs. Check runs are created with the custody App's installation token,
-// which is what pins the required context to the App (E3 T2).
-function ports(gh, { repo, canonicalBranch, checkName = 'canonical-custody', appId, log = console.log } = {}) {
+// which is what pins the required context to the App (E3 T2). runId is GITHUB_RUN_ID of the
+// executing canonical-admit run; gateGh is the client that reads its approvals.
+function ports(gh, { repo, canonicalBranch, checkName = 'canonical-custody', appId, runId, gateGh, log = console.log } = {}) {
   const checkBody = (a) => ({ name: checkName, head_sha: a.head_sha, external_id: a.external_id });
   return {
     canonicalBranch,
     log,
     getState: (n) => gatherState(gh, { repo, prNumber: n, canonicalBranch }),
+    getGateEvidence: () => readGateEvidence(gateGh, repo, runId),
+    // null when no response has reported a budget yet; the sweep then proceeds as before.
+    rateBudget: () => (typeof gh.budget === 'function' ? gh.budget() : null),
     async startCheck(a) {
       const { data } = await gh.request('POST', `/repos/${repo}/check-runs`, Object.assign(checkBody(a), { status: 'in_progress', started_at: new Date().toISOString() }));
       return data;
@@ -182,6 +212,12 @@ function ports(gh, { repo, canonicalBranch, checkName = 'canonical-custody', app
 
 // Ports for the post-admission verifier (GITHUB_TOKEN; it posts issue comments only).
 function verifierPorts(gh, { repo, canonicalBranch, before, after, issueNumber, log = console.log } = {}) {
+  // Exactly one `Canonical-Admit-Run:` line, written by canonical-admit into the merge commit.
+  async function gateEvidenceFor(message) {
+    const ids = [...String(message || '').matchAll(/^Canonical-Admit-Run: ([0-9]+)\s*$/gm)].map((m) => m[1]);
+    if (ids.length !== 1) return { unavailable: true, error: `merge message names ${ids.length} canonical-admit runs` };
+    return readGateEvidence(gh, repo, ids[0]);
+  }
   return {
     log,
     // { shas, incomplete }: incomplete when the walk did not reach the previous tip (review of
@@ -211,12 +247,15 @@ function verifierPorts(gh, { repo, canonicalBranch, before, after, issueNumber, 
         return { kind: 'direct', paths: files.flatMap((f) => [f.filename, f.previous_filename].filter(Boolean)), contract };
       }
       const state = await gatherState(gh, { repo, prNumber: pr.number, canonicalBranch, baseSha: parent, sharingOverride: 1 });
+      // founder interim gate: the merge is bound to the canonical-admit run its message names
+      state.gate = await gateEvidenceFor(c.commit && c.commit.message);
       const { items: timeline } = await gh.paginate(`/repos/${repo}/issues/${pr.number}/timeline`);
       const dismissals = timeline
         .filter((e) => e.event === 'review_dismissed' && e.dismissed_review)
         .map((e) => ({ review_id: e.dismissed_review.review_id, dismissed_at: e.created_at, original_state: String(e.dismissed_review.state || '').toUpperCase() }));
       return { kind: 'pr', pr_number: pr.number, state, dismissals, merged_at: state.pr.merged_at, merged_by: state.pr.merged_by };
     },
+    gateEvidenceFor,
     // Only the verifier's own comments count (review of #2574, item 5): a marker planted by any
     // other author cannot suppress an exception record.
     async hasIssueMarker(marker) {
@@ -239,4 +278,4 @@ function installationPermissions(mode) {
   throw new Error(`no custody App token for mode ${mode}`);
 }
 
-module.exports = { client, gatherState, ports, verifierPorts, readFileAt, installationPermissions };
+module.exports = { client, gatherState, ports, verifierPorts, readFileAt, readGateEvidence, installationPermissions };

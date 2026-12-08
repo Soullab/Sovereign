@@ -5,7 +5,10 @@
 //
 // No I/O. Implements E2 §C/§D/§E/§F/§G as amended by E2R1, E3 §3, E3R1 and founder rulings
 // 1–6 (#1913 issuecomment-7451646766) and the founder interim custody ruling
-// (issuecomment-7451661511). Where an amendment and E2 differ, the amendment governs.
+// (issuecomment-7451661511), and the founder interim GATE ruling ("Yes, build it", 2026-12-06):
+// with no founder-only review identity available, Class A admission under founder interim
+// custody is a GitHub environment approval (canonical-admission) on the canonical-admit run
+// itself, by the founder's account id. Where an amendment and E2 differ, the amendment governs.
 //
 // Fail-closed shape: every unknown, malformed, truncated or unresolved input is RED, and
 // no catch-all can return PASS (E2 §G). Labels never reach the decision (E2R1).
@@ -14,9 +17,13 @@ const crypto = require('crypto');
 const K = require('./contract.cjs');
 
 const FOUNDER_INTERIM_LABEL = 'FOUNDER_INTERIM_CUSTODY: not independent concurrence';
+const GATE_ENVIRONMENT = 'canonical-admission';
+const ADMIT_WORKFLOW_PATH = '.github/workflows/canonical-admit.yml';
+// The run-name of canonical-admit; it is what the founder sees when approving the deployment.
+const ADMIT_RUN_TITLE = /^canonical-admit #(\d+) @ ([0-9a-f]{40})$/;
 
 const REASONS = Object.freeze({
-  PASS: Object.freeze(['NON_CLASS_A', 'CLASS_A_CUSTODY_SATISFIED', 'FOUNDER_INTERIM_CUSTODY_SATISFIED']),
+  PASS: Object.freeze(['NON_CLASS_A', 'CLASS_A_CUSTODY_SATISFIED', 'FOUNDER_INTERIM_CUSTODY_SATISFIED', 'FOUNDER_INTERIM_GATE_SATISFIED']),
   REFUSAL: Object.freeze([
     'CLASS_DECLARATION_MISSING',
     'CLASS_DECLARATION_CONFLICT',
@@ -36,6 +43,10 @@ const REASONS = Object.freeze({
     'CLASS_A_AWAITING_ADMISSION',
     'PATH_COVERAGE_GAP',
     'CUSTODIAN_SUCCESSION_GAP',
+    'GATE_APPROVAL_ABSENT',
+    'GATE_APPROVER_MISMATCH',
+    'GATE_APPROVAL_NOT_FOR_THIS_RUN',
+    'GATE_HEAD_MOVED',
   ]),
   INSTRUMENT_ERROR: Object.freeze([
     'CLASSIFICATION_RESOLVER_UNAVAILABLE',
@@ -54,6 +65,7 @@ const REASONS = Object.freeze({
     'REVIEW_API_UNAVAILABLE',
     'COAUTHOR_IDENTITY_UNRESOLVED',
     'COMMIT_ACTOR_IDENTITY_UNRESOLVED',
+    'GATE_EVIDENCE_UNAVAILABLE',
     'EVALUATOR_FAULT',
   ]),
   // ⛔ never affects the decision (E2 §C7)
@@ -138,7 +150,7 @@ function evaluate(state, phase) {
 
   if (cls.effective_class !== 'class-a') return pass('NON_CLASS_A', base);
 
-  const custody = evaluateCustody(state, { head: pr.head_sha, prAuthor: pr.author, commits: commits.items });
+  const custody = evaluateCustody(state, { head: pr.head_sha, prNumber: pr.number, prAuthor: pr.author, commits: commits.items, phase });
   const merged = Object.assign({}, custody, {
     effective_class: base.effective_class,
     frontier_required: base.frontier_required,
@@ -272,7 +284,7 @@ function parseTrailers(commits, contract) {
 
 // ── custodian registry (E2 §D, founder interim ruling) ───────────────────
 const STATUSES = ['candidate', 'active', 'suspended', 'revoked', 'superseded'];
-const MODES = ['independent', 'founder_interim'];
+const MODES = ['independent', 'founder_interim', 'founder_interim_gate'];
 
 function lc(s) {
   return String(s || '').toLowerCase();
@@ -296,6 +308,15 @@ function validRecord(r, reg) {
     if (typeof r.effective_at !== 'string' || Number.isNaN(Date.parse(r.effective_at))) return false;
   }
   if (mode === 'independent' && r.status === 'active' && r.distinct_from_founder_assertion !== true) return false;
+  if (mode === 'founder_interim_gate') {
+    // The founder's account approves the canonical-admission environment. That account is
+    // agent-reachable; the record must say so truthfully (it may not hide the weakness).
+    if (r.admission_label !== FOUNDER_INTERIM_LABEL || r.distinct_from_founder_assertion !== false) return false;
+    if (r.approval_environment !== GATE_ENVIRONMENT) return false;
+    const reachable = reg.agent_reachable_identities.some((a) => a.github_user_id === r.github_user_id || lc(a.github_login) === lc(r.github_login));
+    if (r.agent_reachable !== reachable) return false;
+    if (!reg.founder_identities.some((f) => f.github_user_id === r.github_user_id && lc(f.github_login) === lc(r.github_login))) return false;
+  }
   if (mode === 'founder_interim') {
     if (r.admission_label !== FOUNDER_INTERIM_LABEL || r.distinct_from_founder_assertion !== false) return false;
     if (r.status === 'active') {
@@ -331,7 +352,8 @@ function ambiguous(records) {
   const active = records.filter((r) => r.status === 'active' && r.scope.includes('canonical_class_a'));
   if (new Set(active.map((r) => r.github_user_id)).size !== active.length) return true;
   if (new Set(active.map((r) => lc(r.github_login))).size !== active.length) return true;
-  const interim = active.filter((r) => r.custody_mode === 'founder_interim');
+  // an interim record (review or gate) is the sole active record: exactly one active
+  const interim = active.filter((r) => r.custody_mode === 'founder_interim' || r.custody_mode === 'founder_interim_gate');
   if (interim.length > 1 || (interim.length === 1 && active.length > 1)) return true;
   return false;
 }
@@ -401,6 +423,8 @@ function evaluateCustody(state, ctx) {
   if (reg.status === 'unreadable') return ie('CUSTODIAN_RECORD_UNREADABLE');
   if (reg.status === 'malformed') return ie('CUSTODIAN_RECORD_MALFORMED');
   if (reg.status === 'ambiguous') return ie('AMBIGUOUS_ACTIVE_CUSTODIAN_RECORD');
+  const gateRecord = reg.status === 'ok' ? activeCustodians(reg.value).find((r) => r.custody_mode === 'founder_interim_gate') : null;
+  if (gateRecord) return evaluateGate(state.gate, gateRecord, ctx);
   const rv = state.reviews;
   if (!rv || rv.unavailable || !Array.isArray(rv.items) || rv.complete !== true) return ie('REVIEW_API_UNAVAILABLE');
 
@@ -461,6 +485,37 @@ function evaluateCandidate(review, ctx) {
   return pass('CLASS_A_CUSTODY_SATISFIED', { custody_mode: 'independent', reviewer, review_id: review.id });
 }
 
+// ── founder interim gate (environment approval on the canonical-admit run) ──
+// No PR review is consulted. Outside canonical-admit the chain is never satisfied: the check
+// phase reports CLASS_A_AWAITING_ADMISSION. Inside it, the evidence is the run approvals API
+// for the EXECUTING run: the canonical-admission environment approved, every approval by the
+// recorded founder id (id, never login), the run is this canonical-admit dispatch on the
+// canonical branch for this PR, and its run-name binds the head the founder approved.
+function evaluateGate(g, record, ctx) {
+  const mode = { custody_mode: 'founder_interim_gate', custody_label: record.admission_label };
+  if (ctx.phase !== 'admit') return refusal('CLASS_A_AWAITING_ADMISSION', Object.assign({ gate_required: true }, mode));
+  if (!g || g.unavailable || !Number.isInteger(g.current_run_id)) return ie('GATE_EVIDENCE_UNAVAILABLE', mode);
+  const run = g.run;
+  const ap = g.approvals;
+  if (!run || run.unavailable || !ap || ap.unavailable || !Array.isArray(ap.items)) return ie('GATE_EVIDENCE_UNAVAILABLE', mode);
+
+  const forGate = ap.items.filter((a) => a && Array.isArray(a.environments) && a.environments.some((e) => e && e.name === GATE_ENVIRONMENT));
+  if (forGate.some((a) => a.state !== 'approved')) return refusal('GATE_APPROVAL_ABSENT', mode);
+  if (forGate.length === 0) return refusal('GATE_APPROVAL_ABSENT', mode);
+  if (!forGate.every((a) => a.user && a.user.id === record.github_user_id)) return refusal('GATE_APPROVER_MISMATCH', mode);
+
+  if (run.id !== g.current_run_id) return refusal('GATE_APPROVAL_NOT_FOR_THIS_RUN', mode);
+  if (String(run.path || '').split('@')[0] !== ADMIT_WORKFLOW_PATH) return refusal('GATE_APPROVAL_NOT_FOR_THIS_RUN', mode);
+  if (run.event !== 'workflow_dispatch') return refusal('GATE_APPROVAL_NOT_FOR_THIS_RUN', mode);
+  if (run.head_branch !== 'clean-main-no-secrets') return refusal('GATE_APPROVAL_NOT_FOR_THIS_RUN', mode);
+  const t = ADMIT_RUN_TITLE.exec(String(run.display_title || ''));
+  if (!t || Number(t[1]) !== ctx.prNumber) return refusal('GATE_APPROVAL_NOT_FOR_THIS_RUN', mode);
+  if (t[2] !== ctx.head) return refusal('GATE_HEAD_MOVED', mode);
+
+  const approver = { id: record.github_user_id, login: record.github_login, record_id: record.record_id };
+  return pass('FOUNDER_INTERIM_GATE_SATISFIED', Object.assign({ approver, admit_run_id: run.id, diagnostics: ['FOUNDER_INTERIM_CUSTODY'] }, mode));
+}
+
 // ── fingerprints (E2 §C6, E3R1 C2) ───────────────────────────────────────
 function sha256(obj) {
   return crypto.createHash('sha256').update(JSON.stringify(obj)).digest('hex');
@@ -505,7 +560,18 @@ function admissionFingerprint(state) {
     paths,
     reviews,
     commits: state.commits && Array.isArray(state.commits.items) ? state.commits.items.map((c) => c.sha) : 'unavailable',
+    gate: gateFingerprint(state.gate),
   });
+}
+
+function gateFingerprint(g) {
+  if (!g) return 'not-read';
+  if (g.unavailable) return 'unavailable';
+  const run = g.run && !g.run.unavailable ? [g.run.id, g.run.path, g.run.event, g.run.head_branch, g.run.display_title] : 'unavailable';
+  const ap = g.approvals && Array.isArray(g.approvals.items)
+    ? g.approvals.items.map((a) => [a.state, a.user ? a.user.id : null, (a.environments || []).map((e) => e && e.name).sort()]).map((x) => JSON.stringify(x)).sort()
+    : 'unavailable';
+  return [g.current_run_id, run, ap];
 }
 
 // ── post-admission verifier (E3R1 B; E1 invariant 8) ─────────────────────
@@ -575,6 +641,8 @@ function verifyAdmission(evidence) {
 module.exports = {
   REASONS,
   FOUNDER_INTERIM_LABEL,
+  GATE_ENVIRONMENT,
+  ADMIT_RUN_TITLE,
   decide,
   conclusionFor,
   checkExternalId,
