@@ -24,6 +24,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { query, transaction } from '@/lib/db/postgres';
 import { getMemberIdFromRequest } from '@/lib/auth/getMemberFromRequest';
 import { purgeAndSealSanctuarySession, confirmSanctuaryPurgeSeal } from '@/lib/recovery/sanctuaryPurge';
+import { FOREIGN_TURNS_IN_SESSION_SQL } from '@/lib/recovery/sessionOwnership';
 
 export const revalidate = false;
 export const runtime = 'nodejs';
@@ -130,7 +131,15 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    // CONTINUITY — non-destructive.
+    // CONTINUITY — non-destructive. The summary is built from every turn in the
+    // session, so a session holding another member's turns is never queued for
+    // summary under this member (R20 #1793; the same rule as session/finalize).
+    const foreign = await query<{ foreign_turns: boolean }>(
+      `SELECT ${FOREIGN_TURNS_IN_SESSION_SQL} AS foreign_turns`,
+      [sessionId, actorId],
+    );
+    if (foreign.rows[0]?.foreign_turns === true) return notFound();
+
     if (!session.mode) {
       await query(
         `UPDATE maia_sessions SET mode = 'continuity', updated_at = NOW() WHERE id = $1`,

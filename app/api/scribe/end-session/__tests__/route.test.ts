@@ -210,3 +210,39 @@ describe('idempotency', () => {
     expect(mockTx).not.toHaveBeenCalled();
   });
 });
+
+describe("continuity close of a session holding another member's turns (R20 #1793, review-2 N1)", () => {
+  function withForeign(row: unknown, foreign: boolean) {
+    mockQuery.mockReset();
+    mockQuery.mockImplementation(async (sql: string) => {
+      if (/FROM maia_sessions WHERE id/.test(sql)) return { rows: [row] } as never;
+      if (/AS foreign_turns/.test(sql)) return { rows: [{ foreign_turns: foreign }] } as never;
+      if (/COUNT\(\*\)/.test(sql)) return { rows: [{ turn_count: '4' }] } as never;
+      return { rows: [] } as never;
+    });
+  }
+  const queued = () => mockQuery.mock.calls.some(([s]) => /session_summary_queue/.test(String(s)));
+
+  it('the recorded owner is refused (404) and nothing is queued for summary', async () => {
+    mockActor.mockResolvedValue(ME);
+    withForeign(sessionRow(), true);
+    expect((await POST(post({ sessionId: SID }))).status).toBe(404);
+    expect(queued()).toBe(false);
+  });
+
+  it('an owner-less session holding foreign turns is refused too', async () => {
+    mockActor.mockResolvedValue(ME);
+    withForeign(sessionRow({ member_id: null }), true);
+    expect((await POST(post({ sessionId: SID }))).status).toBe(404);
+    expect(queued()).toBe(false);
+  });
+
+  it('the check is made for the verified actor', async () => {
+    mockActor.mockResolvedValue(ME);
+    withForeign(sessionRow(), false);
+    expect((await POST(post({ sessionId: SID }))).status).toBe(200);
+    const call = mockQuery.mock.calls.find(([s]) => /AS foreign_turns/.test(String(s)))!;
+    expect(call[1]).toEqual([SID, ME]);
+    expect(queued()).toBe(true);
+  });
+});
