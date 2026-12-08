@@ -1128,7 +1128,7 @@ This user is in guest mode (no authenticated identity).
 
     // 📚 LOAD CONVERSATION HISTORY: Get recent exchanges for continuity
     // First try session-level, then fall back to cross-session user history
-    let conversationHistory = await getConversationHistory(safeSessionId, 20);
+    let conversationHistory = await getConversationHistory(safeSessionId, 20, effectiveUserId);
     let historySource = 'session';
 
     // If this is a new session with no history, load cross-session memory
