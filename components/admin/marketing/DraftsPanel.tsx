@@ -58,6 +58,12 @@ async function post(body: Record<string, unknown>): Promise<{ ok: boolean; id?: 
   }
 }
 
+/** The edge answers 403 in plain text; the application answers in JSON (F8, #2422). */
+function refusalMessage(res: Response): string {
+  const fromEdge = !(res.headers.get('content-type') ?? '').includes('application/json');
+  return fromEdge ? 'Drafts open on the studio network for now.' : 'Sign in with your own account to see and write drafts.';
+}
+
 export default function DraftsPanel({ tasks }: { tasks: Task[] }) {
   const [list, setList] = useState<ListPayload | null>(null);
   const [loadError, setLoadError] = useState('');
@@ -69,7 +75,7 @@ export default function DraftsPanel({ tasks }: { tasks: Task[] }) {
     try {
       const res = await adminFetch(API, { cache: 'no-store' });
       if (res.status === 401 || res.status === 403) {
-        setLoadError('Sign in with your own account to see and write drafts.');
+        setLoadError(refusalMessage(res));
         return;
       }
       if (!res.ok) throw new Error(String(res.status));
@@ -86,7 +92,7 @@ export default function DraftsPanel({ tasks }: { tasks: Task[] }) {
       .then(async (res) => {
         if (!alive) return;
         if (res.status === 401 || res.status === 403) {
-          setLoadError('Sign in with your own account to see and write drafts.');
+          setLoadError(refusalMessage(res));
           return;
         }
         if (!res.ok) throw new Error(String(res.status));
