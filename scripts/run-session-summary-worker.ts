@@ -27,6 +27,7 @@ import {
   SessionRemembrance,
 } from '../lib/scribe/sovereignSummarizer';
 import { VectorEmbeddingService } from '../lib/vector-embeddings';
+import { summaryJobRefused } from '../lib/sovereign/summaryForeignTurnsGuard';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // CONFIGURATION
@@ -166,6 +167,15 @@ async function bridgeRemembranceToEpisodicMemory(
  */
 async function processJob(job: SummaryJob): Promise<void> {
   console.log(`[Summary] 🔄 Processing session ${job.session_id} (attempt ${job.attempts})`);
+
+  // Never summarize another member's words: whatever enqueued this job, a
+  // session holding turns that are not its owner's gets no summary and no
+  // episodic bridge. The job is closed; the session is left as it is.
+  if (await summaryJobRefused(job.session_id, job.member_id)) {
+    console.log(`[Summary] ⛔ Session ${job.session_id} refused (holds another member's turns) — no summary`);
+    await markJobDone(job.id);
+    return;
+  }
 
   // Mark session as closing
   await query(
