@@ -1,0 +1,461 @@
+/*
+ * Marketing workspace: two looks, one workspace.
+ *
+ * Everything is scoped to `.dtw`. The look and phase come from the local clock
+ * (lib/marketing/workspaceLight.ts) or the person's own pin, set as data attributes.
+ * Each phase is a fixed palette chosen so body and meta text meet WCAG AA.
+ *
+ * The existing panels (Orientation, Team roles, Drafts, Growth) are reused as they are.
+ * Their colour utilities are re-mapped here, inside the workspace only, so the panels'
+ * behaviour, markup and data paths stay untouched.
+ */
+
+/*
+ * Two atmospheres, one Soullab language (founder direction 2026-12-08):
+ *   Dune  (the Atelier look) · Presence · limestone, sand, bronze, warm horizontal light.
+ *   Noir  (the Instrument look) · Clarity · graphite, midnight blue, copper; muted cyan
+ *         only for the keyboard focus ring.
+ * Amber is reserved for what needs a person's attention. No glows: machined edges,
+ * exact radii, a quiet sheen. "Make the future feel inhabitable."
+ */
+.dtw {
+  /* Dune, day (default before the clock is read) */
+  --ground: #ebe4d6;
+  --light: radial-gradient(130% 260px at 50% 150px, rgba(244, 214, 164, 0.32), transparent 72%);
+  --grain-opacity: 0.05;
+  --ink: #2a2219;
+  --muted: #45392c;
+  --soft: #574a3b;
+  --faint: #665847;
+  --line: rgba(60, 44, 28, 0.14);
+  --line-strong: rgba(60, 44, 28, 0.28);
+  --surface: linear-gradient(180deg, rgba(252, 249, 242, 0.86), rgba(246, 240, 229, 0.8));
+  --surface-2: rgba(60, 44, 28, 0.055);
+  --study: linear-gradient(180deg, rgba(244, 233, 214, 0.92), rgba(236, 222, 199, 0.86));
+  --study-line: rgba(122, 85, 48, 0.24);
+  --field: #fbf8f1;
+  --accent: #8c6239;
+  --accent-ink: #74502c;
+  --accent-wash: rgba(140, 98, 57, 0.1);
+  --accent-wash-strong: rgba(140, 98, 57, 0.18);
+  --accent-line: rgba(140, 98, 57, 0.42);
+  --attention: #c27f1c;
+  --attention-ink: #8a5208;
+  --attention-wash: rgba(194, 127, 28, 0.12);
+  --attention-line: rgba(194, 127, 28, 0.5);
+  --focus: #2f6f78;
+  --ok-ink: #3b5a32;
+  --ok-wash: rgba(59, 90, 50, 0.09);
+  --danger-ink: #8c2a2a;
+  --danger-wash: rgba(140, 42, 42, 0.07);
+  --danger-line: rgba(140, 42, 42, 0.32);
+  --button-bg: #2a2219;
+  --button-ink: #f6f1e7;
+  --button-line: #2a2219;
+  --rail: rgba(240, 233, 220, 0.82);
+  --edge: inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 1px 2px rgba(60, 44, 28, 0.06), 0 18px 40px -32px rgba(60, 44, 28, 0.35);
+  --check-ink: #fbf8f1;
+
+  position: relative;
+  isolation: isolate;
+  min-height: 100vh;
+  background-color: var(--ground);
+  background-image: var(--light);
+  background-attachment: fixed;
+  color: var(--ink);
+  font-family: var(--font-dtw-sans, ui-sans-serif), -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Low-intensity material grain, the same in both looks. */
+.dtw::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  opacity: var(--grain-opacity);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.5 0 0 0 0 0.45 0 0 0 0 0.4 0 0 0 1 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+.dtw[data-phase='dawn'] {
+  --light: radial-gradient(130% 240px at 25% 140px, rgba(236, 178, 128, 0.3), transparent 72%);
+}
+
+.dtw[data-look='instrument'] {
+  /* Noir, dusk */
+  --ground: #171a20;
+  --light: linear-gradient(180deg, rgba(201, 138, 94, 0.07), transparent 320px);
+  --grain-opacity: 0.06;
+  --ink: #ece9e3;
+  --muted: #d3d5d8;
+  --soft: #b4b9bf;
+  --faint: #9ea5ad;
+  --line: rgba(255, 255, 255, 0.09);
+  --line-strong: rgba(255, 255, 255, 0.18);
+  --surface: linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.018));
+  --surface-2: rgba(255, 255, 255, 0.06);
+  --study: linear-gradient(180deg, rgba(122, 74, 44, 0.2), rgba(70, 42, 26, 0.14));
+  --study-line: rgba(201, 138, 94, 0.22);
+  --field: rgba(6, 8, 12, 0.55);
+  --accent: #c98a5e;
+  --accent-ink: #dca27b;
+  --accent-wash: rgba(201, 138, 94, 0.12);
+  --accent-wash-strong: rgba(201, 138, 94, 0.2);
+  --accent-line: rgba(201, 138, 94, 0.45);
+  --attention: #e2b25d;
+  --attention-ink: #ebc27a;
+  --attention-wash: rgba(226, 178, 93, 0.12);
+  --attention-line: rgba(226, 178, 93, 0.5);
+  --focus: #7fb5be;
+  --ok-ink: #b6d0a6;
+  --ok-wash: rgba(182, 208, 166, 0.09);
+  --danger-ink: #efb5ab;
+  --danger-wash: rgba(239, 181, 171, 0.08);
+  --danger-line: rgba(239, 181, 171, 0.32);
+  --button-bg: #ece9e3;
+  --button-ink: #171a20;
+  --button-line: #ece9e3;
+  --rail: rgba(16, 19, 24, 0.72);
+  --edge: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 1px 0 rgba(0, 0, 0, 0.35), 0 20px 44px -30px rgba(0, 0, 0, 0.8);
+  --check-ink: #171a20;
+}
+
+.dtw[data-look='instrument'][data-phase='night'] {
+  /* Noir, night: midnight blue */
+  --ground: #0f141d;
+  --light: linear-gradient(180deg, rgba(110, 130, 170, 0.06), transparent 320px);
+  --rail: rgba(10, 13, 20, 0.74);
+}
+
+/* Gentle change: colours ease over a couple of seconds, never on first paint. */
+.dtw[data-ready='true'],
+.dtw[data-ready='true'] .dtw-surface,
+.dtw[data-ready='true'] .dtw-rail {
+  transition: background-color 2.4s ease, color 2.4s ease, border-color 2.4s ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  .dtw[data-ready='true'],
+  .dtw[data-ready='true'] * {
+    transition: none !important;
+  }
+}
+
+/* ---------- The workspace's own pieces ---------- */
+
+.dtw-serif {
+  font-family: var(--font-dtw-serif), Georgia, 'Times New Roman', serif;
+  font-optical-sizing: auto;
+}
+.dtw-kicker {
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: var(--accent-ink);
+}
+.dtw-label {
+  font-size: 12.5px;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--soft);
+}
+.dtw-ink { color: var(--ink); }
+.dtw-muted { color: var(--muted); }
+.dtw-soft { color: var(--soft); }
+.dtw-accent { color: var(--accent-ink); }
+.dtw-line { border-color: var(--line); }
+
+.dtw-surface {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: var(--edge);
+}
+/* The places to settle in: Create's work and the Library entry. */
+.dtw-study {
+  background: var(--study);
+  border-color: var(--study-line);
+}
+.dtw-attention {
+  border-color: var(--attention-line);
+  background: var(--attention-wash);
+}
+.dtw-attention-ink { color: var(--attention-ink); }
+
+.dtw-rail {
+  background: var(--rail);
+  border-color: var(--line);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.dtw-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  color: var(--muted);
+  font-size: 17px;
+}
+.dtw-nav-item:hover { color: var(--ink); background: var(--surface-2); }
+.dtw-nav-item[aria-current='page'] {
+  color: var(--ink);
+  border-color: var(--accent-line);
+  background: var(--accent-wash);
+}
+
+.dtw-tab {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-height: 52px;
+  font-size: 12px;
+  color: var(--soft);
+}
+.dtw-tab[aria-current='page'] { color: var(--ink); }
+.dtw-tab[aria-current='page'] .dtw-tab-mark { background: var(--accent); }
+.dtw-tab-mark { width: 18px; height: 2px; border-radius: 1px; background: transparent; }
+
+.dtw-quiet-link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: 10px;
+  color: var(--soft);
+  font-size: 14px;
+}
+.dtw-quiet-link:hover { color: var(--ink); background: var(--surface-2); }
+
+.dtw-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 20px;
+  border-radius: 999px;
+  border: 1px solid var(--button-line);
+  background: var(--button-bg);
+  color: var(--button-ink);
+  font-size: 14.5px;
+  font-weight: 500;
+}
+
+.dtw-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.dtw-maia {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 54px;
+  padding: 0 24px;
+  border-radius: 999px;
+  border: 1px solid var(--accent-line);
+  background: var(--rail);
+  color: var(--ink);
+  box-shadow: var(--edge);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+.dtw-light-menu {
+  background: var(--field);
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
+  box-shadow: 0 20px 50px -20px rgba(0, 0, 0, 0.45);
+  color: var(--ink);
+}
+.dtw[data-look='instrument'] .dtw-light-menu { background: #1b1f26; }
+.dtw-light-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  text-align: left;
+}
+.dtw-light-option:hover { background: var(--surface-2); }
+.dtw-light-option[aria-checked='true'] { background: var(--accent-wash); }
+
+.dtw details > summary { list-style: none; cursor: pointer; }
+.dtw details > summary::-webkit-details-marker { display: none; }
+.dtw-disclosure-mark { transition: transform 0.2s ease; }
+.dtw details[open] .dtw-disclosure-mark { transform: rotate(90deg); }
+
+.dtw :focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* ---------- The reused panels, re-mapped inside the workspace ---------- */
+
+/* Text */
+.dtw .text-white,
+.dtw .text-white\/90,
+.dtw .text-white\/85,
+.dtw .text-white\/80,
+.dtw .text-white\/75,
+.dtw .hover\:text-white:hover { color: var(--ink); }
+.dtw .text-white\/70,
+.dtw .text-white\/65,
+.dtw .text-white\/60 { color: var(--muted); }
+.dtw .text-white\/55,
+.dtw .text-white\/50,
+.dtw .text-white\/45 { color: var(--soft); }
+.dtw .text-white\/40,
+.dtw .text-white\/35,
+.dtw .text-white\/30 { color: var(--faint); }
+.dtw .placeholder-white\/30::placeholder,
+.dtw input::placeholder,
+.dtw textarea::placeholder { color: var(--faint); opacity: 1; }
+
+/* Surfaces and lines */
+.dtw .bg-white\/\[0\.02\],
+.dtw .bg-white\/\[0\.03\],
+.dtw .bg-white\/\[0\.04\],
+.dtw .hover\:bg-white\/\[0\.03\]:hover { background: var(--surface); }
+.dtw .bg-white\/5,
+.dtw .bg-white\/10,
+.dtw .hover\:bg-white\/5:hover { background: var(--surface-2); }
+.dtw .bg-black\/30,
+.dtw .bg-\[\#0d1117\] { background: var(--field); color: var(--ink); }
+.dtw .border-white\/10,
+.dtw .border-white\/15 { border-color: var(--line); }
+.dtw .divide-white\/5 > * + * { border-color: var(--line); }
+.dtw .decoration-white\/20 { text-decoration-color: var(--line-strong); }
+.dtw input:not([type='checkbox']):not([type='radio']),
+.dtw textarea,
+.dtw select { color: var(--ink); }
+.dtw select option { background: var(--field); color: var(--ink); }
+.dtw[data-look='instrument'] select option { background: #1b1f26; }
+
+/* Accents: teal, amber and sky become the look's one accent */
+.dtw [class*='text-teal-'],
+.dtw [class*='text-sky-'] { color: var(--accent-ink); }
+.dtw [class*='bg-teal-400\/'],
+.dtw [class*='bg-sky-400\/'] { background: var(--accent-wash); }
+/* Amber in the panels marks what asks for someone's attention: it keeps that role. */
+.dtw [class*='text-amber-'] { color: var(--attention-ink); }
+.dtw [class*='bg-amber-400\/'] { background: var(--attention-wash); }
+.dtw [class*='border-amber-'] { border-color: var(--attention-line); }
+.dtw .hover\:bg-teal-400\/30:hover { background: var(--accent-wash-strong); }
+.dtw .bg-teal-400 { background: var(--accent); }
+.dtw [class*='border-teal-'],
+.dtw [class*='border-sky-'],
+.dtw .focus\:border-teal-400\/50:focus { border-color: var(--accent-line); }
+.dtw .accent-teal-400 { accent-color: var(--accent); }
+
+/* Status colours keep their meaning, quietly */
+.dtw [class*='text-emerald-'] { color: var(--ok-ink); }
+.dtw [class*='bg-emerald-400\/'] { background: var(--ok-wash); }
+.dtw [class*='border-emerald-'] { border-color: var(--ok-ink); }
+.dtw [class*='text-rose-'] { color: var(--danger-ink); }
+.dtw [class*='bg-rose-400\/'] { background: var(--danger-wash); }
+.dtw [class*='border-rose-'] { border-color: var(--danger-line); }
+
+/* No monospace labels, no tiny type */
+.dtw .font-mono {
+  font-family: inherit;
+  letter-spacing: 0.02em;
+}
+.dtw .text-xs { font-size: 13.5px; line-height: 1.45; }
+.dtw .text-\[11px\] { font-size: 13px; line-height: 1.45; }
+.dtw .text-\[10px\] { font-size: 12.5px; line-height: 1.4; }
+.dtw .text-sm { font-size: 15px; line-height: 1.55; }
+
+/* Panel headings take the editorial serif */
+.dtw h3.font-semibold,
+.dtw h4.font-semibold {
+  font-family: var(--font-dtw-serif), Georgia, serif;
+  font-weight: 500;
+  font-size: 1.2em;
+  letter-spacing: 0;
+}
+
+/* ---------- Controls: no browser defaults ---------- */
+
+.dtw input:not([type='checkbox']):not([type='radio']),
+.dtw textarea,
+.dtw select {
+  background-color: var(--field);
+  border-color: var(--line-strong);
+  border-radius: 12px;
+}
+.dtw input:not([type='checkbox']):not([type='radio']):focus,
+.dtw textarea:focus,
+.dtw select:focus {
+  border-color: var(--accent-line);
+  outline: none;
+  box-shadow: 0 0 0 3px var(--accent-wash);
+}
+.dtw select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 40px !important;
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--soft) 50%),
+    linear-gradient(135deg, var(--soft) 50%, transparent 50%);
+  background-position: calc(100% - 20px) 52%, calc(100% - 15px) 52%;
+  background-size: 5px 5px, 5px 5px;
+  background-repeat: no-repeat;
+}
+.dtw input[type='checkbox'],
+.dtw input[type='radio'] {
+  appearance: none;
+  -webkit-appearance: none;
+  flex: none;
+  display: inline-grid;
+  place-content: center;
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  border: 1.4px solid var(--accent);
+  border-radius: 5px;
+  background: transparent;
+  cursor: inherit;
+}
+.dtw input[type='radio'] { border-radius: 50%; }
+.dtw input[type='checkbox']:checked,
+.dtw input[type='radio']:checked { background: var(--accent); }
+.dtw input[type='checkbox']:checked::after {
+  content: '';
+  width: 5px;
+  height: 9px;
+  margin-top: -2px;
+  border: solid var(--check-ink);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+.dtw input[type='radio']:checked::after {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--check-ink);
+}
+.dtw input[type='checkbox']:disabled,
+.dtw input[type='radio']:disabled { opacity: 0.55; }
+
+/* Quiet, composed loading: a slow breath, still under reduced motion. */
+@keyframes dtw-breathe { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }
+.dtw-breathe { animation: dtw-breathe 3.2s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .dtw-breathe { animation: none; } }
