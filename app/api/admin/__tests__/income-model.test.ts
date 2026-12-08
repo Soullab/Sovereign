@@ -275,6 +275,6 @@ describe('delete (founder only, ruling 2026-12-05)', () => {
 describe('founder task list', () => {
   it('excludes saved income scenarios and roadmap rows', () => {
     const src = readFileSync(join(process.cwd(), 'lib/founder/queries.ts'), 'utf8');
-    expect(src).toMatch(/NOT IN \('marketing-roadmap', 'income-model'\)/);
+    expect(src).toMatch(/NOT IN \('marketing-roadmap', 'income-model'(, '[a-z-]+')*\)/);
   });
 });
