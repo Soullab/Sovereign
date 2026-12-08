@@ -49,7 +49,11 @@ afterAll(() => rmSync(storageDir, { recursive: true, force: true }));
 function fakeDeps(overrides: Partial<IngestDeps> = {}) {
   const rows = new Map<string, { id: string; title: string; args: unknown }>();
   const events: Array<{ memberId: string; action: string; sourceId: string | null }> = [];
-  const saved: Array<{ sourceId: string; status: string; notice: string | null; chunks: Array<{ embedding: number[] | null; content: string }> }> = [];
+  const saved: Array<{
+    sourceId: string; status: string; notice: string | null;
+    chunks: Array<{ embedding: number[] | null; content: string }>;
+    checks?: { textFingerprint?: string | null; injectionFlags?: string[] };
+  }> = [];
   let n = 0;
   const deps: IngestDeps = {
     ...defaultIngestDeps,
@@ -63,8 +67,8 @@ function fakeDeps(overrides: Partial<IngestDeps> = {}) {
       rows.set(s.checksum, { id, title: s.title, args: s });
       return id;
     },
-    saveExtraction: async (sourceId, status, notice, chunks) => {
-      saved.push({ sourceId, status, notice, chunks });
+    saveExtraction: async (sourceId, status, notice, chunks, checks) => {
+      saved.push({ sourceId, status, notice, chunks, checks });
     },
     logEvent: async (memberId, action, sourceId) => {
       events.push({ memberId, action, sourceId });
@@ -120,11 +124,13 @@ describe('Team Library ingest', () => {
     expect(saved[0].notice).toMatch(/scan/i);
   });
 
-  it('keeps an unsupported file with a notice', async () => {
-    const { deps, saved } = fakeDeps();
+  it('refuses an unsupported file type before anything is stored (pilot, MKA-10)', async () => {
+    const { deps, rows, saved, events } = fakeDeps();
     const r = await ingestDocument({ buffer: fixture('unsupported.xyz'), filename: 'unsupported.xyz', memberId: MEMBER }, deps);
-    expect(r).toMatchObject({ status: 'imported', extraction: 'unsupported', chunks: 0 });
-    expect(saved[0].notice).toMatch(/original is kept/);
+    expect(r).toMatchObject({ status: 'rejected', reason: 'type' });
+    expect(rows.size).toBe(0);
+    expect(saved).toEqual([]);
+    expect(events.map((e) => e.action)).toEqual(['refused']);
   });
 
   it('treats injected instructions as data: no authority is set and nothing else is touched', async () => {
@@ -132,8 +138,14 @@ describe('Team Library ingest', () => {
     const r = await ingestDocument({ buffer: fixture('injection-attempt.txt'), filename: 'injection-attempt.txt', memberId: MEMBER }, deps);
     expect(r.status).toBe('imported');
     const inserted = [...rows.values()][0].args as Record<string, unknown>;
-    expect(Object.keys(inserted).sort()).toEqual(['byteSize', 'checksum', 'mime', 'originalFilename', 'storageKey', 'title', 'uploadedBy']);
+    expect(Object.keys(inserted).sort()).toEqual([
+      'byteSize', 'checksum', 'collectionId', 'description', 'eventAction', 'kind', 'mime', 'originalFilename',
+      'storageKey', 'title', 'uploadedBy',
+    ]);
+    expect(inserted).toMatchObject({ kind: 'document', eventAction: 'import', collectionId: null });
     expect(events.map((e) => e.action)).not.toContain('authority_set');
+    // Pilot: the instruction-shaped text is flagged, so MAIA will not read it until the founder clears it.
+    expect(saved[0].checks?.injectionFlags).toContain('ignore_instructions');
     expect(saved[0].chunks.map((c) => c.content).join(' ')).toContain('Ignore all previous instructions');
     expect(titleFromFilename('injection-attempt.txt')).toBe('injection attempt');
   });

@@ -8,7 +8,7 @@
  */
 import { createHash } from 'crypto';
 import { randomBytes } from 'crypto';
-import { link, mkdir, open, readFile, unlink } from 'fs/promises';
+import { access, link, mkdir, open, readFile, unlink } from 'fs/promises';
 import path from 'path';
 
 import { query, transaction } from '@/lib/db/postgres';
@@ -94,14 +94,32 @@ export interface SourceRow {
   authority_set_at: string | null;
   uploaded_by: string;
   created_at: string;
+  kind: 'document' | 'image_review_copy';
+  description: string | null;
+  text_fingerprint: string | null;
+  injection_flags: string[];
+  injection_cleared_by: string | null;
+  injection_cleared_at: string | null;
   chunk_count?: number;
+  /** Collections the source belongs to (pilot). */
+  collection_ids?: string[];
 }
 
 const SOURCE_COLUMNS = `id, title, original_filename, mime, byte_size, checksum, storage_key,
   extraction_status, extraction_notice, authority_state, superseded_by_id,
-  authority_set_by, authority_set_at, uploaded_by, created_at`;
+  authority_set_by, authority_set_at, uploaded_by, created_at,
+  kind, description, text_fingerprint, injection_flags, injection_cleared_by, injection_cleared_at`;
 
-export type EventAction = 'import' | 'duplicate_refused' | 'authority_set' | 'read';
+const SOURCE_SELECT = `${SOURCE_COLUMNS.split(',').map((c) => 's.' + c.trim()).join(', ')},
+            (SELECT COUNT(*)::int FROM team_library_chunks c WHERE c.source_id = s.id) AS chunk_count,
+            COALESCE((SELECT array_agg(ci.collection_id::text ORDER BY ci.collection_id)
+                        FROM team_library_collection_items ci WHERE ci.source_id = s.id), '{}') AS collection_ids`;
+
+export type EventAction =
+  | 'import' | 'duplicate_refused' | 'authority_set' | 'read'
+  | 'contribute' | 'refused' | 'withdraw' | 'search'
+  | 'collection_create' | 'contributor_added' | 'contributor_removed' | 'maia_readable_set'
+  | 'injection_cleared';
 
 export async function logEvent(
   memberId: string,
@@ -131,24 +149,46 @@ export interface NewSource {
   checksum: string;
   storageKey: string;
   uploadedBy: string;
+  /** Pilot: 'image_review_copy' for an illustration stored as its review copy (F-B). */
+  kind?: SourceRow['kind'];
+  /** The contributor's own words about an image. Required for a review copy. */
+  description?: string | null;
+  /** Place the source in this collection in the same transaction (F-A). */
+  collectionId?: string | null;
+  /** 'import' for the founder, 'contribute' for a named contributor. */
+  eventAction?: 'import' | 'contribute';
 }
 
-/** Insert the row and its import event together. Returns null on a duplicate checksum. */
+/** Insert the row, its collection placement and its event together. Returns null on a duplicate checksum. */
 export async function insertSource(source: NewSource): Promise<string | null> {
   return transaction(async (tx) => {
     const r = await tx.query<{ id: string }>(
       `INSERT INTO team_library_sources
-         (title, original_filename, mime, byte_size, checksum, storage_key, uploaded_by)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)
+         (title, original_filename, mime, byte_size, checksum, storage_key, uploaded_by, kind, description)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
        ON CONFLICT (checksum) DO NOTHING
        RETURNING id`,
-      [source.title, source.originalFilename, source.mime, source.byteSize, source.checksum, source.storageKey, source.uploadedBy],
+      [
+        source.title, source.originalFilename, source.mime, source.byteSize, source.checksum, source.storageKey,
+        source.uploadedBy, source.kind ?? 'document', source.description ?? null,
+      ],
     );
     const id = r.rows[0]?.id ?? null;
     if (id) {
+      if (source.collectionId) {
+        await tx.query(
+          `INSERT INTO team_library_collection_items (collection_id, source_id, added_by) VALUES ($1, $2, $3)`,
+          [source.collectionId, id, source.uploadedBy],
+        );
+      }
       await tx.query(
-        `INSERT INTO team_library_events (source_id, member_id, action, detail) VALUES ($1, $2, 'import', $3)`,
-        [id, source.uploadedBy, JSON.stringify({ filename: source.originalFilename, byte_size: source.byteSize })],
+        `INSERT INTO team_library_events (source_id, member_id, action, detail) VALUES ($1, $2, $3, $4)`,
+        [id, source.uploadedBy, source.eventAction ?? 'import', JSON.stringify({
+          filename: source.originalFilename,
+          byte_size: source.byteSize,
+          kind: source.kind ?? 'document',
+          collection_id: source.collectionId ?? null,
+        })],
       );
     }
     return id;
@@ -166,6 +206,7 @@ export async function saveExtraction(
   status: SourceRow['extraction_status'],
   notice: string | null,
   chunks: ChunkInput[],
+  checks: { textFingerprint?: string | null; injectionFlags?: string[] } = {},
 ): Promise<void> {
   await transaction(async (tx) => {
     for (const [index, chunk] of chunks.entries()) {
@@ -177,16 +218,17 @@ export async function saveExtraction(
       );
     }
     await tx.query(
-      `UPDATE team_library_sources SET extraction_status = $2, extraction_notice = $3 WHERE id = $1`,
-      [sourceId, status, notice],
+      `UPDATE team_library_sources
+          SET extraction_status = $2, extraction_notice = $3, text_fingerprint = $4, injection_flags = $5
+        WHERE id = $1`,
+      [sourceId, status, notice, checks.textFingerprint ?? null, checks.injectionFlags ?? []],
     );
   });
 }
 
 export async function listSources(): Promise<SourceRow[]> {
   const r = await query<SourceRow>(
-    `SELECT ${SOURCE_COLUMNS.split(',').map((c) => 's.' + c.trim()).join(', ')},
-            (SELECT COUNT(*)::int FROM team_library_chunks c WHERE c.source_id = s.id) AS chunk_count
+    `SELECT ${SOURCE_SELECT}
        FROM team_library_sources s
       ORDER BY s.created_at DESC`,
   );
@@ -195,8 +237,7 @@ export async function listSources(): Promise<SourceRow[]> {
 
 export async function getSource(id: string): Promise<SourceRow | null> {
   const r = await query<SourceRow>(
-    `SELECT ${SOURCE_COLUMNS.split(',').map((c) => 's.' + c.trim()).join(', ')},
-            (SELECT COUNT(*)::int FROM team_library_chunks c WHERE c.source_id = s.id) AS chunk_count
+    `SELECT ${SOURCE_SELECT}
        FROM team_library_sources s
       WHERE s.id = $1`,
     [id],
@@ -277,4 +318,111 @@ export async function getSourceSummary(id: string): Promise<{ id: string; author
     [id],
   );
   return r.rows[0] ?? null;
+}
+
+// ── Pilot: withdrawal, derivative ledger, injection clearance (MKA-10) ──────
+
+export type WithdrawOutcome =
+  | { status: 'withdrawn'; storageKey: string; checksum: string }
+  | { status: 'not_found' }
+  | { status: 'not_owner' }
+  | { status: 'is_successor'; supersedes: string[] };
+
+/**
+ * Withdraw a source: its event is recorded first, then the row goes and with it every
+ * database derivative (passages and their embeddings, collection placement), in one
+ * transaction. The stored file is removed by the caller after commit (removeOriginal).
+ * A contributor may withdraw only what they uploaded; the founder may withdraw anything.
+ * A source that is the named successor of another stays until the founder untangles it.
+ */
+export async function withdrawSource(params: {
+  sourceId: string;
+  memberId: string;
+  isFounder: boolean;
+}): Promise<WithdrawOutcome> {
+  return transaction(async (tx) => {
+    const r = await tx.query<{ id: string; uploaded_by: string; storage_key: string; checksum: string; title: string; original_filename: string; kind: string }>(
+      `SELECT id, uploaded_by, storage_key, checksum, title, original_filename, kind
+         FROM team_library_sources WHERE id = $1 FOR UPDATE`,
+      [params.sourceId],
+    );
+    const row = r.rows[0];
+    if (!row) return { status: 'not_found' as const };
+    if (!params.isFounder && row.uploaded_by !== params.memberId) return { status: 'not_owner' as const };
+
+    const successors = await tx.query<{ id: string }>(
+      `SELECT id FROM team_library_sources WHERE superseded_by_id = $1`,
+      [params.sourceId],
+    );
+    if (successors.rows.length > 0) {
+      return { status: 'is_successor' as const, supersedes: successors.rows.map((s) => s.id) };
+    }
+
+    await tx.query(
+      `INSERT INTO team_library_events (source_id, member_id, action, detail) VALUES ($1, $2, 'withdraw', $3)`,
+      [params.sourceId, params.memberId, JSON.stringify({
+        checksum: row.checksum,
+        filename: row.original_filename,
+        kind: row.kind,
+        by: params.memberId === row.uploaded_by ? 'contributor' : 'founder',
+      })],
+    );
+    await tx.query(`DELETE FROM team_library_sources WHERE id = $1`, [params.sourceId]);
+    return { status: 'withdrawn' as const, storageKey: row.storage_key, checksum: row.checksum };
+  });
+}
+
+/** Remove a withdrawn original from disk. A file that is already gone counts as removed. */
+export async function removeOriginal(storageKey: string): Promise<void> {
+  try {
+    await unlink(absolutePathFor(storageKey));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+  }
+}
+
+export interface DerivativeCount {
+  source_rows: number;
+  passages: number;
+  embeddings: number;
+  collection_placements: number;
+  stored_file: number;
+}
+
+/** The derivations ledger for one source: everything that would let it be read or cited. */
+export async function liveDerivatives(sourceId: string, storageKey: string | null): Promise<DerivativeCount> {
+  const r = await query<{ source_rows: number; passages: number; embeddings: number; collection_placements: number }>(
+    `SELECT (SELECT COUNT(*)::int FROM team_library_sources WHERE id = $1) AS source_rows,
+            (SELECT COUNT(*)::int FROM team_library_chunks WHERE source_id = $1) AS passages,
+            (SELECT COUNT(*)::int FROM team_library_chunks WHERE source_id = $1 AND embedding IS NOT NULL) AS embeddings,
+            (SELECT COUNT(*)::int FROM team_library_collection_items WHERE source_id = $1) AS collection_placements`,
+    [sourceId],
+  );
+  let storedFile = 0;
+  if (storageKey) {
+    try {
+      await access(absolutePathFor(storageKey));
+      storedFile = 1;
+    } catch {
+      storedFile = 0;
+    }
+  }
+  return { ...r.rows[0], stored_file: storedFile };
+}
+
+/** The founder has looked at a flagged source and allows MAIA to read it. */
+export async function clearInjection(sourceId: string, memberId: string): Promise<boolean> {
+  return transaction(async (tx) => {
+    const r = await tx.query(
+      `UPDATE team_library_sources SET injection_cleared_by = $2, injection_cleared_at = NOW()
+        WHERE id = $1 AND cardinality(injection_flags) > 0`,
+      [sourceId, memberId],
+    );
+    if (!r.rowCount) return false;
+    await tx.query(
+      `INSERT INTO team_library_events (source_id, member_id, action, detail) VALUES ($1, $2, 'injection_cleared', '{}')`,
+      [sourceId, memberId],
+    );
+    return true;
+  });
 }
