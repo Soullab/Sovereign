@@ -1,6 +1,8 @@
 name: Canonical Admit
 # What the founder sees on the deployment approval: the PR and the exact head it binds.
-run-name: ${{ format('canonical-admit #{0} @ {1}', inputs.pr_number, inputs.expected_head_sha) }}
+# '#' is passed as an argument: a space followed by '#' starts a YAML comment, which truncated
+# this line and made the whole workflow unparseable (HTTP 422 on dispatch). Title is unchanged.
+run-name: ${{ format('canonical-admit {0}{1} @ {2}', '#', inputs.pr_number, inputs.expected_head_sha) }}
 on:
   workflow_dispatch:
     inputs:
@@ -59,7 +61,7 @@ jobs:
       actions: read
     steps:
       - name: Check out the custody code from the base branch only
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: clean-main-no-secrets
           persist-credentials: false

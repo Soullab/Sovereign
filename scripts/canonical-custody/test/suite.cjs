@@ -270,6 +270,52 @@ function asyncChecks(M) {
       await O.runSweep(w.p, { maxEvaluations: 60 });
       return w.latest[w.heads[60]].conclusion === 'failure';
     }],
+    ['SW6 · rate budget: below the reserve, evaluations are deferred and nothing is posted for them', async () => {
+      const w = sweepWorld(40, green);
+      w.p.rateBudget = () => ({ remaining: 900, reset: null });
+      const before = w.p.calls.length;
+      const r = await O.runSweep(w.p, { maxEvaluations: 15, reserve: 1500 });
+      return r.evaluated.length === 0 && r.deferred.length === 15 && r.errors.length === 0 && w.p.calls.slice(before).every(([k]) => k !== 'completeCheck' && k !== 'postCompleted');
+    }],
+    ['SW7 · rate budget: Class A resets are never deferred, however low the budget', async () => {
+      const w = sweepWorld(30, () => ({ status: 'completed', conclusion: 'success', title: 'PASS · CLASS_A_CUSTODY_SATISFIED', completed_at: '2026-12-06T10:00:00Z' }), (i, h) => state({ pr: { number: i + 1, head_sha: h } }));
+      w.p.rateBudget = () => ({ remaining: 0, reset: null });
+      const r = await O.runSweep(w.p, { maxEvaluations: 15, reserve: 1500 });
+      return w.heads.every((h) => w.latest[h].conclusion === 'failure') && r.deferred.length === 0;
+    }],
+    ['SW8 · rate budget: the guard stops mid-sweep when the budget falls during it', async () => {
+      const w = sweepWorld(40, green);
+      let remaining = 1505;
+      w.p.rateBudget = () => ({ remaining, reset: null });
+      const inner = w.p.getState;
+      w.p.getState = async (n) => { remaining -= 1; return inner(n); };
+      const r = await O.runSweep(w.p, { maxEvaluations: 15, reserve: 1500 });
+      return r.evaluated.length === 6 && r.deferred.length === 9;
+    }],
+    ['SW9 · rate budget: no reported budget (or reserve 0) behaves exactly as before', async () => {
+      const w = sweepWorld(40, green);
+      const r1 = await O.runSweep(w.p, { maxEvaluations: 15, reserve: 1500 });
+      const w2 = sweepWorld(40, green);
+      w2.p.rateBudget = () => ({ remaining: 0, reset: null });
+      const r2 = await O.runSweep(w2.p, { maxEvaluations: 15 });
+      return r1.evaluated.length === 15 && r1.deferred.length === 0 && r2.evaluated.length === 15;
+    }],
+    ['SW10 · the custody CLI sweeps with a bounded cap and a positive reserve', () => {
+      const cli = fs.readFileSync(path.join(REPO, 'scripts/canonical-custody/custody.cjs'), 'utf8');
+      const cap = /const SWEEP_MAX_EVALUATIONS = (\d+);/.exec(cli);
+      const res = /const SWEEP_RATE_RESERVE = (\d+);/.exec(cli);
+      return !!cap && !!res && Number(cap[1]) >= 1 && Number(cap[1]) <= 30 && Number(res[1]) > 0
+        && /O\.runSweep\(p\(\), \{ maxEvaluations: SWEEP_MAX_EVALUATIONS, reserve: SWEEP_RATE_RESERVE \}\)/.test(cli);
+    }],
+    ['SW11 · the GitHub client records the rate budget from response headers', async () => {
+      const G = M.G;
+      const fetchImpl = async () => ({ ok: true, status: 200, text: async () => '{}', headers: { get: (k) => ({ 'x-ratelimit-remaining': '1234', 'x-ratelimit-reset': '1700000000' })[k] ?? null } });
+      const gh = G.client({ token: 't', fetchImpl });
+      const before = gh.budget();
+      await gh.get('/x');
+      const b = gh.budget();
+      return before === null && b.remaining === 1234 && b.reset === 1700000000;
+    }],
     ['O13 · canonical-admit never merges a non-Class-A PR', async () => {
       const s = state({ pr: { body: body(['Class C']), labels: [] }, files: files('components/Button.tsx'), reviews: reviews() });
       const p = fakePorts([s, s]);
@@ -711,7 +757,9 @@ function lintChecks(M) {
       const admit = WF('canonical-admit.yml');
       const v = WF('canonical-custody-verify.yml');
       const a = L.jobs(admit).find((j) => j.name === 'admit').lines.join('\n');
-      return /^run-name: \$\{\{ format\('canonical-admit #\{0\} @ \{1\}', inputs\.pr_number, inputs\.expected_head_sha\) \}\}\s*$/m.test(admit)
+      // No ' #' on the line: YAML would read it as a comment and truncate the expression (HTTP 422 on dispatch).
+      return /^run-name: \$\{\{ format\('canonical-admit \{0\}\{1\} @ \{2\}', '#', inputs\.pr_number, inputs\.expected_head_sha\) \}\}\s*$/m.test(admit)
+        && !/^run-name:.*\s#/m.test(admit)
         && /\n\s+actions: read\n/.test(a) && /GATE_TOKEN: \$\{\{ github\.token \}\}/.test(a) && /\n\s+actions: read\n/.test(v);
     }],
     ['S25/S26 · triggers cover every metadata and review event (E2 §C6)', () => {
