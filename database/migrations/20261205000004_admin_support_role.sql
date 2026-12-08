@@ -1,7 +1,7 @@
 -- ADMIN-SUPPORT-ROLE: allow members.admin_role = 'admin_support'.
 --
 -- Founder rulings, 2026-12-05 (Soullab/Sovereign#2422): one new least-privilege admin role,
--- "admin support", for the marketing team (Heather, Debra, Nathan, Lauri Jan), scoped to the
+-- "admin support", for the marketing team (Heather, Debra, Nathan), scoped to the
 -- marketing workspace. This migration only widens the allowed values. It grants the role to
 -- nobody: each grant is a separate, owner-only act through /api/admin/members/admin-role,
 -- recorded in admin_role_grants.

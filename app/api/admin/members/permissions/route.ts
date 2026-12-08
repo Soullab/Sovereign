@@ -123,7 +123,7 @@ export async function POST(req: NextRequest) {
 
   try {
     const outcome = await transaction(async (tx) => {
-      const result = await applyChange(tx, owner.actorId, memberId, change);
+      const result = await applyChange(tx, owner.actorId, memberId, change, owner.actorRole);
       if (result.status === 200) {
         await writeAudit(tx, req, owner.actorId, memberId, change, result.before, result.after);
       }

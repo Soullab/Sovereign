@@ -507,3 +507,13 @@ describe('Ask MAIA inside Pro', () => {
     });
   });
 });
+
+describe('Ask MAIA does not accept the astrologer\'s reading (READING-DESK-01)', () => {
+  it.each(['reading', 'readingDoc', 'readingText'])('refuses a `%s` field before reading any chart or calling MAIA', async (field) => {
+    const res = await ask({ section: 'natal', subject: 'own', question: 'What stands out?', [field]: { v: 1, blocks: [{ id: 'a', kind: 'text', text: 'Private words.' }] } });
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toBe('unexpected_field');
+    expect(generateSimple).not.toHaveBeenCalled();
+    expect(loadSubjectBirth).not.toHaveBeenCalled();
+  });
+});

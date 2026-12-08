@@ -13,6 +13,10 @@
  * Adding a new marketing-lane surface: give it MARKETING_WORKSPACE_ROLES and add its route
  * file to MARKETING_ROUTES below. The 2026-12-05 ruling covers it; no new ruling is needed.
  * Anything else that names the role needs its own ruling.
+ *
+ * Second ruling (founder, 2026-12-05, "Yes, read-only"): the Team Library opens read-only
+ * to admin support, the founder the only importer. Its two routes reach the role only
+ * through lib/teamLibrary/readers.ts and are listed in TEAM_LIBRARY_ROUTES.
  */
 import { describe, it, expect, jest, beforeEach } from '@jest/globals';
 import fs from 'node:fs';
@@ -39,6 +43,11 @@ const MARKETING_ROUTES = [
   'app/api/admin/marketing-roadmap/drafts/route.ts',
   'app/api/admin/income-model/route.ts',
   'app/api/admin/creative-field/route.ts',
+].sort();
+
+const TEAM_LIBRARY_ROUTES = [
+  'app/api/admin/team-library/route.ts',
+  'app/api/admin/team-library/[sourceId]/route.ts',
 ].sort();
 
 function sessionReq(): NextRequest {
@@ -114,7 +123,7 @@ describe('checkAdminAuth with an admin_support session', () => {
   });
 });
 
-describe('only the marketing routes can name the role (static scan of app/api)', () => {
+describe('only the marketing and Team Library routes can name the role (static scan of app/api)', () => {
   const files = routeFiles(path.join(ROOT, 'app/api')).map((f) => path.relative(ROOT, f));
 
   it('finds route files to scan', () => {
@@ -126,6 +135,23 @@ describe('only the marketing routes can name the role (static scan of app/api)',
       .filter((f) => /admin_support|MARKETING_WORKSPACE_ROLES|CREATIVE_FIELD_ROLES/.test(fs.readFileSync(path.join(ROOT, f), 'utf8')))
       .sort();
     expect(naming).toEqual(MARKETING_ROUTES);
+  });
+
+  it('only the Team Library routes use the Library readers, and they reach it through readers.ts', () => {
+    const naming = files
+      .filter((f) => /TEAM_LIBRARY_AUDIENCE|TEAM_LIBRARY_READERS|canReadTeamLibrary/.test(fs.readFileSync(path.join(ROOT, f), 'utf8')))
+      .sort();
+    expect(naming).toEqual(TEAM_LIBRARY_ROUTES);
+    for (const f of TEAM_LIBRARY_ROUTES) {
+      const src = fs.readFileSync(path.join(ROOT, f), 'utf8');
+      expect(src).toMatch(/checkAdminAuth\(req, TEAM_LIBRARY_AUDIENCE\)/);
+      expect(src).toMatch(/need === 'founder' && auth\.role !== 'founder'/);
+    }
+  });
+
+  it('the Library readers are exactly founder and admin support', () => {
+    const src = fs.readFileSync(path.join(ROOT, 'lib/teamLibrary/readers.ts'), 'utf8');
+    expect(src).toMatch(/TEAM_LIBRARY_READERS: readonly AdminRole\[\] = \['founder', 'admin_support'\];/);
   });
 
   it('no file passes GRANTABLE_ADMIN_ROLES (or a list containing admin_support) to checkAdminAuth outside those routes', () => {

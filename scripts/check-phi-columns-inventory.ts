@@ -104,6 +104,13 @@ const ACCESSOR_SPECS: AccessorSpec[] = [
     ],
   },
   {
+    // READING-DESK-01: the astrologer's own reading of a Pro chart. Encrypted
+    // from birth, no plaintext column, no Stage A/B/C.
+    file: "lib/security/phiAccessors/astroProReadings.ts",
+    tables: ["astro_pro_readings"],
+    requiredExports: ["encryptReadingContent", "decryptReadingContent"],
+  },
+  {
     file: "lib/stellium/clients.ts",
     tables: ["practitioner_clients"],
     requiredExports: [
