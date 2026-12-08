@@ -221,8 +221,9 @@
     if (typedAgain) typedAgain.scrollTop = typedScroll;
     if (count !== T.lastCount) {
       T.lastCount = count;
-      const c = el.querySelector('.talkComposer');
-      if (c) c.scrollIntoView({ block: 'end' });
+      // Show the newest turn from its first line, not the box under it.
+      const last = el.querySelector('.workTurns > .turn:last-child');
+      if (last) last.scrollIntoView({ block: 'start' });
     }
   }
 
