@@ -27,7 +27,12 @@ import { MemoryWritebackService, type MemoryMode } from '@/lib/memory/MemoryWrit
 import { resolveMemoryMode, logMemoryGateDenial } from '@/lib/memory/MemoryGate';
 import { containsSensitiveData } from '@/lib/memory/sensitivePatterns';
 import { getMCPConsciousnessIntegration, type OracleContextEnrichment } from '@/lib/mcp/integrations';
-import { retrieveForMode, formatForPrompt, type RetrievalResult } from '@/lib/ain/knowledge/RetrievalService';
+import {
+  retrieveGovernedKnowledge,
+  formatGovernedKnowledgeAddendum,
+  type GovernedRetrievalHit,
+} from '@/lib/ain/knowledge/GovernedRetrievalService';
+import { teamLibraryMaterialForTurn, type TurnMaterial } from '@/lib/teamLibrary/turnRetrieval';
 import { computeFacetDecision, type FacetDecisionPacket } from '@/lib/consciousness/FacetDecisionLoop';
 import { logAgentRun, logIntegrationPass } from '@/lib/services/corpusCallosumService';
 import { TurnPosture } from '@/lib/sanctuary/turnPosture';
@@ -466,39 +471,34 @@ export async function generateMaiaTurn(input: MaiaConsciousnessInput): Promise<M
     layersFailed.push('mcp-context');
   }
 
-  // 📚 AIN KNOWLEDGE: Retrieve mode-aware wisdom from embedded source texts
-  // Maps mode to domain filters: care→therapeutic, talk→jungian/philosophy, divination→astrology/enneagram
-  let ainKnowledgeContext = '';
-  let ainKnowledgeChunks: RetrievalResult[] = [];
-  const sessionMode = (context as any)?.mode || (meta as any)?.mode || 'talk';
-
-  try {
-    const ainStartTime = Date.now();
-
-    // Retrieve relevant knowledge based on conversation mode
-    ainKnowledgeChunks = await retrieveForMode(message, sessionMode, {
-      limit: 3,
-      minSimilarity: 0.35,
-      userId,
-    });
-
-    if (ainKnowledgeChunks.length > 0) {
-      // Format for prompt injection
-      ainKnowledgeContext = formatForPrompt(ainKnowledgeChunks, 1500);
-
-      console.log(`📚 [AINKnowledge] Retrieved ${ainKnowledgeChunks.length} chunks for ${sessionMode} mode`);
-      console.log(`   Sources: ${ainKnowledgeChunks.map(c => c.sourceTitle).join(', ')}`);
-      console.log(`   Similarity: ${ainKnowledgeChunks.map(c => (c.similarity * 100).toFixed(1) + '%').join(', ')}`);
-
-      layerTimings['ain-knowledge'] = Date.now() - ainStartTime;
-      layersSuccessful.push('ain-knowledge');
-    } else {
-      console.log(`📚 [AINKnowledge] No relevant chunks found for "${message.substring(0, 50)}..."`); // leak-guard:ignore
-    }
-  } catch (error) {
-    console.warn('[AINKnowledge] Retrieval failed (continuing without):', error);
-    layersFailed.push('ain-knowledge');
+  // 📚 KNOWLEDGE (D-3, one governed path): the same retrieval the canonical route uses.
+  // authority → grant → attestation → applicability → chunk relevance, exact governed sources
+  // only. Sanctuary refuses before any call, and no userId is passed, so no retrieval
+  // analytics can carry the member's words.
+  let governedHits: GovernedRetrievalHit[] = [];
+  let teamMaterial: TurnMaterial | null = null;
+  if (isSanctuary) {
+    console.log('🛡️ [Knowledge] Skipped - Sanctuary mode');
+  } else {
+    const knowledgeStartTime = Date.now();
+    const [governed, team] = await Promise.all([
+      process.env.AIN_KNOWLEDGE_GATE_ENABLED === '1'
+        ? retrieveGovernedKnowledge(message).catch(() => [] as GovernedRetrievalHit[])
+        : Promise.resolve([] as GovernedRetrievalHit[]),
+      // Team Library (B4, ruling F-C): founder-only, re-verified from the session inside.
+      teamLibraryMaterialForTurn({ message, userId, sanctuary: isSanctuary }),
+    ]);
+    governedHits = governed;
+    teamMaterial = team;
+    layerTimings['ain-knowledge'] = Date.now() - knowledgeStartTime;
+    if (governedHits.length > 0 || teamMaterial.citations.length > 0) layersSuccessful.push('ain-knowledge');
+    // Counts and the refusal reason only; never the member's words or any passage.
+    console.log(`📚 [Knowledge] governed=${governedHits.length} team=${teamMaterial.citations.length} (${teamMaterial.reason})`);
   }
+  const governedKnowledgeAddendum = [
+    formatGovernedKnowledgeAddendum(governedHits),
+    teamMaterial?.block ?? null,
+  ].filter((part): part is string => Boolean(part)).join('\n\n') || undefined;
 
   // 1️⃣ ALWAYS: Get base MAIA response first (core functionality) with conversation context
   let maiaResult;
@@ -536,14 +536,11 @@ export async function generateMaiaTurn(input: MaiaConsciousnessInput): Promise<M
           taskContext: mcpEnrichment.taskContext,
           consciousnessMarkers: mcpEnrichment.consciousnessMarkers,
         } : undefined,
-        // 📚 AIN KNOWLEDGE: Mode-aware wisdom from embedded sources
-        ainKnowledgeContext: ainKnowledgeContext || undefined,
-        ainKnowledge: ainKnowledgeChunks.length > 0 ? {
-          chunksRetrieved: ainKnowledgeChunks.length,
-          sources: ainKnowledgeChunks.map(c => c.sourceTitle),
-          domains: [...new Set(ainKnowledgeChunks.map(c => c.domain))],
-          avgSimilarity: ainKnowledgeChunks.reduce((sum, c) => sum + c.similarity, 0) / ainKnowledgeChunks.length,
-        } : undefined,
+        // 📚 KNOWLEDGE (D-3): server-authored, set after the client spread so it always wins.
+        // Only the governed addendum reaches the prompt.
+        ainKnowledgeContext: undefined,
+        ainKnowledge: undefined,
+        governedKnowledgeAddendum,
         // MAIA-PAI conversational kernel context
         conversationContext: {
           depth: conversationContext.getSpine().conversationDepth,
