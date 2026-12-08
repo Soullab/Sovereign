@@ -1,4 +1,5 @@
 'use client';
+import { clearLivingBookmarks } from '@/lib/writersStudio/livingBookmark';
 
 /**
  * AUTH DEBUG PAGE
@@ -107,6 +108,7 @@ function AuthDebugContent() {
     localStorage.removeItem('beta_users');
     localStorage.removeItem('soullab_member');
     localStorage.removeItem('maia_session_version');
+    clearLivingBookmarks();   // the Writer's Studio's cursor and scroll positions go with the sign-in record (one rule, founder 2026-12-06)
     window.location.reload();
   };
 
