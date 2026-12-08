@@ -18,6 +18,10 @@ const fs = require('fs');
 const path = require('path');
 const G = require('./lib/github.cjs');
 const O = require('./lib/orchestrate.cjs');
+
+// Recovery-sweep budget (CAE-01, 2026-12-07). See runSweep in lib/orchestrate.cjs.
+const SWEEP_MAX_EVALUATIONS = 15;
+const SWEEP_RATE_RESERVE = 1500;
 const K = require('./lib/contract.cjs');
 
 const CANONICAL = 'clean-main-no-secrets';
@@ -87,8 +91,11 @@ async function main() {
     return 0;
   }
   if (mode === 'sweep') {
-    const r = await O.runSweep(p());
-    summary(`recovery sweep re-evaluated ${r.evaluated.length} PR(s)${r.errors.length ? `; ${r.errors.length} error(s): ${r.errors.map((e) => `#${e.number} ${e.error}`).join('; ')}` : ''}`);
+    // Budget: a sweep reads every open canonical PR's latest result (one call each) and then
+    // refreshes at most SWEEP_MAX_EVALUATIONS heads (~12 calls each). It stops evaluating, never
+    // resetting, below SWEEP_RATE_RESERVE remaining calls.
+    const r = await O.runSweep(p(), { maxEvaluations: SWEEP_MAX_EVALUATIONS, reserve: SWEEP_RATE_RESERVE });
+    summary(`recovery sweep re-evaluated ${r.evaluated.length} PR(s)${r.deferred && r.deferred.length ? `; ${r.deferred.length} deferred (rate reserve ${SWEEP_RATE_RESERVE})` : ''}${r.errors.length ? `; ${r.errors.length} error(s): ${r.errors.map((e) => `#${e.number} ${e.error}`).join('; ')}` : ''}`);
     return r.errors.length ? 1 : 0;
   }
   if (mode === 'admit') {

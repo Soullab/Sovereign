@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useId, useRef, useState } from 'react';
 import { apiFetch } from '@/lib/http/apiBase';
+import { clearLivingBookmarks } from '@/lib/writersStudio/livingBookmark';
 import styles from './account-menu.module.css';
 
 /**
@@ -56,6 +57,8 @@ export function AccountMenu() {
     } catch {
       // Storage may be unavailable; the server session is already ended.
     }
+    /* the Writer's Studio's cursor and scroll positions leave the device too (contract studio-signout-bookmark-clearing) */
+    clearLivingBookmarks();
     router.replace('/signin');
   }
 

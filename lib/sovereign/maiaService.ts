@@ -3120,7 +3120,10 @@ export async function getMaiaResponse(req: MaiaRequest): Promise<MaiaResponse> {
     // AIN-CONTEXT-01 · A6: the same single read now also yields how many completed
     // exchanges the session actually holds. ⛔ The window is UNCHANGED at 10 — this
     // reads no extra rows and widens nothing (R5); the SQL never had a LIMIT.
-    const continuityWindow = await getSessionContinuityWindow(sessionId, 10);
+    // #1819 Finding C: bound to meta.userId, which every caller sets from a server-verified
+    // member or server-issued guest key (never from client meta, which callers spread first and
+    // then override). No owner → no history (fail closed).
+    const continuityWindow = await getSessionContinuityWindow(sessionId, 10, (meta as any)?.userId ?? null);
     const conversationHistory = continuityWindow.exchanges;
     const durableCompletedExchanges = continuityWindow.durableCompletedExchanges;
     // L1 · every identified exchange of this session; tiers subtract their own
@@ -3950,7 +3953,6 @@ export async function getMaiaResponse(req: MaiaRequest): Promise<MaiaResponse> {
       userId: memberRef(userId),
       explorerId: (meta as any)?.explorerId,
       sessionId,
-      db: process.env.DATABASE_URL ?? '(no DATABASE_URL env)',
     });
 
     // 🔒 SANCTUARY MODE: Skip all persistence when sanctuary=true
