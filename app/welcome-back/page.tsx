@@ -1,5 +1,6 @@
 // @ts-nocheck
 'use client';
+import { clearLivingBookmarks } from '@/lib/writersStudio/livingBookmark';
 
 import React, { useState, useEffect, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -122,6 +123,7 @@ function WelcomeBackContent() {
     // signup/signin surface (/signin). Previously routed to the retired teal
     // passkey induction (/test-elemental); see its deprecation note.
     localStorage.clear();
+    clearLivingBookmarks();   // the Writer's Studio's cursor and scroll positions go with the sign-in record (one rule, founder 2026-12-06)
     router.push('/signin');
   };
 

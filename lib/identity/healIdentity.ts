@@ -1,3 +1,4 @@
+import { clearLivingBookmarks } from '@/lib/writersStudio/livingBookmark';
 /**
  * Identity Healing System
  *
@@ -161,6 +162,7 @@ export function clearIdentityCache(): void {
   ];
 
   keys.forEach(key => localStorage.removeItem(key));
+  clearLivingBookmarks();   // the Writer's Studio's cursor and scroll positions go with the sign-in record (one rule, founder 2026-12-06)
   console.log('[Identity] Cache cleared');
 }
 
