@@ -156,11 +156,23 @@ describe('password sign-in', () => {
     expect(statuses[10]).toBe(429);
   });
 
-  it('a successful sign-in clears the failed-attempt buckets', async () => {
+  it("a successful sign-in clears that identifier's buckets but keeps the address bucket", async () => {
     for (let i = 0; i < 6; i++) await attempt('ada', 'wrong', '198.51.100.7');
     expect(bucketKeys().length).toBeGreaterThan(0);
     expect((await attempt('ada', 'right-password', '198.51.100.7')).status).toBe(200);
-    expect(bucketKeys().filter((k) => k.endsWith('/api/members/signin') || k.includes('/api/members/signin#'))).toHaveLength(0);
+    const left = bucketKeys().filter((k) => k.includes('/api/members/signin'));
+    expect(left.filter((k) => k.includes('#identifier'))).toHaveLength(0);
+    expect(left.filter((k) => k.includes('#ip'))).toHaveLength(1);
+  });
+
+  it('spraying other accounts cannot be reset by signing in to one owned account (31st failure still blocked)', async () => {
+    const statuses: number[] = [];
+    for (let i = 0; i < 29; i++) statuses.push((await attempt(`user${i}`, 'wrong', '198.51.100.7')).status);
+    expect((await attempt('ada', 'right-password', '198.51.100.7')).status).toBe(200);
+    statuses.push((await attempt('user29', 'wrong', '198.51.100.7')).status);
+    statuses.push((await attempt('user30', 'wrong', '198.51.100.7')).status);
+    expect(statuses.slice(0, 30).every((s) => s === 401)).toBe(true);
+    expect(statuses[30]).toBe(429);
   });
 
   it('per address across identifiers: 31st failing attempt is blocked', async () => {

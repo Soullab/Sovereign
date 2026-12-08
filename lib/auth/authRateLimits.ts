@@ -145,9 +145,14 @@ export async function recordSigninFailure(
   return blocked;
 }
 
-/** After a successful sign-in: clear every bucket. A success is never counted. */
+/**
+ * After a successful sign-in: clear this identifier's buckets. A success is never counted. The per-address
+ * bucket is NOT cleared: one account's success must not wipe failures sprayed at other accounts from the same
+ * address (it expires on its own window).
+ */
 export async function clearSigninFailures(request: Request, endpoint: string, identifier: string): Promise<void> {
   for (const bucket of signinBuckets(endpoint, identifier, getClientIP(request))) {
+    if (bucket.endpoint.endsWith('#ip')) continue;
     await resetRateLimit(bucket.bucketId, bucket.type, bucket.endpoint);
   }
 }
