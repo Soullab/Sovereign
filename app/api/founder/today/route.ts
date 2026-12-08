@@ -5,6 +5,8 @@ import { query } from '@/lib/db/postgres';
 import { listRecentActivity } from '@/lib/founder/queries';
 import type { TodaySummary } from '@/lib/founder/types';
 import { requireFounder } from '@/lib/founder/founderAuth';
+import { notMarketingPlanning } from '@/lib/marketing/planningSources';
+import { readMorningView } from '@/lib/founder/morningView';
 
 export async function GET() {
   // Founder authorization is enforced HERE, not only in middleware. Middleware is
@@ -20,13 +22,15 @@ export async function GET() {
   }
 
   try {
-    // Run all queries in parallel
+    // Run all queries in parallel. Marketing planning rows share ops_tasks but belong to their
+    // admin pages; they appear below only inside the morning view, never as founder tasks.
     const [overdueResult, todayResult, followupsResult, vitalsResult, activity] = await Promise.all([
       // Overdue tasks
       query(
         `SELECT id, title, description, status, priority, category, owner, state_changed_at, due_date, contact_id, metadata, deleted_at, created_by, created_at, updated_at
          FROM ops_tasks
          WHERE deleted_at IS NULL
+           AND ${notMarketingPlanning()}
            AND status NOT IN ('done', 'cancelled')
            AND due_date < NOW()
          ORDER BY due_date ASC
@@ -37,6 +41,7 @@ export async function GET() {
         `SELECT id, title, description, status, priority, category, owner, state_changed_at, due_date, contact_id, metadata, deleted_at, created_by, created_at, updated_at
          FROM ops_tasks
          WHERE deleted_at IS NULL
+           AND ${notMarketingPlanning()}
            AND status NOT IN ('done', 'cancelled')
            AND (
              (due_date >= CURRENT_DATE AND due_date < CURRENT_DATE + INTERVAL '1 day')
@@ -78,12 +83,18 @@ export async function GET() {
       listRecentActivity(15),
     ]);
 
+    const morning = await readMorningView(__auth.memberId, overdueResult.rows.length).catch((err) => {
+      console.error('[founder/today] morning view unavailable:', err);
+      return null;
+    });
+
     const summary: TodaySummary = {
       overdue_tasks: overdueResult.rows,
       today_tasks: todayResult.rows,
       followups_due: followupsResult.rows,
       vitals: vitalsResult,
       recent_activity: activity,
+      morning,
     };
 
     return NextResponse.json(summary);

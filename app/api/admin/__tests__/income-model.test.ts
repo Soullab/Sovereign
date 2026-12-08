@@ -274,7 +274,11 @@ describe('delete (founder only, ruling 2026-12-05)', () => {
 
 describe('founder task list', () => {
   it('excludes saved income scenarios and roadmap rows', () => {
+    // The exclusion now comes from one shared list (lib/marketing/planningSources, #2422 Q3).
     const src = readFileSync(join(process.cwd(), 'lib/founder/queries.ts'), 'utf8');
-    expect(src).toMatch(/NOT IN \('marketing-roadmap', 'income-model'(, '[a-z-]+')*\)/);
+    expect(src).toContain('notMarketingPlanning()');
+    const list = readFileSync(join(process.cwd(), 'lib/marketing/planningSources.ts'), 'utf8');
+    expect(list).toContain("'marketing-roadmap'");
+    expect(list).toContain("'income-model'");
   });
 });

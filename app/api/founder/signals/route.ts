@@ -4,6 +4,7 @@ import { NextResponse } from 'next/server';
 import { query } from '@/lib/db/postgres';
 import type { SignalsSummary, Signal } from '@/lib/founder/types';
 import { requireFounder } from '@/lib/founder/founderAuth';
+import { notMarketingPlanning } from '@/lib/marketing/planningSources';
 
 export async function GET() {
   // Founder authorization is enforced HERE, not only in middleware. Middleware is
@@ -25,6 +26,7 @@ export async function GET() {
         `SELECT id, title, description, status, priority, category, owner, state_changed_at, due_date, contact_id, metadata, deleted_at, created_by, created_at, updated_at
          FROM ops_tasks
          WHERE deleted_at IS NULL
+           AND ${notMarketingPlanning()}
            AND status = 'in_progress'
            AND state_changed_at < NOW() - INTERVAL '3 days'
          ORDER BY state_changed_at ASC
@@ -43,7 +45,7 @@ export async function GET() {
       // Count overdue tasks
       query(
         `SELECT COUNT(*) as count FROM ops_tasks
-         WHERE deleted_at IS NULL AND status NOT IN ('done','cancelled') AND due_date < NOW()`,
+         WHERE deleted_at IS NULL AND ${notMarketingPlanning()} AND status NOT IN ('done','cancelled') AND due_date < NOW()`,
       ),
       // Count overdue follow-ups
       query(
