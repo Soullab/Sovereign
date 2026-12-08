@@ -51,8 +51,8 @@ export async function POST(req: Request) {
       );
     }
 
-    // The session is the caller's only if its row is theirs, or it has no owner
-    // yet AND holds no other member's turns. Anything else is foreign.
+    // The session is the caller's only if its row is theirs (or has no owner
+    // yet) AND it holds no other member's turns. Anything else is foreign.
     const owner = await query(
       `SELECT
          (SELECT member_id::text FROM maia_sessions WHERE id = $1) AS owner,
@@ -63,9 +63,8 @@ export async function POST(req: Request) {
     const existingOwner: string | null = owner.rows[0]?.owner ?? null;
     const foreignTurns = owner.rows[0]?.foreign_turns === true;
     const ownsSession =
-      existingOwner !== null
-        ? existingOwner.toLowerCase() === memberId.toLowerCase()
-        : !foreignTurns;
+      !foreignTurns &&
+      (existingOwner === null || existingOwner.toLowerCase() === memberId.toLowerCase());
 
     if (!ownsSession) {
       if (isSanctuary) {

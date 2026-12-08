@@ -80,7 +80,11 @@ async function ensureMaiaSessionExists(
  * Mark session as completed in maia_sessions.
  * This closes the session lifecycle: active → closing → completed
  */
-async function markSessionCompleted(sessionId: string, endedAt: string | null): Promise<void> {
+async function markSessionCompleted(
+  sessionId: string,
+  memberId: string,
+  endedAt: string | null
+): Promise<void> {
   try {
     await query(
       `
@@ -88,9 +92,9 @@ async function markSessionCompleted(sessionId: string, endedAt: string | null): 
       SET status = 'completed',
           ended_at = $2,
           completed_at = $2
-      WHERE id = $1
+      WHERE id = $1 AND member_id::text = $3
       `,
-      [sessionId, endedAt ? new Date(endedAt) : new Date()]
+      [sessionId, endedAt ? new Date(endedAt) : new Date(), memberId]
     );
     console.log(`✅ [SessionFinalizer] Session ${sessionId} marked as completed`);
   } catch (err) {
@@ -138,7 +142,7 @@ export async function finalizeSession(
     });
 
     // 3. Close the session lifecycle: closing → completed
-    await markSessionCompleted(sessionId, endedAt);
+    await markSessionCompleted(sessionId, memberId, endedAt);
 
     return { ok: true, sanctuary: true, turnsDeleted, sessionCreated };
   }
@@ -162,8 +166,8 @@ export async function finalizeSession(
   let queued = false;
   try {
     const turnCountResult = await query<{ turn_count: string }>(
-      `SELECT COUNT(*) AS turn_count FROM conversation_turns WHERE session_id = $1`,
-      [sessionId]
+      `SELECT COUNT(*) AS turn_count FROM conversation_turns WHERE session_id = $1 AND user_id = $2`,
+      [sessionId, memberId]
     );
     const turnCount = parseInt(turnCountResult.rows[0]?.turn_count ?? '0', 10);
 
@@ -195,7 +199,7 @@ export async function finalizeSession(
   }
 
   // 3. Close the session lifecycle: closing → completed
-  await markSessionCompleted(sessionId, endedAt);
+  await markSessionCompleted(sessionId, memberId, endedAt);
 
   return { ok: true, sanctuary: false, queued, sessionCreated };
 }

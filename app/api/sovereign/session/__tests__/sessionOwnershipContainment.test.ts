@@ -118,6 +118,14 @@ describe('POST /api/sovereign/session/finalize', () => {
     expect(mockQuery).toHaveBeenCalledTimes(1);
   });
 
+  it("refuses a continuity close of the caller's own row when it holds another member's turns", async () => {
+    mockRequireMemberId.mockResolvedValue(OTHER);
+    mockQuery.mockResolvedValueOnce({ rows: [{ owner: OTHER, foreign_turns: true }] });
+    const res = await finalizePOST(req(url, { sessionId: 'squatted', isSanctuary: false }));
+    expect(res.status).toBe(404);
+    expect(mockFinalizeSession).not.toHaveBeenCalled();
+  });
+
   it("refuses to adopt an unowned session that holds another member's turns", async () => {
     mockRequireMemberId.mockResolvedValue(OTHER);
     mockQuery.mockResolvedValueOnce({ rows: [{ owner: null, foreign_turns: true }] });
