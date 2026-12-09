@@ -186,8 +186,12 @@
     if (!root || !M) return;
     const talk = root.querySelector('#talkPanel');
     const scroll = root.querySelector('.ck-main')?.scrollTop || 0;
+    // Moving the conversation out and back resets its scroll; keep Kelly's place.
+    const thread = talk?.querySelector('.workTurns');
+    const threadScroll = thread ? thread.scrollTop : 0;
     root.innerHTML = html();
     if (talk) root.querySelector('#talkPanel').replaceWith(talk);
+    if (thread) thread.scrollTop = threadScroll;
     const main = root.querySelector('.ck-main');
     if (main) main.scrollTop = scroll;
     if (window.JarvisTalk) {

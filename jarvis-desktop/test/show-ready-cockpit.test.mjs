@@ -205,6 +205,15 @@ test('founder fixes 2026-12-09: New chat is always in view; a redraw keeps the r
   for (let i = 0; i < 4; i += 1) await tick();
   assert.notEqual(turns(), before, 'the thread was redrawn');
   assert.equal(turns().scrollTop, 137, 'and kept its place');
+  // A work-list refresh redraws the cockpit, which takes the conversation off
+  // the page and back. A browser resets a moved box's scroll; imitate that here.
+  const P = dom.window.Element.prototype; const orig = P.replaceWith;
+  P.replaceWith = function (...n) { orig.apply(this, n); for (const x of n) if (x.querySelectorAll) for (const d of x.querySelectorAll('*')) store.delete(d); };
+  turns().scrollTop = 222;
+  await dom.window.JarvisTalk.refreshWork();
+  for (let i = 0; i < 6; i += 1) await tick();
+  assert.equal(turns().scrollTop, 222, 'a work refresh keeps the place too');
+  P.replaceWith = orig;
   // The hand-off wording claims only what is known.
   const tr = fs.readFileSync(path.join(src, 'talk-renderer.js'), 'utf8');
   assert.doesNotMatch(tr, /Opened in Claude Code/);
