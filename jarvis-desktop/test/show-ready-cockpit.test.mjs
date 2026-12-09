@@ -184,3 +184,30 @@ test('family tokens: one tokens file, loaded before the cockpit; amber appears o
   const attentionUses = [...css.matchAll(/([^{}]+)\{[^}]*var\(--attention\)/g)].map((x) => x[1].trim());
   for (const sel of attentionUses) assert.match(sel, /needs|needList|ck-btn|ck-warn|talkMic\.on|talkListening|callout|orb\.listening|^\.cockpit\.dune|^\.cockpit\{/, `amber only for attention: ${sel}`);
 });
+
+test('founder fixes 2026-12-09: New chat is always in view; a redraw keeps the reading place; a hand-off says sent, not opened', async (t) => {
+  const m = await mount(t);
+  if (!m) return;
+  const { doc, dom } = m;
+  t.after(() => dom.window.close());
+  // New chat sits in the conversation header, outside the scrolling thread, and is the same Start over action.
+  const nc = doc.querySelector('.ck-talk header [data-talk="forget"]');
+  assert.ok(nc, 'New chat is in the header');
+  assert.equal(nc.textContent.trim(), 'New chat');
+  assert.equal(doc.querySelector('.workTurns [data-talk="forget"]'), null, 'not inside the scrolling thread');
+  // A redraw (here, a voice state change) keeps the thread where Kelly was reading.
+  const turns = () => doc.querySelector('.workTurns');
+  const store = new WeakMap();
+  Object.defineProperty(dom.window.HTMLElement.prototype, 'scrollTop', { configurable: true, get() { return store.get(this) || 0; }, set(v) { store.set(this, v); } });
+  turns().scrollTop = 137;
+  const before = turns();
+  m.state({ state: 'speaking', listen_allowed: false, speech_alive: true, note: null });
+  for (let i = 0; i < 4; i += 1) await tick();
+  assert.notEqual(turns(), before, 'the thread was redrawn');
+  assert.equal(turns().scrollTop, 137, 'and kept its place');
+  // The hand-off wording claims only what is known.
+  const tr = fs.readFileSync(path.join(src, 'talk-renderer.js'), 'utf8');
+  assert.doesNotMatch(tr, /Opened in Claude Code/);
+  assert.match(tr, /Sent to Claude Code\.<\/b> If no new box appeared there, click Open in Claude Code again\./);
+  assert.match(tr, /Resolve again/);
+});

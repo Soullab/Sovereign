@@ -166,6 +166,7 @@
         <button class="ck-resize" data-cockpit="resize" aria-label="Resize the conversation (arrow keys)"></button>
         <aside class="ck-card ck-talk" aria-label="Conversation">
           <header><span class="ck-orb" aria-hidden="true"></span><b>JARVIS</b><span class="ck-voice" aria-live="polite"></span><span class="grow"></span>
+            <button class="ck-quiet ck-newchat" data-talk="forget" title="Start over: clears this conversation on this Mac">New chat</button>
             <button class="ck-icon" data-cockpit="expand" aria-label="${C.expanded ? 'Back to two panels' : 'Conversation full screen'}">${C.expanded ? ICON_COLLAPSE : ICON_EXPAND}</button></header>
           <div id="talkPanel"></div>
         </aside>

@@ -217,3 +217,4 @@ button.ck-row:hover,.ck-needList button:hover{background:var(--mine)}
 @media (prefers-reduced-motion:reduce){.ck-orb{animation:none!important}.ck-room{transition:none}.ck-room:hover{transform:none}}
 @media (max-width:1280px){.cockpit h1{font-size:46px}.ck-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:1100px){.ck-app{grid-template-columns:1fr;height:auto;min-height:100%;padding:var(--sl-space-4)}.cockpit{overflow:auto}.ck-resize{display:none}.ck-talk{height:70vh;order:-1}.ck-main{overflow:visible;padding-right:0}.ck-split{grid-template-columns:1fr}.ck-tiles{grid-template-columns:1fr}}
+.ck-talk header .ck-newchat{height:30px;padding:0 var(--sl-space-3)}

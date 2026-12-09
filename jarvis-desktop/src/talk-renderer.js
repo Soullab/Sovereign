@@ -89,7 +89,7 @@
       const canResolve = Boolean(it.id && it.resolvable === true);
       const action = !canResolve ? ''
         : T.resolved.has(it.id)
-          ? '<span class="workSent">Opened in Claude Code: press Send there</span>'
+          ? `<span class="workSent">Sent to Claude Code. If no new box appeared there, click again.</span><button class="btn subtle workResolve" data-talk="resolve" data-item="${esc(it.id)}">Resolve again</button>`
           : `<button class="btn subtle workResolve" data-talk="resolve" data-item="${esc(it.id)}">Resolve</button>`;
       return `<li><span class="workText">${label}</span>${action}</li>`;
     };
@@ -132,7 +132,7 @@
             <div><span class="talkLabel">Who does it</span> ${esc(r.brief.tier)}${r.brief.worker ? ` — ${esc(r.brief.worker)}` : ''}</div>
           </details>
           <div class="actions"><button class="btn primary" data-talk="open-brief" data-brief="${esc(t.brief_id)}">Open in Claude Code</button></div>
-          <div class="rowMeta">${t.opened ? '<b>Opened in Claude Code.</b> Read it there and press Send when you are ready.' : 'Nothing runs until you press Send in Claude Code.'}</div>
+          <div class="rowMeta">${t.opened ? '<b>Sent to Claude Code.</b> If no new box appeared there, click Open in Claude Code again. Nothing runs until you press Send there.' : 'Nothing runs until you press Send in Claude Code.'}</div>
         </div>`
       : '';
     return `<div class="talkAnswer">${answer}</div>${decision}${opts}${brief}`;
@@ -216,6 +216,9 @@
     openNow = openKeys;
     const typedBox = document.getElementById('talkTyped');
     const typedScroll = typedBox ? typedBox.scrollTop : 0;
+    // The conversation scrolls inside its own box in the cockpit; a redraw
+    // replaces that box, so keep where Kelly was reading (founder, 2026-12-09).
+    const turnsScroll = el.querySelector('.workTurns')?.scrollTop || 0;
     const longScroll = new Map([...el.querySelectorAll('.talkLongText[data-scroll]')].map((d) => [d.dataset.scroll, d.scrollTop]));
     const notice = countNotice(T.typed);
     const listening = Boolean(T.rec);
@@ -225,6 +228,7 @@
     // In the cockpit the work list is drawn beside the conversation, not in it.
     const inCockpit = Boolean(el.closest('.cockpit'));
     el.innerHTML = `<section class="talkPanel talkSimple">
+      ${inCockpit ? '' : '<div class="talkTop"><button class="btn subtle" data-talk="forget" title="Start over: clears this conversation on this Mac">New chat</button></div>'}
       ${inCockpit ? '' : workHtml()}
       <div class="workTurns">${threadHtml()}</div>
       ${T.error ? `<div class="callout bad">${esc(T.error)}</div>` : ''}
@@ -237,9 +241,11 @@
         ${speaking || T.busy ? '<button class="btn talkStop" data-talk="stop">Stop</button>' : `<button class="btn primary" data-talk="send" ${T.busy || notice.bad ? 'disabled' : ''}>Send</button>`}
       </div>
       <div id="talkCount" class="talkCount${notice.bad ? ' bad' : ''}" aria-live="polite">${esc(notice.text)}</div>
-      <div class="talkFoot"><span class="muted">Enter sends · Shift+Enter for a new line · This conversation is kept on this Mac. Your briefs stay in Soullab's Akashic.</span><button class="btn subtle" data-talk="forget">Start over</button></div>
+      <div class="talkFoot"><span class="muted">Enter sends · Shift+Enter for a new line · This conversation is kept on this Mac. Your briefs stay in Soullab's Akashic.</span></div>
     </section>`;
     for (const d of el.querySelectorAll('details[data-keep]')) if (openKeys.has(d.dataset.keep)) d.open = true;
+    const turnsAgain = el.querySelector('.workTurns');
+    if (turnsAgain) turnsAgain.scrollTop = turnsScroll;
     for (const d of el.querySelectorAll('.talkLongText[data-scroll]')) if (longScroll.has(d.dataset.scroll)) d.scrollTop = longScroll.get(d.dataset.scroll);
     const again = findByKey(el, activeKey);
     if (again && !again.disabled) {
