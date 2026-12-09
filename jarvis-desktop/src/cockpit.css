@@ -60,8 +60,8 @@
 
 /* layout: two panels; the conversation can be resized or take the whole window */
 .ck-app{position:relative;z-index:2;height:100%;display:grid;grid-template-columns:minmax(0,1fr) 6px var(--talk-w,440px);padding:var(--sl-space-5) var(--sl-space-5) var(--sl-space-5) var(--sl-space-7)}
-.cockpit.expanded .ck-app{grid-template-columns:0 0 1fr;padding-left:var(--sl-space-5)}
-.cockpit.expanded .ck-main{visibility:hidden}
+.cockpit.expanded .ck-app{grid-template-columns:minmax(0,1fr);padding-left:var(--sl-space-5)}
+.cockpit.expanded .ck-main,.cockpit.expanded .ck-resize{display:none}
 .ck-main{display:flex;flex-direction:column;gap:var(--sl-space-6);min-height:0;overflow:auto;padding:var(--sl-space-2) var(--sl-space-5) var(--sl-space-7) 0;scrollbar-width:none}
 .ck-main::-webkit-scrollbar{display:none}
 .ck-resize{cursor:col-resize;align-self:stretch;margin:var(--sl-space-6) 0;border-radius:3px;background:transparent;border:none;padding:0;transition:background var(--sl-dur-quick) var(--sl-ease)}
