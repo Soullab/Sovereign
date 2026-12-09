@@ -9,6 +9,7 @@
  */
 
 import type { MemberTier } from './tierAccess';
+import { clearLivingBookmarks } from '@/lib/writersStudio/livingBookmark';
 
 export interface BetaUser {
   id: string;
@@ -251,6 +252,9 @@ class BetaSessionManager {
 
     // Primary session
     localStorage.removeItem('beta_user');
+
+    // Writer's Studio: where this account was on the page (Unit 3)
+    clearLivingBookmarks();
 
     // CRITICAL: Remove plaintext password storage (legacy, insecure)
     localStorage.removeItem('beta_users');

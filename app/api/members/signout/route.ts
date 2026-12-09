@@ -9,6 +9,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { query } from '@/lib/db/postgres';
 import { AuthOriginError, requireSameOriginAuthMutation } from '@/lib/auth/returnDestination';
+import { wellFormedSessionToken } from '@/lib/auth/sessionCredentialAuthority';
 
 const NO_STORE = { 'Cache-Control': 'private, no-store' };
 
@@ -34,14 +35,20 @@ export async function POST(request: NextRequest) {
     const cookieStore = await cookies();
     const token = cookieStore.get('maia_session')?.value;
 
+    const revokeSql = `UPDATE auth_sessions
+         SET revoked = TRUE, revoked_at = NOW(), revoked_reason = 'user_signout'
+         WHERE session_token = $1`;
+
     if (token) {
       // Revoke session in database
-      await query(
-        `UPDATE auth_sessions
-         SET revoked = TRUE, revoked_at = NOW(), revoked_reason = 'user_signout'
-         WHERE session_token = $1`,
-        [token]
-      );
+      await query(revokeSql, [token]);
+    }
+
+    // Safari/iOS carry the session in the x-session-token header (apiFetch), not
+    // the cookie. Revoke that session too, under the auth layer's token rule (#1819).
+    const headerToken = wellFormedSessionToken(request.headers.get('x-session-token'));
+    if (headerToken && headerToken !== token) {
+      await query(revokeSql, [headerToken]);
     }
 
     // Clear all access control cookies

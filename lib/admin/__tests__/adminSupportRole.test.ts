@@ -39,6 +39,9 @@ const ROOT = path.resolve(__dirname, '../../..');
 const MARKETING_ROUTES = [
   'app/api/admin/marketing-roadmap/route.ts',
   'app/api/admin/marketing-roadmap/growth/route.ts',
+  'app/api/admin/marketing-roadmap/team/route.ts',
+  'app/api/admin/marketing-roadmap/drafts/route.ts',
+  'app/api/admin/marketing-roadmap/orientation/route.ts',
   'app/api/admin/income-model/route.ts',
   'app/api/admin/creative-field/route.ts',
 ].sort();
