@@ -166,7 +166,7 @@ function AreaHead({ area, kicker, title, line, intro }: { area: AreaId; kicker: 
         <span className="dtw-kicker">{kicker}</span>
         <span aria-hidden className="h-px w-28" style={{ background: 'linear-gradient(90deg, var(--accent-line), transparent)' }} />
       </div>
-      <h1 id={`area-${area}-title`} className="dtw-serif mt-4 text-[40px] font-light leading-[1.04] tracking-[-0.01em] sm:text-[52px] lg:text-[60px]">
+      <h1 id={`area-${area}-title`} className="dtw-serif dtw-balance mt-4 text-[40px] font-light leading-[1.04] tracking-[-0.01em] sm:text-[52px] lg:text-[60px]">
         {title}
       </h1>
       {line && <p className="dtw-serif dtw-muted mt-3 text-[24px] font-light italic leading-snug sm:text-[28px]">{line}</p>}
@@ -186,22 +186,6 @@ function Disclosure({ title, hint, children }: { title: string; hint?: string; c
       </summary>
       <div className="pb-8 pl-9 pt-2">{children}</div>
     </details>
-  );
-}
-
-/** The thin horizon line behind each area's heading. */
-function DuneLine() {
-  return (
-    <svg aria-hidden viewBox="0 0 1200 260" preserveAspectRatio="none" className="pointer-events-none absolute inset-x-0 top-0 h-[260px] w-full">
-      <defs>
-        <linearGradient id="dtw-dune" x1="0" x2="1">
-          <stop offset="0" stopColor="var(--accent)" stopOpacity="0" />
-          <stop offset=".6" stopColor="var(--accent)" stopOpacity=".7" />
-          <stop offset="1" stopColor="var(--accent)" stopOpacity="0" />
-        </linearGradient>
-      </defs>
-      <path d="M0 214 C 260 186, 520 200, 760 206 S 1060 180, 1200 196" fill="none" stroke="url(#dtw-dune)" strokeWidth="1" />
-    </svg>
   );
 }
 
@@ -229,20 +213,25 @@ function Table({ head, rows }: { head: string[]; rows: React.ReactNode[][] }) {
 export default function MarketingRoadmapAdminPage() {
   const { light, preference, setPreference, ready } = useWorkspaceLight();
   const [area, setAreaState] = useState<AreaId>('today');
-  const [greeting, setGreeting] = useState('');
+  const [firstName, setFirstName] = useState('');
 
-  // A personal greeting from the session's own display name and the local clock only.
+  // A personal greeting from the session's own display name only.
   useEffect(() => {
-    let first = '';
     try {
-      first = (window.localStorage.getItem('explorerName') ?? '').trim().split(/\s+/)[0] ?? '';
+      const first = (window.localStorage.getItem('explorerName') ?? '').trim().split(/\s+/)[0] ?? '';
+      setFirstName(first === 'Friend' ? '' : first);
     } catch {
       /* storage unavailable: greet without a name */
     }
+  }, []);
+
+  // The greeting keeps the same clock as the light: it changes when the light does.
+  const greeting = useMemo(() => {
+    if (!ready) return '';
     const h = new Date().getHours();
     const part = h >= 5 && h < 12 ? 'Good morning' : h >= 12 && h < 18 ? 'Good afternoon' : 'Good evening';
-    setGreeting(first && first !== 'Friend' ? `${part}, ${first}` : part);
-  }, []);
+    return firstName ? `${part}, ${firstName}` : part;
+  }, [ready, light, firstName]);
   const [payload, setPayload] = useState<Payload | null>(null);
   const [phase, setPhase] = useState<'loading' | 'ready' | 'error'>('loading');
   const [error, setError] = useState('');
@@ -458,8 +447,7 @@ export default function MarketingRoadmapAdminPage() {
         <div className="min-w-0 flex-1">
           <WorkspacePhoneBar light={light} preference={preference} onPreference={setPreference} />
 
-          <main className="relative mx-auto max-w-[1180px] px-5 pb-48 pt-10 sm:px-8 lg:px-16 lg:pb-40 lg:pt-16">
-            <DuneLine />
+          <main className="relative mx-auto max-w-[1180px] px-5 pb-40 pt-10 sm:px-8 lg:px-16 lg:pb-40 lg:pt-16">
 
             {phase === 'loading' && !payload && (
               <div role="status" className="relative flex min-h-[60vh] flex-col items-center justify-center gap-5 text-center">
@@ -493,7 +481,7 @@ export default function MarketingRoadmapAdminPage() {
                     line="Bring Soullab into the world."
                     intro="This is where the team plans and shares its marketing work: where we are, what is offered to you, and where things are kept. Nothing here is urgent, and nothing you type is published."
                   />
-                  <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_340px]">
+                  <div className="grid items-start gap-10 lg:grid-cols-[minmax(0,1fr)_340px]">
                     <div className="min-w-0">
                       <OrientationPanel />
                     </div>
@@ -533,7 +521,7 @@ export default function MarketingRoadmapAdminPage() {
                         <ol className="mt-5 space-y-3">
                           {rm.phases.map((ph) => (
                             <li key={ph.id} className="grid grid-cols-[64px_1fr] gap-3 text-[14.5px]">
-                              <span className="dtw-accent dtw-serif text-[16px]">{ph.period}</span>
+                              <span className="dtw-accent dtw-serif whitespace-nowrap text-[16px]">{ph.period}</span>
                               <span><span className="dtw-serif text-[16px]">{ph.id} · {ph.name}</span></span>
                             </li>
                           ))}
@@ -561,7 +549,7 @@ export default function MarketingRoadmapAdminPage() {
                       </li>
                     ))}
                   </ol>
-                  <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_320px]">
+                  <div className="grid items-start gap-10 lg:grid-cols-[minmax(0,1fr)_320px]">
                     <div className="min-w-0">
                       <DraftsPanel tasks={rm.plan.flatMap((m) => m.weeks.flatMap((w) => w.tasks))} />
                     </div>
@@ -587,7 +575,7 @@ export default function MarketingRoadmapAdminPage() {
                   <div className="mb-8 space-y-4">
                     <div className="dtw-surface p-5">
                       <div className="dtw-label">Proposal for review, not ratified</div>
-                      <p className="dtw-muted mt-2 text-[15px]">{payload.standing.notice}</p>
+                      <p className="dtw-muted mt-2 text-[15px]">{payload.standing.notice.replace(/^Proposal for review, not ratified\.\s*/, '')}</p>
                     </div>
                     {legacy.length > 0 && (
                       <div className="space-y-3 rounded-xl border border-teal-400/30 bg-teal-400/10 p-4 text-sm">
@@ -881,12 +869,12 @@ export default function MarketingRoadmapAdminPage() {
         </div>
       </div>
 
-      <div className="pointer-events-none fixed inset-x-0 bottom-8 z-20 hidden justify-center pl-[248px] lg:flex">
+      <div className="dtw-dock pointer-events-none fixed bottom-0 left-[248px] right-0 z-20 hidden justify-center pb-7 pt-8 lg:flex">
         <TalkWithMaia className="pointer-events-auto w-[min(520px,70%)]" />
       </div>
 
-      <div className="fixed inset-x-4 z-20 lg:hidden" style={{ bottom: 'calc(70px + env(safe-area-inset-bottom))' }}>
-        <TalkWithMaia compact />
+      <div className="dtw-dock pointer-events-none fixed inset-x-0 bottom-0 z-20 pl-4 pr-[68px] pt-8 lg:hidden" style={{ paddingBottom: 'calc(68px + max(env(safe-area-inset-bottom), 6px))' }}>
+        <TalkWithMaia compact className="pointer-events-auto" />
       </div>
 
       <WorkspaceTabBar area={area} onArea={goArea} />

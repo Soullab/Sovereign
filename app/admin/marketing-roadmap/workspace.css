@@ -105,7 +105,7 @@
   --accent-line: rgba(201, 138, 94, 0.45);
   --attention: #e2b25d;
   --attention-ink: #ebc27a;
-  --attention-wash: rgba(226, 178, 93, 0.12);
+  --attention-wash: rgba(226, 178, 93, 0.07);
   --attention-line: rgba(226, 178, 93, 0.5);
   --focus: #7fb5be;
   --ok-ink: #b6d0a6;
@@ -459,3 +459,43 @@
 @keyframes dtw-breathe { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }
 .dtw-breathe { animation: dtw-breathe 3.2s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .dtw-breathe { animation: none; } }
+
+/* ---------- Finish details ---------- */
+
+.dtw-balance { text-wrap: balance; }
+
+/* The docked MAIA bar sits on a soft fade of the ground, so content passes beneath it
+   rather than being cut by it. */
+.dtw-dock {
+  background: linear-gradient(180deg, transparent, var(--ground) 24%);
+}
+
+/* Small screens: fixed background attachment is unreliable; keep the ground continuous. */
+@media (max-width: 1023px) {
+  .dtw { background-attachment: scroll; }
+}
+
+/* The site-wide "Report a bug" button sits on the dock's solid band, beside
+   Talk with MAIA, never over the page. On phone it shows as its icon alone. */
+body:has(.dtw) button[aria-label='Report a bug'] {
+  bottom: 40px;
+}
+@media (max-width: 1023px) {
+  body:has(.dtw) button[aria-label='Report a bug'] {
+    bottom: calc(75px + max(env(safe-area-inset-bottom), 6px));
+    right: 16px;
+    gap: 0;
+    padding: 9px;
+    font-size: 0;
+  }
+}
+
+/* Fields: quiet example text, a tidy resize, a calm disabled state. */
+.dtw textarea { resize: vertical; }
+.dtw textarea::-webkit-resizer { background: transparent; }
+.dtw button:disabled { opacity: 0.72; cursor: not-allowed; }
+.dtw input::placeholder,
+.dtw textarea::placeholder { font-style: normal; color: var(--faint); opacity: 1; }
+
+/* Notes inside the reused panels size to their own words, not to a neighbouring column. */
+.dtw [class*='bg-amber-400\/'] { align-self: start; }
