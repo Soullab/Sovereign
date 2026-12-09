@@ -29,6 +29,7 @@
   }
 
   const T = {
+    presentFrom: null,
     gate: { state: 'idle', listen_allowed: true, speech_alive: false, note: null },
     avail: null,
     turns: [],
@@ -157,7 +158,10 @@
     const lastFor = new Map();
     T.turns.forEach((t, i) => { if (t.brief_id) lastFor.set(t.brief_id, i); });
     // Kelly's long turn says "JARVIS read all of it" only when a reply follows it.
-    const parts = T.turns.map((t, i) => turnHtml(t, !t.brief_id || lastFor.get(t.brief_id) === i, `long-${i}-${String(t.text || '').length}`, Boolean(T.turns[i + 1]?.reply)));
+    // Presentation mode: the conversation from before it began is not drawn.
+    const from = T.presentFrom === null || T.presentFrom === undefined ? 0 : Math.min(T.presentFrom, T.turns.length);
+    const parts = T.turns.map((t, i) => turnHtml(t, !t.brief_id || lastFor.get(t.brief_id) === i, `long-${i}-${String(t.text || '').length}`, Boolean(T.turns[i + 1]?.reply))).slice(from);
+    if (from > 0) parts.unshift('<div class="talkPresenting">Presenting · earlier conversation is kept off screen</div>');
     // The pending turn has the key it will keep once saved, so an open one stays open.
     if (T.pending) parts.push(turnHtml({ who: 'kelly', text: T.pending.text, heard: T.pending.heard }, true, `long-${T.turns.length}-${T.pending.text.length}`));
     const thinking = T.pending || ['transcribing', 'thinking'].includes(T.gate.state);
@@ -184,7 +188,19 @@
     return [...root.querySelectorAll('[data-talk]')].find((n) => focusKey(n) === key) || null;
   }
 
+  // The voice's real state, for the cockpit's orb: listening, thinking or
+  // speaking, or idle (the orb then shows nothing). Never guessed.
+  const voiceListeners = new Set();
+  let lastVoice = 'idle';
+  function voiceState() {
+    if (T.gate.state === 'speaking' || T.gate.speech_alive) return 'speaking';
+    if (T.rec || T.holding || T.gate.state === 'listening') return 'listening';
+    if (T.pending || T.busy || ['transcribing', 'thinking'].includes(T.gate.state)) return 'thinking';
+    return 'idle';
+  }
   function render() {
+    const v = voiceState();
+    if (v !== lastVoice) { lastVoice = v; voiceListeners.forEach((cb) => { try { cb(v); } catch { /* a listener never breaks the conversation */ } }); }
     const el = document.getElementById('talkPanel');
     if (!el) return;
     // Listening, speaking, busy and errors always draw at once, so Stop is
@@ -282,7 +298,7 @@
     T.pending = { text: words, heard: Boolean(heard) };
     T.error = ''; T.busy = true; render();
     try {
-      const r = await api.talk('ask', { text: words, heard: Boolean(heard) });
+      const r = await api.talk('ask', { text: words, heard: Boolean(heard), presentation: T.presentFrom !== null && T.presentFrom !== undefined });
       if (r && r.ok === false && !r.code) T.error = r.reason || 'JARVIS could not answer.';
       // Refused before anything was sent (too long, or JARVIS busy): the typed
       // words go back in the box, never lost (review of the long-text change).
@@ -469,7 +485,7 @@
     }
     if (act === 'forget') {
       if (!window.confirm('Start over? This clears the conversation on this Mac. Your briefs stay in Soullab\'s Akashic; Start over doesn\'t remove them.')) return;
-      T.turns = []; T.error = ''; try { await api.talk('forget'); } catch {} render(); return;
+      T.turns = []; T.error = ''; if (T.presentFrom !== null && T.presentFrom !== undefined) T.presentFrom = 0; try { await api.talk('forget'); } catch {} render(); return;
     }
     if (act === 'open-brief') {
       // A click is the only approval (V-1/V-2). Kelly still presses Send in Claude Code.
@@ -529,6 +545,8 @@
     work() { return T.work; },
     onWork(cb) { if (typeof cb === 'function') workListeners.add(cb); return () => workListeners.delete(cb); },
     refreshWork() { return loadWork().then(render); },
+    voice() { return voiceState(); },
+    onVoice(cb) { if (typeof cb === 'function') voiceListeners.add(cb); return () => voiceListeners.delete(cb); },
     // Words put in the message box for Kelly to send, or not. Nothing is sent.
     prefill(text) {
       T.typed = String(text || '');
@@ -536,6 +554,15 @@
       const ta = document.getElementById('talkTyped');
       if (ta) { ta.value = T.typed; ta.focus(); ta.setSelectionRange(T.typed.length, T.typed.length); }
       updateCount();
+    },
+    // Presentation mode (show-ready build): from now on, only what is said
+    // while presenting is drawn, and JARVIS answers for the room.
+    setPresentation(on) {
+      const want = Boolean(on);
+      const is = T.presentFrom !== null && T.presentFrom !== undefined;
+      if (want === is) return;
+      T.presentFrom = want ? T.turns.length : null;
+      render();
     },
     mount() {
       render();

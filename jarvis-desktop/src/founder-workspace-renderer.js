@@ -258,6 +258,9 @@ function setView(view) {
 
 function render() {
   document.querySelectorAll('[data-view]').forEach(b => b.classList.toggle('active', b.dataset.view === state.view));
+  // A plain way back to the cockpit from every other view (Kelly's walk, 12-09).
+  const back = document.getElementById('backHome');
+  if (back) back.hidden = state.view === 'cockpit';
   renderContextBar();
   renderRail();
   // The Library, like Work, never waits for the workspace read model: it is read from MAIN's own saved record.

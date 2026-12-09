@@ -1,172 +1,219 @@
-/* JARVIS cockpit (Stage 2, 2026-12-08). Ported from the founder-approved
-   concept "Home meets Blade Runner (or Dune)", composition and visual language
-   unchanged; class names carry a ck- prefix so nothing collides with the
-   older views. Reduced motion is respected throughout. */
+/* JARVIS cockpit, show-ready build (2026-12-09). The founder-approved
+   two-panel composition, finished in the Soullab family language
+   (soullab-tokens.css): machined edges, exact radii, no glow, calm motion.
+   Amber (copper by night, ember by day) means only "your attention is needed". */
 .cockpit{
-  --ink:#05080b; --panel:rgba(14,22,28,.62); --cline:rgba(120,200,210,.14);
-  --amber:#ffb15c; --amber-dim:rgba(255,177,92,.55); --cyan:#5fe3e8; --cyan-dim:rgba(95,227,232,.5);
-  --rose:#ff5d7a; --text:#e9eef0; --cmuted:#8fa3aa; --faint:#5c6e75;
-  --serif:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;
-  --sans:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",sans-serif;
-  --cmono:"SF Mono",ui-monospace,Menlo,monospace;
-  position:fixed;inset:0;z-index:20;background:var(--ink);color:var(--text);font-family:var(--sans);overflow:hidden;-webkit-font-smoothing:antialiased;
+  --bg: var(--sl-clarity-ink);
+  --surface: rgba(28,38,45,.72);
+  --surface-solid: var(--sl-clarity-panel);
+  --hair: rgba(221,225,223,.09);
+  --hair-strong: rgba(221,225,223,.16);
+  --text: var(--sl-clarity-text);
+  --muted: rgba(221,225,223,.74);
+  --faint: rgba(221,225,223,.58);
+  --attention: var(--sl-clarity-copper);
+  --attention-wash: rgba(221,176,112,.08);
+  --cool: var(--sl-clarity-cyan);
+  --mine: rgba(134,174,180,.10);
+  --shadow: 0 1px 0 rgba(255,255,255,.03) inset, 0 18px 40px rgba(0,0,0,.28);
+  position:fixed;inset:0;z-index:20;overflow:hidden;background:var(--bg);color:var(--text);
+  font-family:var(--sl-sans);font-size:var(--sl-size-body);-webkit-font-smoothing:antialiased;
+  transition:background-color var(--sl-dur-mood) var(--sl-ease),color var(--sl-dur-mood) var(--sl-ease);
+}
+.cockpit.dune{
+  --bg: var(--sl-presence-limestone);
+  --surface: rgba(250,246,238,.66);
+  --surface-solid: #F4EFE4;
+  --hair: rgba(50,56,54,.10);
+  --hair-strong: rgba(50,56,54,.18);
+  --text: var(--sl-presence-ink);
+  --muted: rgba(50,56,54,.80);
+  --faint: rgba(50,56,54,.64);
+  --attention: var(--sl-ember);
+  --attention-wash: rgba(140,74,27,.07);
+  --cool: var(--sl-presence-bronze);
+  --mine: rgba(112,83,50,.08);
+  --shadow: 0 1px 0 rgba(255,255,255,.6) inset, 0 14px 34px rgba(80,60,30,.10);
 }
 .cockpit *{box-sizing:border-box}
 .cockpit h1,.cockpit h2,.cockpit h3,.cockpit p,.cockpit ul{margin:0;padding:0}
+.cockpit button{font:inherit;color:inherit}
+.cockpit :focus-visible{outline:2px solid var(--cool);outline-offset:2px}
 
-/* atmosphere */
-.ck-sky{position:absolute;inset:0;z-index:0;
-  background:
-   radial-gradient(120% 70% at 78% 108%, rgba(255,140,60,.28), transparent 60%),
-   radial-gradient(80% 60% at 12% 115%, rgba(40,190,200,.20), transparent 60%),
-   radial-gradient(60% 40% at 50% -10%, rgba(60,90,110,.35), transparent 70%),
-   linear-gradient(180deg,#071016 0%,#05080b 55%,#0a0807 100%);}
-.ck-city{position:absolute;left:0;right:0;bottom:0;height:34vh;z-index:0;opacity:.55;
-  background:
-   linear-gradient(0deg,rgba(5,8,11,1) 0%,rgba(5,8,11,0) 70%),
-   repeating-linear-gradient(90deg,transparent 0 22px,rgba(255,170,90,.08) 22px 23px,transparent 23px 61px,rgba(95,227,232,.07) 61px 62px),
-   linear-gradient(0deg,#0b0f12 0%,#0b0f12 40%,transparent 40%),
-   linear-gradient(90deg,transparent 0 6%,#0d1316 6% 9%,transparent 9% 14%,#0a0f12 14% 16%,transparent 16% 31%,#0c1215 31% 35%,transparent 35% 52%,#0b1013 52% 54%,transparent 54% 71%,#0d1316 71% 76%,transparent 76% 88%,#0a0f12 88% 90%,transparent 90%);
-  -webkit-mask:linear-gradient(0deg,#000 0%,#000 60%,transparent 100%);mask:linear-gradient(0deg,#000 0%,#000 60%,transparent 100%)}
-.ck-rain{position:absolute;inset:-20% 0 0 0;z-index:1;pointer-events:none;opacity:.18;
-  background:repeating-linear-gradient(100deg,transparent 0 9px,rgba(170,220,230,.35) 9px 10px,transparent 10px 23px);
-  animation:ck-rain 1.1s linear infinite}
-@keyframes ck-rain{to{transform:translate3d(-28px,120px,0)}}
-.ck-grain{position:absolute;inset:0;z-index:2;pointer-events:none;opacity:.07;mix-blend-mode:overlay;
+/* atmosphere: two moods, crossfaded; quiet, no grid, no scanlines */
+.ck-atm{position:absolute;inset:0;z-index:0;pointer-events:none;transition:opacity var(--sl-dur-mood) var(--sl-ease)}
+.ck-atm.clarity{opacity:1;background:
+  radial-gradient(70% 55% at 82% 105%, rgba(30,47,77,.55), transparent 70%),
+  radial-gradient(60% 40% at 8% 110%, rgba(134,174,180,.07), transparent 70%),
+  linear-gradient(180deg,#0E1318 0%,#101418 55%,#111923 100%)}
+.ck-atm.clarity:after{content:"";position:absolute;left:0;right:0;top:74%;height:1px;background:linear-gradient(90deg,transparent,rgba(134,174,180,.10),transparent)}
+.ck-atm.presence{opacity:0;background:
+  radial-gradient(60% 45% at 78% 4%, rgba(255,247,228,.85), transparent 70%),
+  radial-gradient(130% 40% at 25% 112%, rgba(189,174,143,.45) 50%, transparent 51%),
+  radial-gradient(110% 34% at 85% 114%, rgba(148,133,105,.28) 50%, transparent 51%),
+  linear-gradient(180deg,#F2ECDF 0%,#EAE3D3 58%,#E0D6C1 100%)}
+.cockpit.dune .ck-atm.clarity{opacity:0}
+.cockpit.dune .ck-atm.presence{opacity:1}
+.ck-grain{position:absolute;inset:0;z-index:1;pointer-events:none;opacity:.025;mix-blend-mode:overlay;
   background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>")}
-.ck-scan{position:absolute;inset:0;z-index:2;pointer-events:none;opacity:.05;background:repeating-linear-gradient(0deg,#fff 0 1px,transparent 1px 3px)}
-.ck-sky,.ck-city{filter:hue-rotate(var(--warmth,0deg))}
+.ck-atm{filter:hue-rotate(var(--warmth,0deg))}
 
-/* layout */
-.ck-app{position:relative;z-index:3;height:100%;display:grid;grid-template-columns:1fr 420px;gap:22px;padding:22px 22px 22px 28px}
-.cockpit .ck-main{display:flex;flex-direction:column;gap:18px;min-height:0;overflow:auto;padding:0 4px 40px 0;margin:0;max-width:none;scrollbar-width:none}
+/* layout: two panels; the conversation can be resized or take the whole window */
+.ck-app{position:relative;z-index:2;height:100%;display:grid;grid-template-columns:minmax(0,1fr) 6px var(--talk-w,440px);padding:var(--sl-space-5) var(--sl-space-5) var(--sl-space-5) var(--sl-space-7)}
+.cockpit.expanded .ck-app{grid-template-columns:0 0 1fr;padding-left:var(--sl-space-5)}
+.cockpit.expanded .ck-main{visibility:hidden}
+.ck-main{display:flex;flex-direction:column;gap:var(--sl-space-6);min-height:0;overflow:auto;padding:var(--sl-space-2) var(--sl-space-5) var(--sl-space-7) 0;scrollbar-width:none}
 .ck-main::-webkit-scrollbar{display:none}
-.ck-top{display:flex;align-items:flex-end;justify-content:space-between;padding-top:6px;gap:18px}
-.ck-brand{font-family:var(--cmono);font-size:11px;letter-spacing:.42em;color:var(--cyan);text-shadow:0 0 12px var(--cyan-dim)}
-.ck-brand b{color:var(--amber);font-weight:500;text-shadow:0 0 12px var(--amber-dim)}
-.cockpit h1{font-family:var(--serif);font-weight:400;font-size:44px;letter-spacing:-.01em;margin-top:10px;line-height:1.05;color:var(--text)}
-.cockpit h1 em{font-style:italic;color:var(--amber);text-shadow:0 0 28px rgba(255,177,92,.35)}
-.ck-sub{color:var(--cmuted);font-size:15px;margin-top:8px;max-width:560px;line-height:1.5}
-.ck-telemetry{font-family:var(--cmono);font-size:10.5px;color:var(--faint);text-align:right;line-height:1.8;letter-spacing:.08em;min-width:344px}
-.ck-themes{display:inline-flex;gap:4px;padding:4px;border-radius:999px;background:rgba(0,0,0,.35);border:1px solid var(--cline);margin-bottom:10px}
-.ck-themes button{font-family:var(--cmono);font-size:10px;letter-spacing:.24em;padding:7px 14px;border-radius:999px;border:none;background:none;color:var(--cmuted);cursor:pointer}
-.ck-themes button[aria-pressed="true"]{background:var(--amber);color:#1a0f05;box-shadow:0 0 14px var(--amber-dim)}
-.ck-rhythm{font-size:9.5px;letter-spacing:.16em;color:var(--cmuted);margin-bottom:6px;white-space:nowrap}
-.ck-nav{margin-top:6px}
-.ck-nav button{font:inherit;letter-spacing:inherit;background:none;border:none;color:var(--cmuted);cursor:pointer;padding:0;text-decoration:underline;text-underline-offset:3px}
-.ck-nav button:hover{color:var(--cyan)}
-.ck-warn{border:1px solid rgba(255,93,122,.5);color:#ffd2da;border-radius:12px;padding:10px 14px;font-size:13px;background:rgba(255,93,122,.08)}
+.ck-resize{cursor:col-resize;align-self:stretch;margin:var(--sl-space-6) 0;border-radius:3px;background:transparent;border:none;padding:0;transition:background var(--sl-dur-quick) var(--sl-ease)}
+.ck-resize:hover,.ck-resize:focus-visible{background:var(--hair-strong)}
 
-.ck-label{font-family:var(--cmono);font-size:10.5px;letter-spacing:.32em;color:var(--cmuted);text-transform:uppercase;margin-bottom:10px;display:flex;align-items:center;gap:10px}
-.ck-label:after{content:"";flex:1;height:1px;background:linear-gradient(90deg,var(--cline),transparent)}
+/* top bar: the controls never move when Auto changes the mood */
+.ck-bar{display:flex;align-items:center;justify-content:space-between;gap:var(--sl-space-4);min-height:32px}
+.ck-brand{font-size:var(--sl-size-label);letter-spacing:.32em;color:var(--muted);font-weight:500}
+.ck-controls{display:flex;align-items:center;gap:var(--sl-space-3)}
+.ck-seg{display:inline-flex;align-items:center;height:36px;padding:3px;border-radius:var(--sl-radius-control);border:1px solid var(--hair);background:var(--surface)}
+.ck-seg button{border:none;background:none;cursor:pointer;height:28px;padding:0 12px;border-radius:6px;font-size:var(--sl-size-label);letter-spacing:.06em;color:var(--muted);transition:background var(--sl-dur-quick) var(--sl-ease),color var(--sl-dur-quick) var(--sl-ease)}
+.ck-seg button[aria-pressed="true"]{background:var(--text);color:var(--bg)}
+.ck-quiet{display:inline-flex;align-items:center;height:36px;border:1px solid var(--hair);background:var(--surface);border-radius:var(--sl-radius-control);padding:0 12px;font-size:var(--sl-size-label);letter-spacing:.06em;color:var(--muted);cursor:pointer}
+.ck-quiet.held{visibility:hidden}
+.ck-quiet:hover{color:var(--text);border-color:var(--hair-strong)}
+.ck-quiet[aria-pressed="true"]{color:var(--text);border-color:var(--cool)}
+.ck-quiet .dot{display:inline-block;width:6px;height:6px;border-radius:50%;margin-right:7px;vertical-align:1px;background:var(--faint)}
+.ck-quiet[aria-pressed="true"] .dot{background:var(--cool)}
 
-/* needs you */
-.ck-needs{position:relative;border-radius:22px;padding:20px 22px;background:linear-gradient(135deg,rgba(255,177,92,.10),rgba(14,22,28,.65) 45%);border:1px solid rgba(255,177,92,.35);box-shadow:0 0 40px rgba(255,177,92,.08),inset 0 1px 0 rgba(255,255,255,.04);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);display:grid;grid-template-columns:auto 1fr auto;gap:18px;align-items:center}
-.ck-needs.calm{border-color:var(--cline);background:var(--panel);box-shadow:none}
-.ck-pulse{width:44px;height:44px;border-radius:50%;border:1px solid var(--amber);display:grid;place-items:center;box-shadow:0 0 18px var(--amber-dim)}
-.ck-pulse span{width:10px;height:10px;border-radius:50%;background:var(--amber);box-shadow:0 0 14px var(--amber);animation:ck-beat 2.4s ease-in-out infinite}
-.ck-needs.calm .ck-pulse,.ck-needs.calm .ck-pulse span{animation:none;box-shadow:none;border-color:var(--cline);background:transparent}
-@keyframes ck-beat{50%{transform:scale(1.5);opacity:.6}}
-.ck-needs h2{font-family:var(--serif);font-weight:400;font-size:21px;color:var(--text)}
-.ck-needs p{color:var(--cmuted);font-size:13.5px;margin-top:4px;line-height:1.5}
-.ck-needList{list-style:none;margin-top:10px;display:flex;flex-direction:column;gap:6px}
-.ck-needList li{font-size:13.5px;line-height:1.4;padding:7px 10px;border-radius:8px;border:1px solid var(--cline);color:var(--text);background:rgba(0,0,0,.15)}
-.ck-needList li b{font-family:var(--cmono);font-size:10px;letter-spacing:.12em;color:var(--rose);font-weight:500}
-.ck-needList li.sec{border-color:rgba(255,93,122,.35)}
-.ck-btn{font:inherit;font-size:13.5px;padding:11px 18px;border-radius:12px;border:1px solid rgba(255,177,92,.6);background:rgba(255,177,92,.12);color:var(--amber);cursor:pointer;white-space:nowrap;align-self:start}
-.ck-btn:hover{background:rgba(255,177,92,.2)}
+/* the greeting: the person's words, given room */
+.ck-hello{padding-top:var(--sl-space-6)}
+.cockpit h1{font-family:var(--sl-serif);font-weight:400;font-size:var(--sl-size-display);line-height:1.04;letter-spacing:-.015em;color:var(--text)}
+.cockpit h1 em{font-style:italic}
+.ck-sub{margin-top:var(--sl-space-4);font-size:17px;line-height:1.5;color:var(--muted);max-width:620px}
+.ck-stale{margin-top:var(--sl-space-3);font-size:var(--sl-size-small);color:var(--muted)}
+.ck-presenting{display:inline-block;margin-top:var(--sl-space-4);font-size:var(--sl-size-label);letter-spacing:var(--sl-track-label);text-transform:uppercase;color:var(--cool)}
+
+.ck-label{font-size:var(--sl-size-label);letter-spacing:var(--sl-track-label);text-transform:uppercase;color:var(--faint);font-weight:500;margin-bottom:var(--sl-space-3)}
+.ck-card{border-radius:var(--sl-radius-card);background:var(--surface);border:1px solid var(--hair);box-shadow:var(--shadow);backdrop-filter:blur(18px) saturate(1.1);-webkit-backdrop-filter:blur(18px) saturate(1.1)}
+.ck-warn{border:1px solid var(--attention);color:var(--text);border-radius:var(--sl-radius-tile);padding:var(--sl-space-3) var(--sl-space-4);font-size:var(--sl-size-small);background:var(--attention-wash)}
+
+/* needs you: the only place amber lives */
+.ck-needs{padding:var(--sl-space-5);display:grid;grid-template-columns:1fr auto;gap:var(--sl-space-4);align-items:start;border-color:var(--attention);background:linear-gradient(var(--attention-wash),var(--attention-wash)),var(--surface)}
+.ck-needs.calm{border-color:var(--hair);background:var(--surface)}
+.ck-needs h2{font-family:var(--sl-serif);font-weight:400;font-size:var(--sl-size-title);color:var(--text)}
+.ck-needs h2 .mark{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--attention);margin-right:12px;vertical-align:4px}
+.ck-needs.calm h2 .mark{background:var(--faint)}
+.ck-needs p{margin-top:6px;color:var(--muted);font-size:var(--sl-size-small);line-height:1.5}
+.ck-needList{list-style:none;margin-top:var(--sl-space-4);display:flex;flex-direction:column;border-top:1px solid var(--hair)}
+.ck-needList li{font-size:14.5px;line-height:1.45;padding:11px 0;border-bottom:1px solid var(--hair);color:var(--text)}
+.ck-needList li b{font-size:10px;letter-spacing:.12em;color:var(--attention);font-weight:600;margin-right:8px}
+.ck-btn{border:1px solid var(--attention);background:transparent;color:var(--attention);border-radius:var(--sl-radius-control);padding:9px 16px;font-size:var(--sl-size-small);cursor:pointer;white-space:nowrap;transition:background var(--sl-dur-quick) var(--sl-ease)}
+.ck-btn:hover{background:var(--attention-wash)}
 
 /* projects as rooms */
-.ck-rooms{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px}
-.ck-room{position:relative;border-radius:20px;padding:16px 16px 14px;background:var(--panel);border:1px solid var(--cline);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);min-height:168px;display:flex;flex-direction:column;gap:10px;overflow:hidden;transition:transform .25s,border-color .25s}
-.ck-room:hover{transform:translateY(-2px);border-color:rgba(95,227,232,.35)}
-.ck-room:before{content:"";position:absolute;inset:auto -30% -60% -30%;height:120%;background:radial-gradient(50% 40% at 50% 100%,var(--glow,rgba(95,227,232,.12)),transparent 70%);pointer-events:none}
-.ck-room.amber{--glow:rgba(255,177,92,.14)}
-.ck-room .head{display:flex;justify-content:space-between;align-items:flex-start}
-.ck-room h3{font-size:16px;font-weight:600;letter-spacing:-.005em;color:var(--text)}
-.ck-state{font-family:var(--cmono);font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--cmuted);margin-top:3px}
-.ck-next{font-size:13px;color:var(--text);opacity:.88;line-height:1.45;position:relative}
-.ck-next small{display:block;font-family:var(--cmono);font-size:9.5px;letter-spacing:.2em;color:var(--faint);margin-bottom:3px}
-.ck-more{position:relative;font-size:12.5px;color:var(--cmuted);margin-top:auto}
-.ck-more summary{cursor:pointer;font-family:var(--cmono);font-size:10px;letter-spacing:.14em;color:var(--faint)}
-.ck-more p{margin-top:6px;line-height:1.5;color:var(--text);opacity:.85}
+.ck-rooms{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:var(--sl-space-4)}
+.ck-room{display:flex;flex-direction:column;gap:var(--sl-space-3);padding:var(--sl-space-5);min-height:180px;text-align:left;cursor:pointer;color:var(--text);transition:border-color var(--sl-dur-quick) var(--sl-ease),transform var(--sl-dur) var(--sl-ease)}
+.ck-room:hover{border-color:var(--hair-strong);transform:translateY(-1px)}
+.ck-room h3{font-family:var(--sl-serif);font-weight:400;font-size:var(--sl-size-title);letter-spacing:-.005em}
+.ck-state{font-size:var(--sl-size-label);letter-spacing:.08em;color:var(--faint);text-transform:uppercase}
+.ck-next{font-size:14px;line-height:1.55;color:var(--muted)}
+.ck-enter{margin-top:auto;font-size:var(--sl-size-label);letter-spacing:.08em;color:var(--cool)}
 
-/* taking care of + accomplished */
-.ck-split{display:grid;grid-template-columns:1fr 1fr;gap:14px}
-.ck-list{border-radius:20px;padding:16px 18px;background:var(--panel);border:1px solid var(--cline);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}
-.ck-row{display:grid;grid-template-columns:10px 1fr auto;gap:12px;align-items:center;padding:9px 0;border-top:1px solid rgba(255,255,255,.04);font-size:13.5px;color:var(--text)}
+/* taking care of + accomplished: quiet ledgers */
+.ck-split{display:grid;grid-template-columns:1fr 1fr;gap:var(--sl-space-4)}
+.ck-split.one{grid-template-columns:1fr}
+.ck-list{padding:var(--sl-space-5)}
+.ck-row{display:grid;grid-template-columns:8px 1fr auto;gap:var(--sl-space-3);align-items:baseline;padding:11px 0;border-top:1px solid var(--hair);font-size:14px;line-height:1.45;color:var(--text)}
 .ck-label + .ck-row{border-top:none}
-.ck-res{display:block;color:var(--cmuted);font-size:12px;margin-top:2px}
-.ck-dot{width:7px;height:7px;border-radius:50%;background:var(--cyan);box-shadow:0 0 8px var(--cyan)}
-.ck-dot.g{background:#7f8f95;box-shadow:none}
-.ck-row em{font-style:normal;font-family:var(--cmono);font-size:10px;color:var(--faint);letter-spacing:.08em}
-.ck-empty{color:var(--cmuted);font-size:13px}
+button.ck-row{width:100%;text-align:left;background:none;border-left:none;border-right:none;border-bottom:none;font:inherit;cursor:pointer;border-radius:0;transition:background var(--sl-dur-quick) var(--sl-ease)}
+button.ck-row:hover,.ck-needList button:hover{background:var(--mine)}
+.ck-needList button{width:100%;text-align:left;background:none;border:none;padding:0;font:inherit;color:inherit;cursor:pointer;border-radius:4px}
+.ck-res{display:block;color:var(--muted);font-size:var(--sl-size-small);margin-top:2px}
+.ck-dot{width:6px;height:6px;border-radius:50%;background:var(--cool);transform:translateY(-1px)}
+.ck-dot.g{background:var(--faint)}
+.ck-row em{font-style:normal;font-size:10px;letter-spacing:.08em;color:var(--faint)}
+.ck-empty{color:var(--muted);font-size:var(--sl-size-small)}
+.ck-more{font-size:var(--sl-size-small);color:var(--muted)}
+.ck-more summary{cursor:pointer;font-size:var(--sl-size-label);letter-spacing:.08em;color:var(--faint);padding-top:var(--sl-space-3);list-style:none}
+.ck-more summary::-webkit-details-marker{display:none}
+.ck-more p{margin-top:6px;line-height:1.55}
 
-/* the conversation column: the shared talk panel, dressed as in the concept */
-.ck-talk{position:relative;display:flex;flex-direction:column;min-height:0;border-radius:26px;background:linear-gradient(180deg,rgba(10,18,23,.78),rgba(8,12,15,.85));border:1px solid var(--cline);backdrop-filter:blur(26px);-webkit-backdrop-filter:blur(26px);overflow:hidden;box-shadow:0 30px 80px rgba(0,0,0,.5)}
-.ck-talk header{padding:18px 20px 12px;display:flex;align-items:center;gap:12px;border-bottom:1px solid rgba(255,255,255,.04)}
-.ck-orb{width:30px;height:30px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#fff7e8,var(--amber) 35%,#7a3d10 75%);box-shadow:0 0 22px rgba(255,177,92,.55),0 0 2px #fff inset}
-.ck-talk header b{font-family:var(--cmono);font-size:11px;letter-spacing:.36em;font-weight:500;color:var(--text)}
+/* the room view */
+.ck-crumb{display:flex;align-items:center;gap:10px;font-size:var(--sl-size-small);color:var(--muted)}
+.ck-crumb button{border:none;background:none;padding:0;cursor:pointer;color:var(--muted);text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--hair-strong)}
+.ck-crumb button:hover{color:var(--text)}
+.ck-crumb span{color:var(--text)}
+.ck-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--sl-space-4)}
+.ck-tile{padding:var(--sl-space-5);border-radius:var(--sl-radius-card);min-height:150px;display:flex;flex-direction:column;gap:var(--sl-space-3)}
+.ck-tile h3{font-size:18px;font-weight:600;letter-spacing:-.005em;color:var(--text);font-family:var(--sl-sans)}
+.ck-tile ul{list-style:none;display:flex;flex-direction:column;gap:9px}
+.ck-tile li{font-size:14px;line-height:1.45;color:var(--text)}
+.ck-tile li small{display:block;color:var(--faint);font-size:11px;margin-top:2px}
+.ck-notyet{font-size:14px;color:var(--muted);line-height:1.5}
+.ck-milestone{padding:var(--sl-space-4) var(--sl-space-5);display:flex;gap:var(--sl-space-4);align-items:baseline}
+.ck-milestone b{font-size:var(--sl-size-label);letter-spacing:var(--sl-track-label);text-transform:uppercase;color:var(--faint);font-weight:500;white-space:nowrap}
+
+/* system panel: the engineering detail, kept out of the way */
+.ck-system{position:absolute;right:0;top:40px;z-index:5;width:320px;padding:var(--sl-space-4) var(--sl-space-5);font-size:12px;line-height:1.7;color:var(--muted)}
+.ck-system dt{font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--faint);margin-top:8px}
+.ck-system dd{margin:0;font-family:var(--sl-mono);font-size:11.5px;color:var(--text)}
+.ck-barwrap{position:relative}
+
+/* the conversation column */
+.ck-talk{position:relative;display:flex;flex-direction:column;min-height:0;border-radius:var(--sl-radius-card);overflow:hidden}
+.ck-talk header{padding:var(--sl-space-4) var(--sl-space-5);display:flex;align-items:center;gap:var(--sl-space-3);border-bottom:1px solid var(--hair)}
+.ck-talk header b{font-size:var(--sl-size-label);letter-spacing:.32em;font-weight:500;color:var(--muted)}
+.ck-talk header .grow{flex:1}
+.ck-orb{width:10px;height:10px;border-radius:50%;opacity:0;transform:scale(.6);transition:opacity var(--sl-dur) var(--sl-ease),transform var(--sl-dur) var(--sl-ease);background:var(--cool)}
+.ck-orb.listening,.ck-orb.thinking,.ck-orb.speaking{opacity:1;transform:scale(1)}
+.ck-orb.listening{background:var(--attention)}
+.ck-orb.thinking{animation:ck-breathe 2.4s var(--sl-ease) infinite}
+.ck-orb.speaking{animation:ck-breathe 1.2s var(--sl-ease) infinite}
+@keyframes ck-breathe{50%{opacity:.45}}
+.ck-voice{font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--faint);min-width:70px}
+.ck-icon{border:1px solid var(--hair);background:transparent;border-radius:var(--sl-radius-control);width:28px;height:28px;display:grid;place-items:center;cursor:pointer;color:var(--muted)}
+.ck-icon:hover{color:var(--text);border-color:var(--hair-strong)}
+.ck-icon svg{width:13px;height:13px}
 .ck-talk #talkPanel{flex:1;min-height:0;display:flex}
-.cockpit .talkPanel.talkSimple{flex:1;min-height:0;display:flex;flex-direction:column;max-width:none;margin:0;padding:0;background:transparent;border:none;box-shadow:none;color:var(--text)}
-.cockpit .talkSimple .workTurns{flex:1;min-height:0;overflow:auto;padding:18px 20px 8px;display:flex;flex-direction:column;gap:14px;margin:0}
-.cockpit .talkSimple .turn{font-size:14px;line-height:1.55;color:var(--text);background:transparent;border:none;padding:0;max-width:92%}
-.cockpit .talkSimple .turn.kelly{align-self:flex-end;background:rgba(255,177,92,.10);border:1px solid rgba(255,177,92,.25);padding:10px 14px;border-radius:16px 16px 4px 16px}
+
+.cockpit .talkPanel.talkSimple{flex:1;min-height:0;display:flex;flex-direction:column;width:100%;max-width:100%;box-sizing:border-box;margin:0;padding:0;background:transparent;border:none;box-shadow:none;color:var(--text);font-family:var(--sl-sans)}
+.cockpit .talkSimple .workTurns{flex:1;min-height:0;overflow:auto;padding:var(--sl-space-5);display:flex;flex-direction:column;gap:var(--sl-space-4);margin:0}
+.cockpit .talkSimple .turn{font-size:15px;line-height:1.6;color:var(--text);background:transparent;border:none;padding:0;max-width:94%}
+.cockpit .talkSimple .turn.kelly{align-self:flex-end;background:var(--mine);border:1px solid var(--hair);padding:10px 14px;border-radius:14px 14px 4px 14px;font-family:var(--sl-serif);font-size:16px}
 .cockpit .talkSimple .turn.kelly .turnText{background:transparent;border:none;padding:0;color:var(--text)}
-.cockpit .talkSimple .turnWho{font-family:var(--cmono);font-size:9.5px;letter-spacing:.2em;color:var(--faint);text-transform:uppercase}
-.cockpit .talkSimple .muted,.cockpit .talkSimple .rowMeta{color:var(--cmuted)}
-.cockpit .talkSimple .talkOptions .btn,.cockpit .talkSimple .talkBrief .btn,.cockpit .talkSimple .talkDecision .btn{background:rgba(95,227,232,.05);border:1px solid rgba(95,227,232,.3);color:var(--cyan);font-family:var(--cmono);font-size:11px;border-radius:8px}
-.cockpit .talkSimple .talkBrief,.cockpit .talkSimple .talkDecision{background:rgba(255,255,255,.03);border:1px solid var(--cline);color:var(--text);border-radius:12px}
-.cockpit .talkSimple .callout{background:rgba(255,93,122,.08);border-color:rgba(255,93,122,.4);color:#ffd2da}
-.cockpit .talkSimple .talkComposer{position:static;margin:14px 16px 0;padding:6px 6px 6px 16px;min-height:56px;display:flex;align-items:center;gap:10px;border-radius:24px;background:rgba(255,255,255,.035);border:1px solid rgba(255,177,92,.28);box-shadow:0 0 24px rgba(255,177,92,.06)}
-.cockpit .talkSimple .talkComposer textarea{flex:1;min-width:0;width:auto;background:none;border:none;outline:none;box-shadow:none;color:var(--text);font:inherit;font-size:14.5px;line-height:22px;resize:none;height:22px;min-height:22px;max-height:30vh;padding:0;overflow-y:auto}
+.cockpit .talkSimple .turnWho{font-size:10px;letter-spacing:.14em;color:var(--faint);text-transform:uppercase;font-family:var(--sl-sans)}
+.cockpit .talkSimple .muted,.cockpit .talkSimple .rowMeta{color:var(--muted)}
+.cockpit .talkSimple .talkAnswer,.cockpit .talkSimple .talkAnswer p,.cockpit .talkSimple .turnText p,.cockpit .talkSimple li{color:var(--text)}
+.cockpit .talkSimple *{max-width:100%}
+.cockpit .talkSimple .talkOptions .btn,.cockpit .talkSimple .talkBrief .btn,.cockpit .talkSimple .talkDecision .btn{background:transparent;border:1px solid var(--hair-strong);color:var(--text);font-size:12px;border-radius:var(--sl-radius-control)}
+.cockpit .talkSimple .talkBrief,.cockpit .talkSimple .talkDecision{background:var(--surface-solid);border:1px solid var(--hair);color:var(--text);border-radius:var(--sl-radius-tile)}
+.cockpit .talkSimple .callout{background:var(--attention-wash);border-color:var(--attention);color:var(--text)}
+.cockpit .talkPresenting{align-self:center;font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--faint);padding:4px 0}
+/* the composer: always visible, two clear controls (Kelly's walk, 12-09:
+   the talk button was clipped and unlabelled, Send was hidden, and the
+   footer hint read as three dead controls) */
+.cockpit .talkSimple .talkComposer{position:static;margin:var(--sl-space-3) var(--sl-space-4) 0;padding:12px 12px 10px 16px;display:flex;flex-wrap:wrap;align-items:center;gap:10px;border-radius:var(--sl-radius-card);background:var(--surface-solid);border:1px solid var(--hair-strong);min-width:0}
+.cockpit .talkSimple .talkComposer:focus-within{border-color:var(--cool)}
+.cockpit .talkSimple .talkComposer textarea{flex:1 1 100%;min-width:0;width:100%;background:none;border:none;outline:none;box-shadow:none;color:var(--text);font-family:var(--sl-serif);font-size:16px;line-height:23px;resize:none;min-height:46px;max-height:30vh;padding:0;overflow-y:auto}
 .cockpit .talkSimple .talkComposer textarea::placeholder{color:var(--faint)}
-.cockpit .talkSimple .talkMic{flex:none;width:42px;height:42px;padding:0;font-size:0;color:transparent;border-radius:50%;border:1px solid var(--amber);box-shadow:0 0 18px rgba(255,177,92,.3);
-  background:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ffb15c' stroke-width='1.6' stroke-linecap='round'><path d='M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4'/></svg>") center/18px no-repeat,radial-gradient(circle,rgba(255,177,92,.25),rgba(255,177,92,.05))}
-.cockpit .talkSimple .talkMic.on{box-shadow:0 0 0 3px rgba(255,177,92,.35),0 0 28px rgba(255,177,92,.6)}
-/* Enter sends, as in the concept's single bar; Stop stays whenever JARVIS speaks or thinks. */
-.cockpit .talkSimple .talkComposer .btn.primary{display:none}
-.cockpit .talkSimple .talkStop{flex:none;border-radius:999px;background:rgba(255,177,92,.12);border:1px solid rgba(255,177,92,.6);color:var(--amber)}
-.cockpit .talkSimple .talkCount{margin:4px 18px 0;color:var(--faint);font-size:11px}
-.cockpit .talkSimple .talkFoot{margin:9px 16px 14px;font-family:var(--cmono);font-size:9.5px;letter-spacing:.12em;color:var(--faint);display:flex;gap:10px;align-items:center;justify-content:center;white-space:nowrap}
-.cockpit .talkSimple .talkFoot .muted{display:none}
-.cockpit .talkSimple .talkFoot:before{content:"HOLD TO TALK · ENTER SENDS · NOTHING IS DECIDED BY CLICKING"}
-.cockpit .talkSimple .talkFoot .btn{background:none;border:none;color:var(--faint);font-family:var(--cmono);font-size:9.5px;letter-spacing:.12em;text-decoration:underline;padding:0;width:auto;white-space:nowrap}
-.cockpit .talkListening{margin:0 18px 8px;color:var(--amber);font-family:var(--cmono);font-size:11px}
+.cockpit .talkSimple .talkMic{flex:none;display:inline-flex;align-items:center;gap:8px;height:34px;padding:0 14px 0 12px;border-radius:var(--sl-radius-pill);border:1px solid var(--hair-strong);background:transparent;color:var(--text);font-size:13px;font-family:var(--sl-sans);cursor:pointer;margin-right:auto}
+.cockpit .talkSimple .talkMic:before{content:"";width:15px;height:15px;background:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2386AEB4' stroke-width='1.8' stroke-linecap='round'><rect x='9' y='3' width='6' height='12' rx='3'/><path d='M5 11a7 7 0 0 0 14 0M12 18v3'/></svg>") center/contain no-repeat}
+.cockpit.dune .talkSimple .talkMic:before{background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23705332' stroke-width='1.8' stroke-linecap='round'><rect x='9' y='3' width='6' height='12' rx='3'/><path d='M5 11a7 7 0 0 0 14 0M12 18v3'/></svg>")}
+.cockpit .talkSimple .talkMic:hover{border-color:var(--cool)}
+.cockpit .talkSimple .talkMic.on{border-color:var(--attention);color:var(--attention);background:var(--attention-wash)}
+.cockpit .talkSimple .talkMic:disabled{opacity:.5;cursor:default}
+.cockpit .talkSimple .talkComposer .btn.primary{flex:none;height:34px;padding:0 18px;border-radius:var(--sl-radius-pill);border:none;background:var(--text);color:var(--bg);font-size:13px;font-weight:500;cursor:pointer}
+.cockpit .talkSimple .talkComposer .btn.primary:disabled{opacity:.4;cursor:default}
+.cockpit .talkSimple .talkStop{flex:none;height:34px;padding:0 16px;border-radius:var(--sl-radius-pill);background:transparent;border:1px solid var(--hair-strong);color:var(--text);font-size:13px}
+.cockpit .talkSimple .talkCount{margin:6px 18px 0;color:var(--muted);font-size:12px;min-height:0}
+.cockpit .talkSimple .talkFoot{margin:8px 18px 14px;font-size:11.5px;line-height:1.45;color:var(--faint);display:flex;gap:12px;align-items:flex-start;justify-content:space-between;white-space:normal;min-width:0}
+.cockpit .talkSimple .talkFoot .muted{color:var(--faint)}
+.cockpit .talkSimple .talkFoot .btn{flex:none;background:none;border:none;color:var(--muted);font-size:11.5px;text-decoration:underline;text-underline-offset:3px;padding:0;width:auto;white-space:nowrap;cursor:pointer}
+/* nothing in the conversation may push the column wider than it is */
+.ck-talk,.ck-talk #talkPanel,.cockpit .talkPanel.talkSimple,.cockpit .talkSimple .workTurns,.cockpit .talkSimple .turn{min-width:0}
+.cockpit .talkSimple .turn,.cockpit .talkSimple .turnText{overflow-wrap:anywhere}
+.cockpit .talkSimple .talkOptions{display:flex;flex-wrap:wrap;gap:8px}
+.cockpit .talkSimple .talkOptions .btn{white-space:normal;text-align:left;max-width:100%}
+.cockpit .talkListening{margin:0 18px 8px;color:var(--attention);font-size:13px;display:flex;align-items:center;gap:8px}
 
-/* DUNE: monumental desert, spice haze */
-.cockpit.dune{
-  --ink:#120c07; --panel:rgba(38,26,16,.55); --cline:rgba(232,196,140,.16);
-  --amber:#e0a35c; --amber-dim:rgba(224,163,92,.5); --cyan:#8ec3e6; --cyan-dim:rgba(142,195,230,.45);
-  --rose:#d4643c; --text:#f1e6d3; --cmuted:#b39c7f; --faint:#7d6a54;
-}
-.cockpit.dune .ck-sky{background:
-   radial-gradient(90% 55% at 70% 12%, rgba(255,214,150,.35), transparent 60%),
-   radial-gradient(40% 25% at 70% 14%, rgba(255,236,200,.5), transparent 70%),
-   linear-gradient(180deg,#3a2414 0%,#2a1a0f 38%,#170f08 70%,#0e0905 100%)}
-.cockpit.dune .ck-city{height:46vh;opacity:1;
-  background:
-   radial-gradient(120% 60% at 20% 100%, #1a1009 55%, transparent 56%),
-   radial-gradient(90% 45% at 85% 100%, #24170c 55%, transparent 56%),
-   radial-gradient(140% 50% at 55% 110%, #2f1e10 55%, transparent 56%),
-   radial-gradient(120% 40% at 40% 115%, #3d2814 55%, transparent 56%);
-  -webkit-mask:none;mask:none}
-.cockpit.dune .ck-rain{opacity:.10;background:repeating-linear-gradient(170deg,transparent 0 40px,rgba(240,200,140,.25) 40px 41px,transparent 41px 90px);animation-duration:3.5s}
-.cockpit.dune .ck-scan{opacity:0}
-.cockpit.dune h1{font-family:var(--sans);font-weight:200;letter-spacing:.06em;text-transform:uppercase;font-size:40px}
-.cockpit.dune h1 em{font-style:normal;font-weight:400;color:var(--amber);text-shadow:0 0 40px rgba(224,163,92,.35)}
-.cockpit.dune .ck-brand{color:var(--text);text-shadow:none}
-.cockpit.dune .ck-room,.cockpit.dune .ck-list{border-radius:4px}
-.cockpit.dune .ck-needs{border-radius:6px;background:linear-gradient(135deg,rgba(224,163,92,.14),rgba(38,26,16,.6) 50%)}
-.cockpit.dune .ck-talk{border-radius:6px;background:linear-gradient(180deg,rgba(30,20,12,.82),rgba(18,12,7,.9))}
-.cockpit.dune .talkSimple .talkComposer{border-radius:4px}
-.cockpit.dune .ck-btn,.cockpit.dune .talkStop{border-radius:3px}
-.cockpit.dune .ck-orb{background:radial-gradient(circle at 40% 40%,#d9f0ff,#8ec3e6 30%,#1e4660 75%);box-shadow:0 0 22px rgba(142,195,230,.55)}
+.cockpit.quiet .ck-needs{background:var(--surface)}
 
-/* rhythm: quiet weekends */
-.cockpit.quiet .ck-needs,.cockpit.quiet .talkMic{box-shadow:none}
-.cockpit.quiet .ck-rain{opacity:.08}
-
-@media (prefers-reduced-motion:reduce){.ck-rain,.ck-pulse span{animation:none}.ck-room{transition:none}.ck-room:hover{transform:none}}
-@media (max-width:1400px){.ck-top{flex-direction:column;align-items:flex-start;gap:14px}.ck-telemetry{text-align:left}.cockpit h1{font-size:40px}}
-@media (max-width:1100px){.ck-app{grid-template-columns:1fr;height:auto;min-height:100%}.cockpit{overflow:auto}.ck-talk{height:70vh;order:-1}.ck-main{overflow:visible}.ck-split{grid-template-columns:1fr}}
+@media (prefers-reduced-motion:reduce){.ck-orb{animation:none!important}.ck-room{transition:none}.ck-room:hover{transform:none}}
+@media (max-width:1280px){.cockpit h1{font-size:46px}.ck-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:1100px){.ck-app{grid-template-columns:1fr;height:auto;min-height:100%;padding:var(--sl-space-4)}.cockpit{overflow:auto}.ck-resize{display:none}.ck-talk{height:70vh;order:-1}.ck-main{overflow:visible;padding-right:0}.ck-split{grid-template-columns:1fr}.ck-tiles{grid-template-columns:1fr}}

@@ -20,6 +20,9 @@
 const { createTalkGate } = require('./talk-gate.js');
 const SHAPE = require('./reply-shape.js');
 const { forPrompt } = require('./shared-work.js');
+// One rule for what is private, shared with the cockpit's Presentation mode.
+const PRIVACY = require('../cockpit-model.js');
+const PRESENTING_WITHHELD = "That touches something private, so I'll keep it for when we're not presenting.";
 
 // Long text (founder, 2026-12-07: "we need to be able to upload a lot of
 // text without it getting cut off"). One message may be up to 150,000
@@ -60,6 +63,7 @@ function createTalkController(deps) {
 
   let child = null;            // the live playback process, if any
   let history = [];            // the model's view of the conversation
+  let presentFrom = null;      // where Presentation mode began in history
   let turns = [];              // what Kelly sees: the same conversation, in order
   let note = null;             // a plain-language note about the last voice attempt
   const briefs = new Map();    // brief_id -> brief (main-composed)
@@ -80,7 +84,7 @@ function createTalkController(deps) {
       saved = r.data; found = r.status;
       restoreFrom(saved);
     } catch {
-      history = []; turns = []; briefs.clear(); briefSeq = 0;
+      history = []; turns = []; briefs.clear(); briefSeq = 0; presentFrom = null;
       note = 'The saved conversation could not be read, so JARVIS started fresh.';
     }
     // The Library is seeded once from the briefs this file already holds, but
@@ -301,6 +305,13 @@ function createTalkController(deps) {
   async function ask(req) {
     const text = String(req && typeof req === 'object' ? req.text || '' : '').trim();
     const heard = Boolean(req && typeof req === 'object' && req.heard);
+    // Presentation mode (show-ready build): Kelly is showing JARVIS to the
+    // team. JARVIS sees nothing private and none of the earlier conversation,
+    // and a reply that still touches anything private is neither shown nor
+    // spoken.
+    const presenting = Boolean(req && typeof req === 'object' && req.presentation === true);
+    if (presenting && presentFrom === null) presentFrom = history.length;
+    if (!presenting) presentFrom = null;
     if (!text) return { ok: false, reason: 'Say or type something first.' };
     // Never cut: too long is refused whole, and says so.
     if (text.length > MAX_TEXT) return { ok: false, too_long: true, reason: tooLong(text.length) };
@@ -316,10 +327,12 @@ function createTalkController(deps) {
     publish();
     let result;
     try {
-      const standing = withSharedWork(await getStanding(text));
-      result = await thinker.think({ text, history, standing });
-    } catch {
-      result = { ok: false, reason: 'JARVIS could not answer.' };
+      const standing = presenting ? presentingStanding() : withSharedWork(await getStanding(text));
+      result = await thinker.think({ text, history: presenting ? history.slice(Math.min(presentFrom, history.length)) : history, standing });
+    } catch (e) {
+      // The real cause, in a few plain words, rather than a bare failure.
+      const why = String((e && e.message) || '').replace(/\s+/g, ' ').slice(0, 160);
+      result = { ok: false, reason: why ? `JARVIS could not answer (${why}).` : 'JARVIS could not answer.' };
     } finally {
       gate.endThinking();
       publish();
@@ -333,7 +346,8 @@ function createTalkController(deps) {
       return { ok: false, reason: result.reason, code: result.code };
     }
 
-    const reply = result.reply;
+    let reply = result.reply;
+    if (presenting && PRIVACY.isPrivate(JSON.stringify(reply))) reply = { answer: PRESENTING_WITHHELD, options: [], brief: null, decision: null };
     history = withinBudget([...history, { role: 'user', content: `Kelly says: ${text}` }, { role: 'assistant', content: JSON.stringify(reply) }].slice(-MAX_HISTORY));
     const briefId = rememberBrief(reply.brief);
     const willSpeak = began.generation === gate.generation;
@@ -444,7 +458,20 @@ function createTalkController(deps) {
     // heard in conversation; the others were recorded by JARVIS in Claude
     // Code. Either way Kelly has decided them: never ask again (Stage 1).
     parts.push(`Decisions Kelly has already made (the decisions record, newest last; a line marked NOT YET RECORDED is not yet in the project record). Never ask Kelly to make any of these again, and never offer them as options; cite the decision instead, unless something has materially changed, and then say what changed:\n${say(w.status?.decisions, w.decisions, '(none)')}${cutNote(w.cut?.decisions)}`);
+    parts.push(`Today is ${new Date().toISOString().slice(0, 10)}. When the project record above and the work list disagree, the work list's dated "standing as of" lines are usually newer: use the newest, and always say the date of what you are relying on. Never present older information as current.`);
     return parts.filter(Boolean).join('\n\n');
+  }
+
+  // What JARVIS may draw on while Kelly presents: only the work-list items
+  // with nothing private in them, and an instruction to keep to that.
+  function presentingStanding() {
+    let w;
+    try { w = shared ? shared.read() : null; } catch { w = null; }
+    const clean = w && Array.isArray(w.now) ? w.now.filter((x) => !PRIVACY.isPrivate(x)) : [];
+    return [
+      'PRESENTATION MODE: Kelly is showing JARVIS to the team right now. Speak to the room warmly and briefly about the work and where each project stands. Mention nothing private: no security or safety matters, no members, testers or named people outside the team, no access or accounts, no credentials, machines, hosts or servers, no money, nothing marked private, and no engineering detail such as links, issue or pull request numbers or commit hashes. Offer no decisions or options. If asked about any of that, say you will keep it for when you are not presenting.',
+      `Work that may be spoken about:\n${clean.length ? clean.map((x) => `- ${forPrompt(x)}`).join('\n') : '(nothing to show)'}`,
+    ].join('\n\n');
   }
 
   function work() {

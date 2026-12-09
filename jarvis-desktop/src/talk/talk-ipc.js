@@ -81,7 +81,7 @@ function registerTalk({ ipcMain, shell, systemPreferences, getWindow, getStandin
         // its own limit with a plain notice, and never cuts.
         const text = typeof r.text === 'string' ? r.text : '';
         if (text.length > MAX_ASK_CHARS) return { ok: false, too_long: true, reason: 'That is far too long to send at once. Nothing was sent.' };
-        return talk.ask({ text, heard: r.heard === true });
+        return talk.ask({ text, heard: r.heard === true, presentation: r.presentation === true });
       }
       case 'stop': return talk.stop();
       case 'open-brief': return talk.openBrief({ brief_id: typeof r.brief_id === 'string' ? r.brief_id : null });

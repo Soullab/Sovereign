@@ -73,7 +73,7 @@ test('cockpit rhythm: Dune by day, Noir by night, cooler in winter, quieter at t
   const sat = M.rhythm('auto', summerSatNoon);
   assert.equal(sat.theme, 'dune'); assert.equal(sat.weekend, true); assert.equal(sat.warmth, 10);
   assert.equal(M.rhythm('noir', summerSatNoon).theme, 'noir');
-  assert.equal(M.rhythm('dune', winterTueEvening).caption, 'DUNE · fixed');
+  assert.equal(M.rhythm('dune', winterTueEvening).caption, 'Presence · chosen');
 });
 
 async function mountCockpit(t, work) {
@@ -116,7 +116,10 @@ test('cockpit view: real data, every needs-you item shown, the conversation with
   assert.equal(doc.querySelector('.cockpit .talkWork'), null, 'the work list is not repeated inside the conversation');
   assert.equal(doc.querySelector('.ring, .track, .scene'), null, 'no progress ring, milestone track or Modes row');
   assert.doesNotMatch(doc.body.textContent, /SESSIONS WATCHED|LISTENING|OWNER RECORDS/, 'no instrument without a source');
-  assert.match(doc.querySelector('.ck-telemetry').textContent, /BUILD 60673178d/);
+  assert.equal(doc.querySelector('.ck-system'), null, 'engineering detail is not on the primary view');
+  assert.doesNotMatch(doc.querySelector('.ck-main').textContent, /60673178d/);
+  doc.querySelector('[data-cockpit="system"]').click();
+  assert.match(doc.querySelector('.ck-system').textContent, /60673178d/, 'the build is one click away, in System');
   // "Talk it through" only fills the message box.
   doc.querySelector('[data-cockpit="ask-needs"]').click();
   for (let i = 0; i < 4; i += 1) await tick();

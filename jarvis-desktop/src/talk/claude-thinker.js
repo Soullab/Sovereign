@@ -70,8 +70,16 @@ function extractJson(message) {
 async function think({ text, history = [], standing = '' }, opts = {}) {
   const { key } = resolveKey(opts);
   if (!key) return { ok: false, code: 'NO_KEY', reason: keyAvailability(opts).reason };
-  const Anthropic = opts.Anthropic || loadSdk();
-  const client = new Anthropic({ apiKey: key, maxRetries: 2, timeout: 120000 });
+  // Said plainly if this build lacks the part that talks to Claude (12-09:
+  // builds d1ee2fd98 to a9bdda22e shipped without it, and every question
+  // failed as "JARVIS could not answer").
+  let client;
+  try {
+    const Anthropic = opts.Anthropic || loadSdk();
+    client = new Anthropic({ apiKey: key, maxRetries: 2, timeout: 120000 });
+  } catch {
+    return { ok: false, code: 'NO_SDK', reason: 'This build of JARVIS is missing the part that talks to Claude, so it cannot answer. It needs a corrected build.' };
+  }
 
   const messages = [
     ...history.slice(-MAX_HISTORY_TURNS * 2),
