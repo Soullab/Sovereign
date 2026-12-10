@@ -403,6 +403,22 @@ export default function FieldPage() {
     await load(true);
   }, [load]);
 
+  // What the practitioner has on the page, handed to MAIA as an editable draft.
+  const importantTitles = fields.important.filter((i) => !i.gone).map((i) => i.label).filter(Boolean);
+  const bringsParts: string[] = [];
+  if (weather) bringsParts.push('weather');
+  if (dayState.inspiration) bringsParts.push('what inspires you');
+  if (importantTitles.length) bringsParts.push('Important cards');
+  const maiaBrings = bringsParts.length
+    ? `Brings your ${bringsParts.length > 1 ? `${bringsParts.slice(0, -1).join(', ')} and ${bringsParts[bringsParts.length - 1]}` : bringsParts[0]}`
+    : '';
+  const maiaDraft = [
+    'What feels most alive for me today?',
+    weather ? `My inner weather: ${weather}` : '',
+    dayState.inspiration ? `What inspires me today: ${dayState.inspiration}` : '',
+    importantTitles.length ? `What I’ve marked Important:\n${importantTitles.map((t) => `- ${t}`).join('\n')}` : '',
+  ].filter(Boolean).join('\n\n');
+
   const greet = getGreetWord();
 
   const topPanels: Record<string, React.ReactNode> = {
@@ -436,7 +452,7 @@ export default function FieldPage() {
         </div>
 
         {/* Reflect with MAIA — entry into the companion (still in-page) */}
-        <MaiaReflect />
+        <MaiaReflect draft={maiaDraft} brings={maiaBrings} />
 
         {/* Today + People — at the top, movable */}
         <div className="grid gap-4 md:grid-cols-2 mb-8">
@@ -652,14 +668,17 @@ function InspiresCell({ text, onSave }: { text: string; onSave: (v: string) => v
 // Reflect with MAIA
 // ─────────────────────────────────────────────────────────────────────────────
 
-function MaiaReflect() {
+function MaiaReflect({ draft, brings }: { draft: string; brings: string }) {
+  // The draft is handed over as an editable composer prefill on /studio/maia —
+  // the practitioner sees and can change exactly what is passed before sending.
+  const handOff = () => { try { sessionStorage.setItem('studio:maiaDraft', draft); } catch { /* opens bare */ } };
   return (
-    <Link href="/studio/maia"
+    <Link href="/studio/maia?draft=1" onClick={handOff}
       className="group flex items-center gap-3 mb-8 rounded-xl bg-gradient-to-br from-amber-500/10 via-transparent to-purple-500/10 border border-white/10 hover:border-white/20 transition p-3.5">
       <Sparkles className="w-5 h-5 text-amber-400 shrink-0" />
       <div className="flex-1 min-w-0">
         <div className="text-white/90 text-sm font-medium">What’s most alive today?</div>
-        <div className="text-slate-400 text-xs">Reflect with MAIA</div>
+        <div className="text-slate-400 text-xs">Reflect with MAIA{brings && <span className="text-slate-500"> · {brings}</span>}</div>
       </div>
       <ArrowRight className="w-4 h-4 text-slate-500 group-hover:text-slate-300 transition shrink-0" />
     </Link>

@@ -12,7 +12,7 @@ reference_surfaces:
   - docs/design/contracts/studio-maia.md
 shared_with_house: the Studio shell, restrained interface, and the House rule that human authority remains human
 distinct_to_room: the Field is the practitioner's own curated attention space; Workspace (chosen) and Pulse (noticed) remain two deliberate separate experiments (PR #482)
-structural_rationale: Live-field work (Studio Field Phase 1, founder-authorized) changes plumbing only in its first units — an SSE subscription that re-runs the page's existing loads, and server persistence of day-scoped values the page already shows. No layout, copy, palette or interaction gesture changes in these units. Any later unit that changes what the practitioner sees must be recorded as an experiential change with screenshots and a verification record, not under this rationale.
+structural_rationale: Live-field work (Studio Field Phase 1, founder-authorized) changes plumbing only in its first units — an SSE subscription that re-runs the page's existing loads, and server persistence of day-scoped values the page already shows. No layout, copy, palette or interaction gesture changes in these units. Two later units add small visible text only — a line on the MAIA banner naming what it brings ("Brings your weather and Important cards") and a quiet "couldn’t refresh" status label — with no layout, palette or gesture change. These were NOT verified on a device or screenshotted: experience verification is pending a founder/device witness, and this contract does not claim it.
 ---
 
 # Studio Field — Experience Contract
