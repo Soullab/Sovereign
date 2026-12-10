@@ -1,0 +1,5 @@
+-- Rollback for 20261210000001_stripe_payment_authority.sql.
+-- Not needed for a code rollback: the previous release ignores these tables.
+-- Run only for a deliberate schema removal; it discards the webhook ledger.
+DROP TABLE IF EXISTS stripe_webhook_events;
+DROP TABLE IF EXISTS stripe_checkout_intents;

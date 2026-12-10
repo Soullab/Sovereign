@@ -1,0 +1,214 @@
+/**
+ * #1819 / GHSA-4x75-4w7h-7966 — webhook ownership and integrity.
+ *
+ * Every case here must FAIL if its guard is removed from
+ * app/api/stripe/webhook/route.ts or lib/stripe/paymentAuthority.ts.
+ * Fictional members and Stripe ids only.
+ */
+
+import { emptyState, makeFakeDb, member, type FakeState } from './paymentAuthzFakeDb';
+
+let state: FakeState;
+let db: ReturnType<typeof makeFakeDb>;
+
+jest.mock('@/lib/db/postgres', () => ({
+  query: (...a: unknown[]) => (db.query as unknown as (...x: unknown[]) => unknown)(...a),
+  transaction: (...a: unknown[]) => (db.transaction as unknown as (...x: unknown[]) => unknown)(...a),
+}));
+
+jest.mock('@/lib/stripe/config', () => ({
+  isStripeConfigured: () => true,
+  getStripe: () => ({
+    webhooks: {
+      constructEvent: (body: Buffer | string, signature: string) => {
+        if (signature !== 'sig-valid') throw new Error('bad signature');
+        return JSON.parse(body.toString());
+      },
+    },
+  }),
+}));
+
+import { POST } from '@/app/api/stripe/webhook/route';
+
+process.env.STRIPE_WEBHOOK_SECRET = 'whsec_test_fictional';
+
+const ALICE = '00000000-0000-4000-8000-00000000a11c';
+const MALLORY = '00000000-0000-4000-8000-0000000ba11e';
+
+function webhook(event: object, signature = 'sig-valid') {
+  return new Request('http://test.local/api/stripe/webhook', {
+    method: 'POST',
+    body: JSON.stringify(event),
+    headers: { 'stripe-signature': signature, 'content-type': 'application/json' },
+  }) as never;
+}
+
+function checkoutCompleted(id: string, sessionId: string, opts: Record<string, unknown> = {}) {
+  return {
+    id,
+    type: 'checkout.session.completed',
+    data: {
+      object: {
+        id: sessionId,
+        mode: 'subscription',
+        status: 'complete',
+        customer: 'cus_test_alice',
+        subscription: 'sub_test_alice',
+        metadata: { type: 'membership', tier: 'pro', memberId: ALICE },
+        ...opts,
+      },
+    },
+  };
+}
+
+function aliceIntent(sessionId = 'cs_test_alice', tier = 'personal') {
+  state.intents[sessionId] = {
+    stripe_session_id: sessionId, kind: 'membership', member_id: ALICE, client_id: null,
+    practitioner_id: null, tier, billing_interval: 'month', amount_cents: 1200, completed_at: null,
+  };
+}
+
+beforeEach(() => {
+  state = emptyState();
+  state.members[ALICE] = member(ALICE);
+  state.members[MALLORY] = member(MALLORY);
+  db = makeFakeDb(state);
+  jest.spyOn(console, 'log').mockImplementation(() => {});
+  jest.spyOn(console, 'warn').mockImplementation(() => {});
+  jest.spyOn(console, 'error').mockImplementation(() => {});
+});
+
+afterEach(() => jest.restoreAllMocks());
+
+describe('signature', () => {
+  it('rejects an event with an invalid signature and writes nothing', async () => {
+    aliceIntent();
+    const res = await POST(webhook(checkoutCompleted('evt_1', 'cs_test_alice'), 'sig-forged'));
+    expect(res.status).toBe(400);
+    expect(state.members[ALICE].tier).toBe('free');
+    expect(Object.keys(state.events)).toHaveLength(0);
+  });
+});
+
+describe('checkout.session.completed grants only through a server intent', () => {
+  it('valid test-mode purchase: the intent member gets the INTENT tier', async () => {
+    aliceIntent('cs_test_alice', 'personal');
+    const res = await POST(webhook(checkoutCompleted('evt_ok', 'cs_test_alice')));
+    expect(res.status).toBe(200);
+    expect(state.members[ALICE]).toMatchObject({
+      tier: 'personal', // metadata said 'pro'; the intent wins
+      stripe_customer_id: 'cus_test_alice',
+      stripe_subscription_id: 'sub_test_alice',
+      subscription_active: true,
+    });
+    expect(state.intents.cs_test_alice.completed_at).not.toBeNull();
+  });
+
+  it('metadata naming another member cannot redirect the entitlement', async () => {
+    aliceIntent();
+    await POST(webhook(checkoutCompleted('evt_redirect', 'cs_test_alice', {
+      metadata: { type: 'membership', tier: 'pro', memberId: MALLORY },
+    })));
+    expect(state.members[MALLORY].tier).toBe('free');
+    expect(state.members[ALICE].tier).toBe('personal');
+  });
+
+  it('a session with no server intent is refused (forged-metadata checkout)', async () => {
+    const res = await POST(webhook(checkoutCompleted('evt_nointent', 'cs_test_unknown', {
+      metadata: { type: 'membership', tier: 'pro', memberId: MALLORY },
+    })));
+    expect(res.status).toBe(200);
+    expect(state.members[MALLORY].tier).toBe('free');
+    expect(state.events['platform:evt_nointent'].outcome).toBe('refused');
+  });
+
+  it('does not relink a member already bound to a different Stripe customer', async () => {
+    state.members[ALICE].stripe_customer_id = 'cus_test_original';
+    aliceIntent();
+    await POST(webhook(checkoutCompleted('evt_relink', 'cs_test_alice')));
+    expect(state.members[ALICE].stripe_customer_id).toBe('cus_test_original');
+    expect(state.members[ALICE].tier).toBe('free');
+  });
+
+  it('does not attach one Stripe customer to a second member', async () => {
+    state.members[MALLORY].stripe_customer_id = 'cus_test_alice';
+    aliceIntent();
+    await POST(webhook(checkoutCompleted('evt_shared', 'cs_test_alice')));
+    expect(state.members[ALICE].tier).toBe('free');
+  });
+
+  it('refuses an incomplete session', async () => {
+    aliceIntent();
+    await POST(webhook(checkoutCompleted('evt_open', 'cs_test_alice', { status: 'open' })));
+    expect(state.members[ALICE].tier).toBe('free');
+  });
+});
+
+describe('later subscription events change only the stored owner', () => {
+  beforeEach(() => {
+    Object.assign(state.members[ALICE], {
+      tier: 'pro', stripe_customer_id: 'cus_test_alice', stripe_subscription_id: 'sub_test_alice', subscription_active: true,
+    });
+  });
+
+  it('existing member access is preserved: a genuine renewal update applies', async () => {
+    const res = await POST(webhook({
+      id: 'evt_upd', type: 'customer.subscription.updated',
+      data: { object: { id: 'sub_test_alice', customer: 'cus_test_alice', status: 'active', current_period_end: 2000000000, metadata: {} } },
+    }));
+    expect(res.status).toBe(200);
+    expect(state.members[ALICE].subscription_active).toBe(true);
+  });
+
+  it('a deletion carrying a foreign memberId in metadata cannot downgrade that member', async () => {
+    await POST(webhook({
+      id: 'evt_del_foreign', type: 'customer.subscription.deleted',
+      data: { object: { id: 'sub_test_mallory', customer: 'cus_test_mallory', status: 'canceled', metadata: { type: 'membership', memberId: ALICE } } },
+    }));
+    expect(state.members[ALICE].tier).toBe('pro');
+    expect(state.members[ALICE].subscription_active).toBe(true);
+  });
+
+  it('subscription matches but customer does not: no change', async () => {
+    await POST(webhook({
+      id: 'evt_mismatch', type: 'customer.subscription.deleted',
+      data: { object: { id: 'sub_test_alice', customer: 'cus_test_other', status: 'canceled', metadata: {} } },
+    }));
+    expect(state.members[ALICE].tier).toBe('pro');
+  });
+
+  it('invoice failure keyed by subscription alone cannot deactivate the owner', async () => {
+    await POST(webhook({
+      id: 'evt_inv', type: 'invoice.payment_failed',
+      data: { object: { id: 'in_test', subscription: 'sub_test_alice', customer: 'cus_test_other' } },
+    }));
+    expect(state.members[ALICE].subscription_active).toBe(true);
+  });
+});
+
+describe('ledger: once-only and recoverable', () => {
+  it('a duplicate delivery is processed once', async () => {
+    aliceIntent();
+    await POST(webhook(checkoutCompleted('evt_dup', 'cs_test_alice')));
+    state.members[ALICE].tier = 'free'; // if re-applied, it would flip back to personal
+    const res = await POST(webhook(checkoutCompleted('evt_dup', 'cs_test_alice')));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ duplicate: true });
+    expect(state.members[ALICE].tier).toBe('free');
+  });
+
+  it('a database failure mid-processing returns 500, leaves no half-write, and a retry succeeds', async () => {
+    aliceIntent();
+    db = makeFakeDb(state, { failOn: /^UPDATE stripe_checkout_intents SET completed_at/ });
+    const failed = await POST(webhook(checkoutCompleted('evt_retry', 'cs_test_alice')));
+    expect(failed.status).toBe(500);
+    expect(state.members[ALICE].tier).toBe('free');
+    expect(state.events['platform:evt_retry']).toBeUndefined();
+
+    db = makeFakeDb(state);
+    const retried = await POST(webhook(checkoutCompleted('evt_retry', 'cs_test_alice')));
+    expect(retried.status).toBe(200);
+    expect(state.members[ALICE].tier).toBe('personal');
+    expect(state.events['platform:evt_retry'].outcome).toBe('applied');
+  });
+});

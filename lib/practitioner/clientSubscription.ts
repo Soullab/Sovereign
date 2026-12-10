@@ -7,10 +7,14 @@
 
 import { query } from '@/lib/db/postgres';
 import { getStripe, isStripeConfigured } from '@/lib/stripe/config';
+import { recordIntentOrExpire } from '@/lib/stripe/paymentAuthority';
 import { getTierPricingByTier, type ClientTier, type BillingInterval } from './tierPricing';
 export type { ClientTier, BillingInterval };
 import { v4 as uuid } from 'uuid';
 import type Stripe from 'stripe';
+
+/** A Stripe-signed event that names a client outside the sending practitioner. Not retryable. */
+export class ClientOwnershipRefusal extends Error {}
 
 // Platform fee percentage (12%)
 const PLATFORM_FEE_PERCENT = 12;
@@ -47,6 +51,8 @@ export interface CreateSubscriptionCheckoutInput {
   successUrl: string;
   cancelUrl: string;
   clientEmail?: string;
+  /** Verified member who initiated the checkout (client or practitioner), if any. */
+  actingMemberId?: string | null;
 }
 
 export interface CheckoutSessionResult {
@@ -164,6 +170,22 @@ export async function createClientSubscriptionCheckout(
   }, {
     stripeAccount: connectId,
   });
+
+  // #1819: bind this checkout to the verified client + practitioner.
+  await recordIntentOrExpire(
+    stripe,
+    {
+      stripeSessionId: session.id,
+      kind: 'practitioner_client',
+      memberId: input.actingMemberId ?? null,
+      clientId: input.clientId,
+      practitionerId: input.practitionerId,
+      tier: input.tier,
+      billingInterval: input.billingInterval,
+      amountCents: priceCents,
+    },
+    { stripeAccount: connectId },
+  );
 
   if (!session.url) {
     throw new Error('Failed to create checkout session');
@@ -355,6 +377,16 @@ export async function handleSubscriptionCreated(
 
   if (!clientId || !tier) {
     throw new Error('Missing required metadata in subscription');
+  }
+
+  // #1819: practitionerId comes from the Stripe-signed connected account.
+  // The client named in metadata must belong to that practitioner.
+  const ownership = await query<{ id: string }>(
+    'SELECT id FROM practitioner_clients WHERE id = $1 AND practitioner_id = $2',
+    [clientId, practitionerId]
+  );
+  if (ownership.rows.length !== 1) {
+    throw new ClientOwnershipRefusal('subscription client does not belong to this practitioner');
   }
 
   // Get price from subscription
