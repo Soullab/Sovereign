@@ -499,3 +499,51 @@ body:has(.dtw) button[aria-label='Report a bug'] {
 
 /* Notes inside the reused panels size to their own words, not to a neighbouring column. */
 .dtw [class*='bg-amber-400\/'] { align-self: start; }
+
+/* ---------- The linked pages: Creative Field, Team Library, Income Model ---------- */
+
+/* Where you are among the linked pages. */
+.dtw-quiet-link[aria-current='page'] { color: var(--ink); background: var(--surface-2); }
+
+/* The Income Model's four economies keep distinct series colours, tuned to each look. */
+.dtw { --series-2: #5d6b8a; --series-3: #8f5f73; --series-4: #a47b2f; }
+.dtw[data-look='instrument'] { --series-2: #93a3c6; --series-3: #c99db1; --series-4: #d8b56f; }
+.dtw .bg-indigo-400 { background: var(--series-2); }
+.dtw .bg-fuchsia-400 { background: var(--series-3); }
+.dtw .bg-amber-400 { background: var(--series-4); }
+
+/* Remaining panel tones. */
+.dtw .bg-white\/30 { background: var(--line-strong); }
+.dtw .bg-black\/20 { background: var(--field); }
+.dtw .border-white\/20 { border-color: var(--line-strong); }
+
+/* A chosen example or plan, and the primary action: the look's one accent, solid. */
+.dtw .bg-teal-300,
+.dtw .bg-amber-300 { background: var(--accent); }
+.dtw .border-teal-300,
+.dtw .border-amber-300 { border-color: var(--accent); }
+.dtw .focus\:border-teal-300:focus,
+.dtw .focus-within\:border-teal-300:focus-within { border-color: var(--accent-line); }
+.dtw .text-\[\#0d1117\] { color: var(--check-ink); }
+/* The one confirming delete keeps danger's meaning, readable in both looks. */
+.dtw .bg-rose-400\/80 { background: var(--danger-ink); }
+
+/* No docked bar or tab bar here: the bug button returns to its own corner on phones. */
+@media (max-width: 1023px) {
+  body:has(.dtw-linked) button[aria-label='Report a bug'] {
+    bottom: calc(16px + env(safe-area-inset-bottom));
+  }
+}
+
+/* A field with its own frame (a "$" prefix beside the number): the frame carries the
+   border and ground, the number inside stays plain. */
+.dtw [class*='focus-within:'] > input:not([type='checkbox']):not([type='radio']) {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+.dtw [class*='focus-within:']:focus-within { box-shadow: 0 0 0 3px var(--accent-wash); }
+/* Numbers are typed, not spun. */
+.dtw input[type='number'] { -moz-appearance: textfield; appearance: textfield; }
+.dtw input[type='number']::-webkit-inner-spin-button,
+.dtw input[type='number']::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }

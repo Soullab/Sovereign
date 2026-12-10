@@ -10,9 +10,8 @@
  */
 
 import { useCallback, useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
-import { ArrowLeft, Map as MapIcon, Palette, RefreshCw } from 'lucide-react';
 import { adminFetch } from '@/lib/admin/adminFetch';
+import { LinkedPageFrame, LinkedPageLoading } from '@/components/admin/marketing/workspace/LinkedPageFrame';
 import type { CreativeFieldPayload, CreativeTool } from '@/lib/creative/toolRegistry';
 
 const KIND_LABEL: Record<CreativeTool['kind'], string> = { image: 'Image', video: 'Video', assembly: 'Assembly' };
@@ -39,13 +38,13 @@ function StatusPill({ tool }: { tool: CreativeTool }) {
 function ToolCard({ tool, obligationText }: { tool: CreativeTool; obligationText: CreativeFieldPayload['obligationText'] }) {
   const commercial = COMMERCIAL_LABEL[tool.license.commercialUse];
   return (
-    <article className="space-y-4 rounded-xl border border-white/10 bg-white/[0.02] p-5">
+    <article className="dtw-surface space-y-4 p-6">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <div className="font-mono text-[11px] uppercase tracking-[0.2em] text-white/40">
             {KIND_LABEL[tool.kind]} · {tool.engine === 'local' ? 'Local' : 'Paid service'} · {tool.costClass === 'free' ? 'No cost' : 'Paid'}
           </div>
-          <h3 className="mt-1 text-lg font-semibold">{tool.label}</h3>
+          <h3 className="dtw-serif mt-1 text-[22px] font-normal">{tool.label}</h3>
           <p className="text-sm text-white/60">{tool.model}</p>
         </div>
         <StatusPill tool={tool} />
@@ -99,7 +98,6 @@ function ToolCard({ tool, obligationText }: { tool: CreativeTool; obligationText
 }
 
 export default function CreativeFieldAdminPage() {
-  const router = useRouter();
   const [payload, setPayload] = useState<CreativeFieldPayload | null>(null);
   const [phase, setPhase] = useState<'loading' | 'ready' | 'error'>('loading');
   const [error, setError] = useState('');
@@ -128,55 +126,15 @@ export default function CreativeFieldAdminPage() {
   }, [load]);
 
   return (
-    <main className="min-h-screen bg-[#0d1117] text-white">
-      <header className="sticky top-0 z-20 border-b border-white/10 bg-[#0d1117]/90 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-6 py-4">
-          <div className="flex items-center gap-4">
-            <button
-              type="button"
-              aria-label="Back to admin"
-              onClick={() => router.push('/admin')}
-              className="rounded-lg p-2 text-white/50 transition hover:bg-white/5 hover:text-white"
-            >
-              <ArrowLeft className="h-5 w-5" />
-            </button>
-            <div>
-              <div className="flex items-center gap-2">
-                <Palette className="h-5 w-5 text-teal-300" />
-                <h1 className="text-lg font-semibold tracking-tight">Creative Field</h1>
-              </div>
-              <p className="mt-0.5 text-xs text-white/40">Internal team · stage 1 · read-only</p>
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => router.push('/admin/marketing-roadmap')}
-              className="flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-xs text-white/60 transition hover:bg-white/5 hover:text-white"
-            >
-              <MapIcon className="h-3.5 w-3.5" />
-              Marketing Roadmap
-            </button>
-            <button
-              type="button"
-              onClick={() => void load()}
-              className="flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-xs text-white/60 transition hover:bg-white/5 hover:text-white"
-            >
-              <RefreshCw className="h-3.5 w-3.5" />
-              Refresh
-            </button>
-          </div>
-        </div>
-      </header>
-
-      <div className="mx-auto max-w-6xl space-y-10 px-6 py-10">
-        {phase === 'loading' && !payload && <p className="text-sm text-white/45">Opening the Creative Field…</p>}
+    <LinkedPageFrame current="creative-field" kicker="Internal team · stage 1 · read-only" title="Creative Field" onRefresh={() => void load()}>
+      <div className="space-y-10">
+        {phase === 'loading' && !payload && <LinkedPageLoading text="Opening the Creative Field" />}
         {phase === 'error' && <p className="rounded-xl border border-rose-400/30 bg-rose-400/10 p-4 text-sm text-rose-200">{error}</p>}
 
         {payload && (
           <>
             <div className="space-y-4">
-              <h2 className="text-3xl font-semibold tracking-tight">The tools in one place</h2>
+              <h2 className="dtw-serif text-[30px] font-light leading-tight sm:text-[34px]">The tools in one place</h2>
               <p className="max-w-3xl text-white/65">
                 Image, video and assembly tools from the local creative stack, with what each license allows and what its output must carry.
               </p>
@@ -205,6 +163,6 @@ export default function CreativeFieldAdminPage() {
           </>
         )}
       </div>
-    </main>
+    </LinkedPageFrame>
   );
 }

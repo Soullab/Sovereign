@@ -244,6 +244,86 @@ export function WorkspaceTabBar({ area, onArea }: Pick<ChromeProps, 'area' | 'on
   );
 }
 
+/** The pages the workspace links to, which wear the same light. */
+export type LinkedPageId = 'creative-field' | 'team-library' | 'income-model';
+
+const LINKED: ReadonlyArray<{ id: LinkedPageId; label: string; Icon: LucideIcon }> = [
+  { id: 'creative-field', label: 'Creative Field', Icon: Palette },
+  { id: 'team-library', label: 'Team Library', Icon: BookOpen },
+  { id: 'income-model', label: 'Income Model', Icon: Calculator },
+];
+
+const WORKSPACE_HREF = '/admin/marketing-roadmap';
+
+type LinkedChromeProps = Pick<ChromeProps, 'light' | 'preference' | 'onPreference'> & {
+  current: LinkedPageId;
+  onRefresh?: () => void;
+};
+
+/** Desktop rail for a linked page: the way back to the workspace, its areas, and the same light. */
+export function LinkedRail({ current, light, preference, onPreference, onRefresh }: LinkedChromeProps) {
+  return (
+    <aside className="dtw-rail sticky top-0 hidden h-screen w-[248px] flex-none flex-col border-r px-4 pb-5 pt-7 lg:flex">
+      <div className="px-2"><Mark /></div>
+      <Link href={WORKSPACE_HREF} className="dtw-nav-item dtw-serif mt-10">
+        <ArrowLeft aria-hidden className="h-[18px] w-[18px]" strokeWidth={1.4} />
+        The workspace
+      </Link>
+      <nav aria-label="Workspace areas" className="mt-2 flex flex-col gap-0.5 pl-3">
+        {AREAS.map(({ id, label, Icon }) => (
+          <Link key={id} href={`${WORKSPACE_HREF}#${id}`} className="dtw-quiet-link">
+            <Icon aria-hidden className="h-4 w-4" strokeWidth={1.5} />
+            {label}
+          </Link>
+        ))}
+      </nav>
+      <div className="mt-auto flex flex-col gap-0.5">
+        <div className="dtw-label px-3.5 pb-1">Also here</div>
+        {LINKED.map(({ id, label, Icon }) => (
+          <Link
+            key={id}
+            href={`/admin/${id}`}
+            aria-current={current === id ? 'page' : undefined}
+            className="dtw-quiet-link"
+          >
+            <Icon aria-hidden className="h-4 w-4" strokeWidth={1.5} />
+            {label}
+          </Link>
+        ))}
+        {onRefresh && (
+          <button type="button" onClick={onRefresh} className="dtw-quiet-link"><RefreshCw aria-hidden className="h-4 w-4" strokeWidth={1.5} />Refresh</button>
+        )}
+        <Link href="/admin" className="dtw-quiet-link"><ArrowLeft aria-hidden className="h-4 w-4" strokeWidth={1.5} />Back to admin</Link>
+        <div className="mt-3 px-1">
+          <LightControl light={light} preference={preference} onChange={onPreference} />
+        </div>
+      </div>
+    </aside>
+  );
+}
+
+/** Phone top bar for a linked page: back to the workspace, the mark, the light, and Refresh. */
+export function LinkedPhoneBar({ light, preference, onPreference, onRefresh }: Omit<LinkedChromeProps, 'current'>) {
+  return (
+    <header className="dtw-rail sticky top-0 z-30 flex items-center justify-between gap-2 border-b px-3 py-2.5 lg:hidden">
+      <div className="flex items-center gap-1.5">
+        <Link href={WORKSPACE_HREF} aria-label="Back to the workspace" className="dtw-quiet-link" style={{ padding: '0 8px' }}>
+          <ArrowLeft aria-hidden className="h-5 w-5" strokeWidth={1.5} />
+        </Link>
+        <Mark />
+      </div>
+      <div className="flex items-center gap-1">
+        {onRefresh && (
+          <button type="button" onClick={onRefresh} aria-label="Refresh" className="dtw-quiet-link" style={{ padding: '0 10px' }}>
+            <RefreshCw aria-hidden className="h-[18px] w-[18px]" strokeWidth={1.5} />
+          </button>
+        )}
+        <LightControl light={light} preference={preference} onChange={onPreference} align="right" placement="below" />
+      </div>
+    </header>
+  );
+}
+
 /** The way through to MAIA: opens the existing MAIA surface, nothing new. */
 export function TalkWithMaia({ className = '', compact = false }: { className?: string; compact?: boolean }) {
   return (

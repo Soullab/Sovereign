@@ -9,8 +9,9 @@
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, Calculator, Map as MapIcon, RefreshCw, Save, Trash2 } from 'lucide-react';
+import { Save, Trash2 } from 'lucide-react';
 import { adminFetch } from '@/lib/admin/adminFetch';
+import { LinkedPageFrame, LinkedPageLoading } from '@/components/admin/marketing/workspace/LinkedPageFrame';
 import {
   computeIncome,
   forTeamArithmetic,
@@ -273,53 +274,15 @@ export default function IncomeModelAdminPage() {
   const goalSet = founderView && inputs?.goal !== undefined && inputs.goal > 0;
   const streamMax = Math.max(1, ...streams.map((s) => s.value));
 
-  return (
-    <main className="min-h-screen bg-[#0d1117] text-white">
-      <header className="sticky top-0 z-20 border-b border-white/10 bg-[#0d1117]/90 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-6 py-4">
-          <div className="flex items-center gap-4">
-            <button
-              type="button"
-              aria-label="Back to admin"
-              onClick={() => router.push('/admin')}
-              className="rounded-lg p-2 text-white/50 transition hover:bg-white/5 hover:text-white"
-            >
-              <ArrowLeft className="h-5 w-5" />
-            </button>
-            <div>
-              <div className="flex items-center gap-2">
-                <Calculator className="h-5 w-5 text-teal-300" />
-                <h1 className="text-lg font-semibold tracking-tight">Income Model</h1>
-              </div>
-              <p className="mt-0.5 text-xs text-white/40">Planning aid · not a forecast or a price decision</p>
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => router.push('/admin/marketing-roadmap')}
-              className="flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-xs text-white/60 transition hover:bg-white/5 hover:text-white"
-            >
-              <MapIcon className="h-3.5 w-3.5" />
-              Marketing Roadmap
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setPhase('loading');
-                void load();
-              }}
-              className="flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-xs text-white/60 transition hover:bg-white/5 hover:text-white"
-            >
-              <RefreshCw className="h-3.5 w-3.5" />
-              Refresh
-            </button>
-          </div>
-        </div>
-      </header>
+  const refresh = () => {
+    setPhase('loading');
+    void load();
+  };
 
-      <div className="mx-auto max-w-6xl space-y-10 px-6 py-10">
-        {phase === 'loading' && !payload && <p className="text-sm text-white/45">Opening the model…</p>}
+  return (
+    <LinkedPageFrame current="income-model" kicker="Planning aid · not a forecast or a price decision" title="Income Model" onRefresh={refresh}>
+      <div className="space-y-10">
+        {phase === 'loading' && !payload && <LinkedPageLoading text="Opening the model" />}
         {phase === 'error' && <p className="rounded-xl border border-rose-400/30 bg-rose-400/10 p-4 text-sm text-rose-200">{error}</p>}
 
         {payload && inputs && result && (
@@ -375,7 +338,7 @@ export default function IncomeModelAdminPage() {
             </section>
 
             <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
-              <section aria-label="Assumptions" className="space-y-6 rounded-xl border border-white/10 bg-white/[0.02] p-5">
+              <section aria-label="Assumptions" className="space-y-6 dtw-surface p-5">
                 {GROUPS.filter((g) => founderView || !g.founderOnly).map((g) => (
                   <fieldset key={g.title} className="space-y-3">
                     <legend className="flex items-center gap-2 text-sm font-semibold">
@@ -415,7 +378,7 @@ export default function IncomeModelAdminPage() {
               </section>
 
               <section aria-label="Results" className="space-y-6">
-                <div className="space-y-3 rounded-xl border border-white/10 bg-white/[0.02] p-5">
+                <div className="space-y-3 dtw-surface p-5">
                   {founderView ? (
                     <>
                       <div className="text-xs text-white/50">Left for you each month, after costs and fees</div>
@@ -487,15 +450,15 @@ export default function IncomeModelAdminPage() {
                         }]
                       : []),
                   ].map((x) => (
-                    <div key={x.t} className="rounded-xl border border-white/10 bg-white/[0.02] p-4">
+                    <div key={x.t} className="dtw-surface p-4">
                       <div className="text-xl font-semibold tabular-nums">{x.v}</div>
                       <p className="mt-1 text-xs text-white/50">{x.t}</p>
                     </div>
                   ))}
                 </div>
 
-                <div className="space-y-3 rounded-xl border border-white/10 bg-white/[0.02] p-5">
-                  <h2 className="text-sm font-semibold">Save this plan</h2>
+                <div className="space-y-3 dtw-surface p-5">
+                  <h2 className="dtw-serif text-[22px] font-normal">Save this plan</h2>
                   {!payload.canEdit && (
                     <p className="text-xs text-white/50">Sign in with your own admin account to save. The shared password can view only.</p>
                   )}
@@ -575,7 +538,7 @@ export default function IncomeModelAdminPage() {
 
             <section className="space-y-4">
               <div className="space-y-1">
-                <h2 className="text-xl font-semibold tracking-tight">Actuals</h2>
+                <h2 className="dtw-serif text-[28px] font-light leading-tight">Actuals</h2>
                 <p className="max-w-3xl text-sm text-white/55">
                   What production shows right now, as totals only: no member names, ids or conversations. Where a figure
                   matches a lever, you can pull it into the model.
@@ -586,7 +549,7 @@ export default function IncomeModelAdminPage() {
               {payload.actuals && (
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                   {payload.actuals.items.map((a) => (
-                    <div key={a.key} className="flex flex-col gap-1.5 rounded-xl border border-white/10 bg-white/[0.02] p-4">
+                    <div key={a.key} className="flex flex-col gap-1.5 dtw-surface p-4">
                       <div className="text-xs text-white/55">{a.label}</div>
                       {a.status === 'measured' ? (
                         <div className="text-2xl font-semibold tabular-nums">{a.value?.toLocaleString('en-US')}</div>
@@ -615,7 +578,7 @@ export default function IncomeModelAdminPage() {
             {scenarios.length > 0 && (
               <section className="space-y-4">
                 <div className="space-y-1">
-                  <h2 className="text-xl font-semibold tracking-tight">Compare saved scenarios</h2>
+                  <h2 className="dtw-serif text-[28px] font-light leading-tight">Compare saved scenarios</h2>
                   <p className="max-w-3xl text-sm text-white/55">Each plan worked through the same arithmetic.</p>
                 </div>
                 <div className="overflow-x-auto rounded-xl border border-white/10">
@@ -678,6 +641,6 @@ export default function IncomeModelAdminPage() {
           </>
         )}
       </div>
-    </main>
+    </LinkedPageFrame>
   );
 }

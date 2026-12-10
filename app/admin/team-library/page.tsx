@@ -9,9 +9,8 @@
  */
 
 import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
-import { ArrowLeft, BookOpen, Map as MapIcon, RefreshCw } from 'lucide-react';
 import { adminFetch } from '@/lib/admin/adminFetch';
+import { LinkedPageFrame, LinkedPageLoading } from '@/components/admin/marketing/workspace/LinkedPageFrame';
 
 type AuthorityState = 'foundational' | 'current' | 'working' | 'exploratory' | 'historical' | 'superseded';
 
@@ -71,7 +70,7 @@ function Reader({ id, onClose, titleOf }: { id: string; onClose: () => void; tit
   }, [id]);
 
   return (
-    <article className="space-y-6 rounded-xl border border-white/10 bg-white/[0.02] p-6">
+    <article className="dtw-surface space-y-6 p-6 sm:p-8">
       <button type="button" onClick={onClose} className="text-xs text-white/50 hover:text-white">
         ← All sources
       </button>
@@ -81,7 +80,7 @@ function Reader({ id, onClose, titleOf }: { id: string; onClose: () => void; tit
         <>
           <header className="space-y-2">
             <div className="flex flex-wrap items-center gap-3">
-              <h2 className="text-2xl font-semibold tracking-tight">{state.source.title}</h2>
+              <h2 className="dtw-serif text-[30px] font-light leading-tight">{state.source.title}</h2>
               <AuthorityPill state={state.source.authority_state} />
             </div>
             <p className="text-sm text-white/50">{AUTHORITY[state.source.authority_state].note}</p>
@@ -125,7 +124,6 @@ async function fetchSources(): Promise<{ sources: Source[] } | { error: string }
 }
 
 export default function TeamLibraryPage() {
-  const router = useRouter();
   const [sources, setSources] = useState<Source[] | null>(null);
   const [phase, setPhase] = useState<'loading' | 'ready' | 'error'>('loading');
   const [error, setError] = useState('');
@@ -154,54 +152,16 @@ export default function TeamLibraryPage() {
     (g) => g.items.length > 0,
   );
 
-  return (
-    <main className="min-h-screen bg-[#0d1117] text-white">
-      <header className="sticky top-0 z-20 border-b border-white/10 bg-[#0d1117]/90 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-6 py-4">
-          <div className="flex items-center gap-4">
-            <button
-              type="button"
-              aria-label="Back to the marketing roadmap"
-              onClick={() => router.push('/admin/marketing-roadmap')}
-              className="rounded-lg p-2 text-white/50 transition hover:bg-white/5 hover:text-white"
-            >
-              <ArrowLeft className="h-5 w-5" />
-            </button>
-            <div>
-              <div className="flex items-center gap-2">
-                <BookOpen className="h-5 w-5 text-teal-300" />
-                <h1 className="text-lg font-semibold tracking-tight">Team Library</h1>
-              </div>
-              <p className="mt-0.5 text-xs text-white/40">For reading · the founder adds and decides</p>
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => router.push('/admin/marketing-roadmap')}
-              className="flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-xs text-white/60 transition hover:bg-white/5 hover:text-white"
-            >
-              <MapIcon className="h-3.5 w-3.5" />
-              Marketing Roadmap
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setPhase('loading');
-                setError('');
-                setReload((n) => n + 1);
-              }}
-              className="flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-xs text-white/60 transition hover:bg-white/5 hover:text-white"
-            >
-              <RefreshCw className="h-3.5 w-3.5" />
-              Refresh
-            </button>
-          </div>
-        </div>
-      </header>
+  const refresh = () => {
+    setPhase('loading');
+    setError('');
+    setReload((n) => n + 1);
+  };
 
-      <div className="mx-auto max-w-6xl space-y-8 px-6 py-10">
-        {phase === 'loading' && !sources && <p className="text-sm text-white/45">Opening the Library…</p>}
+  return (
+    <LinkedPageFrame current="team-library" kicker="For reading · the founder adds and decides" title="Team Library" onRefresh={refresh}>
+      <div className="space-y-8">
+        {phase === 'loading' && !sources && <LinkedPageLoading text="Opening the Library" />}
         {phase === 'error' && <p className="rounded-xl border border-rose-400/30 bg-rose-400/10 p-4 text-sm text-rose-200">{error}</p>}
 
         {sources && open && <Reader id={open} onClose={() => setOpen(null)} titleOf={titleOf} />}
@@ -209,7 +169,7 @@ export default function TeamLibraryPage() {
         {sources && !open && (
           <>
             <div className="space-y-3">
-              <h2 className="text-3xl font-semibold tracking-tight">What Soullab has written down</h2>
+              <h2 className="dtw-serif text-[30px] font-light leading-tight sm:text-[34px]">What Soullab has written down</h2>
               <p className="max-w-3xl text-white/65">
                 Each source carries its standing: what the founder has decided is foundational or current, and what is working,
                 exploratory or historical. Read freely. Opening a source is noted under your name, so we know what is being used.
@@ -219,7 +179,7 @@ export default function TeamLibraryPage() {
             {grouped.map((g) => (
               <section key={g.state} className="space-y-3" aria-label={AUTHORITY[g.state].label}>
                 <h3 className="font-mono text-[11px] uppercase tracking-[0.2em] text-white/40">{AUTHORITY[g.state].label}</h3>
-                <ul className="divide-y divide-white/5 rounded-xl border border-white/10">
+                <ul className="dtw-surface divide-y divide-white/5 overflow-hidden">
                   {g.items.map((s) => (
                     <li key={s.id}>
                       <button
@@ -241,6 +201,6 @@ export default function TeamLibraryPage() {
           </>
         )}
       </div>
-    </main>
+    </LinkedPageFrame>
   );
 }
