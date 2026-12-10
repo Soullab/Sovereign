@@ -12,17 +12,37 @@
  * Earlier versions kept these notes in this browser's localStorage. Those notes are
  * never uploaded automatically: the page offers a one-time import the person reviews
  * and confirms, and never deletes the browser copy.
+ *
+ * Layout (#2422 workspace design, step 1): five areas on this one page (Today, Create,
+ * Roadmap, Team, Insights), switched in place so nothing typed is lost between them.
+ * Two looks follow the local clock (Dune by day, Noir at dusk and night), and
+ * a person may pin either; see lib/marketing/workspaceLight.ts. The panels, routes,
+ * permissions and data paths are the ones this page already used.
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useRouter } from 'next/navigation';
-import { ArrowLeft, BookOpen, Calculator, ClipboardCopy, Map as MapIcon, Palette, RefreshCw } from 'lucide-react';
+import Link from 'next/link';
+import { Inter, Newsreader } from 'next/font/google';
+import { ArrowUpRight, ChevronRight, ClipboardCopy } from 'lucide-react';
 import { adminFetch } from '@/lib/admin/adminFetch';
 import type { PlanningStatus, StrategicRoadmap } from '@/lib/marketing/strategicRoadmap2027';
 import WritersGrowthPanel from '@/components/admin/marketing/WritersGrowthPanel';
 import TeamRolesPanel from '@/components/admin/marketing/TeamRolesPanel';
 import DraftsPanel from '@/components/admin/marketing/DraftsPanel';
 import OrientationPanel from '@/components/admin/marketing/OrientationPanel';
+import { useWorkspaceLight } from '@/components/admin/marketing/workspace/useWorkspaceLight';
+import {
+  TalkWithMaia,
+  WorkspacePhoneBar,
+  WorkspaceRail,
+  WorkspaceTabBar,
+  isAreaId,
+  type AreaId,
+} from '@/components/admin/marketing/workspace/WorkspaceChrome';
+import './workspace.css';
+
+const serif = Newsreader({ subsets: ['latin'], style: ['normal', 'italic'], variable: '--font-dtw-serif', display: 'swap' });
+const sans = Inter({ subsets: ['latin'], variable: '--font-dtw-sans', display: 'swap' });
 
 type Entry = { version: string; changedAt: string; changedByRole: string | null };
 type TaskEntry = Entry & { done: boolean };
@@ -123,41 +143,64 @@ async function copyText(text: string): Promise<boolean> {
   }
 }
 
-function Section({ num, title, note, children }: { num?: string; title: string; note?: string; children: React.ReactNode }) {
+const CREATIVE_FLOW = [
+  { name: 'Discover', line: 'Gather what we know', where: 'Ask about this work, the Team Library, our voice' },
+  { name: 'Compose', line: 'Write the draft', where: 'Every version is kept' },
+  { name: 'Experience', line: 'See it take form', where: 'The Creative Field tools' },
+  { name: 'Refine', line: 'Review as a team', where: 'Comments and approval; the founder authorizes publication' },
+] as const;
+
+/** One area of the workspace. Every area stays mounted, so unsaved typing survives a switch. */
+function AreaPanel({ id, current, children }: { id: AreaId; current: AreaId; children: React.ReactNode }) {
   return (
-    <section className="space-y-4">
-      <div className="space-y-1">
-        {num && <div className="font-mono text-xs text-teal-300">{num}</div>}
-        <h2 className="text-xl font-semibold tracking-tight">{title}</h2>
-        {note && <p className="max-w-3xl text-sm text-white/55">{note}</p>}
-      </div>
+    <section id={`area-${id}`} aria-labelledby={`area-${id}-title`} hidden={id !== current}>
       {children}
     </section>
   );
 }
 
-function PhaseBand({ label, title, note }: { label: string; title: string; note?: string }) {
+function AreaHead({ area, kicker, title, line, intro }: { area: AreaId; kicker: string; title: string; line?: string; intro?: string }) {
   return (
-    <div className="space-y-1 border-t border-white/10 pt-8">
-      <div className="font-mono text-xs uppercase tracking-widest text-amber-300/80">{label}</div>
-      <h2 className="text-2xl font-semibold tracking-tight">{title}</h2>
-      {note && <p className="max-w-3xl text-sm text-white/55">{note}</p>}
-    </div>
+    <header className="mb-12 max-w-3xl lg:mb-16">
+      <div className="flex items-center gap-4">
+        <span className="dtw-kicker">{kicker}</span>
+        <span aria-hidden className="h-px w-28" style={{ background: 'linear-gradient(90deg, var(--accent-line), transparent)' }} />
+      </div>
+      <h1 id={`area-${area}-title`} className="dtw-serif dtw-balance mt-4 text-[40px] font-light leading-[1.04] tracking-[-0.01em] sm:text-[52px] lg:text-[60px]">
+        {title}
+      </h1>
+      {line && <p className="dtw-serif dtw-muted mt-3 text-[24px] font-light italic leading-snug sm:text-[28px]">{line}</p>}
+      {intro && <p className="dtw-muted mt-5 text-[17px] leading-relaxed">{intro}</p>}
+    </header>
+  );
+}
+
+/** A part of the strategy, closed until someone opens it. */
+function Disclosure({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
+  return (
+    <details className="dtw-line border-b">
+      <summary className="flex min-h-[56px] flex-wrap items-baseline gap-x-5 gap-y-1 py-4">
+        <ChevronRight aria-hidden className="dtw-disclosure-mark dtw-accent h-4 w-4 self-center" />
+        <span className="dtw-serif text-[20px]">{title}</span>
+        {hint && <span className="dtw-soft text-[14px]">{hint}</span>}
+      </summary>
+      <div className="pb-8 pl-9 pt-2">{children}</div>
+    </details>
   );
 }
 
 function Table({ head, rows }: { head: string[]; rows: React.ReactNode[][] }) {
   return (
-    <div className="overflow-x-auto rounded-xl border border-white/10">
-      <table className="w-full text-left text-sm">
-        <thead className="bg-white/[0.04] font-mono text-[11px] uppercase tracking-wider text-white/45">
-          <tr>{head.map((h) => <th key={h} className="px-4 py-2.5 font-medium">{h}</th>)}</tr>
+    <div className="dtw-line overflow-x-auto rounded-xl border">
+      <table className="w-full text-left text-[15px]">
+        <thead className="dtw-label">
+          <tr>{head.map((h) => <th key={h} className="px-4 py-3 font-medium">{h}</th>)}</tr>
         </thead>
         <tbody>
           {rows.map((r, i) => (
-            <tr key={i} className="border-t border-white/10 align-top">
+            <tr key={i} className="dtw-line border-t align-top">
               {r.map((c, j) => (
-                <td key={j} className={`px-4 py-2.5 ${j === 0 ? 'font-medium text-white' : 'text-white/70'}`}>{c}</td>
+                <td key={j} className={`px-4 py-3 ${j === 0 ? 'dtw-ink font-medium' : 'dtw-muted'}`}>{c}</td>
               ))}
             </tr>
           ))}
@@ -168,7 +211,27 @@ function Table({ head, rows }: { head: string[]; rows: React.ReactNode[][] }) {
 }
 
 export default function MarketingRoadmapAdminPage() {
-  const router = useRouter();
+  const { light, preference, setPreference, ready } = useWorkspaceLight();
+  const [area, setAreaState] = useState<AreaId>('today');
+  const [firstName, setFirstName] = useState('');
+
+  // A personal greeting from the session's own display name only.
+  useEffect(() => {
+    try {
+      const first = (window.localStorage.getItem('explorerName') ?? '').trim().split(/\s+/)[0] ?? '';
+      setFirstName(first === 'Friend' ? '' : first);
+    } catch {
+      /* storage unavailable: greet without a name */
+    }
+  }, []);
+
+  // The greeting keeps the same clock as the light: it changes when the light does.
+  const greeting = useMemo(() => {
+    if (!ready) return '';
+    const h = new Date().getHours();
+    const part = h >= 5 && h < 12 ? 'Good morning' : h >= 12 && h < 18 ? 'Good afternoon' : 'Good evening';
+    return firstName ? `${part}, ${firstName}` : part;
+  }, [ready, light, firstName]);
   const [payload, setPayload] = useState<Payload | null>(null);
   const [phase, setPhase] = useState<'loading' | 'ready' | 'error'>('loading');
   const [error, setError] = useState('');
@@ -210,6 +273,24 @@ export default function MarketingRoadmapAdminPage() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  // The area lives in the address's #fragment only: same route, and a refresh or a
+  // shared link opens the same area.
+  useEffect(() => {
+    const fromHash = () => {
+      const h = window.location.hash.slice(1);
+      if (isAreaId(h)) setAreaState(h);
+    };
+    fromHash();
+    window.addEventListener('hashchange', fromHash);
+    return () => window.removeEventListener('hashchange', fromHash);
+  }, []);
+
+  const goArea = (next: AreaId) => {
+    setAreaState(next);
+    window.history.replaceState(null, '', `#${next}`);
+    window.scrollTo({ top: 0 });
+  };
 
   const rm = payload?.roadmap;
   const canEdit = !!payload?.canEdit && !!payload?.state;
@@ -333,384 +414,477 @@ export default function MarketingRoadmapAdminPage() {
 
   const current = rm?.plan.find((m) => m.id === month);
 
+  const nextWeek = useMemo(() => {
+    if (!rm) return null;
+    for (const m of rm.plan) {
+      for (let wi = 0; wi < m.weeks.length; wi += 1) {
+        const w = m.weeks[wi];
+        if (w.tasks.some((t) => !shared.tasks[t.id]?.done)) return { month: m, week: w, n: wi + 1 };
+      }
+    }
+    return null;
+  }, [rm, shared]);
+
+  const statusLabel = (v: string) => STATUS_OPTIONS.find((o) => o.value === v)?.label ?? v;
+
   return (
-    <main className="min-h-screen bg-[#0d1117] text-white">
-      <header className="sticky top-0 z-20 border-b border-white/10 bg-[#0d1117]/90 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-6 py-4">
-          <div className="flex items-center gap-4">
-            <button
-              type="button"
-              aria-label="Back to admin"
-              onClick={() => router.push('/admin')}
-              className="rounded-lg p-2 text-white/50 transition hover:bg-white/5 hover:text-white"
-            >
-              <ArrowLeft className="h-5 w-5" />
-            </button>
-            <div>
-              <div className="flex items-center gap-2">
-                <MapIcon className="h-5 w-5 text-teal-300" />
-                <h1 className="text-lg font-semibold tracking-tight">Marketing Roadmap</h1>
+    <div
+      className={`dtw ${serif.variable} ${sans.variable}`}
+      data-look={light.look}
+      data-phase={light.phase}
+      data-ready={ready ? 'true' : 'false'}
+    >
+      <div className="flex">
+        <WorkspaceRail
+          area={area}
+          onArea={goArea}
+          light={light}
+          preference={preference}
+          onPreference={setPreference}
+          onRefresh={() => void load()}
+        />
+
+        <div className="min-w-0 flex-1">
+          <WorkspacePhoneBar light={light} preference={preference} onPreference={setPreference} />
+
+          <main className="relative mx-auto max-w-[1180px] px-5 pb-40 pt-10 sm:px-8 lg:px-16 lg:pb-40 lg:pt-16">
+
+            {phase === 'loading' && !payload && (
+              <div role="status" className="relative flex min-h-[60vh] flex-col items-center justify-center gap-5 text-center">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src="/holoflower-studio-transparent.png" alt="" width={56} height={56} className="dtw-breathe h-14 w-14" />
+                <p className="dtw-serif dtw-muted text-[22px] font-light">Opening the workspace</p>
               </div>
-              <p className="mt-0.5 text-xs text-white/40">December 2026 – November 2027 · proposal for review</p>
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => router.push('/admin/income-model')}
-              className="flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-xs text-white/60 transition hover:bg-white/5 hover:text-white"
-            >
-              <Calculator className="h-3.5 w-3.5" />
-              Income Model
-            </button>
-            <button
-              type="button"
-              onClick={() => router.push('/admin/creative-field')}
-              className="flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-xs text-white/60 transition hover:bg-white/5 hover:text-white"
-            >
-              <Palette className="h-3.5 w-3.5" />
-              Creative Field
-            </button>
-            <button
-              type="button"
-              onClick={() => router.push('/admin/team-library')}
-              className="flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-xs text-white/60 transition hover:bg-white/5 hover:text-white"
-            >
-              <BookOpen className="h-3.5 w-3.5" />
-              Team Library
-            </button>
-            <button
-              type="button"
-              onClick={() => void load()}
-              className="flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-xs text-white/60 transition hover:bg-white/5 hover:text-white"
-            >
-              <RefreshCw className="h-3.5 w-3.5" />
-              Refresh
-            </button>
-          </div>
-        </div>
-      </header>
-
-      <div className="mx-auto max-w-6xl space-y-12 px-6 py-10">
-        {phase === 'loading' && !payload && <p className="text-sm text-white/45">Opening the roadmap…</p>}
-        {phase === 'error' && <p className="rounded-xl border border-rose-400/30 bg-rose-400/10 p-4 text-sm text-rose-200">{error}</p>}
-
-        {payload && rm && (
-          <>
-            <div className="space-y-4">
-              <div className="font-mono text-xs tracking-[0.5em] text-teal-300">S O U L L A B</div>
-              <h2 className="text-3xl font-semibold tracking-tight">{rm.title}</h2>
-              <p className="max-w-3xl text-white/65">{rm.strategy}</p>
-              <p className="text-sm text-white/50">{rm.owner} · {rm.period} · <i>{rm.tagline}</i></p>
-              <div className="rounded-xl border border-amber-400/30 bg-amber-400/10 p-4 text-sm text-amber-100">
-                <div className="mb-1 font-semibold text-amber-300">Proposal for review, not ratified</div>
-                {payload.standing.notice}
+            )}
+            {phase === 'error' && (
+              <div role="alert" className="relative mx-auto mt-[12vh] max-w-xl text-center">
+                <p className="dtw-serif text-[30px] font-light leading-tight">The workspace didn&apos;t open just now.</p>
+                <p className="dtw-muted mt-4 text-[16px]">{error}</p>
+                <button type="button" onClick={() => void load()} className="dtw-button mt-8">Try again</button>
               </div>
-              {payload.stateError && (
-                <p className="rounded-xl border border-rose-400/30 bg-rose-400/10 p-4 text-sm text-rose-200">
-                  {payload.stateError} Checkmarks and statuses below are not showing shared progress, and changes are switched off until it loads. Try Refresh.
-                </p>
-              )}
-              {legacy.length > 0 && (
-                <div className="space-y-3 rounded-xl border border-teal-400/30 bg-teal-400/10 p-4 text-sm text-teal-50">
-                  <div className="font-semibold text-teal-200">This browser has {legacy.length} planning note{legacy.length === 1 ? '' : 's'} from before progress was shared</div>
-                  <p className="text-teal-50/80">They differ from the shared board. Importing saves them under your name, as if you made each change now. Nothing is imported unless you choose to, and this browser&apos;s copy is left in place.</p>
-                  <ul className="max-h-48 space-y-1 overflow-y-auto font-mono text-xs text-teal-50/80">
-                    {legacy.map((c) => <li key={`${c.kind}:${c.id}`}>{legacyLabel(c)}</li>)}
-                  </ul>
-                  <div className="flex flex-wrap gap-2">
-                    <button type="button" disabled={importing} onClick={() => void importLegacy()} className="rounded-lg bg-teal-400/20 px-3 py-2 text-xs font-medium text-teal-50 hover:bg-teal-400/30 disabled:opacity-50">
-                      {importing ? 'Importing…' : `Import ${legacy.length} to the shared board`}
-                    </button>
-                    <button type="button" disabled={importing} onClick={keepLegacyLocal} className="rounded-lg border border-white/15 px-3 py-2 text-xs text-white/70 hover:bg-white/5 disabled:opacity-50">
-                      Don&apos;t import
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
+            )}
 
-            <Section
-              num="Start here"
-              title="Finding your way"
-              note="Where we are, what is offered to you, and how to get an answer. Nothing here is urgent, and nothing you type is published."
-            >
-              <OrientationPanel />
-            </Section>
-
-            <Section
-              num="Team"
-              title="Our roles this season"
-              note="Each of us writes our own role, in our own words. Everyone here sees every answer, so we can shape our work together."
-            >
-              <TeamRolesPanel />
-            </Section>
-
-            <Section
-              num="Creative"
-              title="Drafts"
-              note="Concepts, essays, stories, newsletters and campaign assets, written and revised together. Approval ends creative review; only the founder authorizes publication, and nothing here sends or posts."
-            >
-              <DraftsPanel tasks={rm.plan.flatMap((m) => m.weeks.flatMap((w) => w.tasks))} />
-            </Section>
-
-            <Section
-              num="Writer's Studio"
-              title="Growth control"
-              note="Targets and observed counts for the first paid offering, shared and attributed. Planning figures only: costs, pay, debt and cash are not shown here."
-            >
-              <WritersGrowthPanel />
-            </Section>
-
-            <Section num="§1" title="The twelve-month roadmap" note="Proposed planning windows. Campaign activation depends on verified product readiness, approved offerings and release authorization.">
-              <Table head={['Phase', 'Period', 'Strategic objective']} rows={rm.phases.map((p) => [`${p.id} · ${p.name}`, p.period, p.objective])} />
-            </Section>
-
-            <Section num="§2" title="Six parallel workstreams">
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {rm.workstreams.map((w) => (
-                  <div key={w.n} className="flex flex-col gap-2 rounded-xl border border-white/10 bg-white/[0.02] p-4">
-                    <span className="font-mono text-xs text-teal-300">{w.n}</span>
-                    <h3 className="font-semibold">{w.name}</h3>
-                    <p className="text-sm text-white/55">{w.scope}</p>
-                    <span className="mt-auto font-mono text-xs text-amber-300/80">{w.owners}</span>
-                  </div>
-                ))}
-              </div>
-            </Section>
-
-            <PhaseBand label="Phase I · December 2026 – February 2027" title="Establish the foundation" />
-
-            <Section num="§3" title="Heather's 90-day working plan">
-              <div className="space-y-4 rounded-xl border border-white/10 bg-white/[0.02] p-4">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div role="tablist" aria-label="Month" className="flex gap-1 rounded-lg bg-white/5 p-1">
-                    {rm.plan.map((m) => (
-                      <button
-                        key={m.id}
-                        role="tab"
-                        aria-selected={month === m.id}
-                        onClick={() => setMonth(m.id)}
-                        className={`rounded-md px-3 py-1.5 text-sm font-medium ${month === m.id ? 'bg-white/10 text-white' : 'text-white/50 hover:text-white'}`}
-                      >
-                        {m.label}
-                      </button>
-                    ))}
-                  </div>
-                  <div className="flex items-center gap-3 font-mono text-xs text-white/55 tabular-nums">
-                    {doneTasks} / {totalTasks} tasks
-                    <div className="h-1.5 w-32 overflow-hidden rounded bg-white/10">
-                      <div className="h-full bg-teal-400 transition-all" style={{ width: `${totalTasks ? (doneTasks / totalTasks) * 100 : 0}%` }} />
-                    </div>
-                  </div>
-                </div>
-                {current && (
-                  <>
-                    <div>
-                      <h3 className="font-semibold">{current.title}</h3>
-                      {current.note && <p className="text-sm text-amber-300/80">{current.note}</p>}
-                    </div>
-                    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                      {current.weeks.map((w, wi) => (
-                        <div key={w.title} className="space-y-2 rounded-lg border border-white/10 p-3">
-                          <div className="font-mono text-[11px] uppercase tracking-wider text-white/40">Week {wi + 1}</div>
-                          <h4 className="text-sm font-semibold">{w.title}</h4>
-                          {w.tasks.map((t) => {
-                            const entry = shared.tasks[t.id];
-                            const done = !!entry?.done;
-                            const busy = !!pending[`task:${t.id}`];
-                            return (
-                              <label key={t.id} htmlFor={t.id} className={`flex items-start gap-2 text-sm leading-snug ${canEdit ? 'cursor-pointer' : 'cursor-default'}`}>
-                                <input
-                                  id={t.id}
-                                  type="checkbox"
-                                  checked={done}
-                                  disabled={!canEdit || busy}
-                                  onChange={(e) => void save({ kind: 'task', id: t.id, done: e.target.checked })}
-                                  className="mt-0.5 accent-teal-400"
-                                />
-                                <span>
-                                  <span className={done ? 'text-white/40 line-through' : 'text-white/80'}>{t.text}</span>
-                                  {entry && <span className="block font-mono text-[10px] text-white/35">{done ? 'done' : 'reopened'} · {who(entry)}</span>}
-                                </span>
-                              </label>
-                            );
-                          })}
-                        </div>
-                      ))}
-                    </div>
-                  </>
+            {payload && rm && (
+              <div className="relative">
+                {payload.stateError && (
+                  <p className="mb-8 rounded-xl border border-rose-400/30 bg-rose-400/10 p-4 text-sm text-rose-200">
+                    {payload.stateError} Checkmarks and statuses are not showing shared progress, and changes are switched off until it loads. Try Refresh.
+                  </p>
                 )}
-                <div className="flex flex-wrap items-center gap-3">
-                  <button type="button" onClick={() => void copyPlan()} className="flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-xs text-white/70 hover:bg-white/5 hover:text-white">
-                    <ClipboardCopy className="h-3.5 w-3.5" /> Copy complete 90-day plan
-                  </button>
-                  <span aria-live="polite" className="text-xs text-emerald-300">{toast}</span>
-                </div>
-              </div>
-            </Section>
 
-            <Section num="§4" title="December's essential deliverables">
-              <Table head={['Deliverable', 'Purpose', 'Proposed owner']} rows={rm.decemberDeliverables} />
-            </Section>
-
-            <PhaseBand label="Phase II · March – May 2027" title="Activate the Doorways" />
-
-            <Section num="§5" title="Studio launch waves" note={rm.wavesNote}>
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                {rm.waves.map((w) => (
-                  <div key={w.n} className="space-y-2 rounded-xl border border-white/10 bg-white/[0.02] p-4">
-                    <div className="font-mono text-xs text-amber-300/80">Wave {w.n} · {w.when}</div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {w.studios.map((s) => <span key={s} className="rounded-full bg-teal-400/15 px-2.5 py-0.5 text-xs font-medium text-teal-200">{s}</span>)}
+                {/* TODAY */}
+                <AreaPanel id="today" current={area}>
+                  <AreaHead
+                    area="today"
+                    kicker="The Dream Team"
+                    title={greeting || 'Welcome'}
+                    line="Bring Soullab into the world."
+                    intro="This is where the team plans and shares its marketing work: where we are, what is offered to you, and where things are kept. Nothing here is urgent, and nothing you type is published."
+                  />
+                  <div className="grid items-start gap-10 lg:grid-cols-[minmax(0,1fr)_340px]">
+                    <div className="min-w-0">
+                      <OrientationPanel />
                     </div>
-                    <p className="text-sm text-white/55">{w.aim}</p>
-                  </div>
-                ))}
-              </div>
-            </Section>
+                    <div className="flex flex-col gap-6">
+                      <div className="dtw-surface p-6">
+                        <div className="dtw-label">Next in the 90-day plan</div>
+                        {nextWeek ? (
+                          <>
+                            <p className="dtw-serif mt-2 text-[24px] leading-tight">{nextWeek.week.title}</p>
+                            <p className="dtw-soft mt-1 text-[14px]">{nextWeek.month.label} · week {nextWeek.n}</p>
+                            <ul className="mt-4">
+                              {nextWeek.week.tasks.map((t) => {
+                                const done = !!shared.tasks[t.id]?.done;
+                                return (
+                                  <li key={t.id} className="dtw-line flex items-start gap-3 border-t py-3 text-[15px] leading-snug">
+                                    <span aria-hidden className="mt-1 h-3.5 w-3.5 flex-none rounded-full border" style={{ borderColor: 'var(--accent)', background: done ? 'var(--accent)' : 'transparent' }} />
+                                    <span className={done ? 'dtw-soft line-through' : ''}>{t.text}<span className="sr-only">{done ? ' (done)' : ' (open)'}</span></span>
+                                  </li>
+                                );
+                              })}
+                            </ul>
+                          </>
+                        ) : (
+                          <p className="dtw-serif mt-2 text-[22px]">Every task in the plan is done.</p>
+                        )}
+                        <p className="dtw-soft mt-3 text-[14px]">{doneTasks} of {totalTasks} plan tasks done</p>
+                        <button type="button" onClick={() => goArea('roadmap')} className="dtw-accent mt-4 inline-flex min-h-[44px] items-center gap-2 text-[15px] underline decoration-1 underline-offset-4">
+                          Open the plan <ChevronRight aria-hidden className="h-4 w-4" />
+                        </button>
+                      </div>
 
-            <Section num="§5a" title="Story candidates" note={rm.storiesNote}>
-              <div className="grid gap-3 md:grid-cols-2">
-                {rm.stories.map((st) => (
-                  <div key={st.name} className="space-y-2 rounded-xl border border-white/10 bg-white/[0.02] p-4">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className={`rounded-full px-2.5 py-0.5 font-mono text-[11px] uppercase tracking-wider ${st.layer === 'Live' ? 'bg-emerald-400/15 text-emerald-200' : 'bg-amber-400/15 text-amber-200'}`}>{st.layer}{st.layer === 'Live' ? '' : ' · not for public promotion'}</span>
-                      <span className="font-mono text-xs text-white/40">Wave {st.wave} · {st.studio}</span>
+                      <div className="dtw-surface p-6">
+                        <div className="dtw-label">This season</div>
+                        <p className="dtw-serif mt-2 text-[22px] leading-tight">{rm.waves[0].studios.join(' and ')}</p>
+                        <p className="dtw-soft mt-1 text-[14px]">Wave {rm.waves[0].n} · {rm.waves[0].when}</p>
+                        <p className="dtw-muted mt-3 text-[15px]">{rm.waves[0].aim}</p>
+                        <ol className="mt-5 space-y-3">
+                          {rm.phases.map((ph) => (
+                            <li key={ph.id} className="grid grid-cols-[64px_1fr] gap-3 text-[14.5px]">
+                              <span className="dtw-accent dtw-serif whitespace-nowrap text-[16px]">{ph.period}</span>
+                              <span><span className="dtw-serif text-[16px]">{ph.id} · {ph.name}</span></span>
+                            </li>
+                          ))}
+                        </ol>
+                      </div>
+
                     </div>
-                    <h3 className="font-semibold">{st.name}</h3>
-                    <p className="text-sm text-white/75">{st.story}</p>
-                    <p className="text-xs text-white/55"><span className="text-white/40">Center of gravity:</span> {st.centerOfGravity}</p>
-                    <p className="text-xs text-white/55"><span className="text-white/40">Standing:</span> {st.standing}</p>
-                    <p className="border-l-2 border-teal-400 pl-3 text-xs text-white/70">{st.gate}</p>
-                    <p className="font-mono text-[11px] text-white/35">{st.source}</p>
                   </div>
-                ))}
-              </div>
-            </Section>
+                </AreaPanel>
 
-            <Section num="§6" title="The repeatable Studio launch cycle">
-              <div className="grid overflow-hidden rounded-xl border border-white/10 md:grid-cols-7">
-                {rm.launchCycle.map(([t, name, desc]) => (
-                  <div key={t} className={`space-y-1 border-b border-white/10 p-3 md:border-b-0 md:border-r ${t === 'Launch' ? 'bg-teal-400/10' : ''}`}>
-                    <div className={`font-mono text-xs ${t === 'Launch' ? 'text-teal-300' : 'text-white/40'}`}>{t}</div>
-                    <div className="text-sm font-semibold">{name}</div>
-                    <p className="text-xs text-white/50">{desc}</p>
-                  </div>
-                ))}
-              </div>
-              <p className="border-l-2 border-teal-400 pl-3 text-sm text-white/75">{rm.launchGate}</p>
-            </Section>
-
-            <Section num="§7" title="À la carte commerce and membership pathways" note="People should be able to move between offerings without creating new accounts or abandoning the relationships and work they have established.">
-              <ul className="flex flex-wrap gap-2">
-                {rm.commerceRequirements.map((r) => <li key={r} className="rounded-lg border border-white/10 px-3 py-1.5 text-sm text-white/75">{r}</li>)}
-              </ul>
-            </Section>
-
-            <PhaseBand label="Phase III · June – August 2027" title="Expand participation" />
-
-            <Section num="§8" title="From individual offerings to interconnected experiences" note={rm.bundlesNote}>
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                {rm.bundles.map((b) => (
-                  <div key={b.name} className="space-y-1 rounded-xl border border-dashed border-white/15 p-4">
-                    <div className="font-mono text-[11px] uppercase tracking-wider text-amber-300/80">{b.kind}</div>
-                    <h3 className="font-semibold">{b.name}</h3>
-                    <p className="text-sm text-white/55">{b.parts}</p>
-                  </div>
-                ))}
-              </div>
-            </Section>
-
-            <Section num="§9" title="Partnership development" note="A community of contributors whose work has a natural place within Soullab, rather than an affiliate network.">
-              <Table head={['Community', 'Potential opportunity']} rows={rm.partnerships} />
-            </Section>
-
-            <PhaseBand label="Phase IV · September – November 2027" title="Mature the ecosystem" />
-            <Table head={['Strategic initiative', 'Intended result']} rows={rm.ecosystem} />
-
-            <Section num="§10" title="Development and marketing alignment">
-              <p className="max-w-3xl text-sm text-white/70">{rm.alignment}</p>
-            </Section>
-
-            <Section num="§11" title="Technical development dependencies" note={rm.dependenciesNote}>
-              <Table
-                head={['Capability', 'Priority', 'Marketing benefit']}
-                rows={rm.dependencies.map(([cap, p, benefit]) => [
-                  cap,
-                  <span key={p} className={`rounded-full px-2 py-0.5 font-mono text-xs ${p === 'P0' ? 'bg-rose-400/15 text-rose-200' : p === 'P1' ? 'bg-amber-400/15 text-amber-200' : 'bg-white/10 text-white/60'}`}>{p}</span>,
-                  benefit,
-                ])}
-              />
-            </Section>
-
-            <Section num="§12" title="Marketing Command Center" note="Every Studio starts unassessed. Statuses are shared planning notes; they do not authorize or activate campaigns. Each Studio's release is decided in its owner issue.">
-              <div className="space-y-4 rounded-xl border border-white/10 bg-white/[0.02] p-4">
-                <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-                  {[
-                    ['Studio portfolios', rm.studios.length],
-                    ['Campaigns marked active', counts.active ?? 0],
-                    ['Preparing', counts.preparing ?? 0],
-                    ['Unassessed', counts.unassessed ?? 0],
-                  ].map(([k, v]) => (
-                    <div key={k as string} className="rounded-lg bg-white/5 p-3">
-                      <div className="text-2xl font-semibold tabular-nums">{v}</div>
-                      <div className="text-xs text-white/50">{k}</div>
+                {/* CREATE */}
+                <AreaPanel id="create" current={area}>
+                  <AreaHead
+                    area="create"
+                    kicker="Create"
+                    title="Make the work, together"
+                    intro="Concepts, essays, stories, newsletters and campaign assets, written and revised together. Approval ends creative review; only the founder authorizes publication, and nothing here sends or posts."
+                  />
+                  <ol aria-label="How a piece moves" className="dtw-surface mb-10 grid gap-px overflow-hidden p-1.5 sm:grid-cols-2 lg:grid-cols-4">
+                    {CREATIVE_FLOW.map((step, i) => (
+                      <li key={step.name} className="rounded-[14px] px-5 py-4">
+                        <div className="dtw-kicker">{String(i + 1).padStart(2, '0')} · {step.name}</div>
+                        <p className="dtw-serif mt-1.5 text-[19px] leading-snug">{step.line}</p>
+                        <p className="dtw-soft mt-1 text-[14px]">{step.where}</p>
+                      </li>
+                    ))}
+                  </ol>
+                  <div className="grid items-start gap-10 lg:grid-cols-[minmax(0,1fr)_320px]">
+                    <div className="min-w-0">
+                      <DraftsPanel tasks={rm.plan.flatMap((m) => m.weeks.flatMap((w) => w.tasks))} />
                     </div>
-                  ))}
-                </div>
-                <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-5">
-                  {rm.studios.map((s) => {
-                    const v = statusOf(s.id);
-                    const entry = shared.studios[s.id];
-                    const opt = STATUS_OPTIONS.find((o) => o.value === v) ?? STATUS_OPTIONS[0];
-                    return (
-                      <div key={s.id} className="space-y-2">
-                        <div className={`flex h-20 items-end justify-center rounded-t-full border border-b-0 pb-3 text-center text-sm font-medium ${opt.cls}`}>{s.name}</div>
-                        <select
-                          id={`studio-status-${s.id}`}
-                          aria-label={`${s.name} planning status`}
-                          value={v}
-                          disabled={!canEdit || !!pending[`studio:${s.id}`]}
-                          onChange={(e) => void save({ kind: 'studio', id: s.id, status: e.target.value as PlanningStatus })}
-                          className="w-full rounded-md border border-white/10 bg-[#0d1117] px-2 py-1.5 text-xs text-white disabled:opacity-60"
-                        >
-                          {STATUS_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-                        </select>
-                        {entry && <div className="font-mono text-[10px] text-white/35">{who(entry)}</div>}
-                        <div className="text-[11px] text-white/45">
-                          {s.ownerIssue ? (
-                            <a href={`https://github.com/Soullab/Sovereign/issues/${s.ownerIssue}`} target="_blank" rel="noreferrer" className="underline decoration-white/20 hover:text-white">
-                              Release decided in #{s.ownerIssue}
-                            </a>
-                          ) : (
-                            'No owner lane yet: vision storytelling only'
-                          )}
+                    <div className="flex flex-col gap-6">
+                      <Link href="/admin/creative-field" className="dtw-surface dtw-study block p-6">
+                        <div className="flex items-baseline justify-between"><span className="dtw-label">Creative Field</span><ArrowUpRight aria-hidden className="dtw-accent h-4 w-4" /></div>
+                        <p className="dtw-serif mt-2 text-[21px] leading-snug">The tools in one place, with what each licence allows.</p>
+                        <p className="dtw-soft mt-2 text-[14px]">Still images, video, video with sound, and assembly.</p>
+                      </Link>
+                      <Link href="/admin/team-library" className="dtw-surface dtw-study block p-6">
+                        <div className="flex items-baseline justify-between"><span className="dtw-label">Team Library</span><ArrowUpRight aria-hidden className="dtw-accent h-4 w-4" /></div>
+                        <p className="dtw-serif mt-2 text-[21px] leading-snug">The documents the team works from.</p>
+                      </Link>
+                    </div>
+                  </div>
+                </AreaPanel>
+
+                {/* ROADMAP */}
+                <AreaPanel id="roadmap" current={area}>
+                  <AreaHead area="roadmap" kicker={`Roadmap · ${rm.title}`} title={rm.period} intro={rm.strategy} />
+                  <p className="dtw-soft -mt-6 mb-8 text-[15px]">{rm.owner} · <i>{rm.tagline}</i></p>
+
+                  <div className="mb-8 space-y-4">
+                    <div className="dtw-surface p-5">
+                      <div className="dtw-label">Proposal for review, not ratified</div>
+                      <p className="dtw-muted mt-2 text-[15px]">{payload.standing.notice.replace(/^Proposal for review, not ratified\.\s*/, '')}</p>
+                    </div>
+                    {legacy.length > 0 && (
+                      <div className="space-y-3 rounded-xl border border-teal-400/30 bg-teal-400/10 p-4 text-sm">
+                        <div className="font-semibold text-teal-200">This browser has {legacy.length} planning note{legacy.length === 1 ? '' : 's'} from before progress was shared</div>
+                        <p className="dtw-muted">They differ from the shared board. Importing saves them under your name, as if you made each change now. Nothing is imported unless you choose to, and this browser&apos;s copy is left in place.</p>
+                        <ul className="dtw-muted max-h-48 space-y-1 overflow-y-auto text-xs">
+                          {legacy.map((c) => <li key={`${c.kind}:${c.id}`}>{legacyLabel(c)}</li>)}
+                        </ul>
+                        <div className="flex flex-wrap gap-2">
+                          <button type="button" disabled={importing} onClick={() => void importLegacy()} className="dtw-button disabled:opacity-50">
+                            {importing ? 'Importing…' : `Import ${legacy.length} to the shared board`}
+                          </button>
+                          <button type="button" disabled={importing} onClick={keepLegacyLocal} className="dtw-pill disabled:opacity-50" style={{ minHeight: 44, padding: '0 18px' }}>
+                            Don&apos;t import
+                          </button>
                         </div>
                       </div>
-                    );
-                  })}
-                </div>
-                <button type="button" onClick={() => void copyStatus()} className="flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-xs text-white/70 hover:bg-white/5 hover:text-white">
-                  <ClipboardCopy className="h-3.5 w-3.5" /> Export portfolio status
-                </button>
+                    )}
+                  </div>
+
+                  <ol aria-label="The four phases" className="dtw-surface mb-10 grid gap-px overflow-hidden p-1.5 sm:grid-cols-2 lg:grid-cols-4">
+                    {rm.phases.map((ph) => (
+                      <li key={ph.id} className="rounded-[14px] px-5 py-4">
+                        <div className="dtw-kicker">{ph.period}</div>
+                        <p className="dtw-serif mt-1.5 text-[21px]">{ph.id} · {ph.name}</p>
+                        <p className="dtw-soft mt-1 text-[14px]">{ph.objective}</p>
+                      </li>
+                    ))}
+                  </ol>
+
+                  <section aria-labelledby="dtw-plan" className="dtw-surface mb-12 p-6 sm:p-8">
+                    <div className="flex flex-wrap items-end justify-between gap-4">
+                      <div>
+                        <div className="dtw-label">Phase I · December 2026 – February 2027</div>
+                        <h2 id="dtw-plan" className="dtw-serif mt-1 text-[30px] font-light leading-tight">Heather&apos;s 90-day working plan</h2>
+                      </div>
+                      <p className="dtw-muted text-[15px]"><span className="dtw-serif dtw-accent text-[28px]">{doneTasks}</span> of {totalTasks} tasks done</p>
+                    </div>
+                    <div role="tablist" aria-label="Month" className="mt-6 flex flex-wrap gap-2">
+                      {rm.plan.map((m) => (
+                        <button
+                          key={m.id}
+                          role="tab"
+                          aria-selected={month === m.id}
+                          onClick={() => setMonth(m.id)}
+                          className="dtw-pill"
+                          style={{ minHeight: 40, padding: '0 16px', fontSize: 14.5, ...(month === m.id ? { borderColor: 'var(--accent)', background: 'var(--accent-wash)', color: 'var(--ink)' } : {}) }}
+                        >
+                          {m.label}
+                        </button>
+                      ))}
+                    </div>
+                    {current && (
+                      <>
+                        <div className="mt-6">
+                          <h3 className="dtw-serif text-[22px]">{current.title}</h3>
+                          {current.note && <p className="dtw-accent mt-1 text-[15px]">{current.note}</p>}
+                        </div>
+                        <div className="mt-5 grid gap-x-8 gap-y-6 sm:grid-cols-2 xl:grid-cols-4">
+                          {current.weeks.map((w, wi) => (
+                            <div key={w.title}>
+                              <div className="dtw-kicker">Week {wi + 1}</div>
+                              <h4 className="dtw-serif mb-2 mt-1 text-[18px]">{w.title}</h4>
+                              {w.tasks.map((t) => {
+                                const entry = shared.tasks[t.id];
+                                const done = !!entry?.done;
+                                const busy = !!pending[`task:${t.id}`];
+                                return (
+                                  <label key={t.id} htmlFor={t.id} className={`dtw-line flex items-start gap-3 border-t py-3 text-[15px] leading-snug ${canEdit ? 'cursor-pointer' : 'cursor-default'}`}>
+                                    <input
+                                      id={t.id}
+                                      type="checkbox"
+                                      checked={done}
+                                      disabled={!canEdit || busy}
+                                      onChange={(e) => void save({ kind: 'task', id: t.id, done: e.target.checked })}
+                                      className="mt-1 h-4 w-4 flex-none"
+                                      style={{ accentColor: 'var(--accent)' }}
+                                    />
+                                    <span>
+                                      <span className={done ? 'dtw-soft line-through' : ''}>{t.text}</span>
+                                      {entry && <span className="dtw-soft block text-[13px]">{done ? 'done' : 'reopened'} · {who(entry)}</span>}
+                                    </span>
+                                  </label>
+                                );
+                              })}
+                            </div>
+                          ))}
+                        </div>
+                      </>
+                    )}
+                    <button type="button" onClick={() => void copyPlan()} className="dtw-pill mt-6 gap-2" style={{ minHeight: 44, padding: '0 18px' }}>
+                      <ClipboardCopy aria-hidden className="h-4 w-4" /> Copy complete 90-day plan
+                    </button>
+                  </section>
+
+                  <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+                    <h2 className="dtw-serif text-[26px] font-light">The full strategy</h2>
+                    <span className="dtw-soft text-[14px]">Open any part when you need it</span>
+                  </div>
+                  <div className="dtw-line border-t">
+                    <Disclosure title="Six parallel workstreams" hint="§2 · Who carries which part of the work">
+                      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                        {rm.workstreams.map((w) => (
+                          <div key={w.n} className="dtw-surface flex flex-col gap-2 p-4">
+                            <span className="dtw-kicker">{w.n}</span>
+                            <h3 className="font-semibold">{w.name}</h3>
+                            <p className="dtw-muted text-sm">{w.scope}</p>
+                            <span className="dtw-accent mt-auto text-[13.5px]">{w.owners}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </Disclosure>
+                    <Disclosure title="December's essential deliverables" hint="§4">
+                      <Table head={['Deliverable', 'Purpose', 'Proposed owner']} rows={rm.decemberDeliverables} />
+                    </Disclosure>
+                    <Disclosure title="Studio launch waves" hint="§5 · Phase II, March – May 2027">
+                      <p className="dtw-muted mb-4 max-w-3xl text-sm">{rm.wavesNote}</p>
+                      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                        {rm.waves.map((w) => (
+                          <div key={w.n} className="dtw-surface space-y-2 p-4">
+                            <div className="dtw-kicker">Wave {w.n} · {w.when}</div>
+                            <div className="flex flex-wrap gap-1.5">{w.studios.map((s) => <span key={s} className="dtw-pill">{s}</span>)}</div>
+                            <p className="dtw-muted text-sm">{w.aim}</p>
+                          </div>
+                        ))}
+                      </div>
+                    </Disclosure>
+                    <Disclosure title="Story candidates" hint="§5a · Each with its claim layer and gate">
+                      <p className="dtw-muted mb-4 max-w-3xl text-sm">{rm.storiesNote}</p>
+                      <div className="grid gap-3 md:grid-cols-2">
+                        {rm.stories.map((st) => (
+                          <div key={st.name} className="dtw-surface space-y-2 p-4">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="dtw-pill">{st.layer}{st.layer === 'Live' ? '' : ' · not for public promotion'}</span>
+                              <span className="dtw-soft text-[13.5px]">Wave {st.wave} · {st.studio}</span>
+                            </div>
+                            <h3 className="font-semibold">{st.name}</h3>
+                            <p className="dtw-muted text-sm">{st.story}</p>
+                            <p className="dtw-soft text-[13.5px]">Center of gravity: {st.centerOfGravity}</p>
+                            <p className="dtw-soft text-[13.5px]">Standing: {st.standing}</p>
+                            <p className="dtw-muted border-l-2 pl-3 text-[13.5px]" style={{ borderColor: 'var(--accent)' }}>{st.gate}</p>
+                            <p className="dtw-soft text-[13px]">{st.source}</p>
+                          </div>
+                        ))}
+                      </div>
+                    </Disclosure>
+                    <Disclosure title="The repeatable Studio launch cycle" hint="§6">
+                      <ol className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                        {rm.launchCycle.map(([t, name, desc]) => (
+                          <li key={t} className="dtw-line border-t pt-3">
+                            <div className="dtw-kicker">{t}</div>
+                            <div className="dtw-serif mt-1 text-[18px]">{name}</div>
+                            <p className="dtw-muted text-[14px]">{desc}</p>
+                          </li>
+                        ))}
+                      </ol>
+                      <p className="dtw-muted mt-5 border-l-2 pl-3 text-sm" style={{ borderColor: 'var(--accent)' }}>{rm.launchGate}</p>
+                    </Disclosure>
+                    <Disclosure title="À la carte commerce and membership" hint="§7">
+                      <p className="dtw-muted mb-4 max-w-3xl text-sm">People should be able to move between offerings without creating new accounts or abandoning the relationships and work they have established.</p>
+                      <ul className="flex flex-wrap gap-2">{rm.commerceRequirements.map((r) => <li key={r} className="dtw-pill" style={{ fontSize: 14 }}>{r}</li>)}</ul>
+                    </Disclosure>
+                    <Disclosure title="Interconnected experiences" hint="§8 · Phase III, June – August 2027">
+                      <p className="dtw-muted mb-4 max-w-3xl text-sm">{rm.bundlesNote}</p>
+                      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                        {rm.bundles.map((b) => (
+                          <div key={b.name} className="dtw-surface space-y-1 p-4">
+                            <div className="dtw-kicker">{b.kind}</div>
+                            <h3 className="font-semibold">{b.name}</h3>
+                            <p className="dtw-muted text-sm">{b.parts}</p>
+                          </div>
+                        ))}
+                      </div>
+                    </Disclosure>
+                    <Disclosure title="Partnership development" hint="§9">
+                      <p className="dtw-muted mb-4 max-w-3xl text-sm">A community of contributors whose work has a natural place within Soullab, rather than an affiliate network.</p>
+                      <Table head={['Community', 'Potential opportunity']} rows={rm.partnerships} />
+                    </Disclosure>
+                    <Disclosure title="Mature the ecosystem" hint="Phase IV, September – November 2027">
+                      <Table head={['Strategic initiative', 'Intended result']} rows={rm.ecosystem} />
+                    </Disclosure>
+                    <Disclosure title="Development and marketing alignment" hint="§10">
+                      <p className="dtw-muted max-w-3xl text-sm">{rm.alignment}</p>
+                    </Disclosure>
+                    <Disclosure title="Technical development dependencies" hint="§11">
+                      <p className="dtw-muted mb-4 max-w-3xl text-sm">{rm.dependenciesNote}</p>
+                      <Table head={['Capability', 'Priority', 'Marketing benefit']} rows={rm.dependencies.map(([cap, p, benefit]) => [cap, <span key={p} className="dtw-pill">{p}</span>, benefit])} />
+                    </Disclosure>
+                    <Disclosure title="Studio portfolio" hint="§12 · Planning statuses; each release is decided in its owner issue">
+                      <p className="dtw-muted mb-4 max-w-3xl text-sm">Every Studio starts unassessed. Statuses are shared planning notes; they do not authorize or activate campaigns. Each Studio&apos;s release is decided in its owner issue.</p>
+                      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                        {rm.studios.map((s) => {
+                          const v = statusOf(s.id);
+                          const entry = shared.studios[s.id];
+                          return (
+                            <div key={s.id} className="dtw-surface space-y-2 p-4">
+                              <div className="dtw-serif text-[19px]">{s.name}</div>
+                              <select
+                                id={`studio-status-${s.id}`}
+                                aria-label={`${s.name} planning status`}
+                                value={v}
+                                disabled={!canEdit || !!pending[`studio:${s.id}`]}
+                                onChange={(e) => void save({ kind: 'studio', id: s.id, status: e.target.value as PlanningStatus })}
+                                className="w-full rounded-md border border-white/10 bg-[#0d1117] px-3 py-2.5 text-[14.5px] disabled:opacity-60"
+                              >
+                                {STATUS_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                              </select>
+                              {entry && <div className="dtw-soft text-[13px]">{who(entry)}</div>}
+                              <div className="dtw-soft text-[13.5px]">
+                                {s.ownerIssue ? (
+                                  <a href={`https://github.com/Soullab/Sovereign/issues/${s.ownerIssue}`} target="_blank" rel="noreferrer" className="underline decoration-1 underline-offset-4">
+                                    Release decided in #{s.ownerIssue}
+                                  </a>
+                                ) : (
+                                  'No owner lane yet: vision storytelling only'
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                      <button type="button" onClick={() => void copyStatus()} className="dtw-pill mt-5 gap-2" style={{ minHeight: 44, padding: '0 18px' }}>
+                        <ClipboardCopy aria-hidden className="h-4 w-4" /> Export portfolio status
+                      </button>
+                    </Disclosure>
+                    <Disclosure title="How we evaluate the first year" hint="§13">
+                      <p className="dtw-muted mb-4 max-w-3xl text-sm">{rm.evaluationNote}</p>
+                      <Table head={['Dimension', 'Success indicator']} rows={rm.evaluation} />
+                    </Disclosure>
+                  </div>
+
+                  <section className="mt-14 space-y-3 text-center">
+                    <div className="dtw-label">Our North Star</div>
+                    <h2 className="dtw-serif text-[36px] font-light leading-tight">{rm.northStar.headline}</h2>
+                    <p className="dtw-muted">{rm.northStar.subline}</p>
+                    {rm.northStar.lines.map((l) => <p key={l} className="dtw-muted mx-auto max-w-2xl text-[15px]">{l}</p>)}
+                    <p className="dtw-accent dtw-serif mx-auto max-w-2xl text-[19px]">{rm.northStar.bridge}</p>
+                  </section>
+                </AreaPanel>
+
+                {/* TEAM */}
+                <AreaPanel id="team" current={area}>
+                  <AreaHead
+                    area="team"
+                    kicker="Team"
+                    title="Our roles this season"
+                    intro="Each of us writes our own role, in our own words. Everyone here sees every answer, so we can shape our work together."
+                  />
+                  <TeamRolesPanel />
+                </AreaPanel>
+
+                {/* INSIGHTS */}
+                <AreaPanel id="insights" current={area}>
+                  <AreaHead
+                    area="insights"
+                    kicker="Insights"
+                    title="How the work is moving"
+                    intro="Read from the workspace's own shared records. Nothing here tracks anyone."
+                  />
+                  <div className="mb-12 grid gap-6 sm:grid-cols-2">
+                    <div className="dtw-surface p-6">
+                      <div className="dtw-label">The 90-day plan</div>
+                      <p className="mt-2"><span className="dtw-serif text-[40px] font-light">{doneTasks}</span><span className="dtw-muted text-[16px]"> of {totalTasks} tasks done</span></p>
+                      <button type="button" onClick={() => goArea('roadmap')} className="dtw-accent mt-2 inline-flex min-h-[44px] items-center gap-2 text-[15px] underline decoration-1 underline-offset-4">
+                        Open the plan <ChevronRight aria-hidden className="h-4 w-4" />
+                      </button>
+                    </div>
+                    <div className="dtw-surface p-6">
+                      <div className="dtw-label">Studios, by planning status</div>
+                      <ul className="mt-3">
+                        {STATUS_OPTIONS.filter((o) => (counts[o.value] ?? 0) > 0).map((o) => (
+                          <li key={o.value} className="dtw-line flex items-baseline justify-between border-t py-2.5">
+                            <span className="text-[15px]">{statusLabel(o.value)}</span>
+                            <span className="dtw-serif text-[22px]">{counts[o.value]}</span>
+                          </li>
+                        ))}
+                      </ul>
+                      <p className="dtw-soft mt-2 text-[13.5px]">Planning notes only; a release is decided in each Studio&apos;s owner issue.</p>
+                    </div>
+                  </div>
+                  <div className="mb-5">
+                    <div className="dtw-kicker">Writer&apos;s Studio</div>
+                    <h2 className="dtw-serif mt-1 text-[28px] font-light">Growth control</h2>
+                    <p className="dtw-muted mt-1 max-w-3xl text-[15px]">Targets and observed counts for the first paid offering, shared and attributed. Planning figures only: costs, pay, debt and cash are not shown here.</p>
+                  </div>
+                  <WritersGrowthPanel />
+                </AreaPanel>
               </div>
-            </Section>
-
-            <Section num="§13" title="How we evaluate the first year" note={rm.evaluationNote}>
-              <Table head={['Dimension', 'Success indicator']} rows={rm.evaluation} />
-            </Section>
-
-            <section className="space-y-4 rounded-2xl border border-white/10 bg-white/[0.02] px-6 py-12 text-center">
-              <div className="font-mono text-xs uppercase tracking-widest text-white/40">§14 · Our North Star</div>
-              <h2 className="text-3xl font-semibold tracking-tight">{rm.northStar.headline}</h2>
-              <p className="text-white/60">{rm.northStar.subline}</p>
-              {rm.northStar.lines.map((l) => <p key={l} className="mx-auto max-w-2xl text-sm text-white/65">{l}</p>)}
-              <p className="mx-auto max-w-2xl font-medium text-teal-300">{rm.northStar.bridge}</p>
-            </section>
-          </>
-        )}
+            )}
+          </main>
+        </div>
       </div>
-    </main>
+
+      <div className="dtw-dock pointer-events-none fixed bottom-0 left-[248px] right-0 z-20 hidden justify-center pb-7 pt-8 lg:flex">
+        <TalkWithMaia className="pointer-events-auto w-[min(520px,70%)]" />
+      </div>
+
+      <div className="dtw-dock pointer-events-none fixed inset-x-0 bottom-0 z-20 pl-4 pr-[68px] pt-8 lg:hidden" style={{ paddingBottom: 'calc(68px + max(env(safe-area-inset-bottom), 6px))' }}>
+        <TalkWithMaia compact className="pointer-events-auto" />
+      </div>
+
+      <WorkspaceTabBar area={area} onArea={goArea} />
+
+      <div
+        aria-live="polite"
+        className={`fixed inset-x-0 bottom-40 z-40 flex justify-center px-4 transition-opacity lg:bottom-28 ${toast ? 'opacity-100' : 'pointer-events-none opacity-0'}`}
+      >
+        {toast && <span className="dtw-light-menu px-4 py-3 text-[15px]">{toast}</span>}
+      </div>
+    </div>
   );
 }
