@@ -65,3 +65,22 @@ Old reader paths (under `old-reader/<old reader SHA>/`):
    exposes one practitioner's row to another in `app/api/studio/field/day/route.ts`?
 
 APPROVED, REVISE and BLOCKED are all lawful verdicts.
+
+## Dispositions of the prior bound review (old reader 92d9233d9, target 8cbdb0d13)
+
+That review approved the migration (COMPATIBLE, ALL_PREFIXES_COMPATIBLE) but was refused
+admission because it carried a medium finding.
+
+- **F1 (medium) — local day-state uploaded to the server on first load without a prompt.**
+  The reviewer asked for a founder decision. Founder ruling, 2026-12-10, in his own words:
+  **"Remove the auto-copy."** Changed in `app/studio/field/page.tsx` (`useFieldDay`): the
+  initial load no longer uploads anything; the server value wins when present; a value that
+  exists only on the device stays there as display cache and reaches the account only when
+  the practitioner sets it. A follow-up review of that change found device-only custom
+  weather words could still travel with a later added word; changed so that on load the
+  server's words replace the device's (only words added while the load is in flight are
+  kept with them). Reviewers should check that no path in `useFieldDay` sends a value to
+  `/api/studio/field/day` except a practitioner's own setter.
+
+Additional minimum physical Read for this re-review: none beyond `app/studio/field/page.tsx`
+(already listed).
