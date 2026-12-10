@@ -177,7 +177,12 @@ interface DayState {
 
 function useFieldDay() {
   const day = dayKey();
-  const [state, setState] = useState<DayState>({ weather: null, customWords: [], inspiration: '', quoteIndex: null });
+  const [state, setStateRaw] = useState<DayState>({ weather: null, customWords: [], inspiration: '', quoteIndex: null });
+  // Always-current copy, so setters never do work inside a state updater and the
+  // initial server GET can see edits made while it was in flight.
+  const stateRef = useRef<DayState>(state);
+  const dirty = useRef<Set<keyof DayState>>(new Set());
+  const commit = useCallback((next: DayState) => { stateRef.current = next; setStateRaw(next); }, []);
   const put = useCallback(async (patch: Record<string, unknown>) => {
     try {
       await apiFetch('/api/studio/field/day', {
@@ -187,77 +192,96 @@ function useFieldDay() {
     } catch { /* offline — the local cache still holds it */ }
   }, [day]);
 
+  // Local cache keys are day-scoped, so only a value known to be today's is ever
+  // migrated up. (The old undated studio:fieldWeather* keys are never read or uploaded.)
+  const kWeather = `studio:fieldWeather:${day}`;
+  const kCustom = `studio:fieldWeatherCustom:${day}`;
+  const kInspires = `studio:inspires:${day}`;
+  const kQuote = `studio:fieldQuote:${day}`;
+
   useEffect(() => {
     // 1) local cache first, so the strip is never blank
     let customs: string[] = [];
     try {
-      const raw = readLS('studio:fieldWeatherCustom');
+      const raw = readLS(kCustom);
       const a = raw ? JSON.parse(raw) : [];
       if (Array.isArray(a)) customs = a.filter((x) => typeof x === 'string');
     } catch { /* */ }
-    const qRaw = readLS(`studio:fieldQuote:${day}`);
+    const qRaw = readLS(kQuote);
     const qn = qRaw !== null ? Number(qRaw) : NaN;
     const local: DayState = {
-      weather: readLS('studio:fieldWeather'),
+      weather: readLS(kWeather),
       customWords: customs,
-      inspiration: readLS(`studio:inspires:${day}`) || '',
+      inspiration: readLS(kInspires) || '',
       quoteIndex: Number.isInteger(qn) && qn >= 0 && qn < FIELD_QUOTES.length ? qn : null,
     };
-    setState(local);
-    // 2) server is the source of truth when it has a value; else migrate local up once
+    dirty.current.clear();
+    commit(local);
+    // 2) server is the source of truth when it has a value; else migrate local up once.
+    //    Anything the practitioner edited while the GET was in flight wins.
     let cancelled = false;
     (async () => {
       try {
         const res = await apiFetch(`/api/studio/field/day?day=${day}`);
         if (!res.ok || cancelled) return;
         const s = await res.json();
-        const up: Record<string, unknown> = {};
-        const next: DayState = { ...local };
-        if (s.weather !== null && s.weather !== undefined) next.weather = s.weather || null;
-        else if (local.weather) up.weather = local.weather;
-        if (s.inspiration !== null && s.inspiration !== undefined) next.inspiration = s.inspiration;
-        else if (local.inspiration) up.inspiration = local.inspiration;
-        if (typeof s.quoteIndex === 'number' && s.quoteIndex < FIELD_QUOTES.length) next.quoteIndex = s.quoteIndex;
-        else if (local.quoteIndex !== null) up.quoteIndex = local.quoteIndex;
-        const server: string[] = Array.isArray(s.customWords) ? s.customWords : [];
-        const merged = Array.from(new Set([...server, ...local.customWords])).slice(-6);
-        next.customWords = merged;
-        if (merged.length !== server.length) up.customWords = merged;
         if (cancelled) return;
-        setState(next);
-        writeLS('studio:fieldWeather', next.weather);
-        writeLS('studio:fieldWeatherCustom', next.customWords.length ? JSON.stringify(next.customWords) : null);
-        writeLS(`studio:inspires:${day}`, next.inspiration || null);
-        if (next.quoteIndex !== null) writeLS(`studio:fieldQuote:${day}`, String(next.quoteIndex));
+        const cur = stateRef.current;
+        const d = dirty.current;
+        const up: Record<string, unknown> = {};
+        const next: DayState = { ...cur };
+        if (!d.has('weather')) {
+          if (s.weather !== null && s.weather !== undefined) next.weather = s.weather || null;
+          else if (local.weather) up.weather = local.weather;
+        }
+        if (!d.has('inspiration')) {
+          if (s.inspiration !== null && s.inspiration !== undefined) next.inspiration = s.inspiration;
+          else if (local.inspiration) up.inspiration = local.inspiration;
+        }
+        if (!d.has('quoteIndex')) {
+          if (typeof s.quoteIndex === 'number' && s.quoteIndex < FIELD_QUOTES.length) next.quoteIndex = s.quoteIndex;
+          else if (local.quoteIndex !== null) up.quoteIndex = local.quoteIndex;
+        }
+        const server: string[] = Array.isArray(s.customWords) ? s.customWords : [];
+        const merged = Array.from(new Set([...server, ...cur.customWords])).slice(-6);
+        next.customWords = merged;
+        if (!d.has('customWords') && merged.length !== server.length) up.customWords = merged;
+        commit(next);
+        writeLS(kWeather, next.weather);
+        writeLS(kCustom, next.customWords.length ? JSON.stringify(next.customWords) : null);
+        writeLS(kInspires, next.inspiration || null);
+        if (next.quoteIndex !== null) writeLS(kQuote, String(next.quoteIndex));
         if (Object.keys(up).length) put(up);
       } catch { /* offline — keep the local cache */ }
     })();
     return () => { cancelled = true; };
-  }, [day, put]);
+  }, [day, put, commit, kWeather, kCustom, kInspires, kQuote]);
 
   const setWeather = useCallback((w: string | null) => {
-    setState((p) => ({ ...p, weather: w }));
-    writeLS('studio:fieldWeather', w);
+    dirty.current.add('weather');
+    commit({ ...stateRef.current, weather: w });
+    writeLS(kWeather, w);
     put({ weather: w });
-  }, [put]);
+  }, [put, commit, kWeather]);
   const addCustomWord = useCallback((w: string) => {
-    setState((p) => {
-      const next = Array.from(new Set([...p.customWords, w])).slice(-6);
-      writeLS('studio:fieldWeatherCustom', JSON.stringify(next));
-      put({ customWords: next });
-      return { ...p, customWords: next };
-    });
-  }, [put]);
+    dirty.current.add('customWords');
+    const next = Array.from(new Set([...stateRef.current.customWords, w])).slice(-6);
+    commit({ ...stateRef.current, customWords: next });
+    writeLS(kCustom, JSON.stringify(next));
+    put({ customWords: next });
+  }, [put, commit, kCustom]);
   const setInspiration = useCallback((v: string) => {
-    setState((p) => ({ ...p, inspiration: v }));
-    writeLS(`studio:inspires:${day}`, v || null);
+    dirty.current.add('inspiration');
+    commit({ ...stateRef.current, inspiration: v });
+    writeLS(kInspires, v || null);
     put({ inspiration: v });
-  }, [day, put]);
+  }, [put, commit, kInspires]);
   const setQuoteIndex = useCallback((n: number) => {
-    setState((p) => ({ ...p, quoteIndex: n }));
-    writeLS(`studio:fieldQuote:${day}`, String(n));
+    dirty.current.add('quoteIndex');
+    commit({ ...stateRef.current, quoteIndex: n });
+    writeLS(kQuote, String(n));
     put({ quoteIndex: n });
-  }, [day, put]);
+  }, [put, commit, kQuote]);
   return { day, ...state, setWeather, addCustomWord, setInspiration, setQuoteIndex };
 }
 
@@ -341,6 +365,12 @@ export default function FieldPage() {
       if (currentTeamId) p.set('teamId', currentTeamId);
       p.set('includePersonal', String(includePersonal));
       es = new EventSource(apiUrl(`/api/studio/field/stream?${p.toString()}`), { withCredentials: true });
+      let opened = false;
+      es.addEventListener('ready', () => {
+        // After a reconnect, catch up on anything that changed while disconnected.
+        if (opened) { load(true); setChangeTick((n) => n + 1); }
+        opened = true;
+      });
       es.addEventListener('changed', () => { load(true); setChangeTick((n) => n + 1); });
       es.onerror = () => { /* EventSource retries on its own; the page works without it */ };
     } catch { /* fall back silently */ }
