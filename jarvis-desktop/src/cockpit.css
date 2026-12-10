@@ -251,6 +251,8 @@ button.ck-row:hover,.ck-needList button:hover{background:var(--mine)}
 .cockpit .talkSimple .talkOptions{display:flex;flex-wrap:wrap;gap:8px}
 .cockpit .talkSimple .talkOptions .btn{white-space:normal;text-align:left;max-width:100%}
 .cockpit .talkListening{margin:0 18px 8px;color:var(--attention);font-size:13px;display:flex;align-items:center;gap:8px}
+.cockpit .talkListening .talkElapsed{margin-left:auto;font-variant-numeric:tabular-nums;color:var(--muted)}
+.cockpit .talkSimple .talkCancel{height:34px;padding:0 14px;border-radius:var(--sl-radius-pill)}
 
 .cockpit.quiet .ck-needs{background:var(--surface)}
 

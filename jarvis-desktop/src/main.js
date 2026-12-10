@@ -718,7 +718,7 @@ ipcMain.handle('jarvis:workspace-viewmodel', async (_evt, req) => composeWorkspa
 
 // ---------------------------------------------------------------------------
 // JARVIS talk — first talking version (founder ruling 2026-12-01, #1913).
-// Hold to talk (on-device whisper) → Claude thinks → George speaks (local
+// Tap to talk, 12-10; was hold to talk (on-device whisper) → Claude thinks → George speaks (local
 // Kokoro). One invoke channel, one push channel; see src/talk/talk-ipc.js.
 // Desktop gains no power to execute, launch workers or change code (V-1).
 // ---------------------------------------------------------------------------

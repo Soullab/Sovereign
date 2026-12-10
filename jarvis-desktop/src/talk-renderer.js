@@ -1,12 +1,14 @@
 /* JARVIS talk panel (renderer side). Founder ruling 2026-12-01, #1913.
  *
- * Hold the button and speak; let go when done. The words appear as text, then go
+ * Tap Talk, speak (pauses are fine), tap Done. The words appear as text, then go
  * to JARVIS through the same ask() as typed words (V-2). JARVIS answers on screen
  * and George says it aloud. Stop always stops. A brief opens in Claude Code only
  * when Kelly clicks, and he presses Send there (V-1).
  *
- * The microphone opens only after MAIN's talk gate grants it, and only while the
- * button is held. Nothing listens in the background.
+ * The microphone opens only after MAIN's talk gate grants it, and only between
+ * Kelly's tap on Talk and his tap on Done (or Cancel, Stop, Escape, or the
+ * two-minute limit). No wake word, nothing listens in the background
+ * (tap to talk: Kelly's ruling, 2026-12-10, replacing hold to talk).
  */
 'use strict';
 
@@ -33,7 +35,7 @@
     gate: { state: 'idle', listen_allowed: true, speech_alive: false, note: null },
     avail: null,
     turns: [],
-    holding: false,
+    micOpen: false,    // between his tap on Talk and Done/Cancel/Stop (tap to talk, 12-10)
     waitingForStop: false,
     rec: null,          // { stream, ctx, src, proc, chunks, rate, startedAt, listenId }
     busy: false,
@@ -195,7 +197,7 @@
   let lastVoice = 'idle';
   function voiceState() {
     if (T.gate.state === 'speaking' || T.gate.speech_alive) return 'speaking';
-    if (T.rec || T.holding || T.gate.state === 'listening') return 'listening';
+    if (T.rec || T.micOpen || T.gate.state === 'listening') return 'listening';
     if (T.pending || T.busy || ['transcribing', 'thinking'].includes(T.gate.state)) return 'thinking';
     return 'idle';
   }
@@ -260,10 +262,11 @@
       ${T.error ? `<div class="callout bad">${esc(T.error)}</div>` : ''}
       ${T.gate.note ? `<div class="callout slate">${esc(T.gate.note)}</div>` : ''}
       ${problemsHtml()}
-      ${listening ? '<div class="talkListening"><span class="micLight on" aria-hidden="true"></span>Listening… let go when you are done.</div>' : ''}
+      ${listening ? `<div class="talkListening" role="status"><span class="micLight on" aria-hidden="true"></span>Listening. Take your time; tap Done when you have finished.<span class="talkElapsed" aria-hidden="true">${elapsed()}</span></div>` : ''}
       <div class="talkComposer">
         <textarea id="talkTyped" rows="2" placeholder="Talk to JARVIS…" aria-label="Message to JARVIS" aria-describedby="talkCount">${esc(T.typed)}</textarea>
-        <button class="talkMic ${listening ? 'on' : ''}" data-talk="hold" ${canPress ? '' : 'disabled'} aria-pressed="${listening}" title="Hold to talk">${listening ? 'Listening' : 'Hold to talk'}</button>
+        <button class="talkMic ${listening ? 'on' : ''}" data-talk="talk" ${canPress ? '' : 'disabled'} aria-pressed="${listening}" title="${listening ? 'Done: send what you said' : 'Tap to talk, tap Done when finished'}">${listening ? 'Done' : 'Talk'}</button>
+        ${listening ? '<button class="btn subtle talkCancel" data-talk="cancel-listen" title="Stop listening and send nothing">Cancel</button>' : ''}
         ${speaking || T.busy ? '<button class="btn talkStop" data-talk="stop">Stop</button>' : `<button class="btn primary" data-talk="send" ${T.busy || notice.bad ? 'disabled' : ''}>Send</button>`}
       </div>
       <div id="talkCount" class="talkCount${notice.bad ? ' bad' : ''}" aria-live="polite">${esc(notice.text)}</div>
@@ -384,6 +387,23 @@
     try { rec.ctx.close(); } catch {}
   }
 
+  // The on-device transcriber takes up to two minutes (whisper-stt MAX_SECONDS).
+  // Near that, the turn finishes by itself and what he said is sent; the
+  // microphone never stays open past it.
+  const LISTEN_MAX_MS = 115000;
+  let listenTimer = null;
+  function elapsed() {
+    const ms = T.rec ? Date.now() - T.rec.startedAt : 0;
+    const sec = Math.floor(ms / 1000);
+    return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+  }
+  function tickListening() {
+    if (!T.rec) { clearInterval(listenTimer); listenTimer = null; return; }
+    const out = document.querySelector('.talkElapsed');
+    if (out) out.textContent = elapsed();
+    if (Date.now() - T.rec.startedAt >= LISTEN_MAX_MS) { T.micOpen = false; finishListening(); }
+  }
+
   async function startListening() {
     const grant = await api.talk('listen-begin');
     if (!grant?.granted) {
@@ -396,7 +416,7 @@
       T.error = grant?.reason || 'JARVIS cannot listen right now.'; render();
       return;
     }
-    if (!T.holding) { await api.talk('listen-cancel'); return; }
+    if (!T.micOpen) { await api.talk('listen-cancel'); return; }
     let stream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
@@ -405,7 +425,7 @@
       T.error = 'JARVIS could not open the microphone. Check System Settings → Privacy & Security → Microphone.'; render();
       return;
     }
-    if (!T.holding) { stream.getTracks().forEach((t) => t.stop()); await api.talk('listen-cancel'); return; }
+    if (!T.micOpen) { stream.getTracks().forEach((t) => t.stop()); await api.talk('listen-cancel'); return; }
     // AudioWorklet, never ScriptProcessorNode: ScriptProcessor crashed the whole
     // renderer (black window) on Electron 28 / macOS as soon as the mic was wired.
     // The worklet is not connected to the speakers, so nothing is played back.
@@ -425,8 +445,10 @@
     const rec = { stream, ctx, src, proc, chunks: [], rate: ctx.sampleRate, startedAt: Date.now(), listenId: grant.listen_id };
     proc.port.onmessage = (e) => { if (e.data instanceof Float32Array) rec.chunks.push(e.data); };
     src.connect(proc);
-    if (!T.holding) { releaseMic(rec); await api.talk('listen-cancel'); return; }
-    T.rec = rec; T.error = ''; render();
+    if (!T.micOpen) { releaseMic(rec); await api.talk('listen-cancel'); return; }
+    T.rec = rec; T.error = '';
+    clearInterval(listenTimer); listenTimer = setInterval(tickListening, 1000);
+    render();
   }
 
   async function finishListening() {
@@ -435,7 +457,7 @@
     releaseMic(rec);
     if (Date.now() - rec.startedAt < 350) {
       await api.talk('listen-cancel');
-      T.error = 'Hold the button down while you speak, then let go.'; render();
+      T.error = 'That was too short to hear. Tap Talk, speak, then tap Done.'; render();
       return;
     }
     const wav = wavBytes(downsample(rec.chunks, rec.rate));
@@ -447,48 +469,43 @@
     await ask(r.text, true);
   }
 
-  async function press() {
-    if (T.holding) return;
-    T.holding = true; T.error = '';
-    await startListening();
+  // Tap to start, tap to finish. A pause in speech never ends the turn.
+  async function tapTalk() {
+    if (!T.micOpen) { T.micOpen = true; T.error = ''; await startListening(); return; }
+    T.micOpen = false; T.waitingForStop = false;
+    if (T.rec) await finishListening(); else { try { await api.talk('listen-cancel'); } catch {} render(); }
   }
 
-  async function release() {
-    if (!T.holding) return;
-    T.holding = false; T.waitingForStop = false;
-    if (T.rec) await finishListening(); else render();
+  // Cancel: the microphone closes and nothing is sent.
+  async function cancelListening() {
+    T.micOpen = false; T.waitingForStop = false;
+    if (T.rec) { const rec = T.rec; T.rec = null; releaseMic(rec); }
+    try { await api.talk('listen-cancel'); } catch {}
+    render();
   }
 
   async function stopAll() {
-    T.waitingForStop = false;
-    if (T.rec) { const rec = T.rec; T.rec = null; releaseMic(rec); }
+    T.waitingForStop = false; T.micOpen = false;
+    if (T.rec) { const rec = T.rec; T.rec = null; releaseMic(rec); try { await api.talk('listen-cancel'); } catch {} }
     try { await api.talk('stop'); } catch {}
     render();
   }
 
   // ---- events ----------------------------------------------------------------
-  document.addEventListener('pointerdown', (e) => {
-    const b = e.target.closest('[data-talk="hold"]');
-    if (!b || b.disabled) return;
-    e.preventDefault();
-    press();
-  });
-  document.addEventListener('pointerup', () => { release(); });
-  document.addEventListener('pointercancel', () => { release(); });
-  window.addEventListener('blur', () => { release(); });
-
+  // Talk / Done is an ordinary button: a click, Space or Enter taps it. Escape
+  // stops everything (listening is cancelled, nothing is sent).
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') { stopAll(); return; }
-    if ((e.key === ' ' || e.key === 'Enter') && e.target?.dataset?.talk === 'hold' && !e.repeat) { e.preventDefault(); press(); }
   });
-  document.addEventListener('keyup', (e) => {
-    if ((e.key === ' ' || e.key === 'Enter') && e.target?.dataset?.talk === 'hold') { e.preventDefault(); release(); }
-  });
+  // Closing the window ends the turn and closes the microphone.
+  window.addEventListener('pagehide', () => { if (T.rec) { const rec = T.rec; T.rec = null; releaseMic(rec); } });
 
   document.addEventListener('click', async (e) => {
     const b = e.target.closest('[data-talk]'); if (!b) return;
     const act = b.dataset.talk;
     if (act === 'stop') { await stopAll(); return; }
+    if (act === 'talk') { if (!b.disabled) await tapTalk(); return; }
+    if (act === 'cancel-listen') { await cancelListening(); return; }
     if (act === 'latest') {
       T.follow = true; settle();
       // Back to the message box, with his words and caret as he left them.
@@ -580,7 +597,7 @@
     T.gate = s || T.gate;
     if (T.waitingForStop && s?.listen_allowed) {
       T.waitingForStop = false;
-      if (T.holding && !T.rec) { await startListening(); return; }
+      if (T.micOpen && !T.rec) { await startListening(); return; }
     }
     render();
   });

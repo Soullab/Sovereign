@@ -178,7 +178,8 @@
     const orb = document.querySelector('#cockpitRoot .ck-orb');
     const words = document.querySelector('#cockpitRoot .ck-voice');
     if (orb) orb.className = `ck-orb ${v === 'idle' ? '' : v}`.trim();
-    if (words) words.textContent = v === 'idle' ? '' : v;
+    // Plain words beside the orb (tap to talk, 12-10): what JARVIS is doing now.
+    if (words) words.textContent = ({ listening: 'Listening', thinking: 'Thinking', speaking: 'Speaking' })[v] || '';
   }
 
   function draw() {

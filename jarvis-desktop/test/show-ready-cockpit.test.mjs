@@ -172,7 +172,7 @@ test('System panel and voice: the build is one click away; the orb shows only a 
   m.state({ state: 'speaking', listen_allowed: false, speech_alive: true, note: null });
   for (let i = 0; i < 4; i += 1) await tick();
   assert.equal(orb(), 'ck-orb speaking');
-  assert.equal(doc.querySelector('.ck-voice').textContent, 'speaking');
+  assert.equal(doc.querySelector('.ck-voice').textContent, 'Speaking');
   dom.window.close();
 });
 

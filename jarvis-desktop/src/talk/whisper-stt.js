@@ -37,7 +37,7 @@ function validateWav(buf) {
   const format = buf.readUInt16LE(20), channels = buf.readUInt16LE(22), rate = buf.readUInt32LE(24), bits = buf.readUInt16LE(34);
   if (format !== 1 || channels !== 1 || rate !== SAMPLE_RATE || bits !== 16) return { ok: false, reason: 'The recording format was not 16 kHz mono.' };
   const seconds = (buf.length - 44) / (SAMPLE_RATE * 2);
-  if (seconds < 0.3) return { ok: false, reason: 'That was too short to hear. Hold the button while you speak.' };
+  if (seconds < 0.3) return { ok: false, reason: 'That was too short to hear. Tap Talk, speak, then tap Done.' };
   return { ok: true, seconds };
 }
 
