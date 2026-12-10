@@ -17,7 +17,7 @@
  *     code, link or member id.
  *   - Never throws and is never awaited by the send path: an alert failure must
  *     not change the outcome of a send.
- *   - Throttled per kind (default 6h) so a down transport pages once, not once
+ *   - Throttled per kind (default 6h; a by-design scope refusal has its own slot) so a down transport pages once, not once
  *     per failed send. The throttle is per process; a restart may page again,
  *     which is the safe direction.
  *   - If no recipient is configured it says so loudly. It never reports
@@ -51,6 +51,7 @@ export interface OpsDeliveryResult {
 }
 
 import { query } from '@/lib/db/postgres';
+import { MANAGED_AUTH_PURPOSE, SMTP_SCOPE_REFUSED_CODE } from '@/lib/email/senderCapacity';
 
 const OPS_CHANNEL_SLUG = 'ops-alerts';
 const THROTTLE_MS = 6 * 60 * 60 * 1000;
@@ -61,7 +62,44 @@ export function resetMailTransportAlertThrottle(): void {
   lastPagedAt.clear();
 }
 
+/**
+ * The managed sender refuses every purpose but the sign-in code, by design
+ * (`reserveManagedAuthSend`). That refusal is reported as `provider_config`,
+ * but the transport is not down: sign-in email still flows. Paging it as
+ * "Sign-in and other email are failing for everyone" would be false. A human
+ * still hears of it (the email they meant to send did not go), in words that
+ * say what actually happened.
+ */
+/**
+ * By design only for a purpose other than the sign-in code. A refused
+ * `auth:email-code` means the sign-in caller itself is broken: that IS a
+ * sign-in outage and keeps the full TRANSPORT DOWN page and its throttle slot.
+ */
+export function isScopeRefusal(alert: { providerCode?: string; purpose: string }): boolean {
+  return alert.providerCode === SMTP_SCOPE_REFUSED_CODE && alert.purpose !== MANAGED_AUTH_PURPOSE;
+}
+
+/**
+ * A by-design refusal has its own throttle slot, so it can never silence a
+ * real `provider_config` outage page for the next six hours.
+ */
+function throttleKey(alert: MailTransportAlert): string {
+  return isScopeRefusal(alert) ? `${alert.kind}:${SMTP_SCOPE_REFUSED_CODE}` : alert.kind;
+}
+
 function buildBody(alert: MailTransportAlert): string {
+  if (isScopeRefusal(alert)) {
+    return [
+      'MAIA OPS',
+      'EMAIL REFUSED BY DESIGN',
+      `kind=${alert.kind}`,
+      `providerCode=${alert.providerCode}`,
+      `purpose=${alert.purpose}`,
+      'Only sign-in codes may be sent. This email was not sent.',
+      'Sign-in email is not affected. Email is not down.',
+      'No recipient data included.',
+    ].join(' | ');
+  }
   return [
     'MAIA OPS',
     'EMAIL TRANSPORT DOWN',
@@ -132,9 +170,10 @@ export async function notifyMailTransportDown(
     delivered: false, throttled: true, sms: 'not_configured', slack: 'not_configured', channel: 'not_configured',
   };
   try {
-    const last = lastPagedAt.get(alert.kind);
+    const key = throttleKey(alert);
+    const last = lastPagedAt.get(key);
     if (last !== undefined && now - last < THROTTLE_MS) return quiet;
-    lastPagedAt.set(alert.kind, now);
+    lastPagedAt.set(key, now);
 
     const text = buildBody(alert);
     const [sms, slack, channel] = await Promise.all([
@@ -144,7 +183,11 @@ export async function notifyMailTransportDown(
     ]);
     const delivered = sms === 'sent' || slack === 'sent' || channel === 'sent';
     if (!delivered) {
-      console.error('[OPS_NOTIFY_NO_RECIPIENT] email transport is down and no human was paged', {
+      console.error(
+        isScopeRefusal(alert)
+          ? '[OPS_NOTIFY_NO_RECIPIENT] an email was refused by design and no human was paged'
+          : '[OPS_NOTIFY_NO_RECIPIENT] email transport is down and no human was paged',
+        {
         kind: alert.kind,
         sms,
         slack,
