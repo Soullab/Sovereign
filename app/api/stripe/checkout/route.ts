@@ -145,7 +145,8 @@ export async function POST(request: NextRequest) {
     }
 
     const stripe = getStripe();
-    const origin = request.headers.get('origin') || 'http://localhost:3000';
+    // Redirect targets are server-controlled; Origin is only a local-dev fallback.
+    const origin = process.env.APP_URL || request.headers.get('origin') || 'http://localhost:3000';
 
     // Variable one-time gifts: closed (the caller would set the price).
     if (tier === 'one-time-gift') {

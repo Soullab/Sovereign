@@ -112,6 +112,14 @@ describe('membership checkout', () => {
     expect(intents[0]).toMatchObject({ kind: 'membership', member_id: ALICE, tier: 'personal', amount_cents: 12000 });
   });
 
+  it('an existing active subscriber cannot open a second, orphaning subscription (409)', async () => {
+    Object.assign(state.members[ALICE], { stripe_customer_id: 'cus_test_alice', stripe_subscription_id: 'sub_test_alice', subscription_active: true });
+    verifiedMember = ALICE;
+    const res = await membershipPOST(post('/api/stripe/membership/checkout', { tier: 'pro' }));
+    expect(res.status).toBe(409);
+    expect(createSession).not.toHaveBeenCalled();
+  });
+
   it('if the intent cannot be recorded, the Stripe session is expired and the call fails', async () => {
     verifiedMember = ALICE;
     db = makeFakeDb(state, { failOn: /^INSERT INTO stripe_checkout_intents/ });

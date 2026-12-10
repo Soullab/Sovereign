@@ -52,6 +52,7 @@ function checkoutCompleted(id: string, sessionId: string, opts: Record<string, u
         id: sessionId,
         mode: 'subscription',
         status: 'complete',
+        payment_status: 'paid',
         customer: 'cus_test_alice',
         subscription: 'sub_test_alice',
         metadata: { type: 'membership', tier: 'pro', memberId: ALICE },
@@ -134,6 +135,12 @@ describe('checkout.session.completed grants only through a server intent', () =>
     state.members[MALLORY].stripe_customer_id = 'cus_test_alice';
     aliceIntent();
     await POST(webhook(checkoutCompleted('evt_shared', 'cs_test_alice')));
+    expect(state.members[ALICE].tier).toBe('free');
+  });
+
+  it('refuses a completed but unpaid session', async () => {
+    aliceIntent();
+    await POST(webhook(checkoutCompleted('evt_unpaid', 'cs_test_alice', { payment_status: 'unpaid' })));
     expect(state.members[ALICE].tier).toBe('free');
   });
 

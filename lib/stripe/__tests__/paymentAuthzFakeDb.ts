@@ -116,9 +116,9 @@ export function makeFakeDb(state: FakeState, opts: { failOn?: RegExp } = {}) {
     }
 
     // --- members (reads)
-    if (sql.startsWith('SELECT email, stripe_customer_id FROM members WHERE id = $1')) {
+    if (sql.startsWith('SELECT email, stripe_customer_id, stripe_subscription_id, subscription_active FROM members WHERE id = $1')) {
       const m = state.members[p[0] as string];
-      return rows(m ? [{ email: m.email, stripe_customer_id: m.stripe_customer_id }] : []);
+      return rows(m ? [{ email: m.email, stripe_customer_id: m.stripe_customer_id, stripe_subscription_id: m.stripe_subscription_id, subscription_active: m.subscription_active }] : []);
     }
     if (sql.startsWith('SELECT stripe_customer_id FROM members WHERE id = $1')) {
       const m = state.members[p[0] as string];
