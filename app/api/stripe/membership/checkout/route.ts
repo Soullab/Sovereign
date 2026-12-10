@@ -100,8 +100,13 @@ export async function POST(request: NextRequest) {
     }
 
     // Email and any existing Stripe customer come from our record, not the body.
-    const memberResult = await query<{ email: string | null; stripe_customer_id: string | null }>(
-      'SELECT email, stripe_customer_id FROM members WHERE id = $1',
+    const memberResult = await query<{
+      email: string | null;
+      stripe_customer_id: string | null;
+      stripe_subscription_id: string | null;
+      subscription_active: boolean | null;
+    }>(
+      'SELECT email, stripe_customer_id, stripe_subscription_id, subscription_active FROM members WHERE id = $1',
       [memberId]
     );
     const member = memberResult.rows[0];
@@ -112,8 +117,18 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // A second checkout would leave the first subscription billing, orphaned.
+    // Plan changes for existing subscribers belong to subscription management.
+    if (member.stripe_subscription_id && member.subscription_active) {
+      return NextResponse.json(
+        { success: false, error: 'You already have an active membership' },
+        { status: 409 }
+      );
+    }
+
     const stripe = getStripe();
-    const origin = request.headers.get('origin') || 'http://localhost:3000';
+    // Redirect targets are server-controlled; Origin is only a local-dev fallback.
+    const origin = process.env.APP_URL || request.headers.get('origin') || 'http://localhost:3000';
     const pricing = MEMBERSHIP_PRICING[tier];
     const isAnnual = interval === 'year';
     const amountInCents = isAnnual ? pricing.annual : pricing.monthly;

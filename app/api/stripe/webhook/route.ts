@@ -146,6 +146,9 @@ async function handleCheckoutCompleted(
   if (session.mode !== 'subscription' || session.status !== 'complete') {
     return { outcome: 'refused', detail: `session not a completed subscription (${session.mode}/${session.status})` };
   }
+  if (session.payment_status !== 'paid' && session.payment_status !== 'no_payment_required') {
+    return { outcome: 'refused', detail: `session not paid (${session.payment_status})` };
+  }
 
   const memberId = intent.member_id;
   const tier = intent.tier;
