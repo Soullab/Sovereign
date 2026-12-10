@@ -4,8 +4,8 @@
 Phase 1. This plan governs only the review of the one production-pending migration. It
 confers no other authority.
 
-**Old reader (running in production):** `0732c462239723ed78a07dec49268bd9132af178`
-**Target reader:** the commit that contains this plan (old reader + merge of PR #2642).
+**Old reader (running in production):** `92d9233d94b3a8c0d7787922edd6f9285b312580`
+**Target reader:** the commit that contains this plan (old reader + merge of PR #2642, carrying both of today's security releases).
 **Deploy lane:** `scripts/deploy-production.sh deploy <target>` — migrate while the old
 reader is live, then swap to the target reader.
 
