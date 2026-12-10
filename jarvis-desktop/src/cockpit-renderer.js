@@ -10,9 +10,9 @@
   const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch { /* lasts this session */ } return null; };
   const session = (k, v) => { try { if (v === undefined) return sessionStorage.getItem(k); sessionStorage.setItem(k, v); } catch { /* lasts this view */ } return null; };
-  const THEMES = [['auto', 'Auto'], ['noir', 'Clarity'], ['dune', 'Presence']];
+  const THEMES = [['auto', 'Auto'], ['dusk', 'Dune'], ['noir', 'Clarity'], ['dune', 'Presence']];
   const C = {
-    mode: ['auto', 'noir', 'dune'].includes(store('jarvis.cockpit.theme')) ? store('jarvis.cockpit.theme') : 'auto',
+    mode: ['auto', 'dusk', 'noir', 'dune'].includes(store('jarvis.cockpit.theme')) ? store('jarvis.cockpit.theme') : 'auto',
     // Presentation is off whenever JARVIS opens; Kelly turns it on to show.
     presenting: session('jarvis.cockpit.presenting') === '1',
     room: session('jarvis.cockpit.room') || null,
@@ -148,8 +148,8 @@
     // Kept in place while presenting (hidden, inert) so no control moves.
     const held = C.presenting ? ' held" tabindex="-1" aria-hidden="true' : '';
     const nav = `<button class="ck-quiet${held}" ${C.presenting ? '' : 'data-view="library"'}>Akashic</button><button class="ck-quiet${held}" ${C.presenting ? '' : 'data-view="today"'}>Older views</button>`;
-    return `<div class="cockpit${r.theme === 'dune' ? ' dune' : ''}${r.weekend ? ' quiet' : ''}${C.expanded ? ' expanded' : ''}${C.presenting ? ' presenting' : ''}" style="--warmth:${r.warmth}deg;--talk-w:${C.talkW}px">
-      <div class="ck-atm clarity"></div><div class="ck-atm presence"></div><div class="ck-grain"></div>
+    return `<div class="cockpit${r.theme === 'noir' ? '' : ' ' + r.theme} part-${r.part}${r.weekend ? ' quiet' : ''}${C.expanded ? ' expanded' : ''}${C.presenting ? ' presenting' : ''}" style="--warmth:${r.warmth}deg;--talk-w:${C.talkW}px">
+      <div class="ck-atm clarity"></div><div class="ck-atm presence"></div><div class="ck-atm dusk"></div><div class="ck-grain"></div>
       <div class="ck-app">
         <main class="ck-main">
           <div class="ck-barwrap"><div class="ck-bar">

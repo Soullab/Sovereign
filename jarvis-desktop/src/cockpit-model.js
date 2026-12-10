@@ -144,11 +144,14 @@
   // Rhythm (concept, 12-08): day → theme, season → warmth, weekend → quieter.
   const SEASONS = ['winter', 'winter', 'spring', 'spring', 'spring', 'summer', 'summer', 'summer', 'autumn', 'autumn', 'autumn', 'winter'];
   const WARMTH = { winter: -14, spring: -4, summer: 10, autumn: 4 };
-  const MOOD = { noir: 'Clarity', dune: 'Presence' };
+  const MOOD = { noir: 'Clarity', dune: 'Presence', dusk: 'Dune' };
   function rhythm(mode, date = new Date()) {
     const h = date.getHours(), season = SEASONS[date.getMonth()], wd = date.getDay(), weekend = wd === 0 || wd === 6;
     const part = h < 5 ? 'night' : h < 9 ? 'dawn' : h < 17 ? 'day' : h < 21 ? 'evening' : 'night';
-    const theme = mode === 'auto' ? (part === 'dawn' || part === 'day' ? 'dune' : 'noir') : mode === 'dune' ? 'dune' : 'noir';
+    // Auto (Kelly, 12-10): the bright Presence is too bright even by day, so
+    // Auto runs on the warm, dark Dune from dawn through evening and Clarity at
+    // night; Dune's light moves with the hour (part). Presence stays a choice.
+    const theme = mode === 'auto' ? (part === 'night' ? 'noir' : 'dusk') : MOOD[mode] ? mode : 'noir';
     const day = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'][wd];
     return {
       theme, season, part, weekend: weekend && mode === 'auto',
