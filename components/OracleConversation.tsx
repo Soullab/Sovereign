@@ -530,6 +530,7 @@ interface OracleConversationProps {
   shouldRenderArrival?: boolean;
   onSessionEnd?: (reason?: string) => void;
   initialAction?: string; // Action to trigger on mount (e.g., 'choose-guide', 'show-current-elder')
+  initialDraft?: string; // Editable text prefilled into the composer (visible, never auto-sent)
   // Scribe session discussion mode
   scribeSessionId?: string; // ID of scribe session to discuss
   scribeSessionContext?: ScribeSessionContext; // Context for scoped discussion
@@ -709,6 +710,7 @@ export const OracleConversation: React.FC<OracleConversationProps> = ({
   shouldRenderArrival = false,
   onSessionEnd,
   initialAction,
+  initialDraft,
   scribeSessionId,
   scribeSessionContext,
   surface,
@@ -1591,6 +1593,15 @@ export const OracleConversation: React.FC<OracleConversationProps> = ({
       setShowCurrentTeaching(true);
     }
   }, [initialAction]);
+
+  // Prefilled composer draft (e.g. Studio Field hand-off). Shown in the input for
+  // the practitioner to read and edit; it is never sent automatically.
+  useEffect(() => {
+    if (!initialDraft) return;
+    setDraftMessage(initialDraft);
+    setComposerDraft(initialDraft);
+    setHasActivated(true);
+  }, [initialDraft]);
 
   // Holoflower/visualization state - Mobile responsive
   const [holoflowerSize, setHoloflowerSize] = useState(() => {

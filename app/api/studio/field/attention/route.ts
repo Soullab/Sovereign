@@ -31,9 +31,10 @@ function scopeFor(teamId: string | null, includePersonal: boolean): { clause: st
     : { clause: 'AND fa.team_id = $2', params: [teamId] };
 }
 
-function hrefFor(kind: string): string | undefined {
-  if (kind === 'change') return '/studio/changes';
-  if (kind === 'decision') return '/studio/decisions';
+function hrefFor(kind: string, refId?: string | null): string | undefined {
+  // The exact item's detail page when we know it (app/studio/{changes,decisions}/[id]).
+  if (kind === 'change') return refId && UUID_RE.test(refId) ? `/studio/changes/${refId}` : '/studio/changes';
+  if (kind === 'decision') return refId && UUID_RE.test(refId) ? `/studio/decisions/${refId}` : '/studio/decisions';
   return undefined; // a free note lives in the field, not behind a door
 }
 
@@ -70,7 +71,7 @@ export async function GET(request: NextRequest) {
         kind: r.kind as 'change' | 'decision' | 'note',
         refId: r.ref_id as string | null,
         label: r.resolved as string,
-        href: r.kind === 'note' ? undefined : (r.gone ? undefined : hrefFor(r.kind)),
+        href: r.kind === 'note' ? undefined : (r.gone ? undefined : hrefFor(r.kind, r.ref_id as string | null)),
         position: r.position as number,
         gone: Boolean(r.gone),
         createdAt: r.created_at,
@@ -125,7 +126,7 @@ export async function POST(request: NextRequest) {
       const row = result.rows[0];
       return NextResponse.json({
         id: row.id, field: row.field, kind: row.kind, refId: row.ref_id,
-        label: row.label, href: row.kind === 'note' ? undefined : hrefFor(row.kind),
+        label: row.label, href: row.kind === 'note' ? undefined : hrefFor(row.kind, row.ref_id),
         position: row.position, gone: false, createdAt: row.created_at,
       }, { status: 201 });
     } catch (e: unknown) {
