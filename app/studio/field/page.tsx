@@ -241,8 +241,11 @@ function useFieldDay() {
           if (typeof s.quoteIndex === 'number' && s.quoteIndex < FIELD_QUOTES.length) next.quoteIndex = s.quoteIndex;
         }
         const server: string[] = Array.isArray(s.customWords) ? s.customWords : [];
-        const merged = Array.from(new Set([...server, ...cur.customWords])).slice(-6);
-        next.customWords = merged;
+        // Server words win; device-only words are not carried into the account. Only
+        // words the practitioner added while the GET was in flight are kept with them.
+        next.customWords = d.has('customWords')
+          ? Array.from(new Set([...server, ...cur.customWords])).slice(-6)
+          : server.slice(-6);
         commit(next);
         writeLS(kWeather, next.weather);
         writeLS(kCustom, next.customWords.length ? JSON.stringify(next.customWords) : null);
@@ -251,7 +254,7 @@ function useFieldDay() {
       } catch { /* offline — keep the local cache */ }
     })();
     return () => { cancelled = true; };
-  }, [day, put, commit, kWeather, kCustom, kInspires, kQuote]);
+  }, [day, commit, kWeather, kCustom, kInspires, kQuote]);
 
   const setWeather = useCallback((w: string | null) => {
     dirty.current.add('weather');
