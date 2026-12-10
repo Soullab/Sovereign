@@ -18,6 +18,7 @@ const MECH = require('./builder-mechanism.js');
 // from the worker's self-report. The verifier itself stays in scripts/builder —
 // a Desktop-local copy would fork it and defeat the containment.
 const { decideCorrectness } = require('./correctness');
+const STORAGE_FACTS = require('./storage-facts.js');
 
 // ---------------------------------------------------------------------------
 // Instance identity.
@@ -495,6 +496,15 @@ ipcMain.handle('jarvis:status', async () => {
         problem: root ? null : (RESOLVED.configProblem || 'no repository is bound'),
       };
     })(),
+    // Storage conditions. Promoted facts only — the judgement is made by the
+    // pure derivation in storage.js, which is what the screen reads.
+    //
+    // skipReclaim: the lifecycle sweep walks every checkout root across
+    // volumes and takes minutes. Status is refreshed far more often than that,
+    // so the reclaim figure is deliberately absent here; storage.js renders a
+    // missing figure as unobserved rather than as zero.
+    storage: STORAGE_FACTS.gather({ skipReclaim: true }),
+
     sessions: [],
     // NOT PROBED, not UNKNOWN. These three are probed further down and every
     // path below overwrites them; if the substrate is unbound we return early

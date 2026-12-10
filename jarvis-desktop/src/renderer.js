@@ -155,6 +155,61 @@ function wireWorkspaceActions() {
   if (reveal) reveal.onclick = () => window.jarvis.revealWorkspace();
 }
 
+// Storage conditions. Renders only what needs the founder; silent otherwise.
+//
+// Follows the console's rule exactly: a proposal does NOT execute. Clicking it
+// puts the command in the message box, where the founder sends it or doesn't.
+// That is why these are `.propose` buttons and not actions — the same reason
+// the chat says "Nothing is decided by clicking".
+function renderStorage(st) {
+  const v = JarvisStorage.derive(st);
+
+  // Not observed is its own state. It must never read as healthy — an alert
+  // that goes quiet when its instruments fail is worse than no alert.
+  if (!v.observed) {
+    return `<div class="card"><h3>Storage</h3>
+      <div class="hint">${v.summary} — ${v.why}</div></div>`;
+  }
+
+  if (!v.conditions.length) {
+    const free = v.facts.find(f => f.label === 'Free');
+    return `<div class="card"><h3>Storage</h3>
+      <div class="hint">${v.summary}${free ? ` ${free.value} free.` : ''}</div></div>`;
+  }
+
+  const rows = v.conditions.map((c, i) => `
+    <div class="row">
+      <div>
+        <div class="label">${c.headline}</div>
+        <div class="why">${c.detail}</div>
+        ${c.proposes ? `<div class="fix">→ <a href="#" class="propose" data-propose="${i}">${c.proposes}</a></div>` : ''}
+      </div>
+      <span class="state ${c.severity === 'urgent' ? 'FAILED' : 'HELD'}">${c.severity.toUpperCase()}</span>
+    </div>`).join('');
+
+  return `<div class="card">
+    <h3>Storage ${v.recoverable ? `— ${v.recoverable} recoverable` : ''}</h3>
+    ${rows}
+    <details><summary class="hint">More</summary>
+      ${v.facts.map(f => `<div class="row"><div class="label">${f.label}</div><div>${f.value}</div></div>`).join('')}
+    </details>
+  </div>`;
+}
+
+// Proposals go into the message box, never to a shell. Bound after render,
+// same as the other home-card handlers.
+function bindStorageProposals(st) {
+  const v = JarvisStorage.derive(st);
+  document.querySelectorAll('a.propose').forEach((el) => {
+    el.onclick = (e) => {
+      e.preventDefault();
+      const c = v.conditions[Number(el.dataset.propose)];
+      const box = document.getElementById('convo');
+      if (c && box) { box.value = c.proposes; box.focus(); }
+    };
+  });
+}
+
 function renderHome() {
   const s = lastStatus;
   if (!s) { $main.innerHTML = '<p class="hint">Loading…</p>'; return; }
@@ -190,6 +245,8 @@ function renderHome() {
         : `<div class="hint">${v.needs_founder.summary}</div>`}
     </div>
 
+    ${renderStorage(s)}
+
     <div class="card">
       <h3>Active work</h3>
       <div class="hint">${v.active_work.summary}</div>
@@ -205,6 +262,7 @@ function renderHome() {
   `;
   document.getElementById('convo').addEventListener('keydown', onConvoKey);
   wireWorkspaceActions();
+  bindStorageProposals(s);
   if (v.active_work.sessions.length) wireSessionActions();
 }
 
