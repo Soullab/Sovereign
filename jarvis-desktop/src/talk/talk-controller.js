@@ -22,6 +22,7 @@ const SHAPE = require('./reply-shape.js');
 const { forPrompt } = require('./shared-work.js');
 // One rule for what is private, shared with the cockpit's Presentation mode.
 const PRIVACY = require('../cockpit-model.js');
+const KEPT = require('./kept.js');
 const PRESENTING_WITHHELD = "That touches something private, so I'll keep it for when we're not presenting.";
 
 // Long text (founder, 2026-12-07: "we need to be able to upload a lot of
@@ -60,8 +61,14 @@ function createTalkController(deps) {
   // 2026-12-07). Read and record only; it can never open or send a brief, and
   // "Start over" never clears it.
   const briefLibrary = deps.library || null;
+  // kept-store.js (R1, founder rulings 2026-12-10): what Kelly asked JARVIS to
+  // keep, one file per item. Capture, correction and read-back are answered
+  // here, on this Mac: none of them goes to the model, writes the work list or
+  // decisions, or opens anything. "Start over" never reaches it.
+  const kept = deps.kept || null;
+  const clock = deps.now || (() => new Date());
 
-  let child = null;            // the live playback process, if any
+  let child = null;           // the live playback process, if any
   let history = [];            // the model's view of the conversation
   let presentFrom = null;      // where Presentation mode began in history
   let turns = [];              // what Kelly sees: the same conversation, in order
@@ -315,7 +322,11 @@ function createTalkController(deps) {
     if (!text) return { ok: false, reason: 'Say or type something first.' };
     // Never cut: too long is refused whole, and says so.
     if (text.length > MAX_TEXT) return { ok: false, too_long: true, reason: tooLong(text.length) };
-    if (SHAPE.isStopUtterance(text)) { stop(); return { ok: true, stopped: true }; }
+    if (SHAPE.isStopUtterance(text)) { pendingCapture = null; stop(); return { ok: true, stopped: true }; }
+
+    const keptAnswer = keptReply(text, heard, presenting);
+    if (keptAnswer) return answerHere(text, heard, keptAnswer);
+    lastKept = null;   // a correction applies only to the turn just after a capture
 
     const began = gate.beginThinking();
     if (!began.ok) return { ok: false, reason: began.reason };
@@ -371,6 +382,83 @@ function createTalkController(deps) {
     if (leftKept || leftView) publish();
     if (willSpeak) speak(reply, began.generation).catch(() => { note = 'George\'s voice failed for this reply.'; publish(); });
     return { ok: true, reply, brief_id: briefId, spoken: willSpeak ? 'starting' : 'stopped' };
+  }
+
+  // ---- R1: keeping what Kelly does not want to forget ------------------------
+  let pendingCapture = null;   // "George, remember this." with the thing still to come
+  let lastKept = null;         // the file just kept, which Kelly may correct next turn
+  const KEEP_FAILED = "I couldn't keep that on this Mac just now, so it isn't saved. Please jot it down somewhere until this is fixed.";
+
+  function keepWords(words, kind, heard, presenting) {
+    const item = KEPT.buildItem({ words, heard, now: clock(), kind, by: null });
+    if (!kept || !item) { lastKept = null; return KEEP_FAILED; }
+    let saved;
+    try { saved = kept.add(item); } catch { lastKept = null; return KEEP_FAILED; }
+    lastKept = saved.file;
+    // While presenting, nothing Kelly kept is repeated to the room.
+    return presenting ? 'Kept.' : KEPT.echo(saved);
+  }
+
+  // The answer, when Kelly's words are about keeping something; otherwise null
+  // and the words go to the model as usual.
+  function keptReply(text, heard, presenting) {
+    if (pendingCapture) {
+      const p = pendingCapture;
+      pendingCapture = null;
+      if (KEPT.isCancel(text)) return 'Okay, nothing kept.';
+      return keepWords(text, p.kind, heard, presenting);
+    }
+    if (lastKept) {
+      const kind = KEPT.parseCorrection(text);
+      if (kind) {
+        const file = lastKept;
+        lastKept = null;
+        if (!kept) return KEEP_FAILED;
+        try {
+          const listing = kept.list();
+          const current = listing.items.find((i) => i.file === file);
+          if (!current) throw new Error('gone');
+          const next = KEPT.rekind(current, kind);
+          if (!next) throw new Error('refused');
+          kept.update(file, next);
+          if (current.kind === kind) return `Yes, it's kept as a ${kind}.`;
+        } catch {
+          return "I couldn't change that one on this Mac just now. It's still kept as it was.";
+        }
+        return `Changed: that's now kept as a ${kind}.`;
+      }
+    }
+    const capture = KEPT.parseCapture(text);
+    if (capture) {
+      if (!capture.words) { pendingCapture = { kind: capture.kind }; lastKept = null; return "I'm listening. What would you like me to keep?"; }
+      return keepWords(capture.words, capture.kind, heard, presenting);
+    }
+    const readBack = KEPT.parseReadBack(text);
+    if (readBack) {
+      lastKept = null;
+      if (presenting) return PRESENTING_WITHHELD;
+      let listing;
+      try { listing = kept ? kept.list() : { status: 'unreadable', items: [], unreadable: [] }; } catch { listing = { status: 'unreadable', items: [], unreadable: [] }; }
+      return KEPT.readBack(listing, readBack.only);
+    }
+    return null;
+  }
+
+  // Shown, saved with the conversation and spoken like any reply, but never
+  // added to what the model sees (invariant 4: kept items are not sent wholesale).
+  function answerHere(text, heard, answer) {
+    const began = gate.beginThinking();
+    if (!began.ok) return { ok: false, reason: began.reason };
+    addTurn({ who: 'kelly', text, heard });
+    const reply = SHAPE.validateReply({ answer, options: [], brief: null, decision: null });
+    addTurn({ who: 'jarvis', reply, brief_id: null, opened: false, decision_id: null, decision_words: '', recorded: false });
+    gate.endThinking();
+    note = null;
+    persist();
+    publish();
+    const willSpeak = began.generation === gate.generation;
+    if (willSpeak) speak(reply, began.generation).catch(() => { note = 'George\'s voice failed for this reply.'; publish(); });
+    return { ok: true, reply, brief_id: null, spoken: willSpeak ? 'starting' : 'stopped', kept: true };
   }
 
   const sameWords = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
@@ -537,6 +625,8 @@ function createTalkController(deps) {
     turns = [];
     briefs.clear();
     briefSeq = 0;
+    pendingCapture = null;
+    lastKept = null;   // what was kept stays kept: Start over never reaches it
     if (store) { try { store.clear(); } catch { /* nothing to clear */ } }
     return publish();
   }

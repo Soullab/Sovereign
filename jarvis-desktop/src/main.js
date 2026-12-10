@@ -729,6 +729,7 @@ const talk = TALK.registerTalk({
   getWindow: () => mainWindow,
   conversationDir: path.join(app.getPath('userData'), 'conversation'),
   sharedWorkDir: require('./talk/shared-work.js').defaultDir(),
+  keptDir: require('./talk/kept-store.js').defaultDir(),
   getStanding: async (question) => {
     const root = currentRoot();
     const vm = founderWorkspaceCache.vm && founderWorkspaceCache.root === root

@@ -15,12 +15,13 @@ const { createConversationStore } = require('./conversation-store.js');
 const { createSharedWork } = require('./shared-work.js');
 const { createBriefLibrary } = require('./brief-library.js');
 const { createBriefLibraryStore } = require('./brief-library-store.js');
+const { createKeptStore } = require('./kept-store.js');
 
 const VERBS = Object.freeze(['state', 'availability', 'listen-begin', 'listen-end', 'listen-cancel', 'ask', 'stop', 'open-brief', 'forget', 'conversation', 'work', 'library', 'resolve-item', 'record-decision']);
 const MAX_WAV_BYTES = 44 + STT.MAX_SECONDS * STT.SAMPLE_RATE * 2;
 const MAX_ASK_CHARS = 2 * require('./talk-controller.js').MAX_TEXT;
 
-function registerTalk({ ipcMain, shell, systemPreferences, getWindow, getStanding, conversationDir, sharedWorkDir }) {
+function registerTalk({ ipcMain, shell, systemPreferences, getWindow, getStanding, conversationDir, sharedWorkDir, keptDir }) {
   const talk = createTalkController({
     // The conversation is kept on this Mac, owner-only, so it survives closing
     // the app (founder direction 2026-12-06, R3 on #1913).
@@ -31,6 +32,10 @@ function registerTalk({ ipcMain, shell, systemPreferences, getWindow, getStandin
     // Every brief drafted, kept owner-only beside the conversation but apart
     // from it, so "Start over" does not remove it (founder request 2026-12-07).
     library: conversationDir ? createBriefLibrary({ store: createBriefLibraryStore(conversationDir) }) : null,
+    // What Kelly asked JARVIS to keep (R1, founder rulings 2026-12-10), one
+    // owner-only file per item in ~/.jarvis/kept/. Reached only through 'ask':
+    // no new verb, and nothing here can remind, schedule, send or open.
+    kept: keptDir ? createKeptStore(keptDir) : null,
     stt: STT,
     thinker: THINK,
     speaker: VOICE,
