@@ -3,16 +3,16 @@ export const dynamic = 'force-dynamic'
 
 import { NextRequest, NextResponse } from 'next/server';
 import { query } from '@/lib/db/postgres';
-import { getCurrentSession } from '@/lib/auth/serverSessions';
+import { getMemberIdFromRequest } from '@/lib/auth/getMemberFromRequest';
 import { isValidReviewLensId, type ReviewLensId } from '@/lib/studio/reviewLens';
 
 /**
  * GET /api/members/settings
  * Get member settings
  *
- * Authentication:
- *   - Primary: Session cookie (HttpOnly, secure)
- *   - Fallback: Query param memberId (legacy, will be deprecated)
+ * Authentication: verified session only (cookie or x-session-token).
+ * A ?memberId that restates the session member is tolerated for old clients;
+ * one naming anyone else is refused. It never authenticates on its own.
  */
 export async function GET(request: NextRequest) {
   // Static export: return stub response during pre-rendering
@@ -20,21 +20,16 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ stub: true });
   }
   try {
-    // Primary: Get identity from session cookie
-    const session = await getCurrentSession();
-    let memberId = session?.memberId ?? null;
-
-    // Fallback: Query param for backward compatibility
-    if (!memberId) {
-      const searchParams = request.nextUrl.searchParams;
-      memberId = searchParams.get('memberId');
-    }
-
+    const memberId = await getMemberIdFromRequest(request);
     if (!memberId) {
       return NextResponse.json(
         { error: 'Authentication required' },
         { status: 401 }
       );
+    }
+    const claimedMemberId = request.nextUrl.searchParams.get('memberId');
+    if (claimedMemberId && claimedMemberId !== memberId) {
+      return NextResponse.json({ error: 'Not authorized for this account' }, { status: 403 });
     }
 
     // Get or create settings
@@ -102,28 +97,34 @@ export async function GET(request: NextRequest) {
  * PUT /api/members/settings
  * Update member settings
  *
- * Authentication:
- *   - Primary: Session cookie (HttpOnly, secure)
- *   - Fallback: Body memberId (legacy, will be deprecated)
+ * Authentication: verified session only (cookie or x-session-token).
+ * A body memberId that restates the session member is tolerated for old
+ * clients; one naming anyone else is refused.
+ *
+ * circle_tier / circle_amount are entitlement inputs (lib/entitlements.ts)
+ * and are not member-writable here.
  */
 export async function PUT(request: NextRequest) {
   try {
-    // Primary: Get identity from session cookie
-    const session = await getCurrentSession();
-    let memberId = session?.memberId ?? null;
-
-    const body = await request.json();
-    const { memberId: bodyMemberId, ...updates } = body;
-
-    // Fallback: Body memberId for backward compatibility
-    if (!memberId && bodyMemberId) {
-      memberId = bodyMemberId;
-    }
-
+    const memberId = await getMemberIdFromRequest(request);
     if (!memberId) {
       return NextResponse.json(
         { error: 'Authentication required' },
         { status: 401 }
+      );
+    }
+
+    const body = await request.json();
+    const { memberId: bodyMemberId, ...updates } = body;
+    if (bodyMemberId && bodyMemberId !== memberId) {
+      return NextResponse.json({ error: 'Not authorized for this account' }, { status: 403 });
+    }
+
+    // Membership tier drives paid entitlements; only billing may set it.
+    if (updates.circleTier !== undefined || updates.circleAmount !== undefined) {
+      return NextResponse.json(
+        { error: 'Membership tier is set by billing, not settings', code: 'TIER_NOT_MEMBER_WRITABLE' },
+        { status: 403 }
       );
     }
 
@@ -188,16 +189,6 @@ export async function PUT(request: NextRequest) {
     if (updates.allowResearchParticipation !== undefined) {
       setClauses.push(`allow_research_participation = $${paramIndex++}`);
       values.push(updates.allowResearchParticipation);
-    }
-
-    // Membership
-    if (updates.circleTier !== undefined) {
-      setClauses.push(`circle_tier = $${paramIndex++}`);
-      values.push(updates.circleTier);
-    }
-    if (updates.circleAmount !== undefined) {
-      setClauses.push(`circle_amount = $${paramIndex++}`);
-      values.push(updates.circleAmount);
     }
 
     // Practitioner review lens preferences
