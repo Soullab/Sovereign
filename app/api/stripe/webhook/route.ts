@@ -11,16 +11,33 @@
  * - customer.subscription.updated → Handle tier changes
  * - customer.subscription.deleted → Downgrade to free
  * - invoice.payment_failed → Mark past_due (grace period)
+ *
+ * #1819 / GHSA-4x75-4w7h-7966 — ownership rules:
+ * - The Stripe signature proves an event came from Stripe. It does not prove
+ *   whose account it concerns, so event metadata is never used as identity.
+ * - A paid tier is granted only to the member recorded in the server-side
+ *   checkout intent for that exact Checkout Session.
+ * - Later events change only the member whose stored customer AND
+ *   subscription both match the event.
+ * - Every event is applied once (ledger) and failures return 500 so Stripe
+ *   retries, instead of being logged and acknowledged.
  */
 
 import { NextRequest, NextResponse } from 'next/server';
 import { getStripe, isStripeConfigured } from '@/lib/stripe/config';
-import { query } from '@/lib/db/postgres';
+import type { TransactionClient } from '@/lib/db/postgres';
+import {
+  applyStripeEventOnce,
+  getCheckoutIntent,
+  resolveSubscriptionOwner,
+  stripeId,
+  type WebhookOutcome,
+} from '@/lib/stripe/paymentAuthority';
 import type Stripe from 'stripe';
 
 export const dynamic = 'force-dynamic';
 
-type MembershipTier = 'free' | 'personal' | 'pro';
+type HandlerResult = { outcome: WebhookOutcome; detail?: string };
 
 async function getRawBody(request: NextRequest): Promise<Buffer> {
   const reader = request.body?.getReader();
@@ -43,285 +60,244 @@ async function getRawBody(request: NextRequest): Promise<Buffer> {
 }
 
 export async function POST(request: NextRequest) {
+  if (!isStripeConfigured()) {
+    console.error('[Stripe Webhook] Stripe not configured');
+    return NextResponse.json({ error: 'Webhook not configured' }, { status: 503 });
+  }
+
+  const stripe = getStripe();
+  const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
+
+  if (!webhookSecret) {
+    console.error('[Stripe Webhook] No webhook secret configured');
+    return NextResponse.json({ error: 'Webhook secret not configured' }, { status: 503 });
+  }
+
+  let rawBody: Buffer;
   try {
-    if (!isStripeConfigured()) {
-      console.error('[Stripe Webhook] Stripe not configured');
-      return NextResponse.json({ error: 'Webhook not configured' }, { status: 503 });
-    }
+    rawBody = await getRawBody(request);
+  } catch {
+    return NextResponse.json({ error: 'No body' }, { status: 400 });
+  }
+  const signature = request.headers.get('stripe-signature');
 
-    const stripe = getStripe();
-    const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
+  if (!signature) {
+    console.error('[Stripe Webhook] No signature header');
+    return NextResponse.json({ error: 'No signature' }, { status: 400 });
+  }
 
-    if (!webhookSecret) {
-      console.error('[Stripe Webhook] No webhook secret configured');
-      return NextResponse.json({ error: 'Webhook secret not configured' }, { status: 503 });
-    }
+  // Verify webhook signature
+  let event: Stripe.Event;
+  try {
+    event = stripe.webhooks.constructEvent(rawBody, signature, webhookSecret);
+  } catch (err) {
+    console.error('[Stripe Webhook] Signature verification failed:', err);
+    return NextResponse.json({ error: 'Invalid signature' }, { status: 400 });
+  }
 
-    // Get raw body for signature verification
-    const rawBody = await getRawBody(request);
-    const signature = request.headers.get('stripe-signature');
+  console.log(`[Stripe Webhook] Received event: ${event.type} ${event.id}`);
 
-    if (!signature) {
-      console.error('[Stripe Webhook] No signature header');
-      return NextResponse.json({ error: 'No signature' }, { status: 400 });
-    }
+  const result = await applyStripeEventOnce('platform', event, (client) => routeEvent(client, event));
+  return NextResponse.json(result.body, { status: result.status });
+}
 
-    // Verify webhook signature
-    let event: Stripe.Event;
-    try {
-      event = stripe.webhooks.constructEvent(rawBody, signature, webhookSecret);
-    } catch (err) {
-      console.error('[Stripe Webhook] Signature verification failed:', err);
-      return NextResponse.json({ error: 'Invalid signature' }, { status: 400 });
-    }
+async function routeEvent(client: TransactionClient, event: Stripe.Event): Promise<HandlerResult> {
+  switch (event.type) {
+    case 'checkout.session.completed':
+      return handleCheckoutCompleted(client, event.data.object as Stripe.Checkout.Session);
 
-    console.log(`[Stripe Webhook] Received event: ${event.type}`);
+    case 'customer.subscription.created':
+    case 'customer.subscription.updated':
+      return handleSubscriptionChange(client, event.data.object as Stripe.Subscription);
 
-    // Handle different event types
-    switch (event.type) {
-      case 'checkout.session.completed':
-        await handleCheckoutCompleted(event.data.object as Stripe.Checkout.Session);
-        break;
+    case 'customer.subscription.deleted':
+      return handleSubscriptionCanceled(client, event.data.object as Stripe.Subscription);
 
-      case 'customer.subscription.created':
-      case 'customer.subscription.updated':
-        await handleSubscriptionChange(event.data.object as Stripe.Subscription, stripe);
-        break;
+    case 'invoice.payment_succeeded':
+      return handleInvoice(client, event.data.object as Stripe.Invoice, true);
 
-      case 'customer.subscription.deleted':
-        await handleSubscriptionCanceled(event.data.object as Stripe.Subscription);
-        break;
+    case 'invoice.payment_failed':
+      return handleInvoice(client, event.data.object as Stripe.Invoice, false);
 
-      case 'invoice.payment_succeeded':
-        await handlePaymentSucceeded(event.data.object as Stripe.Invoice);
-        break;
-
-      case 'invoice.payment_failed':
-        await handlePaymentFailed(event.data.object as Stripe.Invoice);
-        break;
-
-      default:
-        console.log(`[Stripe Webhook] Unhandled event type: ${event.type}`);
-    }
-
-    return NextResponse.json({ received: true });
-  } catch (error) {
-    console.error('[Stripe Webhook] Error:', error);
-    return NextResponse.json(
-      { error: error instanceof Error ? error.message : 'Webhook error' },
-      { status: 500 }
-    );
+    default:
+      return { outcome: 'ignored', detail: 'unhandled event type' };
   }
 }
 
 /**
- * Handle successful checkout session - upgrade member tier
+ * Successful checkout — grant the tier recorded in OUR intent, to the member
+ * recorded in OUR intent. Metadata on the session is not consulted.
  */
-async function handleCheckoutCompleted(session: Stripe.Checkout.Session) {
-  console.log(`[Stripe Webhook] Checkout completed: ${session.id}`);
-
-  const metadata = session.metadata || {};
-
-  // Only handle membership checkouts
-  if (metadata.type !== 'membership') {
-    console.log('[Stripe Webhook] Not a membership checkout, skipping tier update');
-    return;
+async function handleCheckoutCompleted(
+  client: TransactionClient,
+  session: Stripe.Checkout.Session
+): Promise<HandlerResult> {
+  const intent = await getCheckoutIntent(client, session.id);
+  if (!intent) {
+    return { outcome: 'refused', detail: 'no server checkout intent for this session' };
+  }
+  if (intent.kind !== 'membership') {
+    await markIntentCompleted(client, session.id);
+    return { outcome: 'ignored', detail: `non-membership intent (${intent.kind})` };
+  }
+  if (intent.completed_at) {
+    return { outcome: 'ignored', detail: 'intent already completed' };
+  }
+  if (session.mode !== 'subscription' || session.status !== 'complete') {
+    return { outcome: 'refused', detail: `session not a completed subscription (${session.mode}/${session.status})` };
   }
 
-  const { tier, memberId } = metadata as { tier?: MembershipTier; memberId?: string };
+  const memberId = intent.member_id;
+  const tier = intent.tier;
+  const customerId = stripeId(session.customer);
+  const subscriptionId = stripeId(session.subscription);
+  if (!memberId || !customerId || !subscriptionId || !['personal', 'pro'].includes(tier)) {
+    return { outcome: 'refused', detail: 'intent or session incomplete' };
+  }
 
+  // A member already linked to a different Stripe customer is not silently relinked.
+  const existing = await client.query(
+    'SELECT stripe_customer_id FROM members WHERE id = $1 FOR UPDATE',
+    [memberId]
+  );
+  if (existing.rows.length !== 1) {
+    return { outcome: 'refused', detail: 'intent member no longer exists' };
+  }
+  const storedCustomer = existing.rows[0].stripe_customer_id as string | null;
+  if (storedCustomer && storedCustomer !== customerId) {
+    return { outcome: 'refused', detail: 'member is linked to a different Stripe customer' };
+  }
+
+  // The same Stripe customer may not be attached to a second member.
+  const otherOwner = await client.query(
+    'SELECT id FROM members WHERE stripe_customer_id = $1 AND id <> $2',
+    [customerId, memberId]
+  );
+  if (otherOwner.rows.length > 0) {
+    return { outcome: 'refused', detail: 'Stripe customer already belongs to another member' };
+  }
+
+  const expiresAt = new Date();
+  if (intent.billing_interval === 'year') {
+    expiresAt.setFullYear(expiresAt.getFullYear() + 1);
+  } else {
+    expiresAt.setMonth(expiresAt.getMonth() + 1);
+  }
+
+  await client.query(
+    `UPDATE members SET
+      tier = $1,
+      stripe_customer_id = $2,
+      stripe_subscription_id = $3,
+      subscription_active = true,
+      subscription_expires_at = $4,
+      updated_at = NOW()
+    WHERE id = $5`,
+    [tier, customerId, subscriptionId, expiresAt, memberId]
+  );
+  await markIntentCompleted(client, session.id);
+
+  console.log(`[Stripe Webhook] Applied ${tier} from checkout ${session.id}`);
+  return { outcome: 'applied' };
+}
+
+async function markIntentCompleted(client: TransactionClient, sessionId: string): Promise<void> {
+  await client.query(
+    'UPDATE stripe_checkout_intents SET completed_at = NOW() WHERE stripe_session_id = $1 AND completed_at IS NULL',
+    [sessionId]
+  );
+}
+
+/**
+ * Subscription changes — applied only to the member who already owns both the
+ * customer and the subscription. A `created` event that arrives before the
+ * checkout has linked them is ignored; checkout.session.completed grants access.
+ */
+async function handleSubscriptionChange(
+  client: TransactionClient,
+  subscription: Stripe.Subscription
+): Promise<HandlerResult> {
+  const memberId = await resolveSubscriptionOwner(
+    client,
+    subscription.id,
+    stripeId(subscription.customer)
+  );
   if (!memberId) {
-    console.error('[Stripe Webhook] No memberId in checkout metadata');
-    return;
+    return { outcome: 'ignored', detail: 'no member owns this customer+subscription' };
   }
 
-  if (!tier || !['personal', 'pro'].includes(tier)) {
-    console.error('[Stripe Webhook] Invalid tier in checkout metadata:', tier);
-    return;
-  }
+  const isActive = ['active', 'trialing'].includes(subscription.status);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const subAny = subscription as any;
+  const currentPeriodEnd = new Date(
+    (subAny.current_period_end || Math.floor(Date.now() / 1000) + 30 * 24 * 60 * 60) * 1000
+  );
 
-  try {
-    // Calculate subscription expiry (Stripe provides this in subscription object)
-    // For now, set to 1 month/year from now as a fallback
-    const isAnnual = metadata.interval === 'year';
-    const expiresAt = new Date();
-    if (isAnnual) {
-      expiresAt.setFullYear(expiresAt.getFullYear() + 1);
-    } else {
-      expiresAt.setMonth(expiresAt.getMonth() + 1);
-    }
-
-    // Update member tier in database
-    await query(
-      `UPDATE members SET
-        tier = $1,
-        stripe_customer_id = $2,
-        stripe_subscription_id = $3,
-        subscription_active = true,
-        subscription_expires_at = $4,
-        updated_at = NOW()
-      WHERE id = $5`,
-      [
-        tier,
-        session.customer,
-        session.subscription,
-        expiresAt,
-        memberId,
-      ]
-    );
-
-    console.log(`[Stripe Webhook] Updated member ${memberId} to tier: ${tier}`);
-  } catch (error) {
-    console.error('[Stripe Webhook] Error updating member tier:', error);
-  }
+  await client.query(
+    `UPDATE members SET
+      subscription_active = $1,
+      subscription_expires_at = $2,
+      updated_at = NOW()
+    WHERE id = $3`,
+    [isActive, currentPeriodEnd, memberId]
+  );
+  return { outcome: 'applied' };
 }
 
 /**
- * Handle subscription changes (upgrades, downgrades, renewals)
+ * Cancellation — downgrade only the owning member.
  */
-async function handleSubscriptionChange(subscription: Stripe.Subscription, stripe: Stripe) {
-  console.log(`[Stripe Webhook] Subscription change: ${subscription.id} - ${subscription.status}`);
-
-  // Get tier from subscription metadata
-  const metadata = subscription.metadata || {};
-
-  if (metadata.type !== 'membership') {
-    console.log('[Stripe Webhook] Not a membership subscription, skipping');
-    return;
-  }
-
-  const memberId = metadata.memberId;
+async function handleSubscriptionCanceled(
+  client: TransactionClient,
+  subscription: Stripe.Subscription
+): Promise<HandlerResult> {
+  const memberId = await resolveSubscriptionOwner(
+    client,
+    subscription.id,
+    stripeId(subscription.customer)
+  );
   if (!memberId) {
-    console.error('[Stripe Webhook] No memberId in subscription metadata');
-    return;
+    return { outcome: 'ignored', detail: 'no member owns this customer+subscription' };
   }
 
-  try {
-    const isActive = ['active', 'trialing'].includes(subscription.status);
-
-    // Get current period end for expiry (cast to access property)
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const subAny = subscription as any;
-    const currentPeriodEnd = new Date((subAny.current_period_end || Math.floor(Date.now() / 1000) + 30 * 24 * 60 * 60) * 1000);
-
-    // Update subscription status
-    await query(
-      `UPDATE members SET
-        subscription_active = $1,
-        subscription_expires_at = $2,
-        updated_at = NOW()
-      WHERE id = $3`,
-      [isActive, currentPeriodEnd, memberId]
-    );
-
-    console.log(`[Stripe Webhook] Updated subscription status for member ${memberId}: active=${isActive}`);
-  } catch (error) {
-    console.error('[Stripe Webhook] Error updating subscription:', error);
-  }
+  await client.query(
+    `UPDATE members SET
+      tier = 'free',
+      subscription_active = false,
+      subscription_expires_at = NULL,
+      stripe_subscription_id = NULL,
+      updated_at = NOW()
+    WHERE id = $1`,
+    [memberId]
+  );
+  return { outcome: 'applied' };
 }
 
 /**
- * Handle subscription cancellation - downgrade to free
+ * Invoice outcome — keyed by the stored subscription AND customer.
  */
-async function handleSubscriptionCanceled(subscription: Stripe.Subscription) {
-  console.log(`[Stripe Webhook] Subscription canceled: ${subscription.id}`);
-
-  const metadata = subscription.metadata || {};
-
-  if (metadata.type !== 'membership') {
-    console.log('[Stripe Webhook] Not a membership subscription, skipping');
-    return;
-  }
-
-  const memberId = metadata.memberId;
-  if (!memberId) {
-    console.error('[Stripe Webhook] No memberId in subscription metadata');
-    return;
-  }
-
-  try {
-    // Downgrade to free tier
-    await query(
-      `UPDATE members SET
-        tier = 'free',
-        subscription_active = false,
-        subscription_expires_at = NULL,
-        stripe_subscription_id = NULL,
-        updated_at = NOW()
-      WHERE id = $1`,
-      [memberId]
-    );
-
-    console.log(`[Stripe Webhook] Downgraded member ${memberId} to free tier`);
-  } catch (error) {
-    console.error('[Stripe Webhook] Error downgrading member:', error);
-  }
-}
-
-/**
- * Handle successful payment - ensure tier is active
- */
-async function handlePaymentSucceeded(invoice: Stripe.Invoice) {
-  console.log(`[Stripe Webhook] Payment succeeded: ${invoice.id}`);
-
-  // Get subscription ID from invoice (cast to access subscription property)
+async function handleInvoice(
+  client: TransactionClient,
+  invoice: Stripe.Invoice,
+  paid: boolean
+): Promise<HandlerResult> {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const invoiceAny = invoice as any;
-  const subscriptionId = typeof invoiceAny.subscription === 'string'
-    ? invoiceAny.subscription
-    : invoiceAny.subscription?.id;
-
-  if (!subscriptionId) {
-    console.log('[Stripe Webhook] No subscription on invoice, skipping');
-    return;
+  const memberId = await resolveSubscriptionOwner(
+    client,
+    stripeId(invoiceAny.subscription),
+    stripeId(invoice.customer)
+  );
+  if (!memberId) {
+    return { outcome: 'ignored', detail: 'no member owns this customer+subscription' };
   }
 
-  try {
-    // Ensure subscription is marked active
-    await query(
-      `UPDATE members SET
-        subscription_active = true,
-        updated_at = NOW()
-      WHERE stripe_subscription_id = $1`,
-      [subscriptionId]
-    );
-
-    console.log(`[Stripe Webhook] Confirmed active status for subscription: ${subscriptionId}`);
-  } catch (error) {
-    console.error('[Stripe Webhook] Error confirming payment:', error);
-  }
-}
-
-/**
- * Handle failed payment - grace period, keep tier but mark inactive
- */
-async function handlePaymentFailed(invoice: Stripe.Invoice) {
-  console.log(`[Stripe Webhook] Payment failed: ${invoice.id}`);
-
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const invoiceAny = invoice as any;
-  const subscriptionId = typeof invoiceAny.subscription === 'string'
-    ? invoiceAny.subscription
-    : invoiceAny.subscription?.id;
-
-  if (!subscriptionId) {
-    console.log('[Stripe Webhook] No subscription on invoice, skipping');
-    return;
-  }
-
-  try {
-    // Mark subscription as inactive (grace period - tier remains)
-    // After grace period exhausted, subscription.deleted event will trigger downgrade
-    await query(
-      `UPDATE members SET
-        subscription_active = false,
-        updated_at = NOW()
-      WHERE stripe_subscription_id = $1`,
-      [subscriptionId]
-    );
-
-    console.log(`[Stripe Webhook] Marked subscription inactive (payment failed): ${subscriptionId}`);
-  } catch (error) {
-    console.error('[Stripe Webhook] Error handling failed payment:', error);
-  }
+  await client.query(
+    `UPDATE members SET
+      subscription_active = $1,
+      updated_at = NOW()
+    WHERE id = $2`,
+    [paid, memberId]
+  );
+  return { outcome: 'applied' };
 }

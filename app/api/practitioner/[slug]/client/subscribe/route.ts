@@ -7,6 +7,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { query } from '@/lib/db/postgres';
 import { requireMemberId } from '@/lib/auth/session';
+import { getMemberIdFromRequest } from '@/lib/auth/getMemberFromRequest';
+import { getClientSession } from '@/lib/auth/clientSession';
+import { bodyIdentityConflicts } from '@/lib/stripe/paymentAuthority';
 import {
   createClientSubscriptionCheckout,
   getClientSubscription,
@@ -16,6 +19,71 @@ import {
 
 interface RouteParams {
   params: Promise<{ slug: string }>;
+}
+
+type ActorResolution =
+  | { ok: true; clientId: string; actingMemberId: string | null }
+  | { ok: false; response: NextResponse };
+
+/**
+ * #1819 / GHSA-4x75-4w7h-7966: who may act on a client's subscription.
+ *
+ * Allowed, and only for a relationship whose status is 'active':
+ *  1. the client themself, via a verified portal client session for this portal;
+ *  2. the client themself, via a verified member session linked to that client;
+ *  3. the practitioner who owns this portal, via their verified member session.
+ *
+ * A body/query `clientId` never establishes identity. For (1) and (2) it may
+ * only restate the verified client; for (3) it selects one of the
+ * practitioner's own active clients.
+ */
+async function resolveClientActor(
+  request: NextRequest,
+  slug: string,
+  practitioner: { id: string; member_id: string | null },
+  suppliedClientId: string | null
+): Promise<ActorResolution> {
+  const deny = (status: number, error: string): ActorResolution => ({
+    ok: false,
+    response: NextResponse.json({ error }, { status }),
+  });
+
+  const activeClient = async (whereSql: string, params: unknown[]) => {
+    const result = await query<{ id: string }>(
+      `SELECT id FROM practitioner_clients
+        WHERE practitioner_id = $1 AND relationship_status = 'active' AND ${whereSql}`,
+      [practitioner.id, ...params]
+    );
+    return result.rows.length === 1 ? result.rows[0].id : null;
+  };
+
+  // 1. Portal client session for this portal.
+  const portal = await getClientSession();
+  if (portal && portal.portalSlug === slug && portal.practitionerId === practitioner.id) {
+    if (bodyIdentityConflicts(suppliedClientId, portal.clientId)) {
+      return deny(403, 'Not authorized for this client');
+    }
+    const clientId = await activeClient('id = $2', [portal.clientId]);
+    if (!clientId) return deny(403, 'Not authorized for this client');
+    return { ok: true, clientId, actingMemberId: null };
+  }
+
+  // 2 & 3. Verified member session.
+  const memberId = await getMemberIdFromRequest(request);
+  if (!memberId) return deny(401, 'Authentication required');
+
+  if (practitioner.member_id && practitioner.member_id === memberId) {
+    if (!suppliedClientId) return deny(400, 'clientId is required');
+    const clientId = await activeClient('id = $2', [suppliedClientId]);
+    if (!clientId) return deny(404, 'Client not found');
+    return { ok: true, clientId, actingMemberId: memberId };
+  }
+
+  const linked = await activeClient('member_id = $2', [memberId]);
+  if (!linked || bodyIdentityConflicts(suppliedClientId, linked)) {
+    return deny(403, 'Not authorized for this client');
+  }
+  return { ok: true, clientId: linked, actingMemberId: memberId };
 }
 
 /**
@@ -35,15 +103,10 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
   try {
     const { slug } = await params;
     const body = await request.json();
-    const {
-      clientId,
-      tier,
-      billingInterval,
-      clientEmail,
-    } = body;
+    const { tier, billingInterval } = body;
 
     // Validate required fields
-    if (!clientId || !tier || !billingInterval) {
+    if (!tier || !billingInterval) {
       return NextResponse.json(
         { error: 'Missing required fields' },
         { status: 400 }
@@ -77,8 +140,8 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     }
 
     // Get practitioner by slug
-    const practitionerResult = await query<{ id: string; stripe_connect_enabled: boolean }>(
-      'SELECT id, stripe_connect_enabled FROM practitioners WHERE slug = $1',
+    const practitionerResult = await query<{ id: string; member_id: string | null; stripe_connect_enabled: boolean }>(
+      'SELECT id, member_id, stripe_connect_enabled FROM practitioners WHERE slug = $1',
       [slug]
     );
 
@@ -91,6 +154,16 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
 
     const practitioner = practitionerResult.rows[0];
 
+    // #1819: establish who is acting, and for which client, before anything else.
+    const actor = await resolveClientActor(
+      request,
+      slug,
+      practitioner,
+      typeof body.clientId === 'string' ? body.clientId : null
+    );
+    if (!actor.ok) return actor.response;
+    const clientId = actor.clientId;
+
     // Check if Stripe Connect is enabled
     if (!practitioner.stripe_connect_enabled) {
       return NextResponse.json(
@@ -99,7 +172,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       );
     }
 
-    // Verify client exists and belongs to this practitioner
+    // Client record (email for checkout prefill comes from here, not the body)
     const clientResult = await query<{ id: string; email: string }>(
       'SELECT id, email FROM practitioner_clients WHERE id = $1 AND practitioner_id = $2',
       [clientId, practitioner.id]
@@ -131,7 +204,8 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       billingInterval: billingInterval as BillingInterval,
       successUrl,
       cancelUrl,
-      clientEmail: clientEmail || client.email,
+      clientEmail: client.email,
+      actingMemberId: actor.actingMemberId,
     });
 
     return NextResponse.json({
@@ -141,9 +215,8 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     });
   } catch (error) {
     console.error('[Client Subscribe API] Error:', error);
-    const message = error instanceof Error ? error.message : 'Failed to create checkout';
     return NextResponse.json(
-      { error: message },
+      { error: 'Failed to create checkout' },
       { status: 500 }
     );
   }
@@ -161,18 +234,10 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
   try {
     const { slug } = await params;
     const searchParams = request.nextUrl.searchParams;
-    const clientId = searchParams.get('clientId');
-
-    if (!clientId) {
-      return NextResponse.json(
-        { error: 'clientId is required' },
-        { status: 400 }
-      );
-    }
 
     // Get practitioner by slug
-    const practitionerResult = await query<{ id: string }>(
-      'SELECT id FROM practitioners WHERE slug = $1',
+    const practitionerResult = await query<{ id: string; member_id: string | null }>(
+      'SELECT id, member_id FROM practitioners WHERE slug = $1',
       [slug]
     );
 
@@ -184,6 +249,16 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
     }
 
     const practitionerId = practitionerResult.rows[0].id;
+
+    // #1819: only the client themself or the owning practitioner may read it.
+    const actor = await resolveClientActor(
+      request,
+      slug,
+      practitionerResult.rows[0],
+      searchParams.get('clientId')
+    );
+    if (!actor.ok) return actor.response;
+    const clientId = actor.clientId;
 
     // Get subscription
     const subscription = await getClientSubscription(clientId, practitionerId);
