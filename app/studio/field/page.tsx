@@ -7,7 +7,7 @@ import {
   ArrowRightLeft, Maximize2, Minimize2, ChevronRight, Compass, Heart,
 } from 'lucide-react';
 import Link from 'next/link';
-import { apiFetch } from '@/lib/http/apiBase';
+import { apiFetch, apiUrl } from '@/lib/http/apiBase';
 import { useTeamContext } from '@/hooks/useStudioData';
 import { FIELD_QUOTES, dailyIndex, type Mood } from '@/lib/studio/fieldQuotes';
 
@@ -220,6 +220,24 @@ export default function FieldPage() {
 
   useEffect(() => { load(); return () => abortRef.current?.abort(); }, [load]);
 
+  // ── Live updates: the stream only says "something changed"; we re-run our own
+  // scoped loads. Any failure falls back silently to load-on-demand. Closed on
+  // unmount / team change.
+  const [changeTick, setChangeTick] = useState(0);
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof EventSource === 'undefined') return;
+    let es: EventSource | null = null;
+    try {
+      const p = new URLSearchParams();
+      if (currentTeamId) p.set('teamId', currentTeamId);
+      p.set('includePersonal', String(includePersonal));
+      es = new EventSource(apiUrl(`/api/studio/field/stream?${p.toString()}`), { withCredentials: true });
+      es.addEventListener('changed', () => { load(true); setChangeTick((n) => n + 1); });
+      es.onerror = () => { /* EventSource retries on its own; the page works without it */ };
+    } catch { /* fall back silently */ }
+    return () => { try { es?.close(); } catch { /* */ } };
+  }, [currentTeamId, includePersonal, load]);
+
   // ── Workspace mutations (field_attention) ──
   const place = useCallback(async (field: FieldKey, kind: AttentionItem['kind'], label: string, refId?: string) => {
     try {
@@ -282,8 +300,8 @@ export default function FieldPage() {
   const greet = getGreetWord();
 
   const topPanels: Record<string, React.ReactNode> = {
-    today: <TodayPanel teamId={currentTeamId} includePersonal={includePersonal} />,
-    people: <PeoplePanel teamId={currentTeamId} includePersonal={includePersonal} />,
+    today: <TodayPanel teamId={currentTeamId} includePersonal={includePersonal} version={changeTick} />,
+    people: <PeoplePanel teamId={currentTeamId} includePersonal={includePersonal} version={changeTick} />,
   };
 
   return (
@@ -945,7 +963,7 @@ function AddNote({
 // Today — the person's day calendar (person-authored; the system never schedules)
 // ─────────────────────────────────────────────────────────────────────────────
 
-function TodayPanel({ teamId, includePersonal }: { teamId: string | null; includePersonal: boolean }) {
+function TodayPanel({ teamId, includePersonal, version = 0 }: { teamId: string | null; includePersonal: boolean; version?: number }) {
   const [events, setEvents] = useState<{ id: string; title: string; event_at: string }[]>([]);
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState('');
@@ -961,7 +979,7 @@ function TodayPanel({ teamId, includePersonal }: { teamId: string | null; includ
       if (res.ok) { const d = await res.json(); setEvents(d.events ?? []); }
     } catch { /* orientation surface — fail quiet */ }
   }, [teamId, includePersonal]);
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { load(); }, [load, version]);
 
   const add = async () => {
     const t = title.trim();
@@ -1031,7 +1049,7 @@ function TodayPanel({ teamId, includePersonal }: { teamId: string | null; includ
 // People — those the person is tending (person-authored; never inferred)
 // ─────────────────────────────────────────────────────────────────────────────
 
-function PeoplePanel({ teamId, includePersonal }: { teamId: string | null; includePersonal: boolean }) {
+function PeoplePanel({ teamId, includePersonal, version = 0 }: { teamId: string | null; includePersonal: boolean; version?: number }) {
   const [people, setPeople] = useState<{ id: string; name: string; note: string | null }[]>([]);
   const [open, setOpen] = useState(false);
   const [name, setName] = useState('');
@@ -1047,7 +1065,7 @@ function PeoplePanel({ teamId, includePersonal }: { teamId: string | null; inclu
       if (res.ok) { const d = await res.json(); setPeople(d.people ?? []); }
     } catch { /* fail quiet */ }
   }, [teamId, includePersonal]);
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { load(); }, [load, version]);
 
   const add = async () => {
     const n = name.trim();
