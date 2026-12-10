@@ -17,6 +17,11 @@ import db from '@/lib/db/postgres';
 import { getCurrentPractitioner } from '@/lib/auth/getCurrentPractitioner';
 
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+function isRealDate(d: string): boolean {
+  if (!DAY_RE.test(d)) return false;
+  const t = new Date(`${d}T00:00:00Z`);
+  return !Number.isNaN(t.getTime()) && t.toISOString().slice(0, 10) === d;
+}
 const MAX_WORD = 40;
 const MAX_WORDS = 12;
 const MAX_INSPIRATION = 500;
@@ -37,7 +42,7 @@ export async function GET(request: NextRequest) {
   try {
     const identity = await getCurrentPractitioner(request);
     if (!identity) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    if (!DAY_RE.test(day)) return NextResponse.json({ error: 'Invalid day' }, { status: 400 });
+    if (!isRealDate(day)) return NextResponse.json({ error: 'Invalid day' }, { status: 400 });
     const result = await db.query(
       `SELECT weather, custom_words, inspiration, quote_index
          FROM field_day_state WHERE practitioner_id = $1 AND day = $2`,
@@ -55,8 +60,11 @@ export async function PUT(request: NextRequest) {
     const identity = await getCurrentPractitioner(request);
     if (!identity) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     const body = await request.json().catch(() => null);
-    const day = typeof body?.day === 'string' ? body.day : '';
-    if (!DAY_RE.test(day)) return NextResponse.json({ error: 'Invalid day' }, { status: 400 });
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return NextResponse.json({ error: 'Invalid body' }, { status: 400 });
+    }
+    const day = typeof body.day === 'string' ? body.day : '';
+    if (!isRealDate(day)) return NextResponse.json({ error: 'Invalid day' }, { status: 400 });
 
     const hasWeather = 'weather' in body;
     const hasWords = 'customWords' in body;
