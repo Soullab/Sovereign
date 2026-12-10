@@ -10,6 +10,9 @@
 -- The distinction stops an old device from re-uploading a value that was
 -- deliberately cleared elsewhere.
 
+BEGIN;
+SET LOCAL lock_timeout = '5s';
+
 CREATE TABLE IF NOT EXISTS field_day_state (
   id              uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   practitioner_id uuid NOT NULL REFERENCES practitioners(id) ON DELETE CASCADE,
@@ -24,3 +27,5 @@ CREATE TABLE IF NOT EXISTS field_day_state (
 
 COMMENT ON TABLE field_day_state IS
   'Personal, per-practitioner, day-scoped Studio Field state strip: inner weather, custom weather words, "what inspires you" line, chosen quote index. Person-authored; never team-shared; no system inference.';
+
+COMMIT;
