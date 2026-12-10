@@ -197,6 +197,14 @@ const insightCollections: InsightCollection[] = [
         relatedTechnologies: ['maia-oracle', 'consciousness-field']
       },
       {
+        id: 'alien-intelligence',
+        title: 'Alien Intelligence: Beyond the Human Model of Mind',
+        description: 'RESEARCH PAPER: What cells, slime moulds, octopuses, bee swarms, whales and AI suggest about minds unlike ours, kept clear about where the evidence ends and speculation begins.',
+        content: 'Community-Commons/library/alien-intelligence.md',
+        tags: ['research', 'diverse intelligence', 'basal cognition', 'consciousness', 'relational intelligence', 'elemental alchemy', 'spiralogic'],
+        relatedTechnologies: ['consciousness-field']
+      },
+      {
         id: 'jungian-alchemy-framework',
         title: 'Jungian Alchemy: Digital Transformation Framework',
         description: 'Jung\'s revolutionary analysis of alchemy as psychological transformation applied to sacred technology design',
