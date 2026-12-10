@@ -82,6 +82,38 @@ test('capture phrases are heard, with or without "George", and questions are not
   assert.equal(KEPT.parseCapture('What does today need from me?'), null);
 });
 
+test('asking for what is kept is recognised by intent, and near-misses stay conversation', () => {
+  // Kelly's five (2026-12-10), then natural variations.
+  const asks = [
+    'What did I ask you to remember?', 'What were you asked to remember?', 'What have I asked you to keep?',
+    'What have I told you not to forget?', "Remind me what I've asked you to remember.",
+    'Hey George, can you remind me what I asked you to hold on to?', 'Can you tell me what I wanted you to remember?',
+    'So what was it I asked you to keep?', 'Have I asked you to remember anything?', 'What have you been asked to remember?',
+    "Tell me everything I've asked you to remember", 'What are you holding for me right now?', 'What have you kept so far?',
+    'Remind me of everything I told you not to forget', 'Remind me about what I asked you to keep',
+    'What did I get you to remember?', 'what are you remembering for me', 'Show me my commitments',
+  ];
+  for (const t of asks) {
+    assert.ok(KEPT.parseReadBack(t), `should read back: ${t}`);
+    assert.equal(KEPT.parseCapture(t), null, `a read-back question is never kept: ${t}`);
+  }
+  assert.deepEqual(KEPT.parseReadBack('Which thoughts did I ask you to save?'), { only: 'thought' });
+  const conversation = [
+    'Do you remember what we decided about pricing?', 'What do you remember about the Q3 plan?',
+    'What should I keep in mind for the board meeting?', 'What did I ask you yesterday?', 'What are you working on?',
+    'What are you keeping an eye on?', 'What have you kept from the old design?', 'What are my thoughts on pricing?',
+    'Tell me what to remember for the trip', 'What does the team want me to remember?',
+    'Which commitments did I make to the board?', 'What is your name?',
+  ];
+  for (const t of conversation) assert.equal(KEPT.parseReadBack(t), null, `not a read-back: ${t}`);
+  // A request to be reminded later is still a capture, not a read-back.
+  assert.equal(KEPT.parseReadBack('Remind me to tell you what I want you to remember'), null);
+  assert.equal(KEPT.parseCapture('Remind me to tell you what I want you to remember').kind, 'commitment');
+  // Questions never capture.
+  assert.equal(KEPT.parseCapture('Can you keep this for me?'), null);
+  assert.equal(KEPT.parseCapture('Remember that meeting?'), null);
+});
+
 test('read-back and correction phrases', () => {
   assert.deepEqual(KEPT.parseReadBack('George, what have I asked you to remember?'), { only: null });
   assert.deepEqual(KEPT.parseReadBack('What commitments have I asked you to keep?'), { only: 'commitment' });

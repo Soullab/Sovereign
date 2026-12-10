@@ -267,6 +267,7 @@ const norm = (t) => String(t || '').toLowerCase().replace(/[’']/g, '').replace
 // a kind when the phrasing itself says it.
 function parseCapture(text) {
   const t = stripAddress(text).trim();
+  if (parseReadBack(t)) return null;   // asking for what is kept never keeps the question
   for (const [re, kind, questionable] of CAPTURES) {
     const m = re.exec(t);
     if (!m) continue;
@@ -286,15 +287,41 @@ function parseCorrection(text) {
   return m ? m[1] : null;
 }
 
+// Asking for what is kept is an intent, recognised as two parts (Kelly, 2026-12-10:
+// "families of conversational intent, not more hardcoded phrases"):
+//   a REQUEST that opens the sentence: a what/which question, "remind me what…",
+//   "tell / show / read / list me…", or a yes/no "have I / did I / do you…";
+//   and a TARGET naming the keeping itself: Kelly asked / told / wanted JARVIS to
+//   remember, keep, hold or not forget; JARVIS was asked to; JARVIS is keeping or
+//   holding things (for Kelly); or Kelly's kept thoughts or commitments.
+// Both must be there. So "Do you remember what we decided about pricing?" or
+// "What are you keeping an eye on?" is ordinary conversation, never a read-back.
+// Text is norm()'d first: lower case, apostrophes gone ("I've" is "ive").
+const RB_OPEN = '^(?:(?:so|ok|okay|and|hey|um|well|now|just|quickly)\\s+)*(?:(?:can|could|would|will)\\s+you\\s+)?(?:please\\s+)?';
+const RB_REQUEST = '(?:what|whats|which|remind me(?: (?:of|about))? (?:what|everything|all|anything)|(?:tell|show|give|read|list|run through|go over)(?: me)?(?: back)?|(?:have|did|do|had) (?:i|we|you)|is there anything|anything)\\b';
+const RB_KEEP = '(?:remember|keep|hold(?: on ?to)?|hang on ?to|save|note|capture|store|keep track of)';
+const RB_TARGETS = [
+  // Kelly asked / told / wanted JARVIS to keep it: "what did I ask you to remember",
+  // "what have I told you not to forget", "what Ive asked you to keep".
+  `\\b(?:i|ive|id|we|weve)(?: have| had| did)? (?:ask|asked|tell|told|want|wanted|need|needed|get|got|have|had|give|gave)(?: you)? (?:to ${RB_KEEP}|not to forget|to not forget)\\b`,
+  // JARVIS was asked to: "what were you asked to remember".
+  `\\byou(?: were| have been|ve been| got| been)? (?:asked|told|given) (?:to ${RB_KEEP}|not to forget|to not forget)\\b`,
+  // JARVIS is keeping things: "what are you keeping for me", "what have you kept".
+  // Only at the end or with "for me", so "keeping an eye on" or "kept from the old design" is not this.
+  '\\b(?:(?:are|have|did|were|do) you|you(?:re|ve)?|you (?:are|have|were))(?: been| still)? (?:keeping|kept|keep|holding|held|hold|saving|saved|capturing|captured|storing|stored|noting|noted)(?: on ?to)?(?: for (?:me|us))?(?: (?:so far|right now|now|today|at the moment|lately|at all))?$',
+  '\\b(?:(?:are|have|did|were|do) you|you(?:re|ve)?|you (?:are|have|were))(?: been| still)? (?:remembering|remembered|remember) for (?:me|us)\\b',
+  // Kelly did the keeping: "what have I captured", "what did I keep".
+  '\\b(?:i|ive|we|weve)(?: have| did)? (?:captured|capture|kept|saved)\\b',
+  // Kelly's kept things by name: "read me back my thoughts", "which commitments have I".
+  // Only as the whole object, so "What are my thoughts on pricing?" stays conversation.
+  '\\b(?:my|the)(?: kept)? (?:thoughts|commitments)(?: (?:so far|for me|you have|youre keeping))?$',
+].map((s) => new RegExp(s));
+const RB_REQUEST_RE = new RegExp(RB_OPEN + RB_REQUEST);
+
 // null, or { only: null | 'thought' | 'commitment' }.
 function parseReadBack(text) {
   const t = norm(stripAddress(text));
-  const asks = /\b(?:what|which)\b.*\b(?:asked|ask|told|tell|wanted|want) you to (?:remember|keep|hold|save)\b/.test(t)
-    || /\bwhat (?:have|did) (?:you|we) (?:kept|keep|captured|capture|held|hold)\b/.test(t)
-    || /\bwhat (?:have|did) i (?:captured|capture|kept)\b/.test(t)
-    || /\bwhat (?:thoughts|commitments) (?:have|did) i\b/.test(t)
-    || /\bwhat (?:am i|are we|are you|were you) (?:holding|keeping|remembering)\b/.test(t)
-    || /^(?:read|list|show|tell) (?:me )?(?:back )?(?:my|the|what i|everything i)\b.*\b(?:kept|captured|remember|thoughts|commitments)\b/.test(t);
+  const asks = RB_REQUEST_RE.test(t) && RB_TARGETS.some((re) => re.test(t));
   if (!asks) return null;
   const c = /\bcommitments?\b/.test(t);
   const th = /\bthoughts?\b/.test(t);
