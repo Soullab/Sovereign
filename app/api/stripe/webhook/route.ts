@@ -134,6 +134,17 @@ async function handleCheckoutCompleted(
 ): Promise<HandlerResult> {
   const intent = await getCheckoutIntent(client, session.id);
   if (!intent) {
+    // Every Checkout Session on this account is created by our own server, so a
+    // PAID session with no intent can only be one opened by the pre-#1819 code.
+    // Never grant from metadata. Instead fail (500) so Stripe keeps retrying and
+    // the delivery shows as failing until an operator reconciles it by hand.
+    const paid = session.payment_status === 'paid' || session.payment_status === 'no_payment_required';
+    if (session.mode === 'subscription' && paid) {
+      console.error('[Stripe Webhook] UNRECONCILED paid checkout with no server intent — reconcile by hand', {
+        sessionId: session.id,
+      });
+      throw new Error('unreconciled paid checkout session (no server intent)');
+    }
     return { outcome: 'refused', detail: 'no server checkout intent for this session' };
   }
   if (intent.kind !== 'membership') {

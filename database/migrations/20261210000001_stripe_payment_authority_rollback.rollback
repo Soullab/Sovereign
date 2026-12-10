@@ -5,3 +5,5 @@ DROP INDEX IF EXISTS uq_members_stripe_subscription_id;
 DROP INDEX IF EXISTS uq_members_stripe_customer_id;
 DROP TABLE IF EXISTS stripe_webhook_events;
 DROP TABLE IF EXISTS stripe_checkout_intents;
+-- Let a later deploy re-apply the migration (the runner skips recorded filenames).
+DELETE FROM schema_migrations WHERE filename = '20261210000001_stripe_payment_authority.sql';
