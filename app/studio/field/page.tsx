@@ -158,8 +158,9 @@ function useReorder(storageKey: string, initial: string[]) {
 // ─────────────────────────────────────────────────────────────────────────────
 // Day state — weather / custom words / inspiration / quote, server-first
 // (field_day_state, personal, follows the practitioner across devices) with
-// localStorage kept as an offline cache. A value that exists only locally is
-// migrated up once, when the server has none for the day. Never team-shared.
+// localStorage kept as an offline cache. Nothing is copied from the device to the
+// server on its own: a value reaches the account only when the practitioner sets it
+// (founder ruling 2026-12-10, "Remove the auto-copy"). Never team-shared.
 // ─────────────────────────────────────────────────────────────────────────────
 
 const dayKey = () => { try { return new Date().toISOString().slice(0, 10); } catch { return 'seed'; } };
@@ -192,8 +193,8 @@ function useFieldDay() {
     } catch { /* offline — the local cache still holds it */ }
   }, [day]);
 
-  // Local cache keys are day-scoped, so only a value known to be today's is ever
-  // migrated up. (The old undated studio:fieldWeather* keys are never read or uploaded.)
+  // Local cache keys are day-scoped. (The old undated studio:fieldWeather* keys are
+  // never read.)
   const kWeather = `studio:fieldWeather:${day}`;
   const kCustom = `studio:fieldWeatherCustom:${day}`;
   const kInspires = `studio:inspires:${day}`;
@@ -217,8 +218,9 @@ function useFieldDay() {
     };
     dirty.current.clear();
     commit(local);
-    // 2) server is the source of truth when it has a value; else migrate local up once.
-    //    Anything the practitioner edited while the GET was in flight wins.
+    // 2) server is the source of truth when it has a value; a local-only value stays on
+    //    this device until the practitioner sets it. Edits made while the GET was in
+    //    flight win.
     let cancelled = false;
     (async () => {
       try {
@@ -228,34 +230,31 @@ function useFieldDay() {
         if (cancelled) return;
         const cur = stateRef.current;
         const d = dirty.current;
-        const up: Record<string, unknown> = {};
         const next: DayState = { ...cur };
         if (!d.has('weather')) {
           if (s.weather !== null && s.weather !== undefined) next.weather = s.weather || null;
-          else if (local.weather) up.weather = local.weather;
         }
         if (!d.has('inspiration')) {
           if (s.inspiration !== null && s.inspiration !== undefined) next.inspiration = s.inspiration;
-          else if (local.inspiration) up.inspiration = local.inspiration;
         }
         if (!d.has('quoteIndex')) {
           if (typeof s.quoteIndex === 'number' && s.quoteIndex < FIELD_QUOTES.length) next.quoteIndex = s.quoteIndex;
-          else if (local.quoteIndex !== null) up.quoteIndex = local.quoteIndex;
         }
         const server: string[] = Array.isArray(s.customWords) ? s.customWords : [];
-        const merged = Array.from(new Set([...server, ...cur.customWords])).slice(-6);
-        next.customWords = merged;
-        if (!d.has('customWords') && merged.length !== server.length) up.customWords = merged;
+        // Server words win; device-only words are not carried into the account. Only
+        // words the practitioner added while the GET was in flight are kept with them.
+        next.customWords = d.has('customWords')
+          ? Array.from(new Set([...server, ...cur.customWords])).slice(-6)
+          : server.slice(-6);
         commit(next);
         writeLS(kWeather, next.weather);
         writeLS(kCustom, next.customWords.length ? JSON.stringify(next.customWords) : null);
         writeLS(kInspires, next.inspiration || null);
         if (next.quoteIndex !== null) writeLS(kQuote, String(next.quoteIndex));
-        if (Object.keys(up).length) put(up);
       } catch { /* offline — keep the local cache */ }
     })();
     return () => { cancelled = true; };
-  }, [day, put, commit, kWeather, kCustom, kInspires, kQuote]);
+  }, [day, commit, kWeather, kCustom, kInspires, kQuote]);
 
   const setWeather = useCallback((w: string | null) => {
     dirty.current.add('weather');
