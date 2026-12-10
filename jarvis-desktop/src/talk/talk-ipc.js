@@ -16,6 +16,7 @@ const { createSharedWork } = require('./shared-work.js');
 const { createBriefLibrary } = require('./brief-library.js');
 const { createBriefLibraryStore } = require('./brief-library-store.js');
 const { createKeptStore } = require('./kept-store.js');
+const { createPlaceStore } = require('./place-store.js');
 
 const VERBS = Object.freeze(['state', 'availability', 'listen-begin', 'listen-end', 'listen-cancel', 'ask', 'stop', 'open-brief', 'forget', 'conversation', 'work', 'library', 'resolve-item', 'record-decision']);
 const MAX_WAV_BYTES = 44 + STT.MAX_SECONDS * STT.SAMPLE_RATE * 2;
@@ -36,6 +37,8 @@ function registerTalk({ ipcMain, shell, systemPreferences, getWindow, getStandin
     // owner-only file per item in ~/.jarvis/kept/. Reached only through 'ask':
     // no new verb, and nothing here can remind, schedule, send or open.
     kept: keptDir ? createKeptStore(keptDir) : null,
+    // R2: the held place lives in the same shared-work folder (place.v1.json).
+    place: sharedWorkDir ? createPlaceStore(sharedWorkDir) : null,
     stt: STT,
     thinker: THINK,
     speaker: VOICE,

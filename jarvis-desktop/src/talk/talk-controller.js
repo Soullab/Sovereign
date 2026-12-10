@@ -23,6 +23,7 @@ const { forPrompt } = require('./shared-work.js');
 // One rule for what is private, shared with the cockpit's Presentation mode.
 const PRIVACY = require('../cockpit-model.js');
 const KEPT = require('./kept.js');
+const PLACE = require('./place.js');
 const PRESENTING_WITHHELD = "That touches something private, so I'll keep it for when we're not presenting.";
 
 // Long text (founder, 2026-12-07: "we need to be able to upload a lot of
@@ -66,6 +67,7 @@ function createTalkController(deps) {
   // here, on this Mac: none of them goes to the model, writes the work list or
   // decisions, or opens anything. "Start over" never reaches it.
   const kept = deps.kept || null;
+  const places = deps.place || null;   // place-store.js (R2); null holds nothing
   const clock = deps.now || (() => new Date());
 
   let child = null;           // the live playback process, if any
@@ -322,8 +324,10 @@ function createTalkController(deps) {
     if (!text) return { ok: false, reason: 'Say or type something first.' };
     // Never cut: too long is refused whole, and says so.
     if (text.length > MAX_TEXT) return { ok: false, too_long: true, reason: tooLong(text.length) };
-    if (SHAPE.isStopUtterance(text)) { pendingCapture = null; stop(); return { ok: true, stopped: true }; }
+    if (SHAPE.isStopUtterance(text)) { pendingCapture = null; pendingNext = false; stop(); return { ok: true, stopped: true }; }
 
+    const placeAnswer = placeReply(text, presenting);
+    if (placeAnswer) return answerHere(text, heard, placeAnswer);
     const keptAnswer = keptReply(text, heard, presenting);
     if (keptAnswer) return answerHere(text, heard, keptAnswer);
     lastKept = null;   // a correction applies only to the turn just after a capture
@@ -440,6 +444,70 @@ function createTalkController(deps) {
       let listing;
       try { listing = kept ? kept.list() : { status: 'unreadable', items: [], unreadable: [] }; } catch { listing = { status: 'unreadable', items: [], unreadable: [] }; }
       return KEPT.readBack(listing, readBack.only);
+    }
+    return null;
+  }
+
+  // ---- R2: the place-keeper, "take me back" -----------------------------------
+  // Holding a place asks one thing next ("what were you about to do next?").
+  // The answer is taken only if it is plainly an answer: a question, another
+  // capture, read-back, hold or take-me-back is handled as itself instead.
+  let pendingNext = false;
+
+  function readPlaces() {
+    if (!places) return { status: 'unreadable', doc: null };
+    try { return places.read(); } catch { return { status: 'unreadable', doc: null }; }
+  }
+
+  function placeReply(text, presenting) {
+    const hold = PLACE.parseHold(text);
+    const back = hold ? null : PLACE.parseBack(text);
+    if (pendingNext) {
+      pendingNext = false;
+      const isAnswer = !hold && !back && !/\?\s*$/.test(text) && !KEPT.parseCapture(text) && !KEPT.parseReadBack(text);
+      if (isAnswer) {
+        if (PLACE.isSkip(text)) return 'Okay, held without a next step. Say "take me back" when you return.';
+        const now = readPlaces();
+        if (now.status !== 'ok' || !now.doc.foreground) return PLACE.PLACE_FAILED;
+        try {
+          const doc = places.write({ ...now.doc, foreground: { ...now.doc.foreground, next_intended: PLACE.stripAddress(text).trim() } });
+          return PLACE.noted(doc.foreground);
+        } catch { return PLACE.PLACE_FAILED; }
+      }
+    }
+    if (hold) {
+      pendingCapture = null; lastKept = null;
+      const place = PLACE.buildPlace({ words: hold.words, thread: hold.thread, history, now: clock() });
+      if (!place) return PLACE.NOTHING_TO_HOLD;
+      const now = readPlaces();
+      if (now.status === 'unreadable') return places ? PLACE.PLACE_UNREADABLE : PLACE.PLACE_FAILED;
+      let doc;
+      try { doc = places.write(PLACE.hold(now.doc, place)); } catch { return PLACE.PLACE_FAILED; }
+      // While presenting, nothing about the place is said to the room, and no question is asked.
+      if (presenting) return 'Held your place.';
+      pendingNext = true;
+      return PLACE.held(doc.foreground);
+    }
+    if (back) {
+      const now = readPlaces();
+      // A named thread counts only if a held place matches it; otherwise the
+      // words are ordinary conversation ("take me back to 2019").
+      let index = -1;
+      if (back.to) {
+        if (now.status !== 'ok') return null;
+        const found = PLACE.findPlace(now.doc, back.to);
+        if (found === null) return null;
+        index = found;
+      }
+      pendingCapture = null; lastKept = null;
+      if (presenting) return PRESENTING_WITHHELD;
+      if (now.status === 'unreadable') return places ? PLACE.PLACE_UNREADABLE.replace(' Nothing new is held.', '') : PLACE.NOTHING_HELD;
+      let doc = now.doc;
+      if (!doc || !doc.foreground) return PLACE.NOTHING_HELD;
+      if (index >= 0) {
+        try { doc = places.write(PLACE.bringForward(doc, index)); } catch { doc = { ...doc, foreground: doc.paused[index], paused: doc.paused.filter((_, i) => i !== index) }; }
+      }
+      return PLACE.takeBack(doc.foreground, doc.paused.length);
     }
     return null;
   }
@@ -626,7 +694,8 @@ function createTalkController(deps) {
     briefs.clear();
     briefSeq = 0;
     pendingCapture = null;
-    lastKept = null;   // what was kept stays kept: Start over never reaches it
+    pendingNext = false;
+    lastKept = null;   // what was kept stays kept: Start over never reaches it (nor the held place)
     if (store) { try { store.clear(); } catch { /* nothing to clear */ } }
     return publish();
   }
