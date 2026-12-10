@@ -78,14 +78,8 @@ is_protected() {
         "$HOME_DIR"/Downloads/*|"$HOME_DIR"/Documents/*)  return 0 ;;
         /System/*|/private/*|/opt/*)                      return 0 ;;
         *.app/*)                                          return 0 ;;
-<<<<<<< Updated upstream
         # JARVIS Desktop's bound checkout: clean, detached and idle by design,
         # so it would otherwise look reclaimable.
-=======
-        # JARVIS Desktop reads Soullab from a checkout here (its config.json
-        # repo_root). It is clean, detached and idle by design, so without this
-        # it looks reclaimable; it was removed on 2026-12-06 that way.
->>>>>>> Stashed changes
         "$HOME_DIR"/.jarvis/runtime/*)                    return 0 ;;
     esac
     return 1
