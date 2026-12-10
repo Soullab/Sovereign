@@ -59,6 +59,13 @@ test('capture phrases are heard, with or without "George", and questions are not
   assert.deepEqual(KEPT.parseCapture('Hey George, remember that the lease renews in March'), { words: 'the lease renews in March', kind: null });
   assert.deepEqual(KEPT.parseCapture('George, remember this.'), { words: '', kind: null });
   assert.equal(KEPT.parseCapture('Remind me to pay the water bill').kind, 'commitment');
+  // Kelly's own phrase (2026-12-10): "for me" is never part of the thing kept.
+  assert.deepEqual(KEPT.parseCapture('Keep this for me.'), { words: '', kind: null });
+  assert.deepEqual(KEPT.parseCapture('George, keep this for me: call the accountant Friday'), { words: 'call the accountant Friday', kind: null });
+  assert.deepEqual(KEPT.parseCapture('Please keep that for me'), { words: '', kind: null });
+  assert.deepEqual(KEPT.parseCapture('Remember this for me: buy stamps'), { words: 'buy stamps', kind: null });
+  assert.deepEqual(KEPT.parseCapture('Keep this in mind: the board meets in January'), { words: 'the board meets in January', kind: null });
+  assert.deepEqual(KEPT.parseCapture('Keep this for meetings with Nathan'), { words: 'for meetings with Nathan', kind: null });
   assert.equal(KEPT.parseCapture('Do you remember what we decided about pricing?'), null);
   assert.equal(KEPT.parseCapture('Remember that meeting with Nathan?'), null);
   assert.equal(KEPT.parseCapture('What does today need from me?'), null);
@@ -68,6 +75,8 @@ test('read-back and correction phrases', () => {
   assert.deepEqual(KEPT.parseReadBack('George, what have I asked you to remember?'), { only: null });
   assert.deepEqual(KEPT.parseReadBack('What commitments have I asked you to keep?'), { only: 'commitment' });
   assert.deepEqual(KEPT.parseReadBack('read me back my thoughts'), { only: 'thought' });
+  assert.deepEqual(KEPT.parseReadBack('What did I ask you to keep?'), { only: null });
+  assert.deepEqual(KEPT.parseReadBack('What did I ask you to remember?'), { only: null });
   assert.equal(KEPT.parseReadBack('What have we decided?'), null);
   assert.equal(KEPT.parseCorrection("That's a commitment."), 'commitment');
   assert.equal(KEPT.parseCorrection('No, make it a thought'), 'thought');
@@ -345,4 +354,23 @@ test('invariant 4: kept words never go to the model, and keeping never asks it',
 test('the model is told it keeps nothing itself and never to claim a thing is kept', () => {
   assert.match(SHAPE.systemPrompt(), /You keep nothing yourself between conversations/);
   assert.match(SHAPE.systemPrompt(), /never say it is kept/);
+});
+
+test('invariant 4 after a restart: kept words are still never in what the model sees', async () => {
+  const base = tmp();
+  try {
+    const first = controller({ base });
+    await first.c.ask({ text: 'Keep this for me.' });
+    await first.c.ask({ text: 'the safe combination is in the green notebook', heard: true });
+    await first.c.ask({ text: 'What did I ask you to keep?' });
+    first.c.shutdown();
+    const saved = fs.readFileSync(path.join(base, 'conversation', fs.readdirSync(path.join(base, 'conversation'))[0]), 'utf8');
+    assert.equal(saved.includes('green notebook'), true);   // still on screen for Kelly
+    const again = controller({ base });
+    await again.c.ask({ text: 'What does today need from me?' });
+    await again.c.ask({ text: 'And what about tomorrow?' });
+    assert.equal(again.calls.think.length, 2);
+    for (const call of again.calls.think) assert.equal(call.includes('green notebook'), false);
+    assert.match((await again.c.ask({ text: 'What did I ask you to keep?' })).reply.answer, /the safe combination is in the green notebook/);
+  } finally { fs.rmSync(base, { recursive: true, force: true }); }
 });

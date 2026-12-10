@@ -238,13 +238,15 @@ function fileName(item, random = Math.random) {
 // ------------------------------------------------------------ hearing intent
 const ADDRESS_RE = /^\s*(?:(?:hey|hi|ok|okay|so|and)\s*,?\s+)?(?:george|jarvis)\s*[,.!:;—–-]*\s*/i;
 const LEAD = '[\\s,:;.!—–-]*';
+// "Keep this for me" is Kelly's own phrase (2026-12-10): "for me" is never part of the thing kept.
+const FOR_ME = '(?:\\s+(?:for\\s+me|in\\s+mind)\\b)?';
 // [pattern, kind it implies (or null), whether a trailing "?" makes it a question]
 const CAPTURES = [
   [new RegExp(`^(?:i\\s+(?:have|'ve\\s+got|got)\\s+(?:something|a\\s+thing)\\s+i\\s+(?:don't|do\\s+not|dont)\\s+want\\s+to\\s+forget)${LEAD}(?:it'?s\\s+|that\\s+)?([\\s\\S]*)$`, 'i'), null, false],
   [new RegExp(`^(?:i\\s+(?:don't|do\\s+not|dont)\\s+want\\s+to\\s+forget)${LEAD}(?:that\\s+|this${LEAD})?([\\s\\S]*)$`, 'i'), null, false],
-  [new RegExp(`^(?:please\\s+)?(?:capture|keep|hold\\s+on\\s+to)\\s+(?:this|that)${LEAD}([\\s\\S]*)$`, 'i'), null, false],
-  [new RegExp(`^(?:please\\s+)?remember\\s+(?:this|that)${LEAD}([\\s\\S]*)$`, 'i'), null, true],
-  [new RegExp(`^(?:please\\s+)?(?:make|take)\\s+a\\s+note${LEAD}(?:that\\s+|of\\s+this${LEAD})?([\\s\\S]*)$`, 'i'), null, false],
+  [new RegExp(`^(?:please\\s+)?(?:capture|keep|save|hold\\s+on(?:\\s+|)to)\\s+(?:this|that)${FOR_ME}${LEAD}([\\s\\S]*)$`, 'i'), null, false],
+  [new RegExp(`^(?:please\\s+)?remember\\s+(?:this|that)${FOR_ME}${LEAD}([\\s\\S]*)$`, 'i'), null, true],
+  [new RegExp(`^(?:please\\s+)?(?:make|take)\\s+a\\s+note${FOR_ME}${LEAD}(?:that\\s+|of\\s+this${LEAD})?([\\s\\S]*)$`, 'i'), null, false],
   [new RegExp(`^(?:please\\s+)?(remind\\s+me\\s+(?:to|that|about)\\s+[\\s\\S]+)$`, 'i'), 'commitment', false],
 ];
 
@@ -277,7 +279,7 @@ function parseCorrection(text) {
 // null, or { only: null | 'thought' | 'commitment' }.
 function parseReadBack(text) {
   const t = norm(stripAddress(text));
-  const asks = /\b(?:what|which)\b.*\b(?:asked|told|wanted) you to (?:remember|keep|hold)\b/.test(t)
+  const asks = /\b(?:what|which)\b.*\b(?:asked|ask|told|tell|wanted|want) you to (?:remember|keep|hold|save)\b/.test(t)
     || /\bwhat (?:have|did) (?:you|we) (?:kept|keep|captured|capture|held|hold)\b/.test(t)
     || /\bwhat (?:have|did) i (?:captured|capture|kept)\b/.test(t)
     || /\bwhat (?:thoughts|commitments) (?:have|did) i\b/.test(t)
