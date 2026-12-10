@@ -62,3 +62,24 @@ Old reader paths (under `old-reader/<old reader SHA>/`):
 6. Is the rollback file correct and safe, and is it needed for a code rollback?
 
 APPROVED, REVISE and BLOCKED are all lawful verdicts.
+
+## Dispositions of the first bound review (session eadf1eb2…, target ea8a5f984)
+
+That review approved the migration (COMPATIBLE, ALL_PREFIXES_COMPATIBLE) but was refused
+admission because it carried a medium finding. Dispositions, in this target:
+
+- **F1 (medium) — paid legacy session refused with 200, never retried.** Changed in
+  `app/api/stripe/webhook/route.ts`: a *paid* subscription Checkout Session with no server
+  intent now logs `UNRECONCILED` and throws, so the ledger rolls back, the webhook answers
+  500 and Stripe keeps retrying (visible as a failing delivery) until an operator reconciles
+  it by hand. It still grants nothing from metadata. Unpaid sessions without an intent are
+  refused and acknowledged as before. Tests: `lib/stripe/__tests__/paymentAuthz.webhook.test.ts`.
+- **F2 (low) — old reader swallows a unique violation.** No change: no honest old-reader
+  flow reaches it; operators watch for `Error updating member tier` during the window.
+- **F3 (low) — rollback left the `schema_migrations` row.** Fixed: the rollback deletes it.
+- **F4 (low) — non-concurrent index builds lock `members` writes until commit.** Accepted:
+  `members` is small (≈100 rows); the lock is brief.
+- **F5 (low) — intent rows keep a Stripe session id after member deletion.** Accepted for now;
+  recorded as a follow-up for the erasure path.
+
+Additional minimum physical Read for the re-review: `lib/stripe/__tests__/paymentAuthz.webhook.test.ts`.

@@ -114,13 +114,23 @@ describe('checkout.session.completed grants only through a server intent', () =>
     expect(state.members[ALICE].tier).toBe('personal');
   });
 
-  it('a session with no server intent is refused (forged-metadata checkout)', async () => {
+  it('a PAID session with no server intent grants nothing and is left for Stripe to retry (500)', async () => {
     const res = await POST(webhook(checkoutCompleted('evt_nointent', 'cs_test_unknown', {
+      metadata: { type: 'membership', tier: 'pro', memberId: MALLORY },
+    })));
+    expect(res.status).toBe(500);
+    expect(state.members[MALLORY].tier).toBe('free');
+    expect(state.events['platform:evt_nointent']).toBeUndefined(); // not marked processed
+  });
+
+  it('an UNPAID session with no server intent is refused and acknowledged', async () => {
+    const res = await POST(webhook(checkoutCompleted('evt_nointent_unpaid', 'cs_test_unknown', {
+      payment_status: 'unpaid',
       metadata: { type: 'membership', tier: 'pro', memberId: MALLORY },
     })));
     expect(res.status).toBe(200);
     expect(state.members[MALLORY].tier).toBe('free');
-    expect(state.events['platform:evt_nointent'].outcome).toBe('refused');
+    expect(state.events['platform:evt_nointent_unpaid'].outcome).toBe('refused');
   });
 
   it('does not relink a member already bound to a different Stripe customer', async () => {
