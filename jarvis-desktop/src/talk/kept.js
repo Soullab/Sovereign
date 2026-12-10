@@ -240,14 +240,24 @@ const ADDRESS_RE = /^\s*(?:(?:hey|hi|ok|okay|so|and)\s*,?\s+)?(?:george|jarvis)\
 const LEAD = '[\\s,:;.!—–-]*';
 // "Keep this for me" is Kelly's own phrase (2026-12-10): "for me" is never part of the thing kept.
 const FOR_ME = '(?:\\s+(?:for\\s+me|in\\s+mind)\\b)?';
+// After "keep this / keep that": "for me", a pause mark, or the end. So "keep that
+// going" or "keep this simple" is ordinary conversation, never a capture.
+const THEN = '(?:\\s+(?:for\\s+me|in\\s+mind)\\b[\\s,:;.!—–-]*|\\s*[,:;.!—–-][\\s,:;.!—–-]*|\\s*$)';
+const ASK_YOU = '(?:i\\s+(?:want|need)\\s+you\\s+to\\s+)?';
+const KEEP_VERB = '(?:capture|keep|save|note|hold\\s+on(?:\\s+|)to)';
+// Families of phrasing, not fixed commands (Kelly, 2026-12-10: "Natural language
+// must be the interface, not a set of commands you have to memorize").
 // [pattern, kind it implies (or null), whether a trailing "?" makes it a question]
 const CAPTURES = [
   [new RegExp(`^(?:i\\s+(?:have|'ve\\s+got|got)\\s+(?:something|a\\s+thing)\\s+i\\s+(?:don't|do\\s+not|dont)\\s+want\\s+to\\s+forget)${LEAD}(?:it'?s\\s+|that\\s+)?([\\s\\S]*)$`, 'i'), null, false],
   [new RegExp(`^(?:i\\s+(?:don't|do\\s+not|dont)\\s+want\\s+to\\s+forget)${LEAD}(?:that\\s+|this${LEAD})?([\\s\\S]*)$`, 'i'), null, false],
-  [new RegExp(`^(?:please\\s+)?(?:capture|keep|save|hold\\s+on(?:\\s+|)to)\\s+(?:this|that)${FOR_ME}${LEAD}([\\s\\S]*)$`, 'i'), null, false],
-  [new RegExp(`^(?:please\\s+)?remember\\s+(?:this|that)${FOR_ME}${LEAD}([\\s\\S]*)$`, 'i'), null, true],
+  [new RegExp(`^(?:please\\s+)?${ASK_YOU}${KEEP_VERB}\\s+(?:this|that)${THEN}([\\s\\S]*)$`, 'i'), null, false],
+  [new RegExp(`^(?:please\\s+)?${ASK_YOU}remember\\s+(?:this|that)${FOR_ME}${LEAD}([\\s\\S]*)$`, 'i'), null, true],
+  [new RegExp(`^(?:please\\s+)?${ASK_YOU}(?:remember|keep|note|save|hold\\s+on(?:\\s+|)to)\\s+(?:what\\s+i'?m\\s+(?:about|going)\\s+to\\s+(?:tell|say)(?:\\s+(?:to\\s+)?you)?|something(?:\\s+for\\s+me)?)${LEAD}([\\s\\S]*)$`, 'i'), null, true],
   [new RegExp(`^(?:please\\s+)?(?:make|take)\\s+a\\s+note${FOR_ME}${LEAD}(?:that\\s+|of\\s+this${LEAD})?([\\s\\S]*)$`, 'i'), null, false],
   [new RegExp(`^(?:please\\s+)?(remind\\s+me\\s+(?:to|that|about)\\s+[\\s\\S]+)$`, 'i'), 'commitment', false],
+  [new RegExp(`^(?:please\\s+)?(?:don't|dont|do\\s+not)\\s+let\\s+me\\s+forget\\s+to\\b${LEAD}([\\s\\S]*)$`, 'i'), 'commitment', false],
+  [new RegExp(`^(?:please\\s+)?(?:don't|dont|do\\s+not)\\s+let\\s+me\\s+forget(?:\\s+(?:this|that|about\\s+this))?${FOR_ME}${LEAD}(?:that\\s+|about\\s+)?([\\s\\S]*)$`, 'i'), null, false],
 ];
 
 const stripAddress = (t) => String(t || '').replace(ADDRESS_RE, '');
@@ -283,7 +293,7 @@ function parseReadBack(text) {
     || /\bwhat (?:have|did) (?:you|we) (?:kept|keep|captured|capture|held|hold)\b/.test(t)
     || /\bwhat (?:have|did) i (?:captured|capture|kept)\b/.test(t)
     || /\bwhat (?:thoughts|commitments) (?:have|did) i\b/.test(t)
-    || /\bwhat (?:am i|are we|are you) holding\b/.test(t)
+    || /\bwhat (?:am i|are we|are you|were you) (?:holding|keeping|remembering)\b/.test(t)
     || /^(?:read|list|show|tell) (?:me )?(?:back )?(?:my|the|what i|everything i)\b.*\b(?:kept|captured|remember|thoughts|commitments)\b/.test(t);
   if (!asks) return null;
   const c = /\bcommitments?\b/.test(t);

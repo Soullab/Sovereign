@@ -65,7 +65,18 @@ test('capture phrases are heard, with or without "George", and questions are not
   assert.deepEqual(KEPT.parseCapture('Please keep that for me'), { words: '', kind: null });
   assert.deepEqual(KEPT.parseCapture('Remember this for me: buy stamps'), { words: 'buy stamps', kind: null });
   assert.deepEqual(KEPT.parseCapture('Keep this in mind: the board meets in January'), { words: 'the board meets in January', kind: null });
-  assert.deepEqual(KEPT.parseCapture('Keep this for meetings with Nathan'), { words: 'for meetings with Nathan', kind: null });
+  assert.equal(KEPT.parseCapture('Keep this for meetings with Nathan'), null);
+  // Families of phrasing (Kelly, 2026-12-10: "Natural language must be the interface").
+  assert.deepEqual(KEPT.parseCapture("Remember what I'm about to tell you."), { words: '', kind: null });
+  assert.deepEqual(KEPT.parseCapture("Don't let me forget to call Sam"), { words: 'call Sam', kind: 'commitment' });
+  assert.deepEqual(KEPT.parseCapture("Don't let me forget this: the vet on Tuesday"), { words: 'the vet on Tuesday', kind: null });
+  assert.deepEqual(KEPT.parseCapture('I need you to keep this for me: the code is in the drawer'), { words: 'the code is in the drawer', kind: null });
+  assert.deepEqual(KEPT.parseCapture('Hold onto this for me'), { words: '', kind: null });
+  assert.deepEqual(KEPT.parseCapture('Make a note of this: Dune at dusk'), { words: 'Dune at dusk', kind: null });
+  // Ordinary conversation is never a capture.
+  assert.equal(KEPT.parseCapture('Keep that going'), null);
+  assert.equal(KEPT.parseCapture('Keep this simple for the team'), null);
+  assert.equal(KEPT.parseCapture('Remember something?'), null);
   assert.equal(KEPT.parseCapture('Do you remember what we decided about pricing?'), null);
   assert.equal(KEPT.parseCapture('Remember that meeting with Nathan?'), null);
   assert.equal(KEPT.parseCapture('What does today need from me?'), null);
@@ -77,6 +88,8 @@ test('read-back and correction phrases', () => {
   assert.deepEqual(KEPT.parseReadBack('read me back my thoughts'), { only: 'thought' });
   assert.deepEqual(KEPT.parseReadBack('What did I ask you to keep?'), { only: null });
   assert.deepEqual(KEPT.parseReadBack('What did I ask you to remember?'), { only: null });
+  assert.deepEqual(KEPT.parseReadBack('What are you keeping for me?'), { only: null });
+  assert.deepEqual(KEPT.parseReadBack('What did I tell you to remember?'), { only: null });
   assert.equal(KEPT.parseReadBack('What have we decided?'), null);
   assert.equal(KEPT.parseCorrection("That's a commitment."), 'commitment');
   assert.equal(KEPT.parseCorrection('No, make it a thought'), 'thought');
