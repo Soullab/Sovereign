@@ -209,6 +209,10 @@ button.ck-row:hover,.ck-needList button:hover{background:var(--mine)}
 
 .cockpit .talkPanel.talkSimple{flex:1;min-height:0;display:flex;flex-direction:column;width:100%;max-width:100%;box-sizing:border-box;margin:0;padding:0;background:transparent;border:none;box-shadow:none;color:var(--text);font-family:var(--sl-sans)}
 .cockpit .talkSimple .workTurns{flex:1;min-height:0;overflow:auto;padding:var(--sl-space-5);display:flex;flex-direction:column;gap:var(--sl-space-4);margin:0}
+.cockpit .talkSimple .talkLatest{align-self:center;position:relative;z-index:3;margin:-46px 0 14px;width:32px;height:32px;display:grid;place-items:center;padding:0;cursor:pointer;border-radius:var(--sl-radius-pill);border:1px solid var(--hair-strong);background:var(--surface-solid);color:var(--muted);box-shadow:var(--shadow)}
+.cockpit .talkSimple .talkLatest[hidden]{display:none}
+.cockpit .talkSimple .talkLatest:hover{color:var(--text);border-color:var(--cool)}
+.cockpit .talkSimple .talkLatest svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .cockpit .talkSimple .turn{font-size:15px;line-height:1.6;color:var(--text);background:transparent;border:none;padding:0;max-width:94%}
 .cockpit .talkSimple .turn.kelly{align-self:flex-end;background:var(--mine);border:1px solid var(--hair);padding:10px 14px;border-radius:14px 14px 4px 14px;font-family:var(--sl-serif);font-size:16px}
 .cockpit .talkSimple .turn.kelly .turnText{background:transparent;border:none;padding:0;color:var(--text)}

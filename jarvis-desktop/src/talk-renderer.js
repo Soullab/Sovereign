@@ -42,6 +42,7 @@
     typed: '',
     pending: null,     // Kelly's words while JARVIS is thinking about them
     lastCount: -1,
+    follow: true,   // at the newest message: keep following it (Kelly, 12-10)
     loaded: false,
     work: { now: [], decisions: [], items: [], status: { now: 'unknown', decisions: 'unknown' } },   // shared with JARVIS in Claude Code; changed only by MAIN
     resolved: new Set(),                          // item ids handed to Claude Code in this window
@@ -198,6 +199,30 @@
     if (T.pending || T.busy || ['transcribing', 'thinking'].includes(T.gate.state)) return 'thinking';
     return 'idle';
   }
+  // The conversation's place (Kelly, 2026-12-10): open at the newest message;
+  // follow new replies while he is at the bottom; while he reads earlier
+  // messages, keep his place and never pull him down; a small arrow takes him
+  // back to the latest. Only the cockpit's thread scrolls in its own box.
+  const NEAR_BOTTOM = 48;
+  function threadBox() { return document.querySelector('.cockpit #talkPanel .workTurns'); }
+  function atBottom(box) { return box.scrollHeight - box.scrollTop - box.clientHeight <= NEAR_BOTTOM; }
+  function showLatest() {
+    const box = threadBox();
+    const b = document.querySelector('.cockpit #talkPanel .talkLatest');
+    if (b) b.hidden = !box || T.follow || box.scrollHeight <= box.clientHeight + 1;
+  }
+  function onThreadScroll(e) {
+    // A redraw replaces the box; the old one, now off the page, still reports a
+    // last scroll (to 0, which reads as "at the bottom"). Only the live box counts.
+    if (e.currentTarget !== threadBox()) return;
+    T.follow = atBottom(e.currentTarget); showLatest();
+  }
+  function settle() {
+    const box = threadBox();
+    if (box && T.follow) box.scrollTop = box.scrollHeight;
+    showLatest();
+  }
+
   function render() {
     const v = voiceState();
     if (v !== lastVoice) { lastVoice = v; voiceListeners.forEach((cb) => { try { cb(v); } catch { /* a listener never breaks the conversation */ } }); }
@@ -231,6 +256,7 @@
       ${inCockpit ? '' : '<div class="talkTop"><button class="btn subtle" data-talk="forget" title="Start over: clears this conversation on this Mac">New chat</button></div>'}
       ${inCockpit ? '' : workHtml()}
       <div class="workTurns">${threadHtml()}</div>
+      ${inCockpit ? '<button class="talkLatest" data-talk="latest" hidden aria-label="Go to the latest message" title="Go to the latest message"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg></button>' : ''}
       ${T.error ? `<div class="callout bad">${esc(T.error)}</div>` : ''}
       ${T.gate.note ? `<div class="callout slate">${esc(T.gate.note)}</div>` : ''}
       ${problemsHtml()}
@@ -245,7 +271,10 @@
     </section>`;
     for (const d of el.querySelectorAll('details[data-keep]')) if (openKeys.has(d.dataset.keep)) d.open = true;
     const turnsAgain = el.querySelector('.workTurns');
-    if (turnsAgain) turnsAgain.scrollTop = turnsScroll;
+    if (turnsAgain) {
+      turnsAgain.scrollTop = turnsScroll;
+      if (inCockpit) turnsAgain.addEventListener('scroll', onThreadScroll, { passive: true });
+    }
     for (const d of el.querySelectorAll('.talkLongText[data-scroll]')) if (longScroll.has(d.dataset.scroll)) d.scrollTop = longScroll.get(d.dataset.scroll);
     const again = findByKey(el, activeKey);
     if (again && !again.disabled) {
@@ -255,9 +284,11 @@
     // After the caret, so a long text in the box stays where Kelly was reading.
     const typedAgain = document.getElementById('talkTyped');
     if (typedAgain) typedAgain.scrollTop = typedScroll;
-    if (count !== T.lastCount) {
-      T.lastCount = count;
-      // Show the newest turn from its first line, not the box under it.
+    const grew = count !== T.lastCount;
+    T.lastCount = count;
+    if (inCockpit) settle();
+    else if (grew) {
+      // Work view (the page scrolls): show the newest turn from its first line.
       const last = el.querySelector('.workTurns > .turn:last-child');
       if (last) last.scrollIntoView({ block: 'start' });
     }
@@ -302,6 +333,7 @@
     const words = String(text || '').trim();
     if (!words || T.busy) return;
     T.pending = { text: words, heard: Boolean(heard) };
+    T.follow = true;   // he just spoke: show his words and the reply
     T.error = ''; T.busy = true; render();
     try {
       const r = await api.talk('ask', { text: words, heard: Boolean(heard), presentation: T.presentFrom !== null && T.presentFrom !== undefined });
@@ -457,6 +489,13 @@
     const b = e.target.closest('[data-talk]'); if (!b) return;
     const act = b.dataset.talk;
     if (act === 'stop') { await stopAll(); return; }
+    if (act === 'latest') {
+      T.follow = true; settle();
+      // Back to the message box, with his words and caret as he left them.
+      const ta = document.getElementById('talkTyped');
+      if (ta) ta.focus({ preventScroll: true });
+      return;
+    }
     if (act === 'send') {
       const ta = document.getElementById('talkTyped');
       const text = ta ? ta.value : T.typed;
@@ -551,6 +590,8 @@
     work() { return T.work; },
     onWork(cb) { if (typeof cb === 'function') workListeners.add(cb); return () => workListeners.delete(cb); },
     refreshWork() { return loadWork().then(render); },
+    // After the cockpit moves the conversation (a redraw), put it back in place.
+    settle() { settle(); },
     voice() { return voiceState(); },
     onVoice(cb) { if (typeof cb === 'function') voiceListeners.add(cb); return () => voiceListeners.delete(cb); },
     // Words put in the message box for Kelly to send, or not. Nothing is sent.
@@ -577,6 +618,9 @@
       else loadWork().then(render);
     },
   };
+  // A wider or taller window, or the serif face arriving, moves the bottom.
+  window.addEventListener('resize', settle);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(settle).catch(() => {});
   // Work finished in Claude Code shows up when Kelly comes back to the window.
   window.addEventListener('focus', () => { if (document.getElementById('talkPanel')) loadWork().then(render); });
   document.addEventListener('toggle', (e) => { if (e.target?.classList?.contains('talkWork')) T.workOpen = e.target.open; }, true);

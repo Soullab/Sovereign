@@ -161,8 +161,18 @@ function validateBrief(b) {
 // Names written in capitals that George would otherwise spell out letter by
 // letter. Only the spoken words change; the screen keeps the capitals.
 const SAY_AS = Object.freeze([[/\bJARVIS\b/g, 'Jarvis'], [/\bMAIA\b/g, 'Maya']]);
+// Kokoro reads any capitalised word it does not know letter by letter (checked
+// with its own phonemizer, 12-10: MERGED, SOULLAB, AKASHIC were spelled). So a
+// capitalised word of four or more letters with a vowel is said as a word, and
+// a status written with underscores (RULING_REQUIRED, which Kokoro drops) is
+// said as words. Short acronyms (PR, AI, UTC) are still said as letters.
+const KEEP_LETTERS = new Set(['UUID']);
+function wordCase(w) { return w.charAt(0) + w.slice(1).toLowerCase(); }
 function sayable(text) {
-  return SAY_AS.reduce((t, [re, word]) => t.replace(re, word), String(text || ''));
+  const named = SAY_AS.reduce((t, [re, word]) => t.replace(re, word), String(text || ''));
+  return named.replace(/\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*\b/g, (tok) => tok.split('_')
+    .map((w) => (w.length >= 4 && /[AEIOUY]/.test(w) && !/\d/.test(w) && !KEEP_LETTERS.has(w) ? wordCase(w) : w))
+    .join(' '));
 }
 
 // What George says aloud. The same words as on screen, in the same order.
@@ -257,7 +267,7 @@ function isStopUtterance(text) {
   return STOP_PHRASES.has(t);
 }
 
-module.exports = {
+module.exports = { sayable,
   P4_TIERS, REPLY_SCHEMA, BRIEF_SCHEMA, STANDING_EXCLUSIONS,
   INVISIBLE, CONTROL,
   systemPrompt, validateReply, validateBrief, speechText, briefMarkdown, resolveMarkdown, isResolvable, isStopUtterance,

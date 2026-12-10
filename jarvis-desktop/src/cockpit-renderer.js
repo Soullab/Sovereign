@@ -189,9 +189,20 @@
     // Moving the conversation out and back resets its scroll; keep Kelly's place.
     const thread = talk?.querySelector('.workTurns');
     const threadScroll = thread ? thread.scrollTop : 0;
+    // Moving it also takes focus out of the message box; keep his typing
+    // place: focus, caret and selection (Kelly, 2026-12-10).
+    const typing = talk && talk.contains(document.activeElement) ? document.activeElement : null;
+    const sel = typing && typeof typing.selectionStart === 'number' ? [typing.selectionStart, typing.selectionEnd, typing.selectionDirection] : null;
+    const typingScroll = typing ? typing.scrollTop : 0;
     root.innerHTML = html();
     if (talk) root.querySelector('#talkPanel').replaceWith(talk);
     if (thread) thread.scrollTop = threadScroll;
+    if (typing && typing.isConnected && document.activeElement !== typing) {
+      typing.focus({ preventScroll: true });
+      if (sel) { try { typing.setSelectionRange(sel[0], sel[1], sel[2] || 'none'); } catch { /* not a text box */ } }
+      typing.scrollTop = typingScroll;
+    }
+    if (window.JarvisTalk && window.JarvisTalk.settle) window.JarvisTalk.settle();
     const main = root.querySelector('.ck-main');
     if (main) main.scrollTop = scroll;
     if (window.JarvisTalk) {

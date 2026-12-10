@@ -199,7 +199,10 @@ test('founder fixes 2026-12-09: New chat is always in view; a redraw keeps the r
   const turns = () => doc.querySelector('.workTurns');
   const store = new WeakMap();
   Object.defineProperty(dom.window.HTMLElement.prototype, 'scrollTop', { configurable: true, get() { return store.get(this) || 0; }, set(v) { store.set(this, v); } });
-  turns().scrollTop = 137;
+  Object.defineProperty(dom.window.HTMLElement.prototype, 'scrollHeight', { configurable: true, get() { return this.classList.contains('workTurns') ? 1000 : 0; } });
+  Object.defineProperty(dom.window.HTMLElement.prototype, 'clientHeight', { configurable: true, get() { return this.classList.contains('workTurns') ? 300 : 0; } });
+  // Kelly scrolls up to read (since 12-10 the thread otherwise follows the newest message).
+  turns().scrollTop = 137; turns().dispatchEvent(new dom.window.Event('scroll'));
   const before = turns();
   m.state({ state: 'speaking', listen_allowed: false, speech_alive: true, note: null });
   for (let i = 0; i < 4; i += 1) await tick();
@@ -209,7 +212,7 @@ test('founder fixes 2026-12-09: New chat is always in view; a redraw keeps the r
   // the page and back. A browser resets a moved box's scroll; imitate that here.
   const P = dom.window.Element.prototype; const orig = P.replaceWith;
   P.replaceWith = function (...n) { orig.apply(this, n); for (const x of n) if (x.querySelectorAll) for (const d of x.querySelectorAll('*')) store.delete(d); };
-  turns().scrollTop = 222;
+  turns().scrollTop = 222; turns().dispatchEvent(new dom.window.Event('scroll'));
   await dom.window.JarvisTalk.refreshWork();
   for (let i = 0; i < 6; i += 1) await tick();
   assert.equal(turns().scrollTop, 222, 'a work refresh keeps the place too');
@@ -219,4 +222,94 @@ test('founder fixes 2026-12-09: New chat is always in view; a redraw keeps the r
   assert.doesNotMatch(tr, /Opened in Claude Code/);
   assert.match(tr, /Sent to Claude Code\.<\/b> If no new box appeared there, click Open in Claude Code again\./);
   assert.match(tr, /Resolve again/);
+});
+
+// Kelly, 2026-12-10, five behaviours: open at the newest message; follow new
+// replies while at the bottom; keep his place while reading earlier, never pull
+// him down; a discreet down-arrow back to the latest and the message box; typing
+// never loses text, focus or caret.
+function geometry(dom, state) {
+  const P = dom.window.HTMLElement.prototype;
+  const store = new WeakMap();
+  const isThread = (el) => el.classList.contains('workTurns') && el.isConnected;   // a box off the page measures 0, as in a browser
+  const max = () => state.H - 300;
+  Object.defineProperty(P, 'scrollHeight', { configurable: true, get() { return isThread(this) ? state.H : 0; } });
+  Object.defineProperty(P, 'clientHeight', { configurable: true, get() { return isThread(this) ? 300 : 0; } });
+  Object.defineProperty(P, 'scrollTop', { configurable: true, get() { return store.get(this) || 0; }, set(v) { store.set(this, isThread(this) ? Math.max(0, Math.min(v, max())) : v); } });
+  return { max, store };
+}
+
+test('chat scroll (Kelly, 12-10): opens at the newest, follows at the bottom, keeps his place, arrow back, typing kept', async (t) => {
+  let JSDOM;
+  try { ({ JSDOM } = require('jsdom')); } catch { t.skip('jsdom is not installed here'); return; }
+  const dom = new JSDOM('<!doctype html><main id="main"><div id="cockpitRoot"></div></main>', { runScripts: 'outside-only', pretendToBeVisual: true, url: 'http://localhost/' });
+  t.after(() => dom.window.close());
+  const w = dom.window; const doc = w.document;
+  const state = { H: 1200 };
+  const g = geometry(dom, state);
+  w.HTMLElement.prototype.scrollIntoView = () => {};
+  let stateCb = null;
+  const turnsList = [{ who: 'kelly', text: 'First question' }, { who: 'jarvis', reply: { answer: 'First answer.', options: [], brief: null, decision: null } }];
+  w.jarvis = {
+    talk: async (verb) => ({
+      ask: { ok: true },
+      availability: { ears: { ready: true }, mind: { ready: true }, voice: { ready: true } },
+      conversation: { turns: turnsList },
+      work: readWork(),
+      state: { state: 'idle', listen_allowed: true, speech_alive: false, note: null },
+    })[verb] ?? null,
+    onTalkState: (cb) => { stateCb = cb; },
+  };
+  for (const f of ['talk-renderer.js', 'cockpit-model.js', 'cockpit-renderer.js']) w.eval(fs.readFileSync(path.join(src, f), 'utf8'));
+  w.JarvisCockpit.mount({ build: 'test' });
+  const settle = async (n = 12) => { for (let i = 0; i < n; i += 1) await tick(); };
+  await settle();
+  const thread = () => doc.querySelector('.workTurns');
+  const arrow = () => doc.querySelector('.talkLatest');
+  const redraw = async () => { stateCb({ state: 'idle', listen_allowed: true, speech_alive: false, note: null }); await settle(4); };
+  const scrollTo = (y) => { thread().scrollTop = y; thread().dispatchEvent(new w.Event('scroll')); };
+
+  // 1. Opening lands at the newest message.
+  assert.equal(thread().scrollTop, g.max(), 'opens at the bottom');
+  assert.ok(arrow(), 'the arrow exists in the cockpit'); assert.equal(arrow().hidden, true, 'and is hidden at the bottom');
+  // 2. At the bottom, a longer conversation is followed.
+  state.H = 1800; await redraw();
+  assert.equal(thread().scrollTop, g.max(), 'follows new replies');
+  // 3. Reading earlier: his place is kept, even as the thread grows and the cockpit redraws.
+  scrollTo(200);
+  assert.equal(arrow().hidden, false, 'the arrow appears while reading earlier');
+  const old = thread();
+  state.H = 2600; await redraw();
+  assert.notEqual(thread(), old);
+  old.dispatchEvent(new w.Event('scroll'));   // the replaced box's last scroll, seen in the packaged walk
+  await redraw();
+  assert.equal(thread().scrollTop, 200, 'never pulled down');
+  await w.JarvisTalk.refreshWork(); await settle(6);
+  assert.equal(thread().scrollTop, 200, 'a work refresh keeps it too');
+  // 5. (and 4.) Half-typed words: the arrow returns to the latest and the box, keeping text and caret.
+  const ta = doc.getElementById('talkTyped');
+  ta.value = 'half typed'; ta.dispatchEvent(new w.Event('input', { bubbles: true }));
+  ta.focus(); ta.setSelectionRange(4, 4);
+  arrow().click(); await settle(2);
+  assert.equal(thread().scrollTop, g.max(), 'the arrow goes to the latest');
+  assert.equal(arrow().hidden, true);
+  assert.equal(doc.activeElement && doc.activeElement.id, 'talkTyped', 'focus is in the message box');
+  assert.equal(doc.getElementById('talkTyped').value, 'half typed');
+  assert.equal(doc.getElementById('talkTyped').selectionStart, 4, 'caret kept');
+  // A work refresh (window focus, every five minutes) redraws the cockpit while he types.
+  doc.getElementById('talkTyped').setSelectionRange(2, 6);
+  await w.JarvisTalk.refreshWork(); await settle(6);
+  assert.equal(doc.activeElement && doc.activeElement.id, 'talkTyped', 'still typing after a work refresh');
+  assert.equal(doc.getElementById('talkTyped').value, 'half typed');
+  assert.deepEqual([doc.getElementById('talkTyped').selectionStart, doc.getElementById('talkTyped').selectionEnd], [2, 6], 'selection kept');
+  // Sending from an earlier place returns him to the bottom for the reply.
+  scrollTo(100);
+  doc.querySelector('[data-talk="send"]').click(); await settle();
+  assert.equal(thread().scrollTop, g.max(), 'sending shows the newest');
+});
+
+test('George says capitalised words as words, not letters (Kelly, 12-10)', () => {
+  const said = SHAPE.speechText({ answer: 'JARVIS: PR #2641 MERGED at 17:08 UTC; SOULLAB AKASHIC is LIVE; RULING_REQUIRED for MAIA. JARVIS\'s note.', options: [], brief: null });
+  assert.equal(said, "Jarvis: PR #2641 Merged at 17:08 UTC; Soullab Akashic is Live; Ruling Required for Maya. Jarvis's note.");
+  assert.doesNotMatch(said, /JARVIS|MERGED|SOULLAB|_/);
 });
