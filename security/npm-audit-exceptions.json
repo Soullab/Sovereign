@@ -1,32 +1,4 @@
 {
   "$comment": "Narrow, dated exceptions to the deploy dependency audit (scripts/deploy-audit-gate.mjs). Each entry names one advisory on one package, the reason, the founder decision that admitted it, and an expiry. An expired entry fails the gate; it never lapses silently into a pass.",
-  "exceptions": [
-    {
-      "advisory": "GHSA-4x64-245j-54h4",
-      "package": "css-what",
-      "severity": "moderate",
-      "reason": "Reached in production only via critters -> css-select -> css-what (Next optimizeCss critical-CSS inlining); input is Soullab's own built CSS/HTML, never member-supplied selectors. Other paths are dev-only (storybook). Excepted so the #1819 security fixes can ship without bundling a major css-what upgrade; remediation tracked separately.",
-      "decision": "Founder, 2026-12-10: 'best practice' (in reply to: 14-day exception vs upgrade-first, to unblock the #1819 security deploy).",
-      "admitted": "2026-12-10",
-      "expires": "2026-12-24"
-    },
-    {
-      "advisory": "GHSA-2xp8-p559-r942",
-      "package": "css-what",
-      "severity": "moderate",
-      "reason": "Reached in production only via critters -> css-select -> css-what (Next optimizeCss critical-CSS inlining); input is Soullab's own built CSS/HTML, never member-supplied selectors. Other paths are dev-only (storybook). Excepted so the #1819 security fixes can ship without bundling a major css-what upgrade; remediation tracked separately.",
-      "decision": "Founder, 2026-12-10: 'best practice' (in reply to: 14-day exception vs upgrade-first, to unblock the #1819 security deploy).",
-      "admitted": "2026-12-10",
-      "expires": "2026-12-24"
-    },
-    {
-      "advisory": "GHSA-9j36-46c5-8qff",
-      "package": "css-what",
-      "severity": "moderate",
-      "reason": "Reached in production only via critters -> css-select -> css-what (Next optimizeCss critical-CSS inlining); input is Soullab's own built CSS/HTML, never member-supplied selectors. Other paths are dev-only (storybook). Excepted so the #1819 security fixes can ship without bundling a major css-what upgrade; remediation tracked separately.",
-      "decision": "Founder, 2026-12-10: 'best practice' (in reply to: 14-day exception vs upgrade-first, to unblock the #1819 security deploy).",
-      "admitted": "2026-12-10",
-      "expires": "2026-12-24"
-    }
-  ]
+  "exceptions": []
 }

@@ -473,6 +473,7 @@
   "overrides": {
     "lodash": "^4.17.21",
     "fast-xml-parser": "^5.3.4",
+    "css-what": "^8.1.0",
     "get-blob-duration": {
       "@babel/runtime": "7.28.6"
     },
