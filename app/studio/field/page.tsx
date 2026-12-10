@@ -272,6 +272,7 @@ export default function FieldPage() {
   const [perspective, setPerspective] = useState<Perspective>('workspace');
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [name, setName] = useState('');
   const [dayLabel, setDayLabel] = useState('');
   const dayState = useFieldDay();
@@ -316,9 +317,11 @@ export default function FieldPage() {
         if (aRes.ok) setFields(await aRes.json());
         if (oRes.ok) setOptions(await oRes.json());
         if (pRes.ok) setFloor(await pRes.json());
+        setLoadFailed(!(aRes.ok && oRes.ok && pRes.ok));
       }
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') return;
+      if (!controller.signal.aborted) setLoadFailed(true);
     } finally {
       if (!controller.signal.aborted) { setLoading(false); setRefreshing(false); }
     }
@@ -437,10 +440,13 @@ export default function FieldPage() {
             <p className="text-slate-400">Your field — tend it here.</p>
           </div>
           {!loading && (
+            <div className="flex items-center gap-2">
+            {loadFailed && <span className="text-[11px] text-slate-500" role="status">couldn’t refresh</span>}
             <button onClick={() => load(true)} disabled={refreshing} title="Refresh"
               className="p-2 rounded-lg text-slate-600 hover:text-slate-400 hover:bg-white/5 transition disabled:opacity-50">
               <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
             </button>
+            </div>
           )}
         </div>
 
