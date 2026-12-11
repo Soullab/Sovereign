@@ -547,3 +547,16 @@ body:has(.dtw) button[aria-label='Report a bug'] {
 .dtw input[type='number'] { -moz-appearance: textfield; appearance: textfield; }
 .dtw input[type='number']::-webkit-inner-spin-button,
 .dtw input[type='number']::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+
+/* The linked pages' foot band: content passes beneath it, the bug button sits on it. */
+.dtw-linked main { padding-bottom: 112px; }
+@media (max-width: 1023px) {
+  body:has(.dtw-linked) button[aria-label='Report a bug'] {
+    bottom: calc(20px + env(safe-area-inset-bottom));
+  }
+}
+body:has(.dtw-linked) button[aria-label='Report a bug'] { bottom: 20px; }
+/* A long eyebrow wraps evenly on a phone. */
+@media (max-width: 639px) {
+  .dtw-linked .dtw-kicker { letter-spacing: 0.16em; text-wrap: balance; }
+}

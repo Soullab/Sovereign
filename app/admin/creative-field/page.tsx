@@ -138,8 +138,8 @@ export default function CreativeFieldAdminPage() {
               <p className="max-w-3xl text-white/65">
                 Image, video and assembly tools from the local creative stack, with what each license allows and what its output must carry.
               </p>
-              <div className="rounded-xl border border-amber-400/30 bg-amber-400/10 p-4 text-sm text-amber-100">
-                <div className="mb-1 font-semibold text-amber-300">Read-only: nothing here generates or spends</div>
+              <div className="dtw-surface dtw-study p-5 text-sm text-white/75">
+                <div className="dtw-serif mb-1 text-[19px] text-white">Read-only: nothing here generates or spends</div>
                 {payload.standing.notice}
               </div>
               <div className="flex flex-wrap items-center gap-3 text-sm">

@@ -36,7 +36,7 @@ const AUTHORITY: Record<AuthorityState, { label: string; note: string; cls: stri
   foundational: { label: 'Foundational', note: 'Decided by the founder as foundational.', cls: 'border-teal-400/30 bg-teal-400/10 text-teal-200' },
   current: { label: 'Current', note: 'Decided by the founder as current.', cls: 'border-sky-400/30 bg-sky-400/10 text-sky-200' },
   working: { label: 'Working', note: 'Working material, not a decision.', cls: 'border-white/15 bg-white/[0.04] text-white/70' },
-  exploratory: { label: 'Exploratory', note: 'An exploration, not a decision.', cls: 'border-amber-400/30 bg-amber-400/10 text-amber-100' },
+  exploratory: { label: 'Exploratory', note: 'An exploration, not a decision.', cls: 'border-white/15 bg-white/[0.04] text-white/70' },
   historical: { label: 'Historical', note: 'A record of what was, kept for context.', cls: 'border-white/15 bg-white/[0.04] text-white/55' },
   superseded: { label: 'Superseded', note: 'Replaced by a later source.', cls: 'border-rose-400/30 bg-rose-400/10 text-rose-200' },
 };

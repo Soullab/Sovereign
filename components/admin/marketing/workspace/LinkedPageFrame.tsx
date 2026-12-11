@@ -62,6 +62,10 @@ export function LinkedPageFrame({
           </main>
         </div>
       </div>
+
+      {/* A quiet band at the foot of the page, so the site-wide bug button sits on the
+          ground rather than over the content as it scrolls. */}
+      <div aria-hidden className="dtw-dock pointer-events-none fixed bottom-0 right-0 z-20 h-[76px] left-0 lg:left-[248px]" />
     </div>
   );
 }
