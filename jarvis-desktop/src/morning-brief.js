@@ -185,7 +185,7 @@ function buildBrief({ date, generatedAt, tz = 'UTC', calendar, nowMd, decisionsM
   const preps = events.map((e) => prepForEvent(e, { nowMd, decisionsMd, issues }));
   const movement = recentIssueMovement(issues, sinceIso);
   const focus = recommendFocus({ needs, unrecorded, preps });
-  return { date, generatedAt, tz, calendar: { source: calendar.source, live: Boolean(calendar.live), blockedReason: calendar.blockedReason || null }, events, needs, unrecorded, preps, movement, issuesSource, focus };
+  return { date, generatedAt, tz, calendar: { source: calendar.source, live: Boolean(calendar.live), blockedReason: calendar.blockedReason || null, warnings: calendar.warnings || [] }, events, needs, unrecorded, preps, movement, issuesSource, focus };
 }
 
 function renderBrief(b) {
@@ -196,6 +196,7 @@ function renderBrief(b) {
   L.push('');
   L.push('**Sources**');
   L.push(`- Calendar: ${b.calendar.source}${b.calendar.live ? ' (live, read-only)' : ' (NOT live — fixtures)'}${b.calendar.blockedReason ? ` — ${b.calendar.blockedReason}` : ''}`);
+  for (const w of b.calendar.warnings || []) L.push(`  - ⚠ ${w}`);
   L.push('- Work list: ~/.jarvis/work/now.md · Decisions: ~/.jarvis/work/decisions.md');
   L.push(`- Owner issues: ${b.issuesSource}`);
   L.push('');

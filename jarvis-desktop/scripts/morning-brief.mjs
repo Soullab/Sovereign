@@ -37,7 +37,33 @@ const nowMd = read(path.join(workDir, 'now.md'));
 const decisionsMd = read(path.join(workDir, 'decisions.md'));
 
 const eventsPath = arg('--events');
-const calendar = eventsPath
+const icsUrlFile = arg('--ics-url-file');
+let calendar;
+if (icsUrlFile) {
+  // The URL is a private read link: it is never printed, logged or written anywhere.
+  const ICS = require('../src/ics-read.js');
+  const url = fs.readFileSync(icsUrlFile.replace(/^~/, os.homedir()), 'utf8').trim();
+  let parsed;
+  try { parsed = new URL(url); } catch { parsed = null; }
+  if (!parsed || parsed.protocol !== 'https:') {
+    console.error('morning-brief: the calendar link file does not hold an https link');
+    process.exit(2);
+  }
+  let text = null;
+  let reason = null;
+  try {
+    const res = await globalThis.fetch(url, { method: 'GET', redirect: 'follow', signal: AbortSignal.timeout(20000) });
+    if (res.ok) text = await res.text(); else reason = `the calendar link answered HTTP ${res.status}`;
+  } catch { reason = 'the calendar link could not be reached'; }
+  if (text !== null && !/BEGIN:VCALENDAR/.test(text)) { text = null; reason = 'the calendar link did not return a calendar'; }
+  if (text === null) {
+    calendar = { events: [], live: false, source: `${arg('--calendar-source', 'ICS link')}`, blockedReason: reason };
+  } else {
+    const r = ICS.eventsForDay(text, date, tz);
+    calendar = { events: r.events, live: true, source: arg('--calendar-source', 'ICS link (read-only)'),
+      warnings: r.unsupportedRules.length ? [`${r.unsupportedRules.length} recurring event(s) use a repeat rule this reader does not expand and may be missing: ${r.unsupportedRules.join(', ')}`] : [] };
+  }
+} else calendar = eventsPath
   ? { events: JSON.parse(fs.readFileSync(eventsPath, 'utf8')), live: flag('--calendar-live'),
       source: arg('--calendar-source', path.basename(eventsPath)),
       blockedReason: flag('--calendar-live') ? null : arg('--calendar-blocked', 'no live read-only calendar path is wired yet') }
