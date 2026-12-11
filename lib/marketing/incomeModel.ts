@@ -127,8 +127,18 @@ export function computeIncome(i: IncomeInputs): IncomeResult {
  * of serving are identical).
  *
  * Reading `free` with overlap: when any overlap is set, `free` means every active
- * Sanctuary/MAIA participant, paying or not. Subscribers outside that pool are assumed
- * to be distinct from one another (one level of overlap only).
+ * Sanctuary/MAIA participant, paying or not.
+ *
+ * Known limitation (one level of overlap): subscribers OUTSIDE that pool are assumed
+ * to be distinct from one another, because overlap between Studios outside the pool is
+ * unknown. The person count is therefore an upper bound, not an exact count, whenever
+ * more than one offering has subscribers outside the pool (see `peopleIsExact`).
+ *
+ * Validation: every number must be finite and ≥ 0, each opt-in share ≤ 1, and
+ * reservesPct + reinvestPct ≤ 100; otherwise computeRefinedIncome throws a RangeError
+ * (use refinementProblem to check first). An overlap larger than is possible (more
+ * than the offering's subscribers or the Sanctuary population) is bounded to what is
+ * possible and named in `adjusted`.
  *
  * No real cost figure lives here. Cost facts are founder-supplied (ruling Q1, #1974).
  */
@@ -152,8 +162,15 @@ export type IncomeRefinement = {
 };
 
 export type RefinedIncomeResult = {
-  /** Unique people served (free/Sanctuary pool plus subscribers outside it). */
-  people: number;
+  /**
+   * People served: the free/Sanctuary pool plus subscribers outside it. An upper bound
+   * on unique people, because cross-Studio overlap outside the pool is unknown.
+   */
+  peopleUpperBound: number;
+  /** True only when at most one offering has subscribers outside the pool, so the count is exact. */
+  peopleIsExact: boolean;
+  /** Refinement values that were bounded to what is possible (e.g. 'overlap.writersStudio'). */
+  adjusted: string[];
   stewards: number;
   revenue: IncomeResult['revenue'];
   /** All money in, before fees. */
@@ -169,7 +186,11 @@ export type RefinedIncomeResult = {
   netStewardship: number;
   /** netStewardship / Sanctuary variable cost, or null when that cost is 0. */
   stewardCoverageVariable: number | null;
-  /** netStewardship / (Sanctuary variable + sanctuaryFixed), or null when sanctuaryFixed is not given or the total is 0. */
+  /**
+   * FOUNDER-ONLY: netStewardship / (Sanctuary variable + sanctuaryFixed), or null when
+   * sanctuaryFixed is not given or the total is 0. Founder-only because sanctuaryFixed
+   * (a share of `fixed`) can be worked back from it and the team-visible figures.
+   */
   stewardCoverageFull: number | null;
   /** FOUNDER-ONLY (uses `fixed`): contributionMargin − fixed − compensation. */
   operatingIncome: number;
@@ -180,12 +201,40 @@ export type RefinedIncomeResult = {
   available: number;
 };
 
-/** Results derived from founder figures (MKT-D6/LCC-2): never shown to anyone but the founder. */
-export const REFINED_FOUNDER_ONLY_RESULTS = ['operatingIncome', 'reserves', 'reinvest', 'available'] as const satisfies readonly (keyof RefinedIncomeResult)[];
+/**
+ * Results derived from founder figures (MKT-D6/LCC-2), or from which one can be worked
+ * back: never shown to anyone but the founder unless explicitly cleared.
+ */
+export const REFINED_FOUNDER_ONLY_RESULTS = [
+  'stewardCoverageFull', 'operatingIncome', 'reserves', 'reinvest', 'available',
+] as const satisfies readonly (keyof RefinedIncomeResult)[];
 
-const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+const OFFERINGS = ['writersStudio', 'otherStudios', 'practitioners'] as const;
+const okNumber = (v: unknown) => typeof v === 'number' && Number.isFinite(v) && v >= 0;
+
+/** The first problem with a refinement, or null when it is valid. */
+export function refinementProblem(r: IncomeRefinement): string | null {
+  const groups = { cost: r.cost, overlap: r.overlap, maiaOptIn: r.maiaOptIn } as const;
+  for (const [name, g] of Object.entries(groups)) {
+    if (g === undefined) continue;
+    for (const [k, v] of Object.entries(g)) {
+      if (v === undefined) continue;
+      if (!okNumber(v)) return `${name}.${k} must be a finite number ≥ 0`;
+      if (name === 'maiaOptIn' && (v as number) > 1) return `maiaOptIn.${k} must be ≤ 1`;
+    }
+  }
+  for (const k of ['sanctuaryFixed', 'compensation', 'reservesPct', 'reinvestPct'] as const) {
+    if (r[k] !== undefined && !okNumber(r[k])) return `${k} must be a finite number ≥ 0`;
+  }
+  if ((r.reservesPct ?? 0) + (r.reinvestPct ?? 0) > 100) {
+    return 'reservesPct + reinvestPct must not exceed 100';
+  }
+  return null;
+}
 
 export function computeRefinedIncome(i: IncomeInputs, r: IncomeRefinement = {}): RefinedIncomeResult {
+  const problem = refinementProblem(r);
+  if (problem) throw new RangeError(`income refinement: ${problem}`);
   const base = computeIncome(i);
   const cost = {
     sanctuary: r.cost?.sanctuary ?? i.cpm,
@@ -194,15 +243,20 @@ export function computeRefinedIncome(i: IncomeInputs, r: IncomeRefinement = {}):
     practitioners: r.cost?.practitioners ?? i.cpm,
   };
   const subs = { writersStudio: i.ws, otherStudios: i.os, practitioners: i.pr };
-  const offerings = ['writersStudio', 'otherStudios', 'practitioners'] as const;
 
+  const adjusted: string[] = [];
   let people = i.free;
   let sanctuaryUsers = i.free;
-  for (const o of offerings) {
-    const inPool = clamp(r.overlap?.[o] ?? 0, 0, subs[o]);
+  let offeringsOutside = 0;
+  for (const o of OFFERINGS) {
+    const asked = r.overlap?.[o] ?? 0;
+    // Overlap cannot exceed the offering's subscribers or the Sanctuary population.
+    const inPool = Math.min(asked, subs[o], i.free);
+    if (inPool < asked) adjusted.push(`overlap.${o}`);
     const outside = subs[o] - inPool;
+    if (outside > 0) offeringsOutside += 1;
     people += outside;
-    sanctuaryUsers += outside * clamp(r.maiaOptIn?.[o] ?? 0, 0, 1);
+    sanctuaryUsers += outside * (r.maiaOptIn?.[o] ?? 0);
   }
 
   const variable = {
@@ -221,11 +275,13 @@ export function computeRefinedIncome(i: IncomeInputs, r: IncomeRefinement = {}):
 
   const operatingIncome = contributionMargin - i.fixed - (r.compensation ?? 0);
   const positive = Math.max(0, operatingIncome);
-  const reserves = (positive * clamp(r.reservesPct ?? 0, 0, 100)) / 100;
-  const reinvest = (positive * clamp(r.reinvestPct ?? 0, 0, 100)) / 100;
+  const reserves = (positive * (r.reservesPct ?? 0)) / 100;
+  const reinvest = (positive * (r.reinvestPct ?? 0)) / 100;
 
   return {
-    people,
+    peopleUpperBound: people,
+    peopleIsExact: offeringsOutside <= 1,
+    adjusted,
     stewards: base.stewards,
     revenue: base.revenue,
     gross: base.gross,

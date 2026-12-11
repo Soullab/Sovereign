@@ -3,6 +3,7 @@ import {
   computeIncome,
   computeRefinedIncome,
   REFINED_FOUNDER_ONLY_RESULTS,
+  refinementProblem,
   type IncomeInputs,
 } from '../incomeModel';
 import { INCOME_PRESETS } from '../incomeModelPresets';
@@ -22,7 +23,8 @@ describe('computeRefinedIncome (WU-E1)', () => {
       expect(r.fees).toBe(old.fees);
       expect(r.variable.total).toBe(old.serve);
       expect(r.operatingIncome).toBeCloseTo(old.net, 9);
-      expect(r.people).toBe(i.free + i.ws + i.os + i.pr);
+      expect(r.peopleUpperBound).toBe(i.free + i.ws + i.os + i.pr);
+      expect(r.adjusted).toEqual([]);
     }
   });
 
@@ -33,7 +35,8 @@ describe('computeRefinedIncome (WU-E1)', () => {
       cost: { sanctuary: 2, writersStudio: 3, otherStudios: 5, practitioners: 7 },
       overlap: { writersStudio: 1, otherStudios: 1, practitioners: 1 },
     });
-    expect(r.people).toBe(1);
+    expect(r.peopleUpperBound).toBe(1);
+    expect(r.peopleIsExact).toBe(true);
     expect(r.variable).toEqual({ sanctuary: 2, writersStudio: 3, otherStudios: 5, practitioners: 7, total: 17 });
   });
 
@@ -44,16 +47,53 @@ describe('computeRefinedIncome (WU-E1)', () => {
     expect(off.variable.writersStudio).toBe(100);
     const quarter = computeRefinedIncome(i, { cost: { sanctuary: 4, writersStudio: 1 }, maiaOptIn: { writersStudio: 0.25 } });
     expect(quarter.variable.sanctuary).toBe(100);
-    expect(quarter.people).toBe(100);
+    expect(quarter.peopleUpperBound).toBe(100);
   });
 
-  it('clamps overlap to the subscriber count and opt-in to 0–1', () => {
-    const r = computeRefinedIncome({ ...ZERO, free: 10, ws: 5, cpm: 1 }, {
-      overlap: { writersStudio: 50 },
-      maiaOptIn: { writersStudio: 3 },
+  it('bounds overlap by both the subscriber count and the Sanctuary population', () => {
+    // More overlap asked than there are subscribers.
+    const a = computeRefinedIncome({ ...ZERO, free: 10, ws: 5, cpm: 1 }, { overlap: { writersStudio: 50 } });
+    expect(a.peopleUpperBound).toBe(10);
+    expect(a.adjusted).toEqual(['overlap.writersStudio']);
+    // More overlap asked than there are Sanctuary members: only 3 can overlap.
+    const b = computeRefinedIncome({ ...ZERO, free: 3, ws: 5, cpm: 1 }, { overlap: { writersStudio: 5 } });
+    expect(b.peopleUpperBound).toBe(5);
+    expect(b.variable.sanctuary).toBe(3);
+    expect(b.adjusted).toEqual(['overlap.writersStudio']);
+    // Zero population: nobody can overlap.
+    const c = computeRefinedIncome({ ...ZERO, free: 0, ws: 4, os: 2, cpm: 1 }, {
+      overlap: { writersStudio: 4, otherStudios: 2 },
     });
-    expect(r.people).toBe(10);
-    expect(r.variable.sanctuary).toBe(10);
+    expect(c.peopleUpperBound).toBe(6);
+    expect(c.variable.sanctuary).toBe(0);
+    expect(c.adjusted).toEqual(['overlap.writersStudio', 'overlap.otherStudios']);
+  });
+
+  it('marks the person count as an upper bound when Studios outside the pool may overlap', () => {
+    const one = computeRefinedIncome({ ...ZERO, free: 10, ws: 5 });
+    expect(one.peopleIsExact).toBe(true);
+    const two = computeRefinedIncome({ ...ZERO, free: 10, ws: 5, os: 5 });
+    expect(two.peopleUpperBound).toBe(20);
+    expect(two.peopleIsExact).toBe(false);
+  });
+
+  it('rejects non-finite, negative and impossible refinement values', () => {
+    const i = { ...ZERO, free: 10 };
+    const bad = [
+      { cost: { sanctuary: -1 } },
+      { cost: { writersStudio: Number.NaN } },
+      { overlap: { practitioners: Number.POSITIVE_INFINITY } },
+      { maiaOptIn: { writersStudio: 1.5 } },
+      { sanctuaryFixed: -5 },
+      { compensation: Number.NaN },
+      { reservesPct: -1 },
+      { reservesPct: 80, reinvestPct: 80 },
+    ];
+    for (const r of bad) {
+      expect(refinementProblem(r)).not.toBeNull();
+      expect(() => computeRefinedIncome(i, r)).toThrow(RangeError);
+    }
+    expect(refinementProblem({ reservesPct: 40, reinvestPct: 60, maiaOptIn: { writersStudio: 1 } })).toBeNull();
   });
 
   it('works the stewardship coverage example by hand, both measures', () => {
@@ -97,10 +137,21 @@ describe('computeRefinedIncome (WU-E1)', () => {
     const team = { ...ZERO, free: 200, rate: 5, gift: 19, cpm: 3, ws: 40, wsp: 29, feep: 2.9, feef: 0.3 };
     const a = computeRefinedIncome({ ...team, goal: 0, fixed: 0, invest: 0 }, { sanctuaryFixed: 100 });
     const b = computeRefinedIncome({ ...team, goal: 9999, fixed: 4321, invest: 50000 }, { sanctuaryFixed: 100 });
-    for (const k of ['people', 'gross', 'fees', 'contributionMargin', 'netStewardship', 'stewardCoverageVariable', 'stewardCoverageFull'] as const) {
+    for (const k of ['peopleUpperBound', 'gross', 'fees', 'contributionMargin', 'netStewardship', 'stewardCoverageVariable'] as const) {
       expect(b[k]).toEqual(a[k]);
     }
     expect(b.operatingIncome).not.toEqual(a.operatingIncome);
-    expect([...REFINED_FOUNDER_ONLY_RESULTS]).toEqual(['operatingIncome', 'reserves', 'reinvest', 'available']);
+    expect([...REFINED_FOUNDER_ONLY_RESULTS]).toEqual([
+      'stewardCoverageFull', 'operatingIncome', 'reserves', 'reinvest', 'available',
+    ]);
+  });
+
+  it('keeps full coverage founder-only: it reveals the Sanctuary fixed cost', () => {
+    const team = { ...ZERO, free: 500, rate: 10, gift: 33, cpm: 2, feep: 2.9, feef: 0.3 };
+    const r = computeRefinedIncome(team, { sanctuaryFixed: 1234 });
+    // From team-visible figures plus full coverage, the fixed allocation can be worked back.
+    const workedBack = r.netStewardship / r.stewardCoverageFull! - r.variable.sanctuary;
+    expect(workedBack).toBeCloseTo(1234, 6);
+    expect(REFINED_FOUNDER_ONLY_RESULTS).toContain('stewardCoverageFull');
   });
 });
