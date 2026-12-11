@@ -198,6 +198,31 @@ assert_database_unchanged() {
     log_success "$phase: database container unchanged (${after%% *}… started ${after#* })"
 }
 
+# Postgres config drift: the running container's compose config hash differs
+# from what compose would build now (e.g. after an .env.production edit, since
+# postgres reads the whole file). Harmless while every release path is
+# --no-deps, but it means any plain reconcile WOULD recreate the database.
+# Prints "drift", "in-sync" or "unknown". $@ = compose invocation.
+database_config_drift() {
+    local want have
+    want="$("$@" config --hash "$DB_SERVICE" 2>/dev/null | awk '{print $2}')"
+    have="$(docker inspect -f '{{index .Config.Labels "com.docker.compose.config-hash"}}' "$DB_CONTAINER" 2>/dev/null || true)"
+    if [ -z "$want" ] || [ -z "$have" ]; then echo unknown
+    elif [ "$want" = "$have" ]; then echo in-sync
+    else echo drift; fi
+}
+
+report_database_config_drift() { # $1=phase, rest=compose invocation
+    local phase="$1"; shift
+    case "$(database_config_drift "$@")" in
+        drift)   log_warn "$phase: postgres config has DRIFTED from its running container. This release" \
+                 && log_warn "  leaves it untouched (--no-deps), but any plain compose reconcile would recreate it." \
+                 && log_warn "  Resolve only in an authorized database maintenance window." ;;
+        in-sync) log_info "$phase: postgres config in sync with its running container." ;;
+        *)       log_warn "$phase: could not determine postgres config drift." ;;
+    esac
+}
+
 # Every default-profile service except the database, for `up -d --no-deps`.
 application_services() {
     local services
@@ -209,6 +234,7 @@ application_services() {
 release_up_application_services() {
     local phase="$1" before services
     require_database_running_or_abort "$phase" || return 1
+    report_database_config_drift "$phase" deploy_ctx_compose
     before="$(database_identity)"
     services="$(application_services deploy_ctx_compose)" || {
         log_error "$phase: could not list compose services."

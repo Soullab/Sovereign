@@ -1,0 +1,52 @@
+name: Release Database Continuity
+on:
+  pull_request:
+    paths:
+      - 'scripts/deploy-*.sh'
+      - 'scripts/pre-deploy-gate.sh'
+      - 'scripts/verify-*.sh'
+      - 'docker-compose.production.yml'
+      - '.github/workflows/release-database-continuity.yml'
+  push:
+    branches: [clean-main-no-secrets]
+    paths:
+      - 'scripts/deploy-*.sh'
+      - 'scripts/pre-deploy-gate.sh'
+      - 'scripts/verify-*.sh'
+      - 'docker-compose.production.yml'
+      - '.github/workflows/release-database-continuity.yml'
+
+# Founder requirement (2026-12-11): routine application deploys, configuration
+# changes and rollbacks must never restart, recreate or modify PostgreSQL.
+# Enforced by tests, not memory. Holds no secret and no environment; the e2e
+# job runs a throwaway compose project with synthetic data on the runner.
+
+permissions:
+  contents: read
+
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Release paths never reconcile the database (static + stubbed behaviour)
+        run: bash scripts/verify-release-database-continuity.sh
+      - name: Quick lane probe never reconciles the database
+        run: bash scripts/verify-quick-lane-migration-refusal.sh
+      - name: Migrations fail closed with the database guard
+        run: bash scripts/verify-migrate-fail-closed.sh
+      - name: Migrate before swap with the database guard
+        run: bash scripts/verify-migrate-before-swap-step3.sh
+
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Disposable stack — negative control + every release route keeps postgres Id/StartedAt
+        env:
+          DBSAFE_ALLOW_PULL: '1'
+        run: bash scripts/verify-db-continuity-e2e.sh

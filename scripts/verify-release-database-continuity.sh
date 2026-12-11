@@ -24,7 +24,8 @@ extract() {
 }
 FUNCS=""
 for fn in database_state database_identity require_database_running_or_abort \
-          assert_database_unchanged application_services release_up_application_services; do
+          assert_database_unchanged database_config_drift report_database_config_drift \
+          application_services release_up_application_services; do
   body="$(extract "$fn")"
   [ -n "$body" ] || fail "function $fn missing"
   FUNCS+="$body"$'\n'
@@ -32,6 +33,8 @@ done
 
 log_error() { printf '%s\n' "$1" >&2; }
 log_success() { :; }
+log_warn() { :; }
+log_info() { :; }
 DB_SERVICE=postgres
 DB_CONTAINER=maia-postgres
 PG_STATE="running/healthy"

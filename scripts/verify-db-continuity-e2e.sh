@@ -27,7 +27,9 @@ ok()  { echo "  ok:   $1"; PASS=$((PASS + 1)); }
 bad() { echo "  FAIL: $1"; FAIL=$((FAIL + 1)); }
 
 for img in postgres:16-alpine alpine:3.19; do
-  docker image inspect "$img" >/dev/null 2>&1 || { echo "SKIP: image $img not present locally (no pulls)"; exit 2; }
+  docker image inspect "$img" >/dev/null 2>&1 && continue
+  if [ "${DBSAFE_ALLOW_PULL:-0}" = 1 ]; then docker pull -q "$img" >/dev/null || { echo "FAIL: pull $img"; exit 1; }
+  else echo "SKIP: image $img not present locally (no pulls; set DBSAFE_ALLOW_PULL=1 in CI)"; exit 2; fi
 done
 
 cat > "$WORK/compose.yml" <<'YML'
@@ -128,6 +130,11 @@ fixed() { # $1=label, rest=command
   if [ "$rc" -eq 0 ] && [ "$before" = "$after" ] && [ "$after" != absent ]; then ok "$label: postgres unchanged"
   else bad "$label: rc=$rc, postgres before=[${before:0:12}] after=[${after:0:12}]"; fi
 }
+# Drift detection: in sync after a fresh reconcile, drift after an env edit.
+"${C[@]}" up -d --wait postgres >/dev/null 2>&1; wait_healthy
+d1="$(database_config_drift "${C[@]}")"; drift; d2="$(database_config_drift "${C[@]}")"
+[ "$d1" = in-sync ] && [ "$d2" = drift ] && ok "config-drift guard: in-sync, then 'drift' after an env edit" \
+  || bad "config-drift guard reported '$d1' then '$d2' (want in-sync, drift)"
 fixed "deploy/update swap (release_up_application_services)" release_up_application_services "E2E"
 fixed "migration (run --rm --no-deps migrate)" deploy_ctx_compose --profile migrate run --rm --no-deps migrate
 fixed "quick-lane probe (run --rm --no-deps -T migrate)" deploy_ctx_compose --profile migrate run --rm --no-deps -T migrate
