@@ -102,7 +102,9 @@ export const GOVERNED_ROOMS: readonly GoverendRoom[] = [
   // LISTEN-57 review-only: MAIA may be deliberately invited in this authenticated room.
   // This grants no microphone, automatic music, media entitlement or source rights.
   { placeId: 'listen', placeName: 'Listening Room', routePrefix: '/listen', purpose: 'Member-chosen listening and focus journeys.' },
-  { placeId: 'home', placeName: 'Home', routePrefix: '/home', purpose: 'The member landing threshold.' },
+  // The Home owns its MAIA threshold: the Emergence Home's own MAIA bar (and the classic House's
+  // MAIA link). Founder decision 2026-12-11 (#1875, Jury A1): no second, ambient handle on top of it.
+  { placeId: 'home', placeName: 'Home', routePrefix: '/home', purpose: 'The member landing threshold.', handleVisibility: 'none' },
   // Divination owns its own MAIA threshold: `Ask MAIA` on an Atlas symbol or
   // aspect, after the member reads and edits what MAIA will receive. Founder
   // ruling 2026-11-25: governed so that gesture opens MAIA over the page in the
