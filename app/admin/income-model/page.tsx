@@ -23,6 +23,7 @@ import {
   type ScenarioInputs,
 } from '@/lib/marketing/incomeModel';
 import type { Scenario } from '@/lib/marketing/incomeModelState';
+import { RefinedMeasures } from './RefinedMeasures';
 import type { Actual, IncomeActuals } from '@/lib/marketing/incomeActuals';
 
 type Payload = {
@@ -493,6 +494,8 @@ export default function IncomeModelAdminPage() {
                     </div>
                   ))}
                 </div>
+
+                <RefinedMeasures inputs={forTeamArithmetic(inputs)} founderView={founderView} full={full} />
 
                 <div className="space-y-3 rounded-xl border border-white/10 bg-white/[0.02] p-5">
                   <h2 className="text-sm font-semibold">Save this plan</h2>
