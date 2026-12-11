@@ -17,34 +17,16 @@ export async function GET(request: NextRequest) {
     const breakthroughs = parseInt(breakthroughsResult.rows[0]?.count || '0');
     const totalConversations = parseInt(conversationsResult.rows[0]?.count || '0');
 
-    // Get recent activity from real data
-    let recentActivity: any[] = [];
-    try {
-      const recentBreakthroughs = await query(`
-        SELECT
-          bm.id,
-          bm.title,
-          bm.created_at,
-          m.name as user_name,
-          m.username
-        FROM breakthrough_moments bm
-        LEFT JOIN members m ON bm.member_id = m.id
-        ORDER BY bm.created_at DESC
-        LIMIT 5
-      `);
-
-      recentActivity = recentBreakthroughs.rows.map(row => ({
-        type: 'breakthrough',
-        user: row.user_name || row.username || 'Member',
-        action: 'reported a breakthrough',
-        category: 'Breakthroughs',
-        time: getTimeAgo(new Date(row.created_at)),
-        title: row.title || 'Untitled breakthrough'
-      }));
-    } catch (e) {
-      // If query fails, return empty activity
-      console.log('[Community Stats] Could not fetch recent activity:', e);
-    }
+    // No per-member activity is returned from this endpoint.
+    //
+    // It previously listed the five latest breakthrough_moments with the
+    // member's name/username and the title they wrote. The endpoint is public
+    // (it backs the public /maia/community hub), so that put a member's private
+    // breakthrough, attributed by name, in front of anyone with the URL —
+    // witnessed in production on 2026-12-11 (signed-out GET → HTTP 200, one
+    // named, titled item). A breakthrough is member-marked and member-owned;
+    // it is never community activity. `recentActivity` stays in the response
+    // as an empty array so existing callers keep their shape; no caller renders it.
 
     const stats = {
       community: {
@@ -65,16 +47,7 @@ export async function GET(request: NextRequest) {
         depth: 0.60,
         coherence: 0.65
       },
-      recentActivity: recentActivity.length > 0 ? recentActivity : [
-        {
-          type: 'info',
-          user: 'MAIA',
-          action: 'Community activity will appear here',
-          category: 'System',
-          time: 'now',
-          title: 'Start conversations to see real activity'
-        }
-      ],
+      recentActivity: [],
       lastUpdated: now.toISOString()
     };
 
@@ -116,20 +89,6 @@ export async function GET(request: NextRequest) {
       message: 'Database unavailable - showing zeros'
     });
   }
-}
-
-// Helper to format time ago
-function getTimeAgo(date: Date): string {
-  const now = new Date();
-  const diffMs = now.getTime() - date.getTime();
-  const diffMins = Math.floor(diffMs / 60000);
-  const diffHours = Math.floor(diffMins / 60);
-  const diffDays = Math.floor(diffHours / 24);
-
-  if (diffMins < 1) return 'just now';
-  if (diffMins < 60) return `${diffMins} min`;
-  if (diffHours < 24) return `${diffHours} hr`;
-  return `${diffDays} day${diffDays > 1 ? 's' : ''}`;
 }
 
 export async function POST(request: NextRequest) {

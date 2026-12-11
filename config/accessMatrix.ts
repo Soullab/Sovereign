@@ -257,6 +257,7 @@ export const ACCESS_RULES: AccessRule[] = [
   { prefix: '/maia/community/category/', public: true, notes: 'Category browse' },
   { prefix: '/maia/community/territory/', public: true, notes: 'Territory browse' },
   { exact: '/maia/community/commons/orientation', public: true, notes: 'Safety orientation (pre-contribute)' },
+  { exact: '/api/community/stats', public: true, notes: 'Aggregate counts only, for the public community hub and /commons. Mapped explicitly so it no longer rides the permissive unmapped default (#717). Must never return per-member rows: on 2026-12-11 it was witnessed returning a named member breakthrough to a signed-out request.' },
 
   // Oracle browse (limited at free tier)
   { exact: '/oracle', public: true, notes: 'Oracle home - limited queries for free' },
