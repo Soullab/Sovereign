@@ -538,6 +538,7 @@ function createTalkController(deps) {
         }
       }
     }
+    if (places) { const after = readPlaces(); if (after.status === 'ok') out.held = [after.doc.foreground, ...(after.doc.paused || [])].filter(Boolean).length; }
     try { if (briefLibrary && has(JSON.stringify(briefLibrary.list(null)))) out.library = true; } catch { /* the Library is optional */ }
     try { if (shared && has(JSON.stringify(shared.read().decisions))) out.decisions = true; } catch { /* unreadable: nothing claimed */ }
     return out;
@@ -550,6 +551,8 @@ function createTalkController(deps) {
     if (r.places === 'done') parts.push('I also removed them from a place you held.');
     // Matching is by the exact words kept: said honestly, never implied otherwise.
     parts.push('Anything said about it in other words is still there; click New chat to clear the whole conversation.');
+    // New chat never touches held places, so say how to clear one.
+    if (r.held) parts.push(`New chat doesn't clear ${r.held === 1 ? 'the place you held' : 'the places you held'}: say "delete my place" to remove the current one.`);
     if (r.places === 'failed') parts.push("A place you held still mentions it: I couldn't change it just now.");
     if (r.library) parts.push('A brief in your Library still contains these words.');
     if (r.decisions) parts.push("A decision you recorded still contains these words and is still sent to Claude with each message; I don't change recorded decisions.");

@@ -458,3 +458,17 @@ test('recheck 3: George says plainly that reworded mentions are not removed', as
   assert.match(await say(c, 'yes, delete it'), /Anything said about it in other words is still there; click New chat to clear the whole conversation\./);
   assert.match(JSON.stringify(c.conversation()), /budget of forty-two hundred dollars enough/, 'reworded: honestly left, not claimed removed');
 });
+
+test('recheck 4: when a place is held, George says New chat does not clear it and how to', async () => {
+  const { c } = controller(tmp());
+  await say(c, 'Remember that the Lantern Grove retreat budget is forty-two hundred dollars');
+  await say(c, 'Is the Lantern Grove budget of forty-two hundred dollars enough?');
+  await say(c, 'Hold my place');
+  await say(c, 'skip');
+  await say(c, 'delete the lantern grove one');
+  assert.match(await say(c, 'yes, delete it'), /New chat doesn't clear the place you held: say "delete my place" to remove the current one\./);
+  const { c: c2 } = controller(tmp());
+  await say(c2, 'Remember that the studio should feel like a garden');
+  await say(c2, 'Delete the garden thought');
+  assert.doesNotMatch(await say(c2, 'yes, delete it'), /New chat doesn't clear/);
+});
