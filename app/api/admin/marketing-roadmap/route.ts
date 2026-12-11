@@ -15,6 +15,8 @@ import {
   type RoadmapChange,
   type RoadmapState,
 } from '@/lib/marketing/roadmapState';
+import { applyRoadmapEdit, readEditHistory, readRoadmapEdits } from '@/lib/marketing/roadmapEdits';
+import { isAddedTaskId, taskKey, validateEdit, type EditMap } from '@/lib/marketing/roadmapEditsMerge';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -47,6 +49,19 @@ export async function GET(req: NextRequest) {
   if (!auth.authed) return adminUnauthorized();
   if (auth.via !== 'member' || !auth.memberId) return sharedPasswordRefused();
 
+  // One item's history of corrections: roles and times only.
+  const historyKey = req.nextUrl.searchParams.get('history');
+  if (historyKey !== null) {
+    const known = validateEdit(ROADMAP.plan, historyKey, null);
+    if (!known.ok && !/^task:added-/.test(historyKey)) return bad('Unknown item.');
+    try {
+      return NextResponse.json({ history: await readEditHistory(historyKey) }, { headers: NO_STORE });
+    } catch (err) {
+      console.error('[admin/marketing-roadmap] history read failed:', err);
+      return bad('The history could not be loaded.', 500);
+    }
+  }
+
   // Shared progress fails loudly: the page says it's unavailable rather than showing
   // an empty board that looks like "nothing done".
   let state: RoadmapState | null = null;
@@ -58,12 +73,25 @@ export async function GET(req: NextRequest) {
     stateError = 'Shared progress could not be loaded.';
   }
 
+  // Team corrections: if they can't be read, the page shows the written plan and says so,
+  // and editing stays off so nobody corrects a plan they can't see corrected.
+  let edits: EditMap | null = null;
+  let editsError: string | null = null;
+  try {
+    edits = await readRoadmapEdits();
+  } catch (err) {
+    console.error('[admin/marketing-roadmap] edits read failed:', err);
+    editsError = 'Team corrections could not be loaded; showing the plan as written.';
+  }
+
   return NextResponse.json(
     {
       standing: ROADMAP_STANDING,
       roadmap: ROADMAP,
       state,
       stateError,
+      edits,
+      editsError,
       // Changes must be attributable to a person. The shared admin password identifies nobody.
       canEdit: auth.via === 'member' && !!auth.memberId,
       role: auth.role,
@@ -95,19 +123,45 @@ export async function PATCH(req: NextRequest) {
   }
   if (via !== undefined && via !== 'browser-import') return bad('Unknown via.');
 
+  if (kind === 'edit') {
+    const check = validateEdit(ROADMAP.plan, id, body.value);
+    if (!check.ok) return bad(check.error);
+    try {
+      const result = await applyRoadmapEdit(
+        { key: id, label: check.label, value: check.value, expectedVersion },
+        { memberId: auth.memberId, role: auth.role },
+      );
+      if (!result.ok) {
+        return NextResponse.json(
+          { error: 'Someone changed this since you loaded it.', current: result.current },
+          { status: 409, headers: NO_STORE },
+        );
+      }
+      return NextResponse.json({ entry: result.entry }, { headers: NO_STORE });
+    } catch (err) {
+      console.error('[admin/marketing-roadmap] edit failed:', err);
+      return bad('The change could not be saved.', 500);
+    }
+  }
+
   let change: RoadmapChange;
   if (kind === 'task') {
-    const task = findRoadmapTask(id);
-    if (!task) return bad('Unknown task id.');
+    let title = findRoadmapTask(id)?.text;
+    // A task the team added can be ticked like any other once it exists.
+    if (!title && isAddedTaskId(id)) {
+      const added = (await readRoadmapEdits())[taskKey(id)]?.value as { added?: boolean; text?: string } | null | undefined;
+      if (added?.added) title = added.text;
+    }
+    if (!title) return bad('Unknown task id.');
     if (typeof body.done !== 'boolean') return bad('done must be true or false.');
-    change = { kind, id, title: task.text, done: body.done, expectedVersion, via };
+    change = { kind, id, title, done: body.done, expectedVersion, via };
   } else if (kind === 'studio') {
     const studio = findRoadmapStudio(id);
     if (!studio) return bad('Unknown Studio id.');
     if (!PLANNING_STATUSES.includes(body.status as PlanningStatus)) return bad('Unknown planning status.');
     change = { kind, id, title: `Studio planning status: ${studio.name}`, status: body.status as PlanningStatus, expectedVersion, via };
   } else {
-    return bad('kind must be task or studio.');
+    return bad('kind must be task, studio or edit.');
   }
 
   try {

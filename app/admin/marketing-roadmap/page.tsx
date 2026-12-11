@@ -30,6 +30,8 @@ import WritersGrowthPanel from '@/components/admin/marketing/WritersGrowthPanel'
 import TeamRolesPanel from '@/components/admin/marketing/TeamRolesPanel';
 import DraftsPanel from '@/components/admin/marketing/DraftsPanel';
 import OrientationPanel from '@/components/admin/marketing/OrientationPanel';
+import PlanWeekColumn from '@/components/admin/marketing/workspace/PlanWeekColumn';
+import { applyPlanEdits, type EditEntry, type EditMap, type EditValue } from '@/lib/marketing/roadmapEditsMerge';
 import { useWorkspaceLight } from '@/components/admin/marketing/workspace/useWorkspaceLight';
 import {
   TalkWithMaia,
@@ -54,6 +56,8 @@ type Payload = {
   roadmap: StrategicRoadmap;
   state: SharedState | null;
   stateError: string | null;
+  edits?: EditMap | null;
+  editsError?: string | null;
   canEdit: boolean;
   role: string;
 };
@@ -238,6 +242,7 @@ export default function MarketingRoadmapAdminPage() {
   const [month, setMonth] = useState<'dec' | 'jan' | 'feb'>('dec');
   const [shared, setShared] = useState<SharedState>({ tasks: {}, studios: {} });
   const [pending, setPending] = useState<Record<string, boolean>>({});
+  const [edits, setEdits] = useState<EditMap>({});
   const [legacy, setLegacy] = useState<Change[]>([]);
   const [importing, setImporting] = useState(false);
   const [toast, setToast] = useState('');
@@ -262,6 +267,7 @@ export default function MarketingRoadmapAdminPage() {
       setPayload(body);
       const state = body.state ?? { tasks: {}, studios: {} };
       setShared(state);
+      setEdits(body.edits ?? {});
       setLegacy(body.state && body.canEdit ? legacyDifferences(body.roadmap, state) : []);
       setPhase('ready');
     } catch {
@@ -294,11 +300,13 @@ export default function MarketingRoadmapAdminPage() {
 
   const rm = payload?.roadmap;
   const canEdit = !!payload?.canEdit && !!payload?.state;
-  const totalTasks = useMemo(
-    () => (rm ? rm.plan.reduce((n, m) => n + m.weeks.reduce((k, w) => k + w.tasks.length, 0), 0) : 0),
-    [rm],
-  );
-  const doneTasks = Object.values(shared.tasks).filter((t) => t.done).length;
+  // Corrections need their own read to have worked: nobody corrects a plan they can't see corrected.
+  const canCorrect = canEdit && !!payload?.edits;
+  // The plan as the team has corrected it; the written plan when there are no corrections.
+  const plan = useMemo(() => (rm ? applyPlanEdits(rm.plan, edits) : []), [rm, edits]);
+  const liveIds = useMemo(() => plan.flatMap((m) => m.weeks.flatMap((w) => w.tasks.map((t) => t.id))), [plan]);
+  const totalTasks = liveIds.length;
+  const doneTasks = liveIds.filter((id) => shared.tasks[id]?.done).length;
   const statusOf = (studioId: string): PlanningStatus => shared.studios[studioId]?.status ?? 'unassessed';
   const counts = useMemo(() => {
     const c: Record<string, number> = {};
@@ -357,6 +365,45 @@ export default function MarketingRoadmapAdminPage() {
     }
   };
 
+  /** Saves one correction against the version this page last saw. Returns false if it wasn't saved. */
+  const correct = async (key: string, value: EditValue | null): Promise<boolean> => {
+    const pk = `edit:${key}`;
+    setPending((p) => ({ ...p, [pk]: true }));
+    try {
+      const res = await adminFetch('/api/admin/marketing-roadmap', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ kind: 'edit', id: key, value, expectedVersion: edits[key]?.version ?? null }),
+      });
+      const body = (await res.json().catch(() => ({}))) as { entry?: EditEntry; current?: EditEntry | null; error?: string };
+      if (res.ok && body.entry) {
+        setEdits((e) => ({ ...e, [key]: body.entry as EditEntry }));
+        flash(value === null ? 'Put back as written' : 'Saved');
+        return true;
+      }
+      if (res.status === 409) {
+        setEdits((e) => {
+          const next = { ...e };
+          if (body.current) next[key] = body.current; else delete next[key];
+          return next;
+        });
+        flash('Someone else changed this just now. Showing their change; nothing of yours was saved.');
+        return false;
+      }
+      flash(body.error ?? 'That change could not be saved.');
+      return false;
+    } catch {
+      flash('That change could not be saved. Check your connection and try again.');
+      return false;
+    } finally {
+      setPending((p) => {
+        const next = { ...p };
+        delete next[pk];
+        return next;
+      });
+    }
+  };
+
   const importLegacy = async () => {
     setImporting(true);
     let saved = 0;
@@ -379,7 +426,7 @@ export default function MarketingRoadmapAdminPage() {
   const copyPlan = async () => {
     if (!rm) return;
     const out = ["Soullab — Heather's 90-day working plan (proposal, not ratified)", ''];
-    rm.plan.forEach((m) => {
+    plan.forEach((m) => {
       out.push(`${m.label.toUpperCase()} — ${m.title}${m.draft ? ' [draft to confirm]' : ''}`);
       m.weeks.forEach((w, wi) => {
         out.push(`  Week ${wi + 1}: ${w.title}`);
@@ -412,18 +459,18 @@ export default function MarketingRoadmapAdminPage() {
     return c.id;
   };
 
-  const current = rm?.plan.find((m) => m.id === month);
+  const current = plan.find((m) => m.id === month);
 
   const nextWeek = useMemo(() => {
     if (!rm) return null;
-    for (const m of rm.plan) {
+    for (const m of plan) {
       for (let wi = 0; wi < m.weeks.length; wi += 1) {
         const w = m.weeks[wi];
         if (w.tasks.some((t) => !shared.tasks[t.id]?.done)) return { month: m, week: w, n: wi + 1 };
       }
     }
     return null;
-  }, [rm, shared]);
+  }, [rm, plan, shared]);
 
   const statusLabel = (v: string) => STATUS_OPTIONS.find((o) => o.value === v)?.label ?? v;
 
@@ -469,6 +516,11 @@ export default function MarketingRoadmapAdminPage() {
                 {payload.stateError && (
                   <p className="mb-8 rounded-xl border border-rose-400/30 bg-rose-400/10 p-4 text-sm text-rose-200">
                     {payload.stateError} Checkmarks and statuses are not showing shared progress, and changes are switched off until it loads. Try Refresh.
+                  </p>
+                )}
+                {payload.editsError && (
+                  <p className="mb-8 rounded-xl border border-rose-400/30 bg-rose-400/10 p-4 text-sm text-rose-200">
+                    {payload.editsError} Corrections are switched off until they load. Try Refresh.
                   </p>
                 )}
 
@@ -551,7 +603,7 @@ export default function MarketingRoadmapAdminPage() {
                   </ol>
                   <div className="grid items-start gap-10 lg:grid-cols-[minmax(0,1fr)_320px]">
                     <div className="min-w-0">
-                      <DraftsPanel tasks={rm.plan.flatMap((m) => m.weeks.flatMap((w) => w.tasks))} />
+                      <DraftsPanel tasks={plan.flatMap((m) => m.weeks.flatMap((w) => w.tasks.map((t) => ({ id: t.id, text: t.text }))))} />
                     </div>
                     <div className="flex flex-col gap-6">
                       <Link href="/admin/creative-field" className="dtw-surface dtw-study block p-6">
@@ -611,6 +663,9 @@ export default function MarketingRoadmapAdminPage() {
                       <div>
                         <div className="dtw-label">Phase I · December 2026 – February 2027</div>
                         <h2 id="dtw-plan" className="dtw-serif mt-1 text-[30px] font-light leading-tight">Heather&apos;s 90-day working plan</h2>
+                        {canCorrect && (
+                          <p className="dtw-soft mt-1 max-w-xl text-[14px]">Correct any task or week heading, move it, add one or retire one. Each change shows who made it, and the plan as written can always be put back.</p>
+                        )}
                       </div>
                       <p className="dtw-muted text-[15px]"><span className="dtw-serif dtw-accent text-[28px]">{doneTasks}</span> of {totalTasks} tasks done</p>
                     </div>
@@ -636,32 +691,20 @@ export default function MarketingRoadmapAdminPage() {
                         </div>
                         <div className="mt-5 grid gap-x-8 gap-y-6 sm:grid-cols-2 xl:grid-cols-4">
                           {current.weeks.map((w, wi) => (
-                            <div key={w.title}>
-                              <div className="dtw-kicker">Week {wi + 1}</div>
-                              <h4 className="dtw-serif mb-2 mt-1 text-[18px]">{w.title}</h4>
-                              {w.tasks.map((t) => {
-                                const entry = shared.tasks[t.id];
-                                const done = !!entry?.done;
-                                const busy = !!pending[`task:${t.id}`];
-                                return (
-                                  <label key={t.id} htmlFor={t.id} className={`dtw-line flex items-start gap-3 border-t py-3 text-[15px] leading-snug ${canEdit ? 'cursor-pointer' : 'cursor-default'}`}>
-                                    <input
-                                      id={t.id}
-                                      type="checkbox"
-                                      checked={done}
-                                      disabled={!canEdit || busy}
-                                      onChange={(e) => void save({ kind: 'task', id: t.id, done: e.target.checked })}
-                                      className="mt-1 h-4 w-4 flex-none"
-                                      style={{ accentColor: 'var(--accent)' }}
-                                    />
-                                    <span>
-                                      <span className={done ? 'dtw-soft line-through' : ''}>{t.text}</span>
-                                      {entry && <span className="dtw-soft block text-[13px]">{done ? 'done' : 'reopened'} · {who(entry)}</span>}
-                                    </span>
-                                  </label>
-                                );
-                              })}
-                            </div>
+                            <PlanWeekColumn
+                              key={`${current.id}-${wi}`}
+                              month={current}
+                              weekIndex={wi}
+                              week={w}
+                              allMonths={plan}
+                              edits={edits}
+                              doneOf={shared.tasks}
+                              pending={pending}
+                              canTick={canEdit}
+                              canCorrect={canCorrect}
+                              onTick={(id, done) => void save({ kind: 'task', id, done })}
+                              onCorrect={correct}
+                            />
                           ))}
                         </div>
                       </>

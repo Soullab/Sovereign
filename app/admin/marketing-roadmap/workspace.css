@@ -560,3 +560,27 @@ body:has(.dtw-linked) button[aria-label='Report a bug'] { bottom: 20px; }
 @media (max-width: 639px) {
   .dtw-linked .dtw-kicker { letter-spacing: 0.16em; text-wrap: balance; }
 }
+
+/* Plan corrections (#2422): quiet controls beside each task, a calm form when correcting. */
+.dtw .dtw-input { border-width: 1px; border-style: solid; }
+.dtw-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  color: var(--soft);
+}
+.dtw-icon-btn:hover:not(:disabled) { color: var(--ink); background: var(--surface-2); }
+.dtw-icon-btn:disabled { opacity: 0.35; }
+.dtw-icon-btn:focus-visible { outline: 2px solid var(--accent-line); outline-offset: 1px; }
+.dtw-pill:is(button) { font-size: 14px; color: var(--ink); }
+.dtw-pill:is(button):disabled { opacity: 0.45; }
+.dtw-pill-primary { border-color: var(--accent); background: var(--accent-wash); }
+/* With a mouse, a task's pencil appears on hover or focus, so four week columns keep their
+   reading width. On touch it stays visible. */
+@media (hover: hover) {
+  .dtw .dtw-reveal { opacity: 0; transition: opacity 0.15s; }
+  .dtw :hover > .dtw-reveal, .dtw .dtw-reveal:focus-visible { opacity: 1; }
+}
