@@ -377,13 +377,75 @@ test('recheck: when a brief reused the words, George says the Library copy stays
     store: createConversationStore(path.join(base, 'conversation')),
     kept: KS.createKeptStore(path.join(base, 'kept')),
     place: PS.createPlaceStore(path.join(base, 'work')),
-    library: { seedOnce() {}, record(id, b) { recorded.push(b); return true; }, saved: true, markOpened() {}, list() { return { ok: true, entries: [] }; } },
+    library: { seedOnce() {}, record(id, b) { recorded.push(b); return true; }, saved: true, markOpened() {}, list() { return { ok: true, entries: recorded.map((brief) => ({ brief })) }; } },
     now: () => NOW,
   });
   await say(c, 'Remember that the ambassador budget needs review by the board');
   await say(c, 'Draft a note to the board about the ambassador budget');
   await say(c, 'delete the ambassador budget one');
   const r = await say(c, 'yes, delete it');
-  assert.match(r, /A brief that used these words stays in your Library\./);
+  assert.match(r, /A brief in your Library still contains these words\./);
   assert.doesNotMatch(JSON.stringify(c.conversation()), /needs review by the board/);
+});
+
+// ------------------------------------------------- second recheck (2026-12-11)
+test('recheck 2: deleting a kept thing also removes its words from a held place, and says so', async () => {
+  const { c, calls, placeFile } = controller(tmp());
+  await say(c, 'Remember that the Lantern Grove retreat budget is forty-two hundred dollars');
+  await say(c, 'Is the Lantern Grove retreat budget is forty-two hundred dollars enough?');
+  await say(c, 'Hold my place');
+  await say(c, 'skip');
+  await say(c, 'delete the lantern grove one');
+  assert.match(await say(c, 'yes, delete it'), /I also removed those words from a place you held\./);
+  assert.doesNotMatch(fs.readFileSync(placeFile, 'utf8'), /forty-two hundred/);
+  await say(c, 'What about the Lantern Grove retreat?');
+  assert.doesNotMatch(JSON.stringify(calls.args[calls.args.length - 1]), /forty-two hundred/);
+});
+
+test('recheck 2: a short kept phrase never blanks a longer, different message', async () => {
+  const { c } = controller(tmp());
+  await say(c, 'The studio plan needs a new budget line for the kiln.');
+  await say(c, 'Remember that the studio plan');
+  await say(c, 'delete the studio plan one');
+  await say(c, 'yes, delete it');
+  assert.match(JSON.stringify(c.conversation()), /new budget line for the kiln/);
+});
+
+test('recheck 2: a long item\'s shortened echo leaves the conversation too', async () => {
+  const { c } = controller(tmp());
+  const long = 'the retreat in the spring should have a quiet morning, a long walk by the river, and an evening of reading aloud';
+  await say(c, `Remember that ${long}`);
+  await say(c, 'delete the retreat one');
+  await say(c, 'yes, delete it');
+  assert.doesNotMatch(JSON.stringify(c.conversation()), /quiet morning/);
+});
+
+test('recheck 2: a recorded decision holding the words is disclosed, never claimed removed', async () => {
+  const base = tmp();
+  const c = createTalkController({
+    stt: { availability: () => ({ ready: true }) },
+    thinker: { keyAvailability: () => ({ ready: true }), think: async () => ({ ok: true, reply: SHAPE.validateReply({ answer: 'm', options: [], brief: null }) }) },
+    speaker: { availability: async () => ({ ready: true }), synthesize: async () => ({ ok: false }), play: () => new EventEmitter() },
+    getStanding: async () => 'S', setTimeout: () => 0,
+    store: createConversationStore(path.join(base, 'conversation')),
+    kept: KS.createKeptStore(path.join(base, 'kept')),
+    place: PS.createPlaceStore(path.join(base, 'work')),
+    shared: { read: () => ({ items: [], decisions: [{ text: 'We agreed the Lantern Grove retreat budget is forty-two hundred dollars' }], status: { now: 'ok', decisions: 'ok' } }), findItem: () => null, appendDecision: () => ({ ok: true }) },
+    now: () => NOW,
+  });
+  await say(c, 'Remember that the Lantern Grove retreat budget is forty-two hundred dollars');
+  await say(c, 'delete the lantern grove one');
+  assert.match(await say(c, 'yes, delete it'), /A decision you recorded still contains these words and is still sent to Claude with each message/);
+});
+
+test('recheck 2: deleting the current place says which place is now current', async () => {
+  const { c } = controller(tmp());
+  await say(c, 'Should we price per seat?');
+  await say(c, 'Hold my place');
+  await say(c, 'skip');
+  await say(c, 'Is the cover ready?');
+  await say(c, 'Hold my place');
+  await say(c, 'skip');
+  await say(c, 'Delete my place');
+  assert.match(await say(c, 'yes, delete it'), /Your current place is now "Should we price per seat"\./);
 });

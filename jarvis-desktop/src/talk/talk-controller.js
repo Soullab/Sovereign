@@ -482,37 +482,76 @@ function createTalkController(deps) {
   // Claude later. What was already sent cannot be called back, and is said so.
   const REMOVED = "(removed at Kelly's request)";
   const ALREADY_SENT = "Anything already sent to Claude in earlier messages can't be called back.";
-  // Needles are Kelly's own kept words (never a short title, which could match
-  // unrelated turns). Matching ignores case and spacing, and also looks inside
-  // JSON-escaped text. Returns what was done, so George says only what is true.
-  function purgeConversation(needles) {
-    const norm = (s) => String(s || '').toLowerCase().replace(/\\n|\\t|\\"/g, ' ').replace(/["“”‘’'\s]+/g, ' ').trim();
+  // Needles are Kelly's own kept words (never a short title on its own, which
+  // could match unrelated turns). Matching ignores case, spacing, quotes and
+  // JSON escapes, and is by whole words. A short needle (under five words)
+  // matches a turn only when it is most of that turn, so "the studio plan"
+  // never blanks "The studio plan needs a new budget line for the kiln".
+  // Held places that quote the words are redacted too. Returns what was done
+  // and what still holds the words, so George says only what is true.
+  function purgeConversation(needles, { title = null, places: alsoPlaces = true } = {}) {
+    const norm = (s) => String(s || '').toLowerCase().replace(/\\n|\\t|\\"/g, ' ').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
     const list = needles.map((n) => norm(String(n || '').replace(/[.!?…]+$/, ''))).filter((n) => n.length >= 12);
-    const out = { saved: true, library: false, recorded: false };
+    const out = { saved: true, matched: 0, places: false, library: false, decisions: false, recorded: false };
     if (!list.length) return out;
-    const has = (s) => { const t = norm(s); return list.some((n) => t.includes(n)); };
+    const has = (s) => {
+      const t = ` ${norm(s)} `;
+      return list.some((n) => t.includes(` ${n} `) && (n.split(' ').length >= 5 || n.length / t.trim().length >= 0.5));
+    };
+    // A long item's title (cut with "…") appears in George's own echo replies.
+    const echo = title && /…$/.test(title) ? `"${title.replace(/…$/, '')}` : null;
+    const echoed = (s) => Boolean(echo && String(s || '').includes(echo));
     history = history.map((h) => {
       if (!has(h.content)) return h;
+      out.matched += 1;
       return h.role === 'user' ? { ...h, content: `Kelly says: ${REMOVED}` } : { ...h, content: JSON.stringify({ answer: REMOVED, options: [], brief: null, decision: null }) };
     });
-    for (const [id, b] of [...briefs]) if (has(JSON.stringify(b))) { briefs.delete(id); out.library = out.library || !!briefLibrary; }
+    for (const [id, b] of [...briefs]) if (has(JSON.stringify(b))) briefs.delete(id);
     turns = turns.map((t) => {
-      if (t.who === 'kelly') return has(t.text) ? { ...t, text: REMOVED } : t;
-      const hit = has(t.text) || has(JSON.stringify(t.reply || '')) || has(t.decision_words);
+      if (t.who === 'kelly') { if (!has(t.text)) return t; out.matched += 1; return { ...t, text: REMOVED }; }
+      const hit = has(t.text) || has(JSON.stringify(t.reply || '')) || has(t.decision_words) || echoed(t.text) || echoed(t.reply && t.reply.answer);
       if (!hit) return t;
+      out.matched += 1;
       if (t.recorded) out.recorded = true;
       return { ...t, text: t.text ? REMOVED : t.text, decision_words: '', decision_id: t.recorded ? t.decision_id : null,
         reply: t.reply ? { ...t.reply, answer: REMOVED, options: [], decision: null, brief: null } : t.reply };
     });
     out.saved = persist();
+    if (alsoPlaces && places) {
+      const now = readPlaces();
+      if (now.status === 'ok') {
+        // Every text field of a held place (thread, question, found, unresolved,
+        // next step) that holds the words is redacted; its time is kept.
+        const fix = (pl) => {
+          if (!pl || !has(JSON.stringify(pl))) return pl;
+          const o = { ...pl };
+          for (const [k, v] of Object.entries(pl)) {
+            if (k === 'since') continue;
+            if (typeof v === 'string' && has(v)) o[k] = k === 'next_intended' ? '' : REMOVED;
+            else if (Array.isArray(v)) o[k] = v.filter((x) => !has(typeof x === 'string' ? x : JSON.stringify(x)));
+          }
+          return o;
+        };
+        const doc = { ...now.doc, foreground: fix(now.doc.foreground), paused: (now.doc.paused || []).map(fix) };
+        if (JSON.stringify(doc) !== JSON.stringify(now.doc)) {
+          try { places.write(doc); out.places = 'done'; } catch { out.places = 'failed'; }
+        }
+      }
+    }
+    try { if (briefLibrary && has(JSON.stringify(briefLibrary.list(null)))) out.library = true; } catch { /* the Library is optional */ }
+    try { if (shared && has(JSON.stringify(shared.read().decisions))) out.decisions = true; } catch { /* unreadable: nothing claimed */ }
     return out;
   }
   // What George says after a deletion or withdrawal: only what is true.
   function afterPurge(head, r) {
     const parts = [head];
-    parts.push(r.saved ? "I've removed it from this conversation." : "I couldn't save this conversation just now, so its saved copy may still hold it.");
-    if (r.library) parts.push('A brief that used these words stays in your Library.');
-    if (r.recorded) parts.push('A decision you recorded is not changed.');
+    if (!r.matched) parts.push('Nothing else in this conversation mentioned it.');
+    else parts.push(r.saved ? "I've removed it from this conversation." : "I removed it from this conversation on screen, but couldn't save that, so the saved copy may still hold it.");
+    if (r.places === 'done') parts.push('I also removed those words from a place you held.');
+    if (r.places === 'failed') parts.push("A place you held still mentions it: I couldn't change it just now.");
+    if (r.library) parts.push('A brief in your Library still contains these words.');
+    if (r.decisions) parts.push("A decision you recorded still contains these words and is still sent to Claude with each message; I don't change recorded decisions.");
+    else if (r.recorded) parts.push('A decision you recorded is not changed.');
     parts.push(ALREADY_SENT);
     return parts.join(' ');
   }
@@ -528,13 +567,15 @@ function createTalkController(deps) {
           // Bound to the place George named: if it has changed since, nothing is deleted.
           const fg = now.doc.foreground;
           if (fg.since !== p.since || fg.question !== p.question || fg.next_intended !== p.next_intended) return "That place has changed since I asked, so I haven't deleted anything.";
-          try { places.write({ ...now.doc, foreground: now.doc.paused[0] || null, paused: now.doc.paused.slice(1) }); } catch { return PLACE.PLACE_FAILED; }
-          return afterPurge('Deleted that held place from this Mac.', purgeConversation([p.question, p.next_intended]));
+          const next = now.doc.paused[0] || null;
+          try { places.write({ ...now.doc, foreground: next, paused: now.doc.paused.slice(1) }); } catch { return PLACE.PLACE_FAILED; }
+          const head = `Deleted that held place from this Mac.${next ? ` Your current place is now "${String(next.question).replace(/[.!?]+$/, '')}".` : ''}`;
+          return afterPurge(head, purgeConversation([p.question, p.next_intended], { places: false }));
         }
         try { kept.remove(p.file); } catch { return COMMIT.CHANGE_FAILED; }
         if (lastKept === p.file) lastKept = null;
         commitCtx = null;
-        return afterPurge('Deleted. It is no longer kept on this Mac.', purgeConversation([p.words]));
+        return afterPurge('Deleted. It is no longer kept on this Mac.', purgeConversation([p.words], { title: p.title }));
       }
       if (KEPT.isCancel(text) || /^(?:no|nope|dont|don't|do not)\b/i.test(KEPT.stripAddress(text).trim())) return 'Okay, nothing deleted.';
     }
@@ -545,8 +586,9 @@ function createTalkController(deps) {
       lastKept = null; commitCtx = null;
       let gone;
       try { gone = kept.remove(file); } catch { return COMMIT.CHANGE_FAILED; }
-      const r = purgeConversation([gone.words]);
-      return presenting ? 'Withdrawn.' : afterPurge('Withdrawn: it is no longer kept.', r);
+      const r = purgeConversation([gone.words], { title: gone.title });
+      if (presenting) return r.saved ? 'Withdrawn.' : "Withdrawn. This conversation couldn't be saved just now.";
+      return afterPurge('Withdrawn: it is no longer kept.', r);
     }
     if (deleteChoices) {
       const files = deleteChoices.files;
