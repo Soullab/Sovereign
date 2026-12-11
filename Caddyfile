@@ -46,7 +46,12 @@
         # Tailscale. The application accepts personal founder/cto/operations member
         # sessions only there and refuses the shared admin password. Every other admin
         # path stays LAN/Tailscale-only.
-        not path /admin/marketing-roadmap /api/admin/marketing-roadmap
+        # Widened 2026-12-05 (founder ruling, Soullab/Sovereign#2422): the marketing team's
+        # workspace, exactly these further paths: the growth panel API, the team roles API, the income model
+        # and the Creative Field. Same contract: personal sessions only, no shared password.
+        # F8 (founder ruling 2026-12-06, #2422): exactly the orientation and drafts APIs of the same
+        # workspace, under the same contract. Pinned by config/__tests__/edgeAdminExemption.test.ts.
+        not path /admin/marketing-roadmap /api/admin/marketing-roadmap /api/admin/marketing-roadmap/growth /api/admin/marketing-roadmap/team /api/admin/marketing-roadmap/orientation /api/admin/marketing-roadmap/drafts /admin/income-model /api/admin/income-model /admin/creative-field /api/admin/creative-field
     }
     handle @r7017_outside_admin {
         respond "Forbidden" 403 {
@@ -189,6 +194,39 @@
 
     @partner_prelude_admin path /api/admin/partners/prelude/*
     handle @partner_prelude_admin {
+        respond "Endpoint disabled" 403 {
+            close
+        }
+    }
+
+    # UNAUTH-ROUTE-HOLD · edge hold (C1, 2026-12-07). Founder ruling 2026-11-29
+    # held these routes pending security review; the application hold (#2484)
+    # is not yet admitted. Owner: #1983. Same removal contract as above: retire
+    # per route only when the APPLICATION rejects an unauthenticated request with
+    # this deny inactive. Storage-consent: only POST is held, so a member's last
+    # choice is kept and still shown.
+    @unauth_route_hold path /api/library/ask-jeeves /api/library/ask-jeeves/ /api/voice/webrtc-session /api/voice/webrtc-session/ /api/sovereignty/delete-my-memory /api/sovereignty/delete-my-memory/
+    handle @unauth_route_hold {
+        respond "Endpoint disabled" 403 {
+            close
+        }
+    }
+
+    @unauth_route_hold_consent_write {
+        path /api/account/storage-consent /api/account/storage-consent/
+        method POST
+    }
+    handle @unauth_route_hold_consent_write {
+        respond "Endpoint disabled" 403 {
+            close
+        }
+    }
+
+    # BOOK-IDEA-HOLD · edge hold (2026-12-08). Founder ruling 2026-12-08 ("Yes,
+    # block it"), held pending security review. Owner: #1983. Retire only when
+    # the APPLICATION rejects a non-founder request with this deny inactive.
+    @book_idea_hold path /api/book-studio/drafts/from-idea /api/book-studio/drafts/from-idea/
+    handle @book_idea_hold {
         respond "Endpoint disabled" 403 {
             close
         }

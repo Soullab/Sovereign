@@ -17,6 +17,7 @@
  */
 
 import { useState, useCallback, useEffect, useRef } from 'react';
+import { apiFetch } from '@/lib/http/apiBase';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, ChevronRight, Sparkles } from 'lucide-react';
 
@@ -43,7 +44,8 @@ interface FocusGardenProps {
   onClose: () => void;
   onComplete?: (result: FocusGardenResult) => void;
   initialContext?: string; // What the user said that triggered this
-  memberId?: string; // For weight tracking and pattern saving
+  /** @deprecated Ignored. Identity is derived server-side from the session. */
+  memberId?: string;
 }
 
 export interface FocusGardenResult {
@@ -108,7 +110,6 @@ export function FocusGarden({
   onClose,
   onComplete,
   initialContext,
-  memberId,
 }: FocusGardenProps) {
   const [phase, setPhase] = useState<Phase>('welcome');
   const [obstacle, setObstacle] = useState<Obstacle>({ name: '' });
@@ -118,16 +119,18 @@ export function FocusGarden({
     smallAction: '',
   });
   const [chosenAction, setChosenAction] = useState('');
+  const [keepThis, setKeepThis] = useState(false);
+  const [fieldState, setFieldState] = useState<'idle' | 'adding' | 'added' | 'failed'>('idle');
   const hasLoggedVisit = useRef(false);
 
   // Log garden visit when opened (weight = 1)
   useEffect(() => {
-    if (isOpen && memberId && !hasLoggedVisit.current) {
+    if (isOpen && !hasLoggedVisit.current) {
       hasLoggedVisit.current = true;
-      fetch('/api/focus/garden', {
+      apiFetch('/api/focus/garden', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ memberId, action: 'visit' }),
+        body: JSON.stringify({ action: 'visit' }),
       }).catch(() => {
         // Silent - weight tracking shouldn't block experience
       });
@@ -135,13 +138,15 @@ export function FocusGarden({
     if (!isOpen) {
       hasLoggedVisit.current = false;
     }
-  }, [isOpen, memberId]);
+  }, [isOpen]);
 
   const reset = useCallback(() => {
     setPhase('welcome');
     setObstacle({ name: '' });
     setGateAnswers({ protecting: '', accept: '', smallAction: '' });
     setChosenAction('');
+    setKeepThis(false);
+    setFieldState('idle');
   }, []);
 
   const handleClose = useCallback(() => {
@@ -159,16 +164,15 @@ export function FocusGarden({
 
     // Log completion to backend (weight tracking + optional pattern save)
     try {
-      await fetch('/api/focus/garden', {
+      await apiFetch('/api/focus/garden', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          memberId,
           action: 'complete',
           obstacle,
           gateAnswers,
           chosenAction: result.chosenAction,
-          savePattern: false, // TODO: Add UI toggle for Steward+ members
+          savePattern: keepThis,
         }),
       });
     } catch (err) {
@@ -180,7 +184,26 @@ export function FocusGarden({
       onComplete(result);
     }
     handleClose();
-  }, [obstacle, gateAnswers, chosenAction, onComplete, handleClose, memberId]);
+  }, [obstacle, gateAnswers, chosenAction, keepThis, onComplete, handleClose]);
+
+  // Explicit, person-initiated placement into their Studio Field ("Needs attention").
+  // The text is only the person's own words: "<obstacle> → <their small action>".
+  const handleAddToField = useCallback(async () => {
+    const action = (gateAnswers.smallAction || chosenAction).trim();
+    const label = [obstacle.name.trim(), action].filter(Boolean).join(' → ').slice(0, 500);
+    if (!label) return;
+    setFieldState('adding');
+    try {
+      const res = await apiFetch('/api/studio/field/attention', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ field: 'attention', kind: 'note', label }),
+      });
+      setFieldState(res.ok ? 'added' : 'failed');
+    } catch {
+      setFieldState('failed');
+    }
+  }, [obstacle, gateAnswers, chosenAction]);
 
   const nextPhase = useCallback(() => {
     const phases: Phase[] = [
@@ -398,6 +421,36 @@ export function FocusGarden({
                       The obstacle has become a gate.
                       Go. Your attention knows where it belongs now.
                     </GaneshaSpeak>
+
+                    <label className="flex items-center gap-2 mt-4 mb-3 text-sm text-sand-white/80 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        className="accent-amber-400"
+                        checked={keepThis}
+                        onChange={(e) => setKeepThis(e.target.checked)}
+                      />
+                      Keep this obstacle and step
+                    </label>
+
+                    {keepThis && (
+                      <div className="mb-4 text-sm">
+                        {fieldState === 'added' ? (
+                          <p className="text-sand-white/70">Added to your Field (Needs attention).</p>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={handleAddToField}
+                            disabled={fieldState === 'adding'}
+                            className="underline text-sand-white/80 disabled:opacity-50"
+                          >
+                            {fieldState === 'adding' ? 'Adding…' : 'Add to my Field'}
+                          </button>
+                        )}
+                        {fieldState === 'failed' && (
+                          <p className="text-sand-white/60 mt-1">Could not add it to your Field. You can try again.</p>
+                        )}
+                      </div>
+                    )}
 
                     <ActionButton onClick={handleComplete} variant="gold">
                       Complete

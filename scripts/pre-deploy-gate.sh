@@ -228,10 +228,24 @@ gate_all() {
 # Quick reader-only deployment is lawful only when the target adds no production
 # schema work. If migrations are pending, the full deploy lane must own the
 # migrate-before-swap review/custody boundary.
+#
+# This is a read-only probe and must never reconcile other services. Without
+# --no-deps, `compose run` honours migrate's depends_on and recreates postgres
+# whenever its compose config has drifted (e.g. after an .env.production edit),
+# which restarts the database inside a "no traffic move" step (2026-12-11).
+# So: require the running postgres to be healthy, and run the probe --no-deps.
 gate_quick_lane_no_pending_migrations() {
-    local raw pending
+    local raw pending pg_state
+    local pg_container="${POSTGRES_CONTAINER:-maia-postgres}"
 
-    if ! raw="$(deploy_ctx_compose --profile migrate run --rm -T migrate sh -c '
+    pg_state="$(docker inspect -f '{{.State.Status}}/{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$pg_container" 2>/dev/null || true)"
+    if [ "$pg_state" != "running/healthy" ]; then
+        log_block "Database container '$pg_container' is not running and healthy (state: ${pg_state:-absent})."
+        log_block "The quick lane only reads the migration ledger; it will not start or recreate the database."
+        return 1
+    fi
+
+    if ! raw="$(deploy_ctx_compose --profile migrate run --rm --no-deps -T migrate sh -c '
         set -eu
         ledger="$(mktemp)"
         trap '"'"'rm -f "$ledger"'"'"' EXIT

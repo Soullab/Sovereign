@@ -1,10 +1,10 @@
 /**
- * Team Library — founder-only import and listing (WU-1, Soullab/Sovereign#2422).
+ * Team Library — listing and founder import (WU-1, WU-2 reading; Soullab/Sovereign#2422).
  *
- * GET  → list sources (no content).
- * POST → multipart import of one file (field "file"), up to 50 MB.
+ * GET  → list sources (no content). Founder and admin support (lib/teamLibrary/readers.ts).
+ * POST → multipart import of one file (field "file"), up to 50 MB. Founder only.
  *
- * Access: an individually signed-in founder only. The shared admin password is refused
+ * Access: an individually signed-in person only. The shared admin password is refused
  * even though it carries the founder role, because every Team Library act must be
  * attributable to a person. The route answers 404 unless TEAM_LIBRARY_ENABLED=1.
  *
@@ -15,10 +15,12 @@
  */
 import { NextRequest, NextResponse } from 'next/server';
 
-import { ALL_ADMIN_ROLES, adminUnauthorized, checkAdminAuth } from '@/lib/admin/adminAuth';
+import { adminUnauthorized, checkAdminAuth } from '@/lib/admin/adminAuth';
 import { teamLibraryEnabled } from '@/lib/teamLibrary/flag';
 import { ingestDocument, MAX_IMPORT_BYTES } from '@/lib/teamLibrary/ingest';
-import { listSources } from '@/lib/teamLibrary/store';
+import { TEAM_LIBRARY_AUDIENCE } from '@/lib/teamLibrary/audience';
+import { canReadTeamLibrary, TEAM_LIBRARY_READERS } from '@/lib/teamLibrary/readers';
+import { forReader, listSources } from '@/lib/teamLibrary/store';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -35,8 +37,12 @@ function unauthorized() {
   return res;
 }
 
+function notReader() {
+  return NextResponse.json({ error: 'The Team Library is open to the founder and admin support.' }, { status: 403, headers: NO_STORE });
+}
+
 function notFounder() {
-  return NextResponse.json({ error: 'The Team Library is founder-only.' }, { status: 403, headers: NO_STORE });
+  return NextResponse.json({ error: 'Only the founder imports into the Team Library.' }, { status: 403, headers: NO_STORE });
 }
 
 function sharedPasswordRefused() {
@@ -46,24 +52,27 @@ function sharedPasswordRefused() {
   );
 }
 
-async function authorize(req: NextRequest): Promise<{ memberId: string } | NextResponse> {
-  // Authenticate against every admin role, then authorize here: a signed-in non-founder is
-  // told 403 (known, not permitted) rather than 401 (not signed in).
-  const auth = await checkAdminAuth(req, ALL_ADMIN_ROLES);
+async function authorize(req: NextRequest, need: 'read' | 'founder'): Promise<{ memberId: string; role: string } | NextResponse> {
+  // Authenticate against every admin role and the readers, then decide here: a signed-in
+  // admin who may not act is told 403 (known, not permitted) rather than 401.
+  const auth = await checkAdminAuth(req, TEAM_LIBRARY_AUDIENCE);
   if (!auth.authed) return unauthorized();
   if (auth.via !== 'member' || !auth.memberId) return sharedPasswordRefused();
-  if (auth.role !== 'founder') return notFounder();
-  return { memberId: auth.memberId };
+  if (!canReadTeamLibrary(auth.role)) return notReader();
+  if (need === 'founder' && auth.role !== 'founder') return notFounder();
+  return { memberId: auth.memberId, role: auth.role };
 }
 
 export async function GET(req: NextRequest) {
   if (!teamLibraryEnabled()) return notFound();
-  const who = await authorize(req);
+  const who = await authorize(req, 'read');
   if (who instanceof NextResponse) return who;
 
   try {
-    const sources = await listSources();
-    return NextResponse.json({ sources }, { headers: NO_STORE });
+    const rows = await listSources();
+    const isFounder = who.role === 'founder';
+    const sources = isFounder ? rows : rows.map(forReader);
+    return NextResponse.json({ sources, canImport: isFounder, readers: TEAM_LIBRARY_READERS }, { headers: NO_STORE });
   } catch (error) {
     console.error('[team-library] list failed', error instanceof Error ? error.message : error);
     return NextResponse.json({ error: 'Could not list the Team Library' }, { status: 500, headers: NO_STORE });
@@ -72,7 +81,7 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   if (!teamLibraryEnabled()) return notFound();
-  const who = await authorize(req);
+  const who = await authorize(req, 'founder');
   if (who instanceof NextResponse) return who;
 
   const declared = Number(req.headers.get('content-length') || 0);
