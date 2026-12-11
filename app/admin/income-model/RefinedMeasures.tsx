@@ -145,7 +145,7 @@ export function RefinedMeasures({ inputs, founderView, full }: {
                     value={raw[f.key] ?? ''}
                     placeholder="not set"
                     onChange={(e) => setRaw((prev) => ({ ...prev, [f.key]: e.target.value }))}
-                    className="w-full bg-transparent py-1.5 text-right text-sm tabular-nums outline-none"
+                    className="w-full bg-transparent py-1.5 text-right text-sm tabular-nums text-white outline-none placeholder:text-white/30"
                   />
                   {f.suffix && <span className="text-xs text-white/40">{f.suffix}</span>}
                 </div>

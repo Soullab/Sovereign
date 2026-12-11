@@ -405,7 +405,7 @@ export default function IncomeModelAdminPage() {
                             value={inputs[f.key] ?? ''}
                             placeholder={isFounderFinanceKey(f.key) ? 'not set' : undefined}
                             onChange={(e) => setField(f.key, e.target.value)}
-                            className="w-full bg-transparent py-1.5 text-right text-sm tabular-nums outline-none"
+                            className="w-full bg-transparent py-1.5 text-right text-sm tabular-nums text-white outline-none placeholder:text-white/30"
                           />
                           {f.suffix && <span className="text-xs text-white/40">{f.suffix}</span>}
                         </div>
@@ -509,7 +509,7 @@ export default function IncomeModelAdminPage() {
                     maxLength={80}
                     onChange={(e) => setName(e.target.value)}
                     placeholder="e.g. Writer's Studio at $29, spring launch"
-                    className="w-full rounded-lg border border-white/10 bg-black/20 px-3 py-2 text-sm outline-none focus:border-teal-300"
+                    className="w-full rounded-lg border border-white/10 bg-black/20 px-3 py-2 text-sm text-white outline-none placeholder:text-white/30 focus:border-teal-300"
                   />
                   <label htmlFor="scenario-note" className="block text-xs text-white/50">Note (optional)</label>
                   <textarea
@@ -519,7 +519,7 @@ export default function IncomeModelAdminPage() {
                     rows={2}
                     onChange={(e) => setNote(e.target.value)}
                     placeholder="What this plan assumes, or what would have to be true"
-                    className="w-full rounded-lg border border-white/10 bg-black/20 px-3 py-2 text-sm outline-none focus:border-teal-300"
+                    className="w-full rounded-lg border border-white/10 bg-black/20 px-3 py-2 text-sm text-white outline-none placeholder:text-white/30 focus:border-teal-300"
                   />
                   <div className="flex flex-wrap items-center gap-2">
                     <button
