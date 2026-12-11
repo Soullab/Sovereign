@@ -127,19 +127,27 @@ describe('purgeSanctuarySession: owner scope (#1793 finding 3)', () => {
       expect(tombsOf(calls).length).toBeGreaterThan(0);
     });
 
-    it('member isolation (F1): when another member has turns in the session, the unsplittable turn log is left in place', async () => {
+    it('member isolation (F1): with another member in the session, only log rows carrying the member\'s own words are purged', async () => {
       const { tx, calls } = fakeTx({ turns: [T('1')], maia: [{ id: '5' }] }, { other: true });
       await purgeSanctuarySession(tx, SID, WREN);
-      expect(calls.some((c) => /DELETE FROM maia_turns/.test(c.sql))).toBe(false);
+      const del = calls.filter((c) => /DELETE FROM maia_turns/.test(c.sql));
+      expect(del).toHaveLength(1);
+      expect(del[0].sql).toMatch(/u\.user_id::text = \$2/);
+      expect(del[0].sql).toMatch(/u\.content = mt\.user_text/);
+      expect(del[0].params).toEqual([SID, WREN]);
+      // matched before the member's own turns are removed
+      const iLog = calls.indexOf(del[0]);
+      const iTurns = calls.findIndex((c) => /DELETE FROM conversation_turns/.test(c.sql));
+      expect(iLog).toBeLessThan(iTurns);
       const ev = calls.find((c) => /AS has_log/.test(c.sql))!;
       expect(ev.sql).toMatch(/AS has_foreign/);
       expect(ev.sql).toMatch(/user_id::text IS DISTINCT FROM \$2::text/);
     });
 
-    it('with no other member in the session, the owner\'s turn log is purged as before', async () => {
+    it('with no other member in the session, the owner\'s whole turn log is purged as before', async () => {
       const { tx, calls } = fakeTx({ turns: [T('1')], maia: [{ id: '5' }] });
       await purgeSanctuarySession(tx, SID, WREN);
-      expect(calls.some((c) => /DELETE FROM maia_turns/.test(c.sql))).toBe(true);
+      expect(calls.some((c) => /DELETE FROM maia_turns WHERE session_id = \$1 RETURNING/.test(c.sql))).toBe(true);
     });
 
     it('with no turn log, the owner-scoped purge runs as before', async () => {

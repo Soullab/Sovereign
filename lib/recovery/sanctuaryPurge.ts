@@ -70,6 +70,8 @@ export const SANCTUARY_PURGE_AUTHORIZED_BY = 'member:sanctuary_close';
 export const SANCTUARY_PURGE_NOTE =
   'Sanctuary session purge. Owner-scoped per-row tombstones; content-free.';
 
+type TurnLogScope = 'none' | 'all' | 'own_words';
+
 export class SanctuaryPurgeRefused extends Error {
   constructor(readonly code: 'SESSION_REQUIRED' | 'MEMBER_REQUIRED' | 'NOT_OWNER') {
     super(code);
@@ -109,7 +111,7 @@ export async function purgeSanctuarySession(
   // their own words in it. Only the member's own rows are purged (steps 1, 3-5),
   // recorded and sealed exactly like a full purge so a restore cannot bring them
   // back. The turn log and the session row are never touched in this scope.
-  if (scope === 'own_words') return purgeRows(tx, sessionId, memberId, false, false);
+  if (scope === 'own_words') return purgeRows(tx, sessionId, memberId, false, 'none');
 
   // Ownership: a session that belongs to another member, or to nobody, is never
   // purged (nobody can authorize destroying an unowned session; the scribe
@@ -131,15 +133,14 @@ export async function purgeSanctuarySession(
   // module). The log is purged only when the member also has conversation
   // turns of their own in this session. Otherwise, if a log exists, the whole
   // purge refuses before any write: nothing is deleted on that evidence alone.
-  // (Another member's stray turns do NOT block the close: that would let anyone
-  // who writes under a session id keep its owner's Sanctuary content alive.)
   //
-  // Member isolation (#1793 F1): the log cannot be split by member, so when
-  // another member has turns in this session the log is LEFT IN PLACE rather
-  // than deleting their words. The member's own rows are still purged and
-  // sealed. Sanctuary turns are never written to the log, so what stays is
-  // earlier non-Sanctuary conversation, kept rather than destroyed.
-  let purgeTurnLog = false;
+  // Member isolation (#1793 F1): another member's turns in the session do not
+  // block the close, and their words are not deleted by it. With no other
+  // member present the whole log is the owner's and is purged. With another
+  // member present, only the log rows that carry the member's own words (the
+  // same user text the member's own turns hold; both are written from one
+  // input) are purged, and the rest of the log stays.
+  let purgeTurnLog: TurnLogScope = 'none';
   if (sessionOwned && (await tableExists(tx, 'maia_turns'))) {
     const ev = await tx.query(
       `SELECT EXISTS (SELECT 1 FROM maia_turns WHERE session_id = $1) AS has_log,
@@ -150,7 +151,7 @@ export async function purgeSanctuarySession(
     const e = ev.rows[0] ?? {};
     if (e.has_log === true) {
       if (e.has_own !== true) throw new SanctuaryPurgeRefused('NOT_OWNER');
-      purgeTurnLog = e.has_foreign !== true;
+      purgeTurnLog = e.has_foreign === true ? 'own_words' : 'all';
     }
   }
 
@@ -162,10 +163,29 @@ async function purgeRows(
   sessionId: string,
   memberId: string,
   sessionOwned: boolean,
-  purgeTurnLog: boolean,
+  purgeTurnLog: TurnLogScope,
 ): Promise<SanctuaryPurgeResult> {
   const tombstones: Array<{ kind: string; id: string }> = [];
   const take = (kind: string, rows: any[]) => { for (const r of rows) if (r?.id != null) tombstones.push({ kind, id: String(r.id) }); };
+
+  // 2. MAIA turn log has no member column: only on the evidence checked above.
+  //    Runs before step 1 removes the member's own turns, which 'own_words'
+  //    matches against.
+  if (purgeTurnLog === 'all') {
+    const r = await tx.query(`DELETE FROM maia_turns WHERE session_id = $1 RETURNING id::text AS id`, [sessionId]);
+    take('maia_turns', r.rows);
+  } else if (purgeTurnLog === 'own_words') {
+    const r = await tx.query(
+      `DELETE FROM maia_turns mt
+        WHERE mt.session_id = $1
+          AND EXISTS (SELECT 1 FROM conversation_turns u
+                       WHERE u.session_id = $1 AND u.user_id::text = $2
+                         AND u.role = 'user' AND u.content = mt.user_text)
+        RETURNING mt.id::text AS id`,
+      [sessionId, memberId],
+    );
+    take('maia_turns', r.rows);
+  }
 
   // 1. Conversation turns: the owner's rows only.
   const turns = await tx.query(
@@ -176,12 +196,6 @@ async function purgeRows(
   take('conversation_turns', turns.rows);
   const turnIds = turns.rows.map((r) => r.id).filter(Boolean);
   const exchangeIds = [...new Set(turns.rows.map((r) => r.exchange_id).filter(Boolean))];
-
-  // 2. MAIA turn log has no member column: only on the evidence checked above.
-  if (purgeTurnLog) {
-    const r = await tx.query(`DELETE FROM maia_turns WHERE session_id = $1 RETURNING id::text AS id`, [sessionId]);
-    take('maia_turns', r.rows);
-  }
 
   // 3. Agent runs (input summaries and outputs) for the member in this session.
   if (await tableExists(tx, 'agent_runs')) {
