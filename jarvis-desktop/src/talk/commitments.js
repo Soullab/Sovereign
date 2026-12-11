@@ -156,6 +156,36 @@ function selectFor(list, items, now = new Date()) {
   }
 }
 
+// ------------------------------------------------------------ what the model may see
+// Kelly, 2026-12-11 (relayed, then "Finish visibility first" typed in the
+// desktop acceptance session): George may see commitments, and commitments
+// only, with best practice: open items only, soonest due first, a fixed cap,
+// passed as quoted data, never as instructions. Kept thoughts and held places
+// stay invisible to the model. The model can never create, close or change one.
+const MODEL_CAP = 20;
+const MODEL_WORDS = 400;
+function dueRank(byWhen) {
+  const w = String(byWhen || '').toLowerCase();
+  if (!w) return 9;
+  if (/\b(?:today|tonight)\b/.test(w)) return 0;
+  if (/\btomorrow\b/.test(w)) return 1;
+  if (/\bnext\b/.test(w)) return 4;
+  if (/\b(?:this week|end of (?:the )?week|this weekend|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/.test(w)) return 2;
+  if (/\b(?:this month|end of (?:the )?month)\b/.test(w)) return 3;
+  return 5;
+}
+function forModel(items, quote) {
+  const open = (items || []).filter(isOpen)
+    .map((i, k) => ({ i, k }))
+    .sort((a, b) => dueRank(a.i.by_when) - dueRank(b.i.by_when) || (a.i.captured < b.i.captured ? -1 : a.i.captured > b.i.captured ? 1 : a.k - b.k))
+    .map((x) => x.i);
+  const shown = open.slice(0, MODEL_CAP);
+  const whose = (i) => (i.side === 'theirs' ? `owed to Kelly${i.owed_by ? ` by ${i.owed_by}` : ''}` : i.side === 'decision' ? 'a decision Kelly has still to make' : `Kelly owes it${i.owed_to ? ` (to ${i.owed_to})` : ''}`);
+  const text = (w) => { const s = String(w || ''); return s.length > MODEL_WORDS ? `${s.slice(0, MODEL_WORDS)}…` : s; };
+  const lines = shown.map((i, k) => `${k + 1}. ${JSON.stringify(quote(text(i.words)))} | ${whose(i)} | ${i.by_when ? `due: ${JSON.stringify(quote(i.by_when))}` : 'no due date given'}`);
+  return { lines, shown: shown.length, total: open.length };
+}
+
 // ------------------------------------------------------------ what George says
 const SHOWN = 9;
 const label = (i) => { const t = String(i.title || titleOf(i.words)).replace(/[.!?…]+$/, ''); return i.side === 'theirs' && i.owed_by && !t.startsWith(i.owed_by) ? `${i.owed_by}: ${t}` : t; };
@@ -201,6 +231,6 @@ const CHANGE_FAILED = "I couldn't change that on this Mac just now. It's still a
 
 module.exports = {
   parseCommit, parseSideCorrection, parseAsk, parseClose, parsePick, parseUndo,
-  matchByWords, selectFor, isOpen, startOfWeek,
+  matchByWords, selectFor, isOpen, startOfWeek, forModel, dueRank, MODEL_CAP,
   listReply, keptReply, askWhich, closed, reopened, EMPTY, KEEP_UNREADABLE, CHANGE_FAILED, SHOWN,
 };
