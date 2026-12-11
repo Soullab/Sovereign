@@ -72,3 +72,14 @@ describe('validateStrategyEdit', () => {
     expect(validateStrategyEdit(ROADMAP, strategyKey('evaluation', 'added-abc123'), null).ok).toBe(false);
   });
 });
+
+describe('wave numbers', () => {
+  it('stay with their wave when another is retired, and added waves take the next number', () => {
+    const out = applyStrategyEdits(ROADMAP, {
+      [strategyKey('waves', 'wave-1')]: e({ retired: true }),
+      [strategyKey('waves', 'added-abc123')]: e({ added: true, fields: { when: 'Sep', studios: 'X', aim: 'Y' } }),
+    });
+    expect(out.waves.rows[0].fixed?.n).toBe(2);
+    expect(out.waves.rows[out.waves.rows.length - 1].fixed?.n).toBe(ROADMAP.waves.length + 1);
+  });
+});

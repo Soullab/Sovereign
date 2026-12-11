@@ -94,7 +94,7 @@ function FieldInputs({ section, idBase, values, onChange }: { section: StrategyS
                 {spec.options.map((o) => <option key={o} value={o}>{o}</option>)}
               </select>
             ) : spec.long ? (
-              <textarea id={id} value={values[spec.name] ?? ''} maxLength={LONG_MAX} rows={3} onChange={(e) => set(e.target.value)} className="dtw-input w-full px-3 py-2 text-[14.5px] leading-snug" />
+              <textarea id={id} value={values[spec.name] ?? ''} maxLength={LONG_MAX} rows={Math.min(10, Math.max(3, Math.ceil((values[spec.name] ?? '').length / 44)))} onChange={(e) => set(e.target.value)} className="dtw-input w-full px-3 py-2 text-[14.5px] leading-snug" />
             ) : (
               <input id={id} value={values[spec.name] ?? ''} maxLength={SHORT_MAX} inputMode={spec.integer ? 'numeric' : undefined} onChange={(e) => set(e.target.value)} className="dtw-input min-h-[40px] w-full px-3 text-[14.5px]" />
             )}
@@ -111,7 +111,7 @@ type Props = {
   edits: EditMap;
   pending: Record<string, boolean>;
   canCorrect: boolean;
-  onCorrect: (key: string, value: EditValue | null) => Promise<boolean>;
+  onCorrect: (key: string, value: EditValue | null) => Promise<boolean | 'conflict'>;
 };
 
 function RowEditor({ row, index, props }: { row: EffectiveRow; index: number; props: Props }) {
@@ -140,7 +140,9 @@ function RowEditor({ row, index, props }: { row: EffectiveRow; index: number; pr
     if (i < 0 || i >= list.length) return;
     const a = dir < 0 ? list[i - 1]?.order : list[i].order;
     const b = dir < 0 ? list[i].order : list[i + 1]?.order;
-    void onCorrect(key, { ...current, order: orderBetween(a, b) });
+    let order = orderBetween(a, b);
+    if (order === row.order) order = list[i].order + (dir < 0 ? -0.001 : 0.001);
+    void onCorrect(key, { ...current, order });
   };
 
   return (
@@ -163,12 +165,12 @@ function RowEditor({ row, index, props }: { row: EffectiveRow; index: number; pr
           <FieldInputs section={section} idBase={`${section}-${row.id}`} values={values} onChange={setValues} />
           {isStory && row.fixed && (
             <p className="dtw-soft text-[13px]">
-              Claim layer: {String(row.fixed.layer)}. The layer and its gate change only through the claim discipline, with a recorded witness for Live, and are not corrected here.
+              Claim layer: {String(row.fixed.layer)}. The layer and its gate change only through the claim discipline, with a recorded witness for Live, and are not corrected here. Standing records what the evidence shows; it never makes a story Live.
             </p>
           )}
           {!row.added && row.original && Object.keys(row.original).some((k) => row.original![k] !== row.fields[k]) && (
             <details className="dtw-soft text-[13px]">
-              <summary className="cursor-pointer">As written</summary>
+              <summary className="cursor-pointer">Show the wording as written</summary>
               <ul className="mt-1 space-y-0.5">
                 {Object.entries(row.original).filter(([k, v]) => v !== row.fields[k]).map(([k, v]) => <li key={k}>{labels[k] ?? k}: “{v}”</li>)}
               </ul>

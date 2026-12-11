@@ -44,7 +44,7 @@ export type PlanWeekColumnProps = {
   canTick: boolean;
   canCorrect: boolean;
   onTick: (id: string, done: boolean) => void;
-  onCorrect: (key: string, value: EditValue | null) => Promise<boolean>;
+  onCorrect: (key: string, value: EditValue | null) => Promise<boolean | 'conflict'>;
 };
 
 function newId(): string {
@@ -109,7 +109,7 @@ function PlaceSelect({ months, value, onChange, id }: { months: EffectiveMonth[]
       {months.map((m) => (
         <optgroup key={m.id} label={m.label}>
           {m.weeks.map((w, wi) => (
-            <option key={wi} value={`${m.id}:${wi}`}>{`${m.label} · week ${wi + 1} — ${w.title}`}</option>
+            <option key={wi} value={`${m.id}:${wi}`} title={w.title}>{`${m.label.slice(0, 3)} · week ${wi + 1}`}</option>
           ))}
         </optgroup>
       ))}
@@ -156,7 +156,10 @@ function TaskRow(props: PlanWeekColumnProps & { task: EffectiveTask; index: numb
     if (i < 0 || i >= list.length) return;
     const a = dir < 0 ? list[i - 1]?.order : list[i].order;
     const b = dir < 0 ? list[i].order : list[i + 1]?.order;
-    void onCorrect(key, { ...current, month: month.id, week: weekIndex, order: orderBetween(a, b) });
+    let order = orderBetween(a, b);
+    // Two tasks can share an order (added at the same moment): step past the neighbour.
+    if (order === t.order) order = list[i].order + (dir < 0 ? -0.001 : 0.001);
+    void onCorrect(key, { ...current, month: month.id, week: weekIndex, order });
   };
 
   return (
@@ -189,7 +192,7 @@ function TaskRow(props: PlanWeekColumnProps & { task: EffectiveTask; index: numb
                 id={`${t.id}-text`}
                 value={text}
                 maxLength={TEXT_MAX}
-                rows={3}
+                rows={Math.min(8, Math.max(3, Math.ceil(text.length / 34)))}
                 onChange={(e) => setText(e.target.value)}
                 className="dtw-input w-full px-3 py-2 text-[15px] leading-snug"
               />

@@ -15,7 +15,7 @@ import {
   type RoadmapChange,
   type RoadmapState,
 } from '@/lib/marketing/roadmapState';
-import { applyRoadmapEdit, readEditHistory, readRoadmapEdits } from '@/lib/marketing/roadmapEdits';
+import { MAX_ADDED_ROWS, applyRoadmapEdit, countAddedEdits, readEditHistory, readRoadmapEdits } from '@/lib/marketing/roadmapEdits';
 import { isAddedTaskId, taskKey, validateEdit, type EditMap } from '@/lib/marketing/roadmapEditsMerge';
 import { validateStrategyEdit } from '@/lib/marketing/strategyEditsMerge';
 
@@ -133,6 +133,10 @@ export async function PATCH(req: NextRequest) {
     const check = validateAnyEdit(id, body.value);
     if (!check.ok) return bad(check.error);
     try {
+      // A bound on what the team can add, so the plan stays a plan.
+      if (expectedVersion === null && /(^task|:[a-z]+):added-/.test(id) && (await countAddedEdits()) >= MAX_ADDED_ROWS) {
+        return bad(`The plan already holds ${MAX_ADDED_ROWS} added items. Retire or correct existing ones instead.`);
+      }
       const result = await applyRoadmapEdit(
         { key: id, label: check.label, value: check.value, expectedVersion },
         { memberId: auth.memberId, role: auth.role },
@@ -155,8 +159,14 @@ export async function PATCH(req: NextRequest) {
     let title = findRoadmapTask(id)?.text;
     // A task the team added can be ticked like any other once it exists.
     if (!title && isAddedTaskId(id)) {
-      const added = (await readRoadmapEdits())[taskKey(id)]?.value as { added?: boolean; text?: string } | null | undefined;
-      if (added?.added) title = added.text;
+      try {
+        const added = (await readRoadmapEdits())[taskKey(id)]?.value as { added?: boolean; retired?: boolean; text?: string } | null | undefined;
+        // A retired task is not ticked; bring it back first.
+        if (added?.added && !added.retired) title = added.text;
+      } catch (err) {
+        console.error('[admin/marketing-roadmap] added task read failed:', err);
+        return bad('The change could not be saved.', 500);
+      }
     }
     if (!title) return bad('Unknown task id.');
     if (typeof body.done !== 'boolean') return bad('done must be true or false.');

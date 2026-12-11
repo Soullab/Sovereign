@@ -126,7 +126,7 @@ export function baseRows(rm: RoadmapLike): Record<StrategySectionId, BaseRow[]> 
   return {
     workstreams: rm.workstreams.map((w) => ({ id: rowSlug(w.name), fields: { name: w.name, scope: w.scope, owners: w.owners } })),
     deliverables: pair(rm.decemberDeliverables, ['name', 'purpose', 'owner']),
-    waves: rm.waves.map((w) => ({ id: `wave-${w.n}`, fields: { when: w.when, studios: w.studios.join(', '), aim: w.aim } })),
+    waves: rm.waves.map((w) => ({ id: `wave-${w.n}`, fields: { when: w.when, studios: w.studios.join(', '), aim: w.aim }, fixed: { n: w.n } })),
     stories: rm.stories.map((s) => ({
       id: rowSlug(s.name),
       fields: { name: s.name, wave: String(s.wave), studio: s.studio, story: s.story, centerOfGravity: s.centerOfGravity, standing: s.standing, source: s.source },
@@ -232,6 +232,12 @@ export function applyStrategyEdits(rm: RoadmapLike, edits: EditMap): Record<Stra
       (o.retired ? retired : live).push(row);
     }
     const byOrder = (a: EffectiveRow, b: EffectiveRow) => a.order - b.order || a.id.localeCompare(b.id);
+    if (section === 'waves') {
+      // A wave keeps its number when others are moved or retired, so stories that name a wave
+      // still point at it. A wave the team adds takes the next free number.
+      let next = Math.max(0, ...base.waves.map((w) => Number(w.fixed?.n ?? 0)));
+      for (const r of [...live, ...retired].filter((x) => x.added).sort((a, b) => a.id.localeCompare(b.id))) r.fixed = { n: ++next };
+    }
     out[section] = { rows: live.sort(byOrder), retired: retired.sort(byOrder) };
   }
   return out;

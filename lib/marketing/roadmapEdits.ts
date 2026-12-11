@@ -56,6 +56,23 @@ export async function readRoadmapEdits(): Promise<EditMap> {
   return out;
 }
 
+/** Items the team has added (plan tasks and strategy rows together) are capped. */
+export const MAX_ADDED_ROWS = 300;
+
+export async function countAddedEdits(): Promise<number> {
+  const r = await query<{ n: string }>(
+    `SELECT count(*)::text AS n
+       FROM ops_tasks
+      WHERE category = 'marketing'
+        AND metadata->>'source' = $1
+        AND metadata->>'kind' = 'edit'
+        AND metadata->>'roadmapId' LIKE '%added-%'
+        AND deleted_at IS NULL`,
+    [ROADMAP_STATE_SOURCE],
+  );
+  return Number(r.rows[0]?.n ?? 0);
+}
+
 export type EditChange = {
   key: string;
   /** Human label for the ops board and the history, e.g. "Plan task: Draft the brand guide". */

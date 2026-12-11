@@ -370,7 +370,7 @@ export default function MarketingRoadmapAdminPage() {
   };
 
   /** Saves one correction against the version this page last saw. Returns false if it wasn't saved. */
-  const correct = async (key: string, value: EditValue | null): Promise<boolean> => {
+  const correct = async (key: string, value: EditValue | null): Promise<boolean | 'conflict'> => {
     const pk = `edit:${key}`;
     setPending((p) => ({ ...p, [pk]: true }));
     try {
@@ -391,8 +391,9 @@ export default function MarketingRoadmapAdminPage() {
           if (body.current) next[key] = body.current; else delete next[key];
           return next;
         });
-        flash('Someone else changed this just now. Showing their change; nothing of yours was saved.');
-        return false;
+        // The editor closes so a second Save can't overwrite their change with an old draft.
+        flash('Someone else changed this just now. Showing their change; nothing of yours was saved. Open it again to correct it.');
+        return 'conflict';
       }
       flash(body.error ?? 'That change could not be saved.');
       return false;
@@ -574,7 +575,7 @@ export default function MarketingRoadmapAdminPage() {
                         {strategy?.waves.rows[0] && (
                           <>
                             <p className="dtw-serif mt-2 text-[22px] leading-tight">{strategy.waves.rows[0].fields.studios.split(/\s*,\s*/).filter(Boolean).join(' and ')}</p>
-                            <p className="dtw-soft mt-1 text-[14px]">Wave 1 · {strategy.waves.rows[0].fields.when}</p>
+                            <p className="dtw-soft mt-1 text-[14px]">Wave {String(strategy.waves.rows[0].fixed?.n ?? 1)} · {strategy.waves.rows[0].fields.when}</p>
                             <p className="dtw-muted mt-3 text-[15px]">{strategy.waves.rows[0].fields.aim}</p>
                           </>
                         )}
@@ -747,9 +748,9 @@ export default function MarketingRoadmapAdminPage() {
                     <Disclosure title="Studio launch waves" hint="§5 · Phase II, March – May 2027">
                       <p className="dtw-muted mb-4 max-w-3xl text-sm">{rm.wavesNote}</p>
                       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                        {(strategy?.waves.rows ?? []).map((w, i) => (
+                        {(strategy?.waves.rows ?? []).map((w) => (
                           <div key={w.id} className="dtw-surface space-y-2 p-4">
-                            <div className="dtw-kicker">Wave {i + 1} · {w.fields.when}</div>
+                            <div className="dtw-kicker">Wave {String(w.fixed?.n ?? '')} · {w.fields.when}</div>
                             <div className="flex flex-wrap gap-1.5">{w.fields.studios.split(/\s*,\s*/).filter(Boolean).map((s) => <span key={s} className="dtw-pill">{s}</span>)}</div>
                             <p className="dtw-muted text-sm">{w.fields.aim}</p>
                           </div>
