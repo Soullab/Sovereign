@@ -226,7 +226,7 @@ export async function GET(req: NextRequest) {
       summary: session.status === 'completed' ? session.summary : undefined,
     });
   } catch (error: any) {
-    console.error('❌ Error checking session status:', error);
+    console.error('❌ Error checking session status:', error?.code ?? error?.name ?? 'unknown');
     return NextResponse.json(
       { error: 'Failed to check session status' },
       { status: 500 }

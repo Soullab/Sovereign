@@ -56,7 +56,9 @@ const probeOriginal: R20OriginalClusterProbe = async () => {
     await client.connect();
   } catch (err) {
     const code = (err as { code?: string })?.code;
-    const timedOut = /timeout/i.test((err as Error)?.message ?? '');
+    // Only this client's own connect timeout; a live server's error that
+    // merely mentions a timeout must not pass for a lost cluster.
+    const timedOut = (err as Error)?.message === 'timeout expired';
     if ((code && UNREACHABLE_CODES.has(code)) || timedOut) return { reachable: false };
     throw new R20LedgerError('R20_ORIGINAL_PROBE_INCONCLUSIVE');
   }
