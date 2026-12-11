@@ -65,7 +65,7 @@ test('capture phrases are heard, with or without "George", and questions are not
   assert.deepEqual(KEPT.parseCapture('Please keep that for me'), { words: '', kind: null });
   assert.deepEqual(KEPT.parseCapture('Remember this for me: buy stamps'), { words: 'buy stamps', kind: null });
   assert.deepEqual(KEPT.parseCapture('Keep this in mind: the board meets in January'), { words: 'the board meets in January', kind: null });
-  assert.equal(KEPT.parseCapture('Keep this for meetings with Nathan'), null);
+  assert.equal(KEPT.parseCapture('Keep this for meetings with Morgan'), null);
   // Families of phrasing (Kelly, 2026-12-10: "Natural language must be the interface").
   assert.deepEqual(KEPT.parseCapture("Remember what I'm about to tell you."), { words: '', kind: null });
   assert.deepEqual(KEPT.parseCapture("Don't let me forget to call Sam"), { words: 'call Sam', kind: 'commitment' });
@@ -78,7 +78,7 @@ test('capture phrases are heard, with or without "George", and questions are not
   assert.equal(KEPT.parseCapture('Keep this simple for the team'), null);
   assert.equal(KEPT.parseCapture('Remember something?'), null);
   assert.equal(KEPT.parseCapture('Do you remember what we decided about pricing?'), null);
-  assert.equal(KEPT.parseCapture('Remember that meeting with Nathan?'), null);
+  assert.equal(KEPT.parseCapture('Remember that meeting with Morgan?'), null);
   assert.equal(KEPT.parseCapture('What does today need from me?'), null);
 });
 
@@ -129,11 +129,11 @@ test('read-back and correction phrases', () => {
 });
 
 test('kind is proposed; owed_to and by_when come only from his own words, as written', () => {
-  const c = KEPT.buildItem({ words: 'Call Nathan back by Friday about the grant', now: NOW });
+  const c = KEPT.buildItem({ words: 'Call Morgan back by Friday about the grant', now: NOW });
   assert.equal(c.kind, 'commitment');
   assert.equal(c.kind_proposed_by, 'jarvis');
   assert.equal(c.status, 'held');
-  assert.equal(c.owed_to, 'Nathan');
+  assert.equal(c.owed_to, 'Morgan');
   assert.equal(c.by_when, 'by Friday');
   const t = KEPT.buildItem({ words: 'What if MAIA met the unfamiliar the way a cell meets a signal', now: NOW });
   assert.equal(t.kind, 'thought');
@@ -145,7 +145,7 @@ test('kind is proposed; owed_to and by_when come only from his own words, as wri
   assert.equal(n.owed_to, null);
   assert.equal(n.by_when, null);
   // Something he did not say can never be on file.
-  assert.equal(KEPT.validate({ ...n, owed_to: 'Nathan' }), null);
+  assert.equal(KEPT.validate({ ...n, owed_to: 'Morgan' }), null);
   assert.equal(KEPT.validate({ ...n, by_when: 'by Friday' }), null);
 });
 
@@ -270,15 +270,15 @@ test('Kelly corrects the kind in one sentence, right after; later it is just con
   const base = tmp();
   try {
     const { c, dir, calls } = controller({ base });
-    const r = await c.ask({ text: 'Remember this: call Nathan by Friday' });
-    assert.match(r.reply.answer, /^Kept as a commitment: "call Nathan by Friday" \(by Friday\)/);
+    const r = await c.ask({ text: 'Remember this: call Morgan by Friday' });
+    assert.match(r.reply.answer, /^Kept as a commitment: "call Morgan by Friday" \(by Friday\)/);
     const fix = await c.ask({ text: "No, that's a thought." });
     assert.equal(fix.reply.answer, "Changed: that's now kept as a thought.");
     const [f] = files(dir);
     const item = KEPT.parse(fs.readFileSync(path.join(dir, f), 'utf8'));
     assert.equal(item.kind, 'thought');
     assert.equal(item.kind_proposed_by, 'kelly');
-    assert.equal(item.words, 'call Nathan by Friday');
+    assert.equal(item.words, 'call Morgan by Friday');
     assert.equal(calls.think.length, 0);
     const again = await c.ask({ text: 'Capture this: I owe Sarah the photos' });
     assert.match(again.reply.answer, /^Kept as a commitment/);
@@ -360,7 +360,7 @@ test('invariant 2: nothing kept opens, dispatches or schedules anything; commitm
   try {
     const { c, calls, dir } = controller({ base });
     await c.ask({ text: 'Remind me to pay the electricity bill by Friday' });
-    await c.ask({ text: 'Remember this: follow up with Nathan tomorrow' });
+    await c.ask({ text: 'Remember this: follow up with Morgan tomorrow' });
     await c.ask({ text: 'What commitments have I asked you to keep?' });
     assert.deepEqual(calls.open, []);
     assert.equal(calls.timers, 0);
