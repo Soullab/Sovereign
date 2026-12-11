@@ -21,6 +21,7 @@ export const dynamic = 'force-dynamic';
 // same manufacture-authority-from-possession pattern this lane exists to remove.
 
 import { NextRequest, NextResponse } from 'next/server';
+import { memberRef } from '@/lib/privacy/memberRef';
 import { query, transaction } from '@/lib/db/postgres';
 import { getMemberIdFromRequest } from '@/lib/auth/getMemberFromRequest';
 import { purgeAndSealSanctuarySession, confirmSanctuaryPurgeSeal } from '@/lib/recovery/sanctuaryPurge';
@@ -56,7 +57,9 @@ async function loadPermittedSession(
   );
   const session = result.rows[0];
   if (!session) return null;
-  if (session.member_id !== null && session.member_id !== actorId) return null;
+  // An owner-less row is no one's (#1793 F1): it is neither read, closed nor
+  // queued here. The anonymous close kept in July had no caller in the app.
+  if (session.member_id === null || session.member_id !== actorId) return null;
   return session;
 }
 
@@ -97,7 +100,7 @@ export async function POST(req: NextRequest) {
 
     if (isSanctuary && !mayPurge) {
       console.warn(
-        `[EndSession] sanctuary purge refused for unowned session ${sessionId}`,
+        `[EndSession] sanctuary purge refused for unowned session ${memberRef(sessionId)}`,
       );
       return notFound();
     }
@@ -120,7 +123,7 @@ export async function POST(req: NextRequest) {
       if (purge.recorded) await confirmSanctuaryPurgeSeal();
       const purgedCount = purge.turns;
       console.log(
-        `[EndSession] sanctuary close: session=${sessionId} actor=${actorId} turns_purged=${purgedCount}`,
+        `[EndSession] sanctuary close: session=${memberRef(sessionId)} actor=${memberRef(actorId)} turns_purged=${purgedCount}`,
       );
 
       return NextResponse.json({

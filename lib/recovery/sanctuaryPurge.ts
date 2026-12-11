@@ -42,6 +42,7 @@
 
 import { sealR20DeletionLedger, r20LedgerErrorCode } from './r20DeletionLedger';
 import type { TransactionClient } from '@/lib/db/postgres';
+import { FOREIGN_TURNS_IN_SESSION_SQL } from './sessionOwnership';
 
 export interface SanctuaryPurgeQueryable {
   query: (sql: string, params?: any[]) => Promise<{ rows: any[]; rowCount?: number | null }>;
@@ -132,17 +133,24 @@ export async function purgeSanctuarySession(
   // purge refuses before any write: nothing is deleted on that evidence alone.
   // (Another member's stray turns do NOT block the close: that would let anyone
   // who writes under a session id keep its owner's Sanctuary content alive.)
+  //
+  // Member isolation (#1793 F1): the log cannot be split by member, so when
+  // another member has turns in this session the log is LEFT IN PLACE rather
+  // than deleting their words. The member's own rows are still purged and
+  // sealed. Sanctuary turns are never written to the log, so what stays is
+  // earlier non-Sanctuary conversation, kept rather than destroyed.
   let purgeTurnLog = false;
   if (sessionOwned && (await tableExists(tx, 'maia_turns'))) {
     const ev = await tx.query(
       `SELECT EXISTS (SELECT 1 FROM maia_turns WHERE session_id = $1) AS has_log,
-              EXISTS (SELECT 1 FROM conversation_turns WHERE session_id = $1 AND user_id::text = $2) AS has_own`,
+              EXISTS (SELECT 1 FROM conversation_turns WHERE session_id = $1 AND user_id::text = $2) AS has_own,
+              ${FOREIGN_TURNS_IN_SESSION_SQL} AS has_foreign`,
       [sessionId, memberId],
     );
     const e = ev.rows[0] ?? {};
     if (e.has_log === true) {
       if (e.has_own !== true) throw new SanctuaryPurgeRefused('NOT_OWNER');
-      purgeTurnLog = true;
+      purgeTurnLog = e.has_foreign !== true;
     }
   }
 

@@ -22,6 +22,7 @@
  */
 
 import { SanctuaryPurgeRefused } from '../recovery/sanctuaryPurge';
+import { memberRef } from '../privacy/memberRef';
 import { NO_FOREIGN_SESSION_EVIDENCE_SQL } from '../recovery/sessionOwnership';
 import { query } from '@/lib/db/postgres';
 import { TurnsStore } from '@/lib/memory/stores/TurnsStore';
@@ -81,12 +82,12 @@ async function ensureMaiaSessionExists(
 
     const wasInserted = result.rows[0]?.was_inserted === true;
     if (wasInserted) {
-      console.log(`🔧 [SessionFinalizer] Self-healed: created maia_sessions row for ${sessionId}`);
+      console.log(`🔧 [SessionFinalizer] Self-healed: created maia_sessions row for ${memberRef(sessionId)}`);
     }
     return wasInserted;
   } catch (err) {
     // Table might not exist yet - let caller handle
-    console.error('[SessionFinalizer] Failed to ensure session exists:', err);
+    console.error('[SessionFinalizer] Failed to ensure session exists:', (err as { code?: string })?.code ?? (err as Error)?.name ?? 'unknown');
     throw err;
   }
 }
@@ -111,10 +112,10 @@ async function markSessionCompleted(
       `,
       [sessionId, endedAt ? new Date(endedAt) : new Date(), memberId]
     );
-    console.log(`✅ [SessionFinalizer] Session ${sessionId} marked as completed`);
+    console.log(`✅ [SessionFinalizer] Session ${memberRef(sessionId)} marked as completed`);
   } catch (err) {
     // Non-fatal - session is still finalized even if we can't update status
-    console.warn(`⚠️ [SessionFinalizer] Could not mark session ${sessionId} as completed:`, err);
+    console.warn(`⚠️ [SessionFinalizer] Could not mark session ${memberRef(sessionId)} as completed:`, (err as { code?: string })?.code ?? (err as Error)?.name ?? 'unknown');
   }
 }
 
@@ -147,7 +148,7 @@ export async function finalizeSession(
     const turnsDeleted = await TurnsStore.deleteBySessionId(sessionId, memberId);
 
     console.log(
-      `🛡️ [SessionFinalizer] Sanctuary purge: ${turnsDeleted} turns deleted for session ${sessionId}`
+      `🛡️ [SessionFinalizer] Sanctuary purge: ${turnsDeleted} turns deleted for session ${memberRef(sessionId)}`
     );
 
     // 2. Store metadata row (summary forced to null by SessionSummaryStore)
@@ -191,7 +192,7 @@ export async function finalizeSession(
 
     if (turnCount < 2) {
       console.log(
-        `[SessionFinalizer] SKIP_ENQUEUE_TOO_FEW_TURNS: ${sessionId} has ${turnCount} turn(s) — sweeper will handle`
+        `[SessionFinalizer] SKIP_ENQUEUE_TOO_FEW_TURNS: ${memberRef(sessionId)} has ${turnCount} turn(s) — sweeper will handle`
       );
     } else {
       await query(
@@ -204,15 +205,15 @@ export async function finalizeSession(
       );
       queued = true;
       console.log(
-        `📝 [SessionFinalizer] Continuity session ${sessionId} finalized, summary job queued (${turnCount} turns)`
+        `📝 [SessionFinalizer] Continuity session ${memberRef(sessionId)} finalized, summary job queued (${turnCount} turns)`
       );
     }
   } catch (queueErr) {
     // Queue table might not exist yet or FK constraint failed
     // Session is still finalized, just won't get auto-summary
     console.warn(
-      `⚠️ [SessionFinalizer] Could not queue summary job for ${sessionId}:`,
-      queueErr instanceof Error ? queueErr.message : queueErr
+      `⚠️ [SessionFinalizer] Could not queue summary job for ${memberRef(sessionId)}:`,
+      (queueErr as { code?: string })?.code ?? (queueErr as Error)?.name ?? 'unknown'
     );
   }
 

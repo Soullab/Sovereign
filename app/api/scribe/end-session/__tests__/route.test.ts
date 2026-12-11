@@ -193,10 +193,14 @@ describe('purge eligibility', () => {
     expect(mockTx).not.toHaveBeenCalled();
   });
 
-  it('an anonymous continuity session still closes (live path preserved)', async () => {
+  // Was "an anonymous continuity session still closes (live path preserved)".
+  // Nothing in the app calls this route, so no caller depends on closing a
+  // session that has no owner, and an owner-less row is no one's to close,
+  // read or summarize (#1793 F1, member isolation).
+  it('an owner-less session is not closed, read or queued', async () => {
     withSession(sessionRow({ member_id: null }));
     const res = await POST(post({ sessionId: SID }));
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(404);
     expect(mockTx).not.toHaveBeenCalled();
   });
 });

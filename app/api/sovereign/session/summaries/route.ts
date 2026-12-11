@@ -38,7 +38,7 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json({ ok: true, summaries });
   } catch (err: any) {
-    console.error('[session/summaries] Error:', err);
+    console.error('[session/summaries] Error:', err?.code ?? err?.name ?? 'unknown');
     return NextResponse.json(
       { ok: false, error: 'Could not load summaries' },
       { status: 500 }

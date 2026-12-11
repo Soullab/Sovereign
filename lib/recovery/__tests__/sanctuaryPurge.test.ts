@@ -52,7 +52,7 @@ function fakeTx(rows: Rows = {}, opts: { owner?: string | null; failOn?: RegExp;
           return { rows: [{ present: !(opts.absent ?? []).includes(t) }] };
         }
         if (/AS has_log/.test(sql)) {
-          return r([{ has_log: (rows.maia ?? []).length > 0, has_own: opts.own ?? (rows.turns ?? []).length > 0 }]);
+          return r([{ has_log: (rows.maia ?? []).length > 0, has_own: opts.own ?? (rows.turns ?? []).length > 0, has_foreign: opts.other === true }]);
         }
         if (/SELECT member_id FROM maia_sessions/.test(sql)) return r(owner === null ? [] : [{ member_id: owner === 'UNOWNED' ? null : owner }]);
         if (/DELETE FROM conversation_turns/.test(sql)) return r(rows.turns);
@@ -120,8 +120,24 @@ describe('purgeSanctuarySession: owner scope (#1793 finding 3)', () => {
       expect(govOf(calls)).toHaveLength(0);
     });
 
-    it('another member\'s stray turns under the same id do not block the owner\'s close (no griefing)', async () => {
+    it('another member\'s turns under the same id do not block the owner\'s close (no griefing)', async () => {
       const { tx, calls } = fakeTx({ turns: [T('1')], maia: [{ id: '5' }] }, { other: true });
+      await purgeSanctuarySession(tx, SID, WREN);
+      expect(calls.some((c) => /DELETE FROM conversation_turns WHERE session_id = \$1 AND user_id = \$2/.test(c.sql))).toBe(true);
+      expect(tombsOf(calls).length).toBeGreaterThan(0);
+    });
+
+    it('member isolation (F1): when another member has turns in the session, the unsplittable turn log is left in place', async () => {
+      const { tx, calls } = fakeTx({ turns: [T('1')], maia: [{ id: '5' }] }, { other: true });
+      await purgeSanctuarySession(tx, SID, WREN);
+      expect(calls.some((c) => /DELETE FROM maia_turns/.test(c.sql))).toBe(false);
+      const ev = calls.find((c) => /AS has_log/.test(c.sql))!;
+      expect(ev.sql).toMatch(/AS has_foreign/);
+      expect(ev.sql).toMatch(/user_id::text IS DISTINCT FROM \$2::text/);
+    });
+
+    it('with no other member in the session, the owner\'s turn log is purged as before', async () => {
+      const { tx, calls } = fakeTx({ turns: [T('1')], maia: [{ id: '5' }] });
       await purgeSanctuarySession(tx, SID, WREN);
       expect(calls.some((c) => /DELETE FROM maia_turns/.test(c.sql))).toBe(true);
     });
