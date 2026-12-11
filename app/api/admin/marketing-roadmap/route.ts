@@ -17,6 +17,12 @@ import {
 } from '@/lib/marketing/roadmapState';
 import { applyRoadmapEdit, readEditHistory, readRoadmapEdits } from '@/lib/marketing/roadmapEdits';
 import { isAddedTaskId, taskKey, validateEdit, type EditMap } from '@/lib/marketing/roadmapEditsMerge';
+import { validateStrategyEdit } from '@/lib/marketing/strategyEditsMerge';
+
+/** Plan corrections and strategy corrections share storage, versioning and history. */
+function validateAnyEdit(key: string, value: unknown) {
+  return key.startsWith('strategy:') ? validateStrategyEdit(ROADMAP, key, value) : validateEdit(ROADMAP.plan, key, value);
+}
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -52,8 +58,8 @@ export async function GET(req: NextRequest) {
   // One item's history of corrections: roles and times only.
   const historyKey = req.nextUrl.searchParams.get('history');
   if (historyKey !== null) {
-    const known = validateEdit(ROADMAP.plan, historyKey, null);
-    if (!known.ok && !/^task:added-/.test(historyKey)) return bad('Unknown item.');
+    const known = validateAnyEdit(historyKey, null);
+    if (!known.ok && !/^(task|strategy:[a-z]+):added-/.test(historyKey)) return bad('Unknown item.');
     try {
       return NextResponse.json({ history: await readEditHistory(historyKey) }, { headers: NO_STORE });
     } catch (err) {
@@ -124,7 +130,7 @@ export async function PATCH(req: NextRequest) {
   if (via !== undefined && via !== 'browser-import') return bad('Unknown via.');
 
   if (kind === 'edit') {
-    const check = validateEdit(ROADMAP.plan, id, body.value);
+    const check = validateAnyEdit(id, body.value);
     if (!check.ok) return bad(check.error);
     try {
       const result = await applyRoadmapEdit(

@@ -31,6 +31,8 @@ import TeamRolesPanel from '@/components/admin/marketing/TeamRolesPanel';
 import DraftsPanel from '@/components/admin/marketing/DraftsPanel';
 import OrientationPanel from '@/components/admin/marketing/OrientationPanel';
 import PlanWeekColumn from '@/components/admin/marketing/workspace/PlanWeekColumn';
+import StrategyCorrections from '@/components/admin/marketing/workspace/StrategyCorrections';
+import { applyStrategyEdits } from '@/lib/marketing/strategyEditsMerge';
 import { applyPlanEdits, type EditEntry, type EditMap, type EditValue } from '@/lib/marketing/roadmapEditsMerge';
 import { useWorkspaceLight } from '@/components/admin/marketing/workspace/useWorkspaceLight';
 import {
@@ -188,14 +190,14 @@ function Disclosure({ title, hint, children }: { title: string; hint?: string; c
         <span className="dtw-serif text-[20px]">{title}</span>
         {hint && <span className="dtw-soft text-[14px]">{hint}</span>}
       </summary>
-      <div className="pb-8 pl-9 pt-2">{children}</div>
+      <div className="min-w-0 pb-8 pl-9 pt-2">{children}</div>
     </details>
   );
 }
 
 function Table({ head, rows }: { head: string[]; rows: React.ReactNode[][] }) {
   return (
-    <div className="dtw-line overflow-x-auto rounded-xl border">
+    <div className="dtw-line w-full max-w-full overflow-x-auto rounded-xl border">
       <table className="w-full text-left text-[15px]">
         <thead className="dtw-label">
           <tr>{head.map((h) => <th key={h} className="px-4 py-3 font-medium">{h}</th>)}</tr>
@@ -304,6 +306,8 @@ export default function MarketingRoadmapAdminPage() {
   const canCorrect = canEdit && !!payload?.edits;
   // The plan as the team has corrected it; the written plan when there are no corrections.
   const plan = useMemo(() => (rm ? applyPlanEdits(rm.plan, edits) : []), [rm, edits]);
+  // The strategy sections as the team has corrected them.
+  const strategy = useMemo(() => (rm ? applyStrategyEdits(rm, edits) : null), [rm, edits]);
   const liveIds = useMemo(() => plan.flatMap((m) => m.weeks.flatMap((w) => w.tasks.map((t) => t.id))), [plan]);
   const totalTasks = liveIds.length;
   const doneTasks = liveIds.filter((id) => shared.tasks[id]?.done).length;
@@ -567,9 +571,13 @@ export default function MarketingRoadmapAdminPage() {
 
                       <div className="dtw-surface p-6">
                         <div className="dtw-label">This season</div>
-                        <p className="dtw-serif mt-2 text-[22px] leading-tight">{rm.waves[0].studios.join(' and ')}</p>
-                        <p className="dtw-soft mt-1 text-[14px]">Wave {rm.waves[0].n} · {rm.waves[0].when}</p>
-                        <p className="dtw-muted mt-3 text-[15px]">{rm.waves[0].aim}</p>
+                        {strategy?.waves.rows[0] && (
+                          <>
+                            <p className="dtw-serif mt-2 text-[22px] leading-tight">{strategy.waves.rows[0].fields.studios.split(/\s*,\s*/).filter(Boolean).join(' and ')}</p>
+                            <p className="dtw-soft mt-1 text-[14px]">Wave 1 · {strategy.waves.rows[0].fields.when}</p>
+                            <p className="dtw-muted mt-3 text-[15px]">{strategy.waves.rows[0].fields.aim}</p>
+                          </>
+                        )}
                         <ol className="mt-5 space-y-3">
                           {rm.phases.map((ph) => (
                             <li key={ph.id} className="grid grid-cols-[64px_1fr] gap-3 text-[14.5px]">
@@ -721,49 +729,57 @@ export default function MarketingRoadmapAdminPage() {
                   <div className="dtw-line border-t">
                     <Disclosure title="Six parallel workstreams" hint="§2 · Who carries which part of the work">
                       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                        {rm.workstreams.map((w) => (
-                          <div key={w.n} className="dtw-surface flex flex-col gap-2 p-4">
-                            <span className="dtw-kicker">{w.n}</span>
-                            <h3 className="font-semibold">{w.name}</h3>
-                            <p className="dtw-muted text-sm">{w.scope}</p>
-                            <span className="dtw-accent mt-auto text-[13.5px]">{w.owners}</span>
+                        {(strategy?.workstreams.rows ?? []).map((w, i) => (
+                          <div key={w.id} className="dtw-surface flex flex-col gap-2 p-4">
+                            <span className="dtw-kicker">{String(i + 1).padStart(2, '0')}</span>
+                            <h3 className="font-semibold">{w.fields.name}</h3>
+                            <p className="dtw-muted text-sm">{w.fields.scope}</p>
+                            <span className="dtw-accent mt-auto text-[13.5px]">{w.fields.owners}</span>
                           </div>
                         ))}
                       </div>
+                      {strategy && <StrategyCorrections section="workstreams" data={strategy.workstreams} edits={edits} pending={pending} canCorrect={canCorrect} onCorrect={correct} />}
                     </Disclosure>
                     <Disclosure title="December's essential deliverables" hint="§4">
-                      <Table head={['Deliverable', 'Purpose', 'Proposed owner']} rows={rm.decemberDeliverables} />
+                      <Table head={['Deliverable', 'Purpose', 'Proposed owner']} rows={(strategy?.deliverables.rows ?? []).map((r) => [r.fields.name, r.fields.purpose, r.fields.owner])} />
+                      {strategy && <StrategyCorrections section="deliverables" data={strategy.deliverables} edits={edits} pending={pending} canCorrect={canCorrect} onCorrect={correct} />}
                     </Disclosure>
                     <Disclosure title="Studio launch waves" hint="§5 · Phase II, March – May 2027">
                       <p className="dtw-muted mb-4 max-w-3xl text-sm">{rm.wavesNote}</p>
                       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                        {rm.waves.map((w) => (
-                          <div key={w.n} className="dtw-surface space-y-2 p-4">
-                            <div className="dtw-kicker">Wave {w.n} · {w.when}</div>
-                            <div className="flex flex-wrap gap-1.5">{w.studios.map((s) => <span key={s} className="dtw-pill">{s}</span>)}</div>
-                            <p className="dtw-muted text-sm">{w.aim}</p>
+                        {(strategy?.waves.rows ?? []).map((w, i) => (
+                          <div key={w.id} className="dtw-surface space-y-2 p-4">
+                            <div className="dtw-kicker">Wave {i + 1} · {w.fields.when}</div>
+                            <div className="flex flex-wrap gap-1.5">{w.fields.studios.split(/\s*,\s*/).filter(Boolean).map((s) => <span key={s} className="dtw-pill">{s}</span>)}</div>
+                            <p className="dtw-muted text-sm">{w.fields.aim}</p>
                           </div>
                         ))}
                       </div>
+                      {strategy && <StrategyCorrections section="waves" data={strategy.waves} edits={edits} pending={pending} canCorrect={canCorrect} onCorrect={correct} />}
                     </Disclosure>
                     <Disclosure title="Story candidates" hint="§5a · Each with its claim layer and gate">
                       <p className="dtw-muted mb-4 max-w-3xl text-sm">{rm.storiesNote}</p>
                       <div className="grid gap-3 md:grid-cols-2">
-                        {rm.stories.map((st) => (
-                          <div key={st.name} className="dtw-surface space-y-2 p-4">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className="dtw-pill">{st.layer}{st.layer === 'Live' ? '' : ' · not for public promotion'}</span>
-                              <span className="dtw-soft text-[13.5px]">Wave {st.wave} · {st.studio}</span>
+                        {(strategy?.stories.rows ?? []).map((row) => {
+                          const st = row.fields;
+                          const layer = String(row.fixed?.layer ?? 'Vision');
+                          return (
+                            <div key={row.id} className="dtw-surface min-w-0 space-y-2 p-4">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="dtw-pill">{layer}{layer === 'Live' ? '' : ' · not for public promotion'}</span>
+                                <span className="dtw-soft text-[13.5px]">Wave {st.wave} · {st.studio}</span>
+                              </div>
+                              <h3 className="font-semibold">{st.name}</h3>
+                              <p className="dtw-muted text-sm">{st.story}</p>
+                              <p className="dtw-soft text-[13.5px]">Center of gravity: {st.centerOfGravity}</p>
+                              <p className="dtw-soft text-[13.5px]">Standing: {st.standing}</p>
+                              <p className="dtw-muted border-l-2 pl-3 text-[13.5px]" style={{ borderColor: 'var(--accent)' }}>{String(row.fixed?.gate ?? '')}</p>
+                              <p className="dtw-soft text-[13px] [overflow-wrap:anywhere]">{st.source}</p>
                             </div>
-                            <h3 className="font-semibold">{st.name}</h3>
-                            <p className="dtw-muted text-sm">{st.story}</p>
-                            <p className="dtw-soft text-[13.5px]">Center of gravity: {st.centerOfGravity}</p>
-                            <p className="dtw-soft text-[13.5px]">Standing: {st.standing}</p>
-                            <p className="dtw-muted border-l-2 pl-3 text-[13.5px]" style={{ borderColor: 'var(--accent)' }}>{st.gate}</p>
-                            <p className="dtw-soft text-[13px]">{st.source}</p>
-                          </div>
-                        ))}
+                          );
+                        })}
                       </div>
+                      {strategy && <StrategyCorrections section="stories" data={strategy.stories} edits={edits} pending={pending} canCorrect={canCorrect} onCorrect={correct} />}
                     </Disclosure>
                     <Disclosure title="The repeatable Studio launch cycle" hint="§6">
                       <ol className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -795,7 +811,8 @@ export default function MarketingRoadmapAdminPage() {
                     </Disclosure>
                     <Disclosure title="Partnership development" hint="§9">
                       <p className="dtw-muted mb-4 max-w-3xl text-sm">A community of contributors whose work has a natural place within Soullab, rather than an affiliate network.</p>
-                      <Table head={['Community', 'Potential opportunity']} rows={rm.partnerships} />
+                      <Table head={['Community', 'Potential opportunity']} rows={(strategy?.partnerships.rows ?? []).map((r) => [r.fields.community, r.fields.opportunity])} />
+                      {strategy && <StrategyCorrections section="partnerships" data={strategy.partnerships} edits={edits} pending={pending} canCorrect={canCorrect} onCorrect={correct} />}
                     </Disclosure>
                     <Disclosure title="Mature the ecosystem" hint="Phase IV, September – November 2027">
                       <Table head={['Strategic initiative', 'Intended result']} rows={rm.ecosystem} />
@@ -805,7 +822,8 @@ export default function MarketingRoadmapAdminPage() {
                     </Disclosure>
                     <Disclosure title="Technical development dependencies" hint="§11">
                       <p className="dtw-muted mb-4 max-w-3xl text-sm">{rm.dependenciesNote}</p>
-                      <Table head={['Capability', 'Priority', 'Marketing benefit']} rows={rm.dependencies.map(([cap, p, benefit]) => [cap, <span key={p} className="dtw-pill">{p}</span>, benefit])} />
+                      <Table head={['Capability', 'Priority', 'Marketing benefit']} rows={(strategy?.dependencies.rows ?? []).map((r) => [r.fields.capability, <span key={r.id} className="dtw-pill">{r.fields.priority}</span>, r.fields.benefit])} />
+                      {strategy && <StrategyCorrections section="dependencies" data={strategy.dependencies} edits={edits} pending={pending} canCorrect={canCorrect} onCorrect={correct} />}
                     </Disclosure>
                     <Disclosure title="Studio portfolio" hint="§12 · Planning statuses; each release is decided in its owner issue">
                       <p className="dtw-muted mb-4 max-w-3xl text-sm">Every Studio starts unassessed. Statuses are shared planning notes; they do not authorize or activate campaigns. Each Studio&apos;s release is decided in its owner issue.</p>
@@ -846,7 +864,8 @@ export default function MarketingRoadmapAdminPage() {
                     </Disclosure>
                     <Disclosure title="How we evaluate the first year" hint="§13">
                       <p className="dtw-muted mb-4 max-w-3xl text-sm">{rm.evaluationNote}</p>
-                      <Table head={['Dimension', 'Success indicator']} rows={rm.evaluation} />
+                      <Table head={['Dimension', 'Success indicator']} rows={(strategy?.evaluation.rows ?? []).map((r) => [r.fields.dimension, r.fields.indicator])} />
+                      {strategy && <StrategyCorrections section="evaluation" data={strategy.evaluation} edits={edits} pending={pending} canCorrect={canCorrect} onCorrect={correct} />}
                     </Disclosure>
                   </div>
 

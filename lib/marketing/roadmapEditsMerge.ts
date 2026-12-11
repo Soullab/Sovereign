@@ -26,7 +26,9 @@ export type TaskOverride = {
   added?: boolean;
 };
 export type WeekOverride = { title?: string };
-export type EditValue = TaskOverride | WeekOverride;
+/** A strategy row's correction; the shape is checked in strategyEditsMerge.ts. */
+export type StrategyRowOverride = { fields?: Record<string, string>; order?: number; retired?: boolean; added?: boolean };
+export type EditValue = TaskOverride | WeekOverride | StrategyRowOverride;
 
 export type EditEntry = {
   /** Opaque version token; send it back unchanged with the next write. */
