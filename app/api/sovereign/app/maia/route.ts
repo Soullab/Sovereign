@@ -46,6 +46,7 @@ import { probeAuthPosture } from '@/lib/auth/authPostureProbe';
 import type { AetherConsciousnessInterface } from '@/lib/consciousness/aether/AetherConsciousnessInterface';
 import { getMemberIdFromRequest } from '@/lib/auth/getMemberFromRequest';
 import { unauthenticatedResponse } from '@/lib/auth/authFailure';
+import { mintGuestKey } from '@/lib/auth/guestIdentity';
 import { adultGateBody, getAdultStanding, guestAttestedFromRequest, guestStanding } from '@/lib/auth/adultStanding';
 
 // Serverless platform config (prevents platform killing long-running DEEP requests)
@@ -214,11 +215,11 @@ export async function POST(req: NextRequest) {
     // WRITE path too (via `identityRef` below), so guest turns stay partitioned per
     // session instead of pooling into one shared bucket.
     //
-    // ⚠️ Known and NOT closed here: `sessionId` itself is caller-supplied, so a caller
-    // who knows another guest's session UUID can still join that conversation's guest
-    // namespace. That is pre-existing session behaviour, out of AUTH-01-D's scope, and
-    // it can no longer reach MEMBER material.
-    const guestKey = `guest:${session.id}`;
+    // GUEST-ISO-01 closes the gap AUTH-01-D left open: keyed on `session.id`, a caller who
+    // knew another guest's session UUID could join that guest's namespace and read and
+    // continue the conversation. The key is now minted here, fresh for every request, so
+    // it cannot be joined and a guest carries no server-side continuity.
+    const guestKey = mintGuestKey();
     // A stable conversation label that is NOT an identity assertion.
     const identityRef: string = memberId ?? guestKey;
     // ──────────────────────────────────────────────────────────────────────────
