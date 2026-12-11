@@ -71,7 +71,7 @@ export async function POST(req: NextRequest) {
     // establishes identity, and neither may select destructive semantics.
     const { sessionId } = await req.json().catch(() => ({} as Record<string, unknown>));
 
-    if (!sessionId || typeof sessionId !== 'string') {
+    if (!sessionId || typeof sessionId !== 'string' || sessionId.length > 100) {
       return NextResponse.json({ error: 'Missing sessionId' }, { status: 400 });
     }
 
@@ -188,7 +188,7 @@ export async function POST(req: NextRequest) {
     });
   } catch (error: any) {
     // Details stay in the server log; the client gets a generic message (#1793 F3).
-    console.error('❌ Error ending session:', error);
+    console.error('❌ Error ending session:', error?.code ?? error?.name ?? 'unknown');
     return NextResponse.json({ error: 'Failed to end session' }, { status: 500 });
   }
 }
@@ -210,7 +210,7 @@ export async function GET(req: NextRequest) {
     const { searchParams } = new URL(req.url);
     const sessionId = searchParams.get('sessionId');
 
-    if (!sessionId) {
+    if (!sessionId || sessionId.length > 100) {
       return NextResponse.json({ error: 'Missing sessionId parameter' }, { status: 400 });
     }
 

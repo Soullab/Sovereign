@@ -41,11 +41,16 @@ export async function POST(req: NextRequest) {
     const isSanctuary = Boolean(body?.isSanctuary);
     const endedAt = body?.endedAt ?? null;
 
-    if (!sessionId || typeof sessionId !== 'string') {
+    if (!sessionId || typeof sessionId !== 'string' || sessionId.length > 100) {
       return NextResponse.json(
         { ok: false, error: 'sessionId required' },
         { status: 400 }
       );
+    }
+    // Checked before anything is purged: an unusable date must not fail the
+    // close after a Sanctuary purge has already committed.
+    if (endedAt !== null && (typeof endedAt !== 'string' || Number.isNaN(Date.parse(endedAt)))) {
+      return NextResponse.json({ ok: false, error: 'endedAt invalid' }, { status: 400 });
     }
 
     if (claimedMemberId != null && claimedMemberId !== memberId) {
@@ -98,7 +103,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: false, error: 'Session not found' }, { status: 404 });
     }
     // Details stay in the server log; the client gets a generic message (#1793 F3).
-    console.error('[session/finalize] Error:', err);
+    console.error('[session/finalize] Error:', (err as { code?: string })?.code ?? (err as Error)?.name ?? 'unknown');
     return NextResponse.json(
       { ok: false, error: 'Session could not be finalized' },
       { status: 500 }

@@ -218,8 +218,9 @@ async function purgeRows(
   //    and recorded for the restore to re-apply (see header).
   if (sessionOwned) {
     await tx.query(
-      `UPDATE maia_sessions SET conversation_history = NULL, summary = NULL
-        WHERE id = $1 AND member_id = $2 AND (conversation_history IS NOT NULL OR summary IS NOT NULL)`,
+      `UPDATE maia_sessions SET conversation_history = NULL, summary = NULL, themes = NULL
+        WHERE id = $1 AND member_id = $2
+          AND (conversation_history IS NOT NULL OR summary IS NOT NULL OR themes IS NOT NULL)`,
       [sessionId, memberId],
     );
     tombstones.push({ kind: SANCTUARY_SESSION_CONTENT_CLEARED, id: sessionId });

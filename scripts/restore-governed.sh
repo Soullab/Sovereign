@@ -468,11 +468,11 @@ DECLARE n int := 0;
 BEGIN
   IF to_regclass('public.maia_sessions') IS NOT NULL THEN
     UPDATE public.maia_sessions s
-       SET conversation_history = NULL, summary = NULL
+       SET conversation_history = NULL, summary = NULL, themes = NULL
       FROM public.provenance_tombstones p
      WHERE p.object_kind = 'maia_sessions:content_cleared'
        AND p.object_id = s.id::text
-       AND (s.conversation_history IS NOT NULL OR s.summary IS NOT NULL);
+       AND (s.conversation_history IS NOT NULL OR s.summary IS NOT NULL OR s.themes IS NOT NULL);
     GET DIAGNOSTICS n = ROW_COUNT;
   END IF;
   RAISE NOTICE '[PROVENANCE] restore re-apply: % Sanctuary session content clear(s) re-applied', n;

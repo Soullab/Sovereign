@@ -29,6 +29,7 @@
 import { transaction } from '@/lib/db/postgres';
 import {
   type R20OriginalClusterProbe,
+  R20LedgerError,
   planPendingR20Resolution,
   r20LedgerErrorCode,
   resolvePendingR20SealAsCommitted,
@@ -38,7 +39,13 @@ import {
 const [flag, a1, a2] = process.argv.slice(2);
 const fail = (e: unknown) => { console.error(r20LedgerErrorCode(e)); process.exit(3); };
 
-/** Connect to the original cluster's address once, briefly. Any connection failure counts as unreachable. */
+/**
+ * Connect to the original cluster's address once, briefly. Only a host that is
+ * absent or not answering counts as unreachable; a refusal by a live server
+ * (password, TLS, unknown database) does not, so a mistyped address cannot
+ * pass for a lost cluster.
+ */
+const UNREACHABLE_CODES = new Set(['ECONNREFUSED', 'ENOTFOUND', 'EHOSTUNREACH', 'ENETUNREACH', 'ETIMEDOUT', 'EAI_AGAIN']);
 const probeOriginal: R20OriginalClusterProbe = async () => {
   const url = process.env.R20_ORIGINAL_DATABASE_URL;
   if (!url) throw new Error('R20_ORIGINAL_DATABASE_URL_REQUIRED');
@@ -47,8 +54,11 @@ const probeOriginal: R20OriginalClusterProbe = async () => {
   const client = new Client({ connectionString: url, connectionTimeoutMillis: 5000 });
   try {
     await client.connect();
-  } catch {
-    return { reachable: false };
+  } catch (err) {
+    const code = (err as { code?: string })?.code;
+    const timedOut = /timeout/i.test((err as Error)?.message ?? '');
+    if ((code && UNREACHABLE_CODES.has(code)) || timedOut) return { reachable: false };
+    throw new R20LedgerError('R20_ORIGINAL_PROBE_INCONCLUSIVE');
   }
   try {
     const r = await client.query('SELECT system_identifier::text AS system_id FROM pg_control_system()');

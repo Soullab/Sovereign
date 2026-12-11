@@ -43,6 +43,10 @@ describe('sqlLiteral', () => {
 
 describe('renderLedgerRestoreSql', () => {
   const sql = renderLedgerRestoreSql(envelope, 'a'.repeat(64));
+  it('fixes string quoting before any literal, whatever the target cluster sets', () => {
+    const lines = sql.split('\n');
+    expect(lines.indexOf('SET standard_conforming_strings = on;')).toBe(1);
+  });
   it('loads every ledger row into session-temporary tables only', () => {
     expect(sql).toContain('CREATE TEMP TABLE r20_ledger_manifests');
     expect(sql).toContain('CREATE TEMP TABLE r20_ledger_scopes');
@@ -130,7 +134,8 @@ describe('restore-governed.sh re-applies Sanctuary session-content clears (#1793
   it('clears maia_sessions content for every content_cleared record, idempotently', () => {
     expect(at).toBeGreaterThan(-1);
     const block = restoreScript.slice(at, at + 1600);
-    expect(block).toMatch(/UPDATE public\.maia_sessions s\s+SET conversation_history = NULL, summary = NULL/);
+    expect(block).toMatch(/UPDATE public\.maia_sessions s\s+SET conversation_history = NULL, summary = NULL, themes = NULL/);
+    expect(block).toMatch(/s\.themes IS NOT NULL/);
     expect(block).toMatch(/p\.object_kind = 'maia_sessions:content_cleared'/);
     expect(block).toMatch(/p\.object_id = s\.id::text/);
   });

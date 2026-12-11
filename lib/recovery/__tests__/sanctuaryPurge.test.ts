@@ -169,7 +169,8 @@ describe('purgeSanctuarySession: owner scope (#1793 finding 3)', () => {
     expect(tombsOf(calls).some((t) => t.params[1] === SANCTUARY_SESSION_CONTENT_CLEARED && t.params[2] === SID)).toBe(true);
     expect(calls.some((c) => /DELETE FROM member_sessions/.test(c.sql))).toBe(true);
     expect(calls.some((c) => /UPDATE member_sessions/.test(c.sql))).toBe(false);
-    const clear = calls.find((c) => /UPDATE maia_sessions SET conversation_history = NULL, summary = NULL/.test(c.sql))!;
+    const clear = calls.find((c) => /UPDATE maia_sessions SET conversation_history = NULL, summary = NULL, themes = NULL/.test(c.sql))!;
+    expect(clear.sql).toMatch(/themes IS NOT NULL/);
     expect(clear.params).toEqual([SID, WREN]);
   });
 

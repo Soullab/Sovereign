@@ -28,6 +28,7 @@ export function renderLedgerRestoreSql(envelope: R20LedgerEnvelope, ledgerSha256
   const L = sqlLiteral;
   const out: string[] = [];
   out.push('-- R20 ledger restore input (content-free; verified before rendering)');
+  out.push('SET standard_conforming_strings = on;');
   out.push(`CREATE TEMP TABLE r20_ledger_meta (generation BIGINT NOT NULL, ledger_sha256 TEXT NOT NULL);`);
   out.push(`INSERT INTO r20_ledger_meta VALUES (${Number(envelope.generation)}, ${L(ledgerSha256)});`);
   out.push(`CREATE TEMP TABLE r20_ledger_manifests (id UUID PRIMARY KEY, reason_class TEXT NOT NULL, incident_ref TEXT, authorized_by TEXT NOT NULL, executed_at TIMESTAMPTZ, created_at TIMESTAMPTZ NOT NULL, note TEXT);`);

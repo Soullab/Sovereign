@@ -63,3 +63,17 @@ it('a server error returns a generic message: no error detail reaches the client
   expect(body).toEqual({ ok: false, error: 'Session could not be finalized' });
   err.mockRestore();
 });
+
+it('refuses an unusable endedAt before anything is purged', async () => {
+  actor.mockResolvedValue(WREN);
+  expect((await POST(post({ sessionId: SID, isSanctuary: true, endedAt: 'not-a-date' }))).status).toBe(400);
+  expect((await POST(post({ sessionId: SID, isSanctuary: true, endedAt: 42 }))).status).toBe(400);
+  expect(finalize).not.toHaveBeenCalled();
+  expect((await POST(post({ sessionId: SID, isSanctuary: true, endedAt: '2026-12-11T10:00:00Z' }))).status).toBe(200);
+});
+
+it('refuses an oversized sessionId', async () => {
+  actor.mockResolvedValue(WREN);
+  expect((await POST(post({ sessionId: 's'.repeat(101), isSanctuary: true }))).status).toBe(400);
+  expect(finalize).not.toHaveBeenCalled();
+});
