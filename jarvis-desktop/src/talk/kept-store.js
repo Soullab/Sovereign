@@ -15,9 +15,12 @@
 //     created exclusively.
 //   - A file that cannot be read or validated is reported as unreadable and is
 //     never rewritten, moved or deleted.
-//   - There is no delete and no clear. "Start over" does not reach this folder.
+//   - Deleting is only Kelly's deliberate act, confirmed first, one readable
+//     item at a time (combined candidate). There is no clear. "Start over"
+//     does not reach this folder.
 //
-// Nothing in this folder is sent anywhere by this store.
+// This store sends nothing anywhere. talk-controller.js adds a few related
+// items to a turn's standing for Claude (recall.js); see claude-thinker.js.
 
 const fs = require('node:fs');
 const path = require('node:path');

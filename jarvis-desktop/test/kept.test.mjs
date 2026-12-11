@@ -408,7 +408,7 @@ test('invariant 4: kept words never go to the model, and keeping never asks it',
 });
 
 test('the model is told what the app keeps (not the model) and never to claim a thing is kept', () => {
-  assert.match(SHAPE.systemPrompt(), /this conversation \(until Kelly clicks New chat\)/);
+  assert.match(SHAPE.systemPrompt(), /the saved copy of this conversation is on this Mac too \(until Kelly clicks New chat\)/);
   assert.match(SHAPE.systemPrompt(), /never say something is kept/);
   assert.match(SHAPE.systemPrompt(), /You cannot keep, close, change or delete anything yourself/);
 });

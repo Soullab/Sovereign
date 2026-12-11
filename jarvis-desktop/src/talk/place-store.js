@@ -9,9 +9,11 @@
 //   - a file that is a symlink, owned by someone else, writable by others, too
 //     big, or that does not validate is UNREADABLE, and is never overwritten,
 //     moved or deleted. Holding a new place then fails and says so.
-//   - there is no delete and no clear. "Start over" does not reach this file.
+//   - a place is removed only by Kelly's deliberate, confirmed "delete my
+//     place". There is no clear. "Start over" does not reach this file.
 //
-// Nothing here is sent anywhere.
+// This store sends nothing anywhere. A related held place may be added to a
+// turn's standing for Claude by talk-controller.js (recall.js).
 
 const fs = require('node:fs');
 const path = require('node:path');

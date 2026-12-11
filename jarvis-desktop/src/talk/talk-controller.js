@@ -55,7 +55,8 @@ function createTalkController(deps) {
   let noticed = null;        // this turn's words that may be a commitment
   let keepOffer = null;      // last turn's, which "keep it" keeps
   let pendingDelete = null;  // { file } or { place: true }, awaiting "yes, delete it"
-  let deleteChoices = null;  // files George just asked Kelly to choose among for deleting
+  let deleteChoices = null;  // { files, turn }: George just asked Kelly which to delete
+  let turnNo = 0;            // counts Kelly's turns, so a pending question expires
   const gate = deps.gate || createTalkGate();
   const { stt, thinker, speaker } = deps;
   const getStanding = deps.getStanding || (async () => '');
@@ -331,13 +332,18 @@ function createTalkController(deps) {
     if (!text) return { ok: false, reason: 'Say or type something first.' };
     // Never cut: too long is refused whole, and says so.
     if (text.length > MAX_TEXT) return { ok: false, too_long: true, reason: tooLong(text.length) };
-    if (SHAPE.isStopUtterance(text)) { pendingCapture = null; pendingNext = false; pendingClose = null; commitCtx = null; pendingDelete = null; keepOffer = null; noticed = null; stop(); return { ok: true, stopped: true }; }
+    if (SHAPE.isStopUtterance(text)) { pendingCapture = null; pendingNext = false; pendingClose = null; commitCtx = null; pendingDelete = null; deleteChoices = null; keepOffer = null; noticed = null; stop(); return { ok: true, stopped: true }; }
 
     // George must be free to answer BEFORE anything is kept or a place held:
     // words sent while he is still speaking are refused whole, visibly, and
     // nothing is saved (Kelly, 2026-12-11: "fix the save order").
     const began = gate.beginThinking();
     if (!began.ok) return { ok: false, reason: began.reason };
+    // A deletion question is answered on the very next turn or not at all, so a
+    // late "yes" can never delete something else (privacy review, 2026-12-11).
+    turnNo += 1;
+    if (pendingDelete && pendingDelete.turn !== turnNo - 1) pendingDelete = null;
+    if (deleteChoices && deleteChoices.turn !== turnNo - 1) deleteChoices = null;
 
     let here = null;
     try { here = placeReply(text, presenting) || keptReply(text, heard, presenting); } catch { gate.endThinking(); publish(); return { ok: false, reason: 'JARVIS could not do that just now.' }; }
@@ -462,11 +468,32 @@ function createTalkController(deps) {
     return kind === 'commitment' ? COMMIT.keptReply(saved) : KEPT.echo(saved);
   }
   function confirmDelete(item, presenting) {
-    pendingDelete = { file: item.file };
     deleteChoices = null;
-    if (presenting) return PRESENTING_WITHHELD;
+    if (presenting) return PRESENTING_WITHHELD;   // never confirmed blind, never while presenting
+    pendingDelete = { file: item.file, words: item.words, title: item.title, turn: turnNo };
     const what = item.kind === 'thought' ? 'the thought' : 'the commitment';
-    return `Delete ${what} "${String(item.title).replace(/[.!?…]+$/, '')}" for good? It will be gone from this Mac and can't be brought back. Say "yes, delete it" to go ahead. (To mark a commitment done instead, say "close it".)`;
+    return `Delete ${what} "${String(item.title).replace(/[.!?…]+$/, '')}" from this Mac? It can't be brought back. Say "yes, delete it" to go ahead. (To mark a commitment done instead, say "close it".)`;
+  }
+
+  // After a deletion or withdrawal: every turn of this conversation that holds
+  // the words is replaced, on screen, in the saved copy and in what is sent to
+  // Claude later. What was already sent cannot be called back, and is said so.
+  const REMOVED = "(removed at Kelly's request)";
+  const ALREADY_SENT = "Anything already sent to Claude in earlier messages can't be called back.";
+  function purgeConversation(needles) {
+    const list = needles.map((n) => String(n || '').replace(/[.!?…]+$/, '').trim()).filter((n) => n.length >= 8);
+    if (!list.length) return;
+    const has = (s) => list.some((n) => String(s || '').includes(n));
+    history = history.map((h) => {
+      if (!has(h.content)) return h;
+      return h.role === 'user' ? { ...h, content: `Kelly says: ${REMOVED}` } : { ...h, content: JSON.stringify({ answer: REMOVED, options: [], brief: null, decision: null }) };
+    });
+    turns = turns.map((t) => {
+      if (t.who === 'kelly') return has(t.text) ? { ...t, text: REMOVED } : t;
+      if (has(t.text) || has(JSON.stringify(t.reply || ''))) return { ...t, text: t.text ? REMOVED : t.text, reply: t.reply ? { ...t.reply, answer: REMOVED, options: [], decision: null } : t.reply };
+      return t;
+    });
+    persist();
   }
   function deleteReply(text, presenting) {
     if (pendingDelete) {
@@ -476,13 +503,18 @@ function createTalkController(deps) {
         if (p.place) {
           const now = readPlaces();
           if (now.status !== 'ok' || !now.doc.foreground) return PLACE.PLACE_FAILED;
+          // Bound to the place George named: if it has changed since, nothing is deleted.
+          const fg = now.doc.foreground;
+          if (fg.since !== p.since || fg.question !== p.question) return "That place has changed since I asked, so I haven't deleted anything.";
           try { places.write({ ...now.doc, foreground: now.doc.paused[0] || null, paused: now.doc.paused.slice(1) }); } catch { return PLACE.PLACE_FAILED; }
-          return 'Deleted that held place from this Mac.';
+          purgeConversation([p.question, p.next_intended]);
+          return `Deleted that held place from this Mac, and removed it from this conversation. ${ALREADY_SENT}`;
         }
         try { kept.remove(p.file); } catch { return COMMIT.CHANGE_FAILED; }
         if (lastKept === p.file) lastKept = null;
         commitCtx = null;
-        return 'Deleted. It is gone from this Mac.';
+        purgeConversation([p.words, p.title]);
+        return `Deleted. It is no longer kept on this Mac, and I've removed it from this conversation. ${ALREADY_SENT}`;
       }
       if (KEPT.isCancel(text) || /^(?:no|nope|dont|don't|do not)\b/i.test(KEPT.stripAddress(text).trim())) return 'Okay, nothing deleted.';
     }
@@ -491,11 +523,13 @@ function createTalkController(deps) {
     if (lastKept && COMMIT.parseWithdraw(text)) {
       const file = lastKept;
       lastKept = null; commitCtx = null;
-      try { kept.remove(file); } catch { return COMMIT.CHANGE_FAILED; }
-      return presenting ? 'Withdrawn.' : 'Withdrawn: that is no longer kept, and nothing of it is left on this Mac.';
+      let gone;
+      try { gone = kept.remove(file); } catch { return COMMIT.CHANGE_FAILED; }
+      purgeConversation([gone.words, gone.title]);
+      return presenting ? 'Withdrawn.' : `Withdrawn: it is no longer kept, and I've removed it from this conversation. ${ALREADY_SENT}`;
     }
     if (deleteChoices) {
-      const files = deleteChoices;
+      const files = deleteChoices.files;
       deleteChoices = null;
       const n = COMMIT.parsePick(text);
       const list = items();
@@ -506,11 +540,13 @@ function createTalkController(deps) {
     }
     const del = COMMIT.parseDelete(text);
     if (!del) return null;
+    if (presenting) return PRESENTING_WITHHELD;   // deleting is never done in front of the room
     if (del.place) {
       const now = readPlaces();
       if (now.status !== 'ok' || !now.doc.foreground) return PLACE.NOTHING_HELD;
-      pendingDelete = { place: true };
-      return presenting ? PRESENTING_WITHHELD : `Delete the place you held on "${String(now.doc.foreground.question).replace(/[.!?]+$/, '')}" for good? Say "yes, delete it" to go ahead.`;
+      const fg = now.doc.foreground;
+      pendingDelete = { place: true, since: fg.since, question: fg.question, next_intended: fg.next_intended, turn: turnNo };
+      return `Delete the place you held on "${String(fg.question).replace(/[.!?]+$/, '')}" from this Mac? Say "yes, delete it" to go ahead.`;
     }
     const list = items();
     if (!list) return kept ? COMMIT.KEEP_UNREADABLE : null;
@@ -524,8 +560,8 @@ function createTalkController(deps) {
       if (!candidates.length) return null;   // "delete the old draft" with nothing kept about it is conversation
     }
     if (candidates.length === 1) return confirmDelete(candidates[0], presenting);
-    deleteChoices = candidates.slice(0, COMMIT.SHOWN).map((i) => i.file);
-    return presenting ? PRESENTING_WITHHELD : `Which one should I delete? ${candidates.slice(0, COMMIT.SHOWN).map((i, k) => `${k + 1}, ${String(i.title).replace(/[.!?…]+$/, '')}.`).join(' ')} Say its number.`;
+    deleteChoices = { files: candidates.slice(0, COMMIT.SHOWN).map((i) => i.file), turn: turnNo };
+    return `Which one should I delete? ${candidates.slice(0, COMMIT.SHOWN).map((i, k) => `${k + 1}, ${String(i.title).replace(/[.!?…]+$/, '')}.`).join(' ')} Say its number.`;
   }
 
   function commitReply(text, heard, presenting) {
@@ -854,11 +890,17 @@ function createTalkController(deps) {
   function withRecall(standing, text) {
     let items = [];
     let unreadable = false;
+    let partial = 0;
     if (kept) {
-      try { const l = kept.list(); if (l.status === 'unreadable') unreadable = true; else items = l.items; } catch { unreadable = true; }
+      try {
+        const l = kept.list();
+        if (l.status === 'unreadable') unreadable = true;
+        else { items = l.items; partial += (l.unreadable || []).length + (l.cut ? 1 : 0); }
+      } catch { unreadable = true; }
     }
     const now = places ? readPlaces() : { status: 'missing', doc: null };
-    const parts = [String(standing || ''), RECALL.block(text, { items, places: now.status === 'ok' ? now.doc : null, unreadable }, forPrompt)];
+    if (now.status === 'unreadable') partial += 1;
+    const parts = [String(standing || ''), RECALL.block(text, { items, places: now.status === 'ok' ? now.doc : null, unreadable, partial }, forPrompt)];
     if (keepOffer) {
       const what = keepOffer.side === 'theirs' ? 'something someone owes Kelly' : keepOffer.side === 'decision' ? 'a decision Kelly has still to make' : 'something Kelly means to do';
       parts.push(`The app noticed that what Kelly just said may be ${what}. It is NOT kept: talking about something never makes it a responsibility. If, and only if, it helps, end with one short question such as "Do you want me to keep that as a commitment?"; Kelly keeps it by saying "keep it". Never say it is kept.`);

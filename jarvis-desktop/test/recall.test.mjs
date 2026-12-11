@@ -70,7 +70,7 @@ test('an unrelated turn shows nothing kept, and says so', async () => {
   const { c, calls } = controller(tmp());
   await seed(c);
   await say(c, 'What does today need from me?');
-  assert.match(lastStanding(calls), /Nothing Kelly has kept on this Mac relates to what Kelly just said/);
+  assert.match(lastStanding(calls), /Nothing Kelly has kept on this Mac that could be read relates to what Kelly just said/);
   assert.doesNotMatch(lastStanding(calls), /blue folder|ambassador|lease/);
 });
 
@@ -82,7 +82,7 @@ test('a related commitment and a related held place are shown; a closed commitme
   await say(c, 'skip');
   await say(c, 'What do you think about the lease renewal now?');
   const st = lastStanding(calls);
-  assert.match(st, /- an open commitment \(Kelly owes it to Sam; due "by Friday"\), kept on Dec 11: "I need to get back to Sam about the lease by Friday"/);
+  assert.match(st, /- an open commitment \(Kelly owes it to "Sam"; due "by Friday"\), kept on Dec 11: "I need to get back to Sam about the lease by Friday"/);
   assert.match(st, /- a place Kelly held on Dec 11: question "Should the studio lease renewal wait until January\?"/);
   await say(c, 'close the lease one');
   await say(c, 'And the lease renewal paperwork?');
@@ -169,7 +169,7 @@ test('withdrawal: "forget that" right after keeping removes it completely', asyn
   const { c, dir } = controller(tmp());
   await say(c, 'Remember that the clinic code is 4471');
   assert.equal(files(dir).length, 1);
-  assert.match(await say(c, 'Forget that'), /^Withdrawn: that is no longer kept, and nothing of it is left on this Mac\./);
+  assert.match(await say(c, 'Forget that'), /^Withdrawn: it is no longer kept, and I've removed it from this conversation\. Anything already sent to Claude in earlier messages can't be called back\./);
   assert.equal(files(dir).length, 0);
   assert.equal(await say(c, 'Forget that'), MODEL, 'with nothing just kept, it is conversation');
 });
@@ -179,11 +179,11 @@ test('deliberate deletion asks first, names the item, and is distinct from closi
   await say(c, 'Remember that the studio should feel like a garden');
   await say(c, 'I owe Alex the revised budget');
   await say(c, 'keep it');
-  assert.match(await say(c, 'Delete the garden thought'), /^Delete the thought "the studio should feel like a garden" for good\? It will be gone from this Mac and can't be brought back\. Say "yes, delete it" to go ahead\./);
+  assert.match(await say(c, 'Delete the garden thought'), /^Delete the thought "the studio should feel like a garden" from this Mac\? It can't be brought back\. Say "yes, delete it" to go ahead\./);
   assert.equal(await say(c, 'no'), 'Okay, nothing deleted.');
   assert.equal(files(dir).length, 2);
   await say(c, 'Delete the garden thought');
-  assert.equal(await say(c, 'yes, delete it'), 'Deleted. It is gone from this Mac.');
+  assert.match(await say(c, 'yes, delete it'), /^Deleted\. It is no longer kept on this Mac, and I've removed it from this conversation\. Anything already sent to Claude/);
   assert.equal(files(dir).length, 1);
   // Closing keeps the file; deleting removes it.
   await say(c, 'close the budget one');
@@ -210,8 +210,8 @@ test('a held place can be deleted on purpose, after confirmation', async () => {
   await say(c, 'Should we price per seat?');
   await say(c, 'Hold my place');
   await say(c, 'skip');
-  assert.match(await say(c, 'Delete my place'), /^Delete the place you held on "Should we price per seat" for good\?/);
-  assert.equal(await say(c, 'yes, delete it'), 'Deleted that held place from this Mac.');
+  assert.match(await say(c, 'Delete my place'), /^Delete the place you held on "Should we price per seat" from this Mac\?/);
+  assert.match(await say(c, 'yes, delete it'), /^Deleted that held place from this Mac, and removed it from this conversation\./);
   assert.equal(JSON.parse(fs.readFileSync(placeFile, 'utf8')).foreground, null);
 });
 
@@ -239,9 +239,77 @@ test('nothing is kept, withdrawn or deleted while George is busy', async () => {
 test('George\'s instructions: what stays and what is sent, discernment, and at most one question', () => {
   const p = SHAPE.systemPrompt();
   assert.match(p, /STAYS ON THIS MAC: everything Kelly keeps/);
-  assert.match(p, /SENT TO CLAUDE THROUGH ANTHROPIC\\?'S CLOUD with each message: Kelly\\?'s words, this conversation, the project standing, and only the few kept things and places that relate to what Kelly just said, chosen on this Mac; never while presenting, and nowhere else\./);
+  assert.match(p, /SENT TO CLAUDE THROUGH ANTHROPIC\\?'S CLOUD with each message: Kelly\\?'s words, the recent part of this conversation, the project standing and work list, and, of what Kelly kept, only the few things and places that relate to what Kelly just said, chosen on this Mac; never while presenting, and nowhere else\./);
+  assert.match(p, /"Of what you\\?'ve kept, I see only the few things related to what we\\?'re talking about, picked on your Mac each time you speak\. The rest stays on your Mac\."/);
   assert.match(p, /exploring an idea \(explore with Kelly; nothing is kept\), expressing an intention/);
   assert.match(p, /Ask at most ONE question in a reply/);
   assert.match(p, /You cannot keep, close, change or delete anything yourself/);
   assert.match(p, /say you cannot tell from here/);
+});
+
+// ------------------------------------------------- privacy review fixes (2026-12-11)
+test('review 1: after deleting, the words leave this conversation: screen, saved copy and what Claude is sent later', async () => {
+  const base = tmp();
+  const { c, calls } = controller(base, { answer: 'You kept this: "the ambassador budget needs review by the board". Worth a look.' });
+  await say(c, 'Remember that the ambassador budget needs review by the board');
+  await say(c, 'What about the ambassador budget?');   // the model quotes it
+  await say(c, 'delete the ambassador budget one');
+  await say(c, 'yes, delete it');
+  assert.doesNotMatch(JSON.stringify(c.conversation()), /needs review by the board/);
+  const saved = fs.readdirSync(path.join(base, 'conversation')).map((n) => fs.readFileSync(path.join(base, 'conversation', n), 'utf8')).join('');
+  assert.doesNotMatch(saved, /needs review by the board/);
+  assert.match(saved, /removed at Kelly's request/);
+  await say(c, 'And what else is on?');
+  const last = calls.args[calls.args.length - 1];
+  assert.doesNotMatch(JSON.stringify(last.history), /needs review by the board/);
+  assert.doesNotMatch(last.standing, /needs review by the board/);
+});
+
+test('review 2: a deletion question expires after one turn; a late "yes" deletes nothing', async () => {
+  const { c, dir, placeFile } = controller(tmp());
+  await say(c, 'Remember that the studio should feel like a garden');
+  await say(c, 'Delete the garden thought');
+  await say(c, 'Take me back');   // answered locally, in between
+  assert.notEqual(await say(c, 'yes, delete it'), 'Deleted.');
+  assert.equal(files(dir).length, 1);
+  // A place deletion is bound to the place George named.
+  await say(c, 'Should we price per seat?');
+  await say(c, 'Hold my place');
+  await say(c, 'skip');
+  await say(c, 'Is the cover ready?');
+  await say(c, 'Hold my place');
+  await say(c, 'skip');
+  await say(c, 'Delete my place');
+  await say(c, 'Take me back to price per seat');   // changes the current place
+  await say(c, 'yes, delete it');
+  const doc = JSON.parse(fs.readFileSync(placeFile, 'utf8'));
+  assert.equal([doc.foreground, ...doc.paused].filter(Boolean).length, 2, 'nothing deleted');
+});
+
+test('review 4: "what am I juggling" stays within 6; a long paste needs stronger overlap and is never broad', async () => {
+  const { c, calls } = controller(tmp());
+  for (let k = 1; k <= 8; k += 1) { await say(c, `I owe Alex the report part ${k}`); await say(c, 'keep it'); }
+  await say(c, 'What am I juggling?');
+  const lines = lastStanding(calls).split('\n').filter((l) => l.startsWith('- '));
+  assert.ok(lines.length <= 6);
+  const paste = `${'An article about juggling and many unrelated subjects. '.repeat(40)} report`;
+  await say(c, paste);
+  assert.match(lastStanding(calls), /Nothing Kelly has kept on this Mac that could be read relates/);
+});
+
+test('review 5: some unreadable kept files are mentioned, never hidden behind "nothing"', async () => {
+  const base = tmp();
+  const { c, calls, dir } = controller(base);
+  await say(c, 'Remember that the ambassador idea is promising');
+  fs.writeFileSync(path.join(dir, '2026-12-11T10-00-00-zzzz-broken.md'), 'not a kept file', { mode: 0o600 });
+  await say(c, 'What should I eat?');
+  assert.match(lastStanding(calls), /Some of what Kelly kept could not be read just now/);
+});
+
+test('review 6: nothing is deleted, or offered for deletion, while presenting', async () => {
+  const { c, dir } = controller(tmp());
+  await say(c, 'Remember that the studio should feel like a garden');
+  assert.equal((await c.ask({ text: 'Delete the garden thought', presentation: true })).reply.answer, "That touches something private, so I'll keep it for when we're not presenting.");
+  await say(c, 'yes, delete it');
+  assert.equal(files(dir).length, 1);
 });

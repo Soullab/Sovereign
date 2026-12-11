@@ -85,7 +85,7 @@ test('"Hold my placve" holds the place and never reaches the model', async () =>
 
 test('George has one plain description of what JARVIS keeps, and does not guess about his build', () => {
   const p = SHAPE.systemPrompt();
-  assert.match(p, /STAYS ON THIS MAC: everything Kelly keeps \(thoughts, commitments, decisions still to make\), Kelly\\?'s held places, and this conversation \(until Kelly clicks New chat\)/);
+  assert.match(p, /STAYS ON THIS MAC: everything Kelly keeps \(thoughts, commitments, decisions still to make\) and Kelly\\?'s held places; the saved copy of this conversation is on this Mac too \(until Kelly clicks New chat\)/);
   assert.match(p, /"George, remember this" or "Remember that…"/);
   assert.match(p, /"What have I asked you to remember\?"/);
   assert.match(p, /holds a place with "Hold my place" and returns with "Take me back"/);

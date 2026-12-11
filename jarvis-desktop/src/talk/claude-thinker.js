@@ -14,7 +14,9 @@
 // later turns until it leaves that window), a bounded summary of project
 // standing (programme names, work-unit states, open asks, the top of the
 // priority thread log), and the shared JARVIS work list and decisions from this
-// Mac (up to 40 items each). JARVIS reads no member data itself; pasted text is
+// Mac (up to 40 items each), and, on Kelly's own turns only, the few things
+// Kelly kept on this Mac (thoughts, open commitments, held places) that relate
+// to what Kelly just said (at most 6, 400 characters each; recall.js). JARVIS reads no member data itself; pasted text is
 // whatever Kelly chooses to paste. No tools.
 
 const os = require('node:os');
