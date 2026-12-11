@@ -28,7 +28,8 @@ const str = (x, n) => (typeof x === 'string' ? x.slice(0, n) : '');
 const isIso = (s) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/.test(s) && !Number.isNaN(Date.parse(s));
 const flat = (s) => String(s || '').replace(/\s+/g, ' ').trim();
 const norm = (t) => String(t || '').toLowerCase().replace(/[’']/g, '').replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
-const { stripAddress } = require('./kept.js');   // "George, …" / "Hey Jarvis, …": the same address R1 hears
+const { stripAddress } = require('./kept.js');
+const FORGIVE = require('./forgive.js');   // "George, …" / "Hey Jarvis, …": the same address R1 hears
 
 function titleOf(words) {
   const f = flat(words);
@@ -155,11 +156,25 @@ const HOLD_RE = new RegExp(
   'i',
 );
 
-function parseHold(text) {
-  const t = stripAddress(text).trim();
+function holdCore(text) {
+  const s1 = stripAddress(text);
+  const t = s1.trim();
+  const from = (String(text || '').length - s1.length) + (s1.length - s1.trimStart().length);
   const m = HOLD_RE.exec(t);
   if (!m) return null;
-  return { thread: (m[1] || '').trim(), words: (m[2] || '').trim() };
+  return { thread: (m[1] || '').trim(), words: (m[2] || '').trim(), start: from + m.index + m[0].length - (m[2] || '').length };
+}
+
+// One slip in a command word still counts ("Hold my placve"); Kelly's own words
+// for the question are taken from what Kelly actually said (forgive.js).
+function parseHold(text) {
+  const plain = holdCore(text);
+  if (plain) return { thread: plain.thread, words: plain.words };
+  const tidy = FORGIVE.tidy(text);
+  if (!tidy.changed) return null;
+  const mended = holdCore(tidy.text);
+  if (!mended) return null;
+  return { thread: mended.thread, words: mended.words ? String(text).slice(tidy.original(mended.start)).trim() : '' };
 }
 
 // Going back is an intent too, and only whole short forms count, so "Where was
@@ -182,6 +197,9 @@ const BACK_TO = [
 // null, or { to: '' } (the foreground) or { to: '<words>' } (a named thread,
 // which counts only if a held place matches it; see findPlace).
 function parseBack(text) {
+  return backCore(text) || (() => { const t = FORGIVE.tidy(text); return t.changed ? backCore(t.text) : null; })();
+}
+function backCore(text) {
   const t = norm(stripAddress(text));
   if (BACK_PLAIN.some((re) => re.test(t))) return { to: '' };
   for (const re of BACK_TO) {

@@ -222,7 +222,7 @@ test('R1 and R2 do not take each other\'s words; the model is told it holds no p
   assert.equal(PLACE.parseHold('Remember this: hold the line on price'), null);
   assert.equal(require(path.join(src, 'talk', 'kept.js')).parseCapture('Hold my place'), null);
   assert.equal(require(path.join(src, 'talk', 'kept.js')).parseReadBack('Where was I?'), null);
-  assert.match(SHAPE.systemPrompt(), /"hold my place" keeps where Kelly was on this Mac/);
+  assert.match(SHAPE.systemPrompt(), /"Hold my place" keeps where Kelly was, and "Take me back" reads it back/);
   assert.deepEqual(IPC.VERBS, ['state', 'availability', 'listen-begin', 'listen-end', 'listen-cancel', 'ask', 'stop', 'open-brief', 'forget', 'conversation', 'work', 'library', 'resolve-item', 'record-decision']);
 });
 

@@ -396,9 +396,9 @@ test('invariant 4: kept words never go to the model, and keeping never asks it',
   } finally { fs.rmSync(base, { recursive: true, force: true }); }
 });
 
-test('the model is told it keeps nothing itself and never to claim a thing is kept', () => {
-  assert.match(SHAPE.systemPrompt(), /You keep nothing yourself between conversations/);
-  assert.match(SHAPE.systemPrompt(), /never say it is kept/);
+test('the model is told what the app keeps (not the model) and never to claim a thing is kept', () => {
+  assert.match(SHAPE.systemPrompt(), /you see it again after JARVIS is reopened, until Kelly clicks New chat/);
+  assert.match(SHAPE.systemPrompt(), /never say something is kept/);
 });
 
 test('invariant 4 after a restart: kept words are still never in what the model sees', async () => {

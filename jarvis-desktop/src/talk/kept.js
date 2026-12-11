@@ -18,6 +18,8 @@
 //   - Nothing here sets a reminder, writes now.md or decisions.md, opens
 //     anything, or sends anything to a model (invariants 1, 2 and 4).
 
+const FORGIVE = require('./forgive.js');
+
 const SCHEMA = 'jarvis-kept.v1';
 const KINDS = Object.freeze(['thought', 'commitment']);
 const BY = Object.freeze(['jarvis', 'kelly']);
@@ -265,17 +267,33 @@ const norm = (t) => String(t || '').toLowerCase().replace(/[’']/g, '').replace
 
 // null, or { words } (words may be '' when the thing itself comes next), plus
 // a kind when the phrasing itself says it.
-function parseCapture(text) {
-  const t = stripAddress(text).trim();
+// `start` is where the words to keep begin in `text` itself.
+function captureCore(text) {
+  const s1 = stripAddress(text);
+  const t = s1.trim();
+  const from = (String(text || '').length - s1.length) + (s1.length - s1.trimStart().length);
   if (parseReadBack(t)) return null;   // asking for what is kept never keeps the question
   for (const [re, kind, questionable] of CAPTURES) {
     const m = re.exec(t);
     if (!m) continue;
     const words = (m[1] || '').trim();
     if (questionable && /\?\s*$/.test(t)) return null;   // "remember that meeting?" is a question
-    return { words, kind };
+    return { words, kind, start: from + m.index + m[0].length - (m[1] || '').length };
   }
   return null;
+}
+
+// One slip in a command word still counts ("Remeber that…"), but the words
+// kept are always taken from what Kelly actually said (forgive.js).
+function parseCapture(text) {
+  const plain = captureCore(text);
+  if (plain) return { words: plain.words, kind: plain.kind };
+  const tidy = FORGIVE.tidy(text);
+  if (!tidy.changed) return null;
+  const mended = captureCore(tidy.text);
+  if (!mended) return null;
+  const words = mended.words ? String(text).slice(tidy.original(mended.start)).trim() : '';
+  return { words, kind: mended.kind };
 }
 
 const CANCEL = new Set(['never mind', 'nevermind', 'cancel', 'nothing', 'forget it', 'no', 'not now']);
@@ -318,8 +336,12 @@ const RB_TARGETS = [
 ].map((s) => new RegExp(s));
 const RB_REQUEST_RE = new RegExp(RB_OPEN + RB_REQUEST);
 
-// null, or { only: null | 'thought' | 'commitment' }.
+// null, or { only: null | 'thought' | 'commitment' }. One slip in a command
+// word still counts ("What did I ask you to remeber?").
 function parseReadBack(text) {
+  return readBackCore(text) || (() => { const t = FORGIVE.tidy(text); return t.changed ? readBackCore(t.text) : null; })();
+}
+function readBackCore(text) {
   const t = norm(stripAddress(text));
   const asks = RB_REQUEST_RE.test(t) && RB_TARGETS.some((re) => re.test(t));
   if (!asks) return null;
