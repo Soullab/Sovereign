@@ -1,4 +1,4 @@
-/* SOULLAB Living Field v3 and Emergence Home — owner-review source candidates, not admitted. */
+/* SOULLAB Home: Emergence is the default Home (#1875, founder decision 2026-12-11); Living Field v3 remains an owner-review candidate. */
 import { randomBytes } from 'node:crypto';
 import { requireMemberId } from '@/lib/auth/session';
 import { query } from '@/lib/db/postgres';
@@ -13,6 +13,7 @@ import { FieldV3Shell } from './FieldV3Shell';
 import { EmergenceFieldShell } from './EmergenceFieldShell';
 import { continueWorkHref } from './emergenceDoors';
 import { isTesterGatedAstrologyPage, memberIsAstrologyTester } from '@/lib/astrology/testerGate';
+import { writerStudioAdmissionForMember } from '@/lib/writersStudio/admissionServer';
 
 export const dynamic = 'force-dynamic';
 
@@ -76,6 +77,21 @@ async function continueWork(memberId: string) {
   return title && href ? { title, href } : null;
 }
 
+/** True only when Writer's Studio would admit this member; any failed check counts as no. */
+async function studioAdmits(memberId: string): Promise<boolean> {
+  try { return (await writerStudioAdmissionForMember(memberId)).allowed === true; }
+  catch { return false; }
+}
+
+/**
+ * Which Home a signed-in member meets at /home. Emergence is the default (founder decision
+ * 2026-12-11, #1875). SOULLAB_HOME_DEFAULT=classic is the switch-back: the classic House
+ * returns as the default without a code change. Any other value keeps Emergence.
+ */
+function defaultHomeField(): 'emergence' | 'classic' {
+  return process.env.SOULLAB_HOME_DEFAULT === 'classic' ? 'classic' : 'emergence';
+}
+
 /** Emergence Home (#1875, accepted 2026-12-05): the same data House already reads, nothing new stored. */
 async function EmergenceHome({ memberId }: { memberId: string }) {
   const fixture = await fieldMember(memberId);
@@ -88,7 +104,9 @@ async function EmergenceHome({ memberId }: { memberId: string }) {
   const { studios } = arrangeMyStudios(chosen, proRooms);
   // Here · Now is the member's own quick places, exactly as House shows them (HouseQuickAccess).
   const here = visibleHouseShortcuts(snapshot.preferences, snapshot.eligibleIds);
-  const work = await continueWork(memberId);
+  // Continue opens Writer's Studio, so it is offered only to a member the Studio admits (the same
+  // decision proxy.ts makes). Otherwise the door would end on the invitation page. Fails closed.
+  const work = await studioAdmits(memberId) ? await continueWork(memberId) : null;
   // The sky line links to astrology only when proxy.ts would admit this member there (fails closed).
   const skyOpens = !isTesterGatedAstrologyPage('/astrology') || await memberIsAstrologyTester(memberId);
   const nonce = randomBytes(16).toString('hex');
@@ -107,9 +125,14 @@ export default async function HomePage({ searchParams }: HomeProps) {
   const memberId = await authenticatedMemberId();
   if (!memberId) return <HomeThreshold />;
   const p = (await searchParams) || {};
-  // Emergence is an owner-review candidate, not admitted: it renders only on an explicit ?field=emergence.
-  if (p.field === 'emergence') return <EmergenceHome memberId={memberId} />;
-  if (p.field !== 'v3') return <HouseExperience current="home" />;
+  // Living Field v3 stays an owner-review candidate: it renders only on an explicit ?field=v3.
+  if (p.field !== 'v3') {
+    // Emergence is the Home (#1875). ?field=classic, or the switch-back, shows the classic House;
+    // ?field=emergence always shows Emergence. The House itself also remains at /house.
+    const field = p.field === 'emergence' || p.field === 'classic' ? p.field : defaultHomeField();
+    if (field === 'emergence') return <EmergenceHome memberId={memberId} />;
+    return <HouseExperience current="home" />;
+  }
   const fixture = await fieldMember(memberId);
   if (!fixture) return <HomeThreshold />;
   const nonce = randomBytes(16).toString('hex');
