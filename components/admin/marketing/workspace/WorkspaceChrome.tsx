@@ -162,10 +162,12 @@ type ChromeProps = {
   preference: LookPreference;
   onPreference: (p: LookPreference) => void;
   onRefresh: () => void;
+  /** Team Library appears only for roles that can open it (founder ruling 2026-12-11, "Yes, hide it"). */
+  showLibrary?: boolean;
 };
 
 /** Desktop rail: the five areas, the existing utility links, and the light control. */
-export function WorkspaceRail({ area, onArea, light, preference, onPreference, onRefresh }: ChromeProps) {
+export function WorkspaceRail({ area, onArea, light, preference, onPreference, onRefresh, showLibrary = false }: ChromeProps) {
   return (
     <aside className="dtw-rail sticky top-0 hidden h-screen w-[248px] flex-none flex-col border-r px-4 pb-5 pt-7 lg:flex">
       <div className="px-2"><Mark /></div>
@@ -189,7 +191,7 @@ export function WorkspaceRail({ area, onArea, light, preference, onPreference, o
       <div className="mt-auto flex flex-col gap-0.5">
         <div className="dtw-label px-3.5 pb-1">Also here</div>
         <Link href="/admin/creative-field" className="dtw-quiet-link"><Palette aria-hidden className="h-4 w-4" strokeWidth={1.5} />Creative Field</Link>
-        <Link href="/admin/team-library" className="dtw-quiet-link"><BookOpen aria-hidden className="h-4 w-4" strokeWidth={1.5} />Team Library</Link>
+        {showLibrary && <Link href="/admin/team-library" className="dtw-quiet-link"><BookOpen aria-hidden className="h-4 w-4" strokeWidth={1.5} />Team Library</Link>}
         <Link href="/admin/income-model" className="dtw-quiet-link"><Calculator aria-hidden className="h-4 w-4" strokeWidth={1.5} />Income Model</Link>
         <button type="button" onClick={onRefresh} className="dtw-quiet-link"><RefreshCw aria-hidden className="h-4 w-4" strokeWidth={1.5} />Refresh</button>
         <Link href="/admin" className="dtw-quiet-link"><ArrowLeft aria-hidden className="h-4 w-4" strokeWidth={1.5} />Back to admin</Link>
@@ -258,10 +260,11 @@ const WORKSPACE_HREF = '/admin/marketing-roadmap';
 type LinkedChromeProps = Pick<ChromeProps, 'light' | 'preference' | 'onPreference'> & {
   current: LinkedPageId;
   onRefresh?: () => void;
+  showLibrary?: boolean;
 };
 
 /** Desktop rail for a linked page: the way back to the workspace, its areas, and the same light. */
-export function LinkedRail({ current, light, preference, onPreference, onRefresh }: LinkedChromeProps) {
+export function LinkedRail({ current, light, preference, onPreference, onRefresh, showLibrary = false }: LinkedChromeProps) {
   return (
     <aside className="dtw-rail sticky top-0 hidden h-screen w-[248px] flex-none flex-col border-r px-4 pb-5 pt-7 lg:flex">
       <div className="px-2"><Mark /></div>
@@ -279,7 +282,7 @@ export function LinkedRail({ current, light, preference, onPreference, onRefresh
       </nav>
       <div className="mt-auto flex flex-col gap-0.5">
         <div className="dtw-label px-3.5 pb-1">Also here</div>
-        {LINKED.map(({ id, label, Icon }) => (
+        {LINKED.filter(({ id }) => id !== 'team-library' || showLibrary || current === id).map(({ id, label, Icon }) => (
           <Link
             key={id}
             href={`/admin/${id}`}

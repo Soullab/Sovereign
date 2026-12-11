@@ -280,7 +280,7 @@ export default function IncomeModelAdminPage() {
   };
 
   return (
-    <LinkedPageFrame current="income-model" kicker="Planning aid · not a forecast or a price decision" title="Income Model" onRefresh={refresh}>
+    <LinkedPageFrame current="income-model" role={payload?.role} kicker="Planning aid · not a forecast or a price decision" title="Income Model" onRefresh={refresh}>
       <div className="space-y-10">
         {phase === 'loading' && !payload && <LinkedPageLoading text="Opening the model" />}
         {phase === 'error' && <p className="rounded-xl border border-rose-400/30 bg-rose-400/10 p-4 text-sm text-rose-200">{error}</p>}

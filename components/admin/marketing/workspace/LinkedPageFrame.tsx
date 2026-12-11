@@ -8,6 +8,7 @@
  * this frame adds no request of its own.
  */
 
+import { canReadTeamLibrary } from '@/lib/teamLibrary/readers';
 import type { ReactNode } from 'react';
 import { Inter, Newsreader } from 'next/font/google';
 import { useWorkspaceLight } from '@/components/admin/marketing/workspace/useWorkspaceLight';
@@ -23,9 +24,12 @@ export function LinkedPageFrame({
   title,
   line,
   onRefresh,
+  role,
   children,
 }: {
   current: LinkedPageId;
+  /** The viewer's admin role, when the page knows it. Unknown roles see no Team Library link. */
+  role?: string | null;
   kicker: string;
   title: string;
   line?: string;
@@ -42,7 +46,7 @@ export function LinkedPageFrame({
       data-ready={ready ? 'true' : 'false'}
     >
       <div className="flex">
-        <LinkedRail current={current} light={light} preference={preference} onPreference={setPreference} onRefresh={onRefresh} />
+        <LinkedRail current={current} light={light} preference={preference} onPreference={setPreference} onRefresh={onRefresh} showLibrary={canReadTeamLibrary(role)} />
 
         <div className="min-w-0 flex-1">
           <LinkedPhoneBar light={light} preference={preference} onPreference={setPreference} onRefresh={onRefresh} />

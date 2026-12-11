@@ -30,6 +30,7 @@ import WritersGrowthPanel from '@/components/admin/marketing/WritersGrowthPanel'
 import TeamRolesPanel from '@/components/admin/marketing/TeamRolesPanel';
 import DraftsPanel from '@/components/admin/marketing/DraftsPanel';
 import OrientationPanel from '@/components/admin/marketing/OrientationPanel';
+import { canReadTeamLibrary } from '@/lib/teamLibrary/readers';
 import PlanWeekColumn from '@/components/admin/marketing/workspace/PlanWeekColumn';
 import StrategyCorrections from '@/components/admin/marketing/workspace/StrategyCorrections';
 import { applyStrategyEdits } from '@/lib/marketing/strategyEditsMerge';
@@ -494,6 +495,7 @@ export default function MarketingRoadmapAdminPage() {
           preference={preference}
           onPreference={setPreference}
           onRefresh={() => void load()}
+          showLibrary={canReadTeamLibrary(payload?.role)}
         />
 
         <div className="min-w-0 flex-1">
@@ -620,10 +622,12 @@ export default function MarketingRoadmapAdminPage() {
                         <p className="dtw-serif mt-2 text-[21px] leading-snug">The tools in one place, with what each licence allows.</p>
                         <p className="dtw-soft mt-2 text-[14px]">Still images, video, video with sound, and assembly.</p>
                       </Link>
-                      <Link href="/admin/team-library" className="dtw-surface dtw-study block p-6">
-                        <div className="flex items-baseline justify-between"><span className="dtw-label">Team Library</span><ArrowUpRight aria-hidden className="dtw-accent h-4 w-4" /></div>
-                        <p className="dtw-serif mt-2 text-[21px] leading-snug">The documents the team works from.</p>
-                      </Link>
+                      {canReadTeamLibrary(payload?.role) && (
+                        <Link href="/admin/team-library" className="dtw-surface dtw-study block p-6">
+                          <div className="flex items-baseline justify-between"><span className="dtw-label">Team Library</span><ArrowUpRight aria-hidden className="dtw-accent h-4 w-4" /></div>
+                          <p className="dtw-serif mt-2 text-[21px] leading-snug">The documents the team works from.</p>
+                        </Link>
+                      )}
                     </div>
                   </div>
                 </AreaPanel>

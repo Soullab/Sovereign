@@ -126,7 +126,7 @@ export default function CreativeFieldAdminPage() {
   }, [load]);
 
   return (
-    <LinkedPageFrame current="creative-field" kicker="Internal team · stage 1 · read-only" title="Creative Field" onRefresh={() => void load()}>
+    <LinkedPageFrame current="creative-field" role={payload?.role} kicker="Internal team · stage 1 · read-only" title="Creative Field" onRefresh={() => void load()}>
       <div className="space-y-10">
         {phase === 'loading' && !payload && <LinkedPageLoading text="Opening the Creative Field" />}
         {phase === 'error' && <p className="rounded-xl border border-rose-400/30 bg-rose-400/10 p-4 text-sm text-rose-200">{error}</p>}
