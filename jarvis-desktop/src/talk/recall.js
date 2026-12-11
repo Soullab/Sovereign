@@ -13,8 +13,8 @@
 // The rules held here, each pinned by test/recall.test.mjs:
 //   - Chosen on this Mac, by the words Kelly just said; nothing is sent to
 //     choose them. Unrelated kept items are never included.
-//   - At most MAX_ITEMS in all (3 commitments, 3 thoughts, 2 places), each cut
-//     to MAX_CHARS, most related first. A broad "what am I juggling" turn shows
+//   - At most MAX_ITEMS in all (3 commitments, 3 thoughts, 2 places), each
+//     field cut to MAX_CHARS, most related first. A broad "what am I juggling" turn shows
 //     open commitments (up to 5, soonest due first) and the current place.
 //     A long paste needs twice the overlap and is never treated as broad.
 //   - Closed commitments are never included.

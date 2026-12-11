@@ -9,7 +9,7 @@
 //
 // What crosses to Anthropic on each turn: the founder's words (up to 150,000
 // characters, whatever Kelly types or pastes), recent turns of this
-// conversation (whole exchanges, up to 200,000 characters, including turns
+// conversation (the last 12 whole exchanges, within 200,000 characters, including turns
 // restored from the copy saved on this Mac; so a long paste is sent again on
 // later turns until it leaves that window), a bounded summary of project
 // standing (programme names, work-unit states, open asks, the top of the

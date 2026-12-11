@@ -176,13 +176,15 @@ function createTalkController(deps) {
   }
 
   function persist() {
-    if (!store) return;
+    if (!store) return true;
     try {
       if (store.save({ turns, history, briefs: [...briefs.entries()] }) === false) throw new Error('not saved');
+      return true;
     } catch {
       // Keep talking, but say so: the conversation may not survive closing.
       note = 'This conversation could not be saved on this Mac, so it may be lost when JARVIS closes.';
       publish();
+      return false;
     }
   }
 
@@ -480,41 +482,59 @@ function createTalkController(deps) {
   // Claude later. What was already sent cannot be called back, and is said so.
   const REMOVED = "(removed at Kelly's request)";
   const ALREADY_SENT = "Anything already sent to Claude in earlier messages can't be called back.";
+  // Needles are Kelly's own kept words (never a short title, which could match
+  // unrelated turns). Matching ignores case and spacing, and also looks inside
+  // JSON-escaped text. Returns what was done, so George says only what is true.
   function purgeConversation(needles) {
-    const list = needles.map((n) => String(n || '').replace(/[.!?…]+$/, '').trim()).filter((n) => n.length >= 8);
-    if (!list.length) return;
-    const has = (s) => list.some((n) => String(s || '').includes(n));
+    const norm = (s) => String(s || '').toLowerCase().replace(/\\n|\\t|\\"/g, ' ').replace(/["“”‘’'\s]+/g, ' ').trim();
+    const list = needles.map((n) => norm(String(n || '').replace(/[.!?…]+$/, ''))).filter((n) => n.length >= 12);
+    const out = { saved: true, library: false, recorded: false };
+    if (!list.length) return out;
+    const has = (s) => { const t = norm(s); return list.some((n) => t.includes(n)); };
     history = history.map((h) => {
       if (!has(h.content)) return h;
       return h.role === 'user' ? { ...h, content: `Kelly says: ${REMOVED}` } : { ...h, content: JSON.stringify({ answer: REMOVED, options: [], brief: null, decision: null }) };
     });
+    for (const [id, b] of [...briefs]) if (has(JSON.stringify(b))) { briefs.delete(id); out.library = out.library || !!briefLibrary; }
     turns = turns.map((t) => {
       if (t.who === 'kelly') return has(t.text) ? { ...t, text: REMOVED } : t;
-      if (has(t.text) || has(JSON.stringify(t.reply || ''))) return { ...t, text: t.text ? REMOVED : t.text, reply: t.reply ? { ...t.reply, answer: REMOVED, options: [], decision: null } : t.reply };
-      return t;
+      const hit = has(t.text) || has(JSON.stringify(t.reply || '')) || has(t.decision_words);
+      if (!hit) return t;
+      if (t.recorded) out.recorded = true;
+      return { ...t, text: t.text ? REMOVED : t.text, decision_words: '', decision_id: t.recorded ? t.decision_id : null,
+        reply: t.reply ? { ...t.reply, answer: REMOVED, options: [], decision: null, brief: null } : t.reply };
     });
-    persist();
+    out.saved = persist();
+    return out;
+  }
+  // What George says after a deletion or withdrawal: only what is true.
+  function afterPurge(head, r) {
+    const parts = [head];
+    parts.push(r.saved ? "I've removed it from this conversation." : "I couldn't save this conversation just now, so its saved copy may still hold it.");
+    if (r.library) parts.push('A brief that used these words stays in your Library.');
+    if (r.recorded) parts.push('A decision you recorded is not changed.');
+    parts.push(ALREADY_SENT);
+    return parts.join(' ');
   }
   function deleteReply(text, presenting) {
     if (pendingDelete) {
       const p = pendingDelete;
       pendingDelete = null;
+      if (presenting) return COMMIT.parseConfirmDelete(text) ? PRESENTING_WITHHELD : null;   // never confirmed in front of the room
       if (COMMIT.parseConfirmDelete(text)) {
         if (p.place) {
           const now = readPlaces();
           if (now.status !== 'ok' || !now.doc.foreground) return PLACE.PLACE_FAILED;
           // Bound to the place George named: if it has changed since, nothing is deleted.
           const fg = now.doc.foreground;
-          if (fg.since !== p.since || fg.question !== p.question) return "That place has changed since I asked, so I haven't deleted anything.";
+          if (fg.since !== p.since || fg.question !== p.question || fg.next_intended !== p.next_intended) return "That place has changed since I asked, so I haven't deleted anything.";
           try { places.write({ ...now.doc, foreground: now.doc.paused[0] || null, paused: now.doc.paused.slice(1) }); } catch { return PLACE.PLACE_FAILED; }
-          purgeConversation([p.question, p.next_intended]);
-          return `Deleted that held place from this Mac, and removed it from this conversation. ${ALREADY_SENT}`;
+          return afterPurge('Deleted that held place from this Mac.', purgeConversation([p.question, p.next_intended]));
         }
         try { kept.remove(p.file); } catch { return COMMIT.CHANGE_FAILED; }
         if (lastKept === p.file) lastKept = null;
         commitCtx = null;
-        purgeConversation([p.words, p.title]);
-        return `Deleted. It is no longer kept on this Mac, and I've removed it from this conversation. ${ALREADY_SENT}`;
+        return afterPurge('Deleted. It is no longer kept on this Mac.', purgeConversation([p.words]));
       }
       if (KEPT.isCancel(text) || /^(?:no|nope|dont|don't|do not)\b/i.test(KEPT.stripAddress(text).trim())) return 'Okay, nothing deleted.';
     }
@@ -525,8 +545,8 @@ function createTalkController(deps) {
       lastKept = null; commitCtx = null;
       let gone;
       try { gone = kept.remove(file); } catch { return COMMIT.CHANGE_FAILED; }
-      purgeConversation([gone.words, gone.title]);
-      return presenting ? 'Withdrawn.' : `Withdrawn: it is no longer kept, and I've removed it from this conversation. ${ALREADY_SENT}`;
+      const r = purgeConversation([gone.words]);
+      return presenting ? 'Withdrawn.' : afterPurge('Withdrawn: it is no longer kept.', r);
     }
     if (deleteChoices) {
       const files = deleteChoices.files;
