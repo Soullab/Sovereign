@@ -23,6 +23,7 @@ const { forPrompt } = require('./shared-work.js');
 // One rule for what is private, shared with the cockpit's Presentation mode.
 const PRIVACY = require('../cockpit-model.js');
 const KEPT = require('./kept.js');
+const COMMIT = require('./commitments.js');
 const PLACE = require('./place.js');
 const PRESENTING_WITHHELD = "That touches something private, so I'll keep it for when we're not presenting.";
 
@@ -324,7 +325,7 @@ function createTalkController(deps) {
     if (!text) return { ok: false, reason: 'Say or type something first.' };
     // Never cut: too long is refused whole, and says so.
     if (text.length > MAX_TEXT) return { ok: false, too_long: true, reason: tooLong(text.length) };
-    if (SHAPE.isStopUtterance(text)) { pendingCapture = null; pendingNext = false; stop(); return { ok: true, stopped: true }; }
+    if (SHAPE.isStopUtterance(text)) { pendingCapture = null; pendingNext = false; pendingClose = null; commitCtx = null; stop(); return { ok: true, stopped: true }; }
 
     // George must be free to answer BEFORE anything is kept or a place held:
     // words sent while he is still speaking are refused whole, visibly, and
@@ -336,6 +337,7 @@ function createTalkController(deps) {
     try { here = placeReply(text, presenting) || keptReply(text, heard, presenting); } catch { gate.endThinking(); publish(); return { ok: false, reason: 'JARVIS could not do that just now.' }; }
     if (here) return answerHere(text, heard, here, began);
     lastKept = null;   // a correction applies only to the turn just after a capture
+    commitCtx = null; pendingClose = null; lastClosed = null;   // "it" means only what was just said or listed
     const myEpoch = epoch;
     leftView = false; leftKept = false;
     addTurn({ who: 'kelly', text, heard });
@@ -401,8 +403,138 @@ function createTalkController(deps) {
     let saved;
     try { saved = kept.add(item); } catch { lastKept = null; return KEEP_FAILED; }
     lastKept = saved.file;
+    commitCtx = saved.kind === 'commitment' ? [saved.file] : null;
     // While presenting, nothing Kelly kept is repeated to the room.
     return presenting ? 'Kept.' : KEPT.echo(saved);
+  }
+
+  // ---- Commitments: what Kelly owes, is owed, and has still to decide ---------
+  // (Kelly, 2026-12-11: "Approve scope"). Same kept store as R1. "It" means only
+  // the one item just kept or listed alone; otherwise George asks which.
+  let commitCtx = null;      // files just kept or listed, in the order said
+  let pendingClose = null;   // files George just asked Kelly to choose among
+  let lastClosed = null;     // the file just closed, which "undo" reopens
+
+  function listKept() {
+    if (!kept) return null;
+    try { const l = kept.list(); return l.status === 'unreadable' ? null : l.items; } catch { return null; }
+  }
+  function byFile(files, items) { return files.map((f) => items.find((i) => i.file === f)).filter(Boolean); }
+  function closeOne(item, presenting) {
+    try { kept.update(item.file, { status: 'closed', closed_at: clock().toISOString() }); } catch { return COMMIT.CHANGE_FAILED; }
+    lastClosed = item.file; commitCtx = null; pendingClose = null; lastKept = null;
+    return presenting ? 'Closed.' : COMMIT.closed(item);
+  }
+  function reopenOne(item, presenting) {
+    try { kept.update(item.file, { status: 'open', closed_at: null }); } catch { return COMMIT.CHANGE_FAILED; }
+    lastClosed = null; commitCtx = [item.file];
+    return presenting ? 'Reopened.' : COMMIT.reopened(item);
+  }
+  function chooseAmong(candidates, presenting) {
+    if (candidates.length === 1) return closeOne(candidates[0], presenting);
+    pendingClose = candidates.slice(0, COMMIT.SHOWN).map((i) => i.file);
+    commitCtx = null;
+    return presenting ? PRESENTING_WITHHELD : COMMIT.askWhich(candidates.slice(0, COMMIT.SHOWN));
+  }
+
+  function commitReply(text, heard, presenting) {
+    // George asked which one: a number or a name answers it; anything else is itself.
+    if (pendingClose) {
+      const files = pendingClose;
+      pendingClose = null;
+      const n = COMMIT.parsePick(text);
+      const named = n ? null : COMMIT.parseClose(text);
+      const items = listKept();
+      const open = items ? byFile(files, items).filter(COMMIT.isOpen) : [];
+      // A plain name answers too ("the lease one"), if it fits one they were asked about.
+      const byName = !n && !named && !/\?\s*$/.test(text) ? COMMIT.matchByWords(open, text) : [];
+      if (byName.length) return chooseAmong(byName, presenting);
+      if (n || (named && named.close !== 'it')) {
+        if (!items) return COMMIT.KEEP_UNREADABLE;
+        const pickN = n || (named.close === 'pick' ? named.n : null);
+        if (pickN) {
+          const item = open[pickN === -1 ? open.length - 1 : pickN - 1];
+          if (item) return closeOne(item, presenting);
+          return chooseAmong(open, presenting);
+        }
+        const hits = COMMIT.matchByWords(open, named.words);
+        if (hits.length) return chooseAmong(hits, presenting);
+        return chooseAmong(open, presenting);
+      }
+    }
+    if (lastKept) {
+      const side = COMMIT.parseSideCorrection(text);
+      if (side) {
+        const items = listKept();
+        const item = items && items.find((i) => i.file === lastKept);
+        if (!item) return null;
+        const owedBy = side === 'theirs' ? KEPT.proposeSide(item.words).owed_by : null;
+        try {
+          kept.update(item.file, { kind: 'commitment', kind_proposed_by: 'kelly', status: item.status && item.kind === 'commitment' ? item.status : 'open', side, owed_by: owedBy, owed_to: side === 'mine' ? (item.owed_to ?? KEPT.owedTo(item.words)) : null, by_when: item.by_when ?? KEPT.byWhen(item.words), closed_at: item.closed_at ?? null });
+        } catch { return COMMIT.CHANGE_FAILED; }
+        lastKept = null; commitCtx = [item.file];
+        return side === 'theirs' ? "Changed: you're waiting on that from someone else." : side === 'decision' ? 'Changed: that is now a decision still to make.' : "Changed: that's yours to do.";
+      }
+    }
+    const undo = COMMIT.parseUndo(text);
+    if (undo) {
+      const items = listKept();
+      if (undo.undo) {
+        if (!lastClosed) return null;
+        if (!items) return COMMIT.KEEP_UNREADABLE;
+        const item = items.find((i) => i.file === lastClosed);
+        return item ? reopenOne(item, presenting) : COMMIT.CHANGE_FAILED;
+      }
+      if (!items) return null;
+      const hits = COMMIT.matchByWords(items.filter((i) => i.kind === 'commitment' && i.status === 'closed'), undo.reopen);
+      if (hits.length === 1) return reopenOne(hits[0], presenting);
+      if (hits.length > 1) return presenting ? PRESENTING_WITHHELD : `More than one closed item matches that. ${hits.slice(0, 3).map((i, k) => `${k + 1}, ${i.title.replace(/[.!?]+$/, '')}.`).join(' ')} Say "reopen" with more of its words.`;
+      return null;
+    }
+    const close = COMMIT.parseClose(text);
+    if (close) {
+      // A bare "that's done" with nothing just kept or listed is ordinary talk.
+      if (close.close === 'it' && !close.explicit && !commitCtx) return null;
+      const items = listKept();
+      if (!items) return kept ? COMMIT.KEEP_UNREADABLE : null;
+      const open = COMMIT.selectFor('open', items);
+      if (close.close === 'named') {
+        const hits = COMMIT.matchByWords(open, close.words);
+        if (!hits.length) return null;   // "close the door" is conversation
+        return chooseAmong(hits, presenting);
+      }
+      const shown = commitCtx ? byFile(commitCtx, items).filter(COMMIT.isOpen) : [];
+      if (close.close === 'pick') {
+        const from = shown.length ? shown : open;
+        const item = from[close.n === -1 ? from.length - 1 : close.n - 1];
+        if (item) return closeOne(item, presenting);
+        return open.length ? chooseAmong(open, presenting) : COMMIT.EMPTY.open;
+      }
+      if (shown.length === 1) return closeOne(shown[0], presenting);
+      if (!open.length) return COMMIT.EMPTY.open;
+      return chooseAmong(shown.length ? shown : open, presenting);
+    }
+    const ask = COMMIT.parseAsk(text);
+    if (ask) {
+      lastKept = null;
+      if (presenting) return PRESENTING_WITHHELD;
+      const items = listKept();
+      if (!items) return KEPT.readBack({ status: 'unreadable' });
+      const chosen = COMMIT.selectFor(ask.list, items, clock());
+      commitCtx = ask.list === 'closed' ? null : chosen.slice(0, COMMIT.SHOWN).map((i) => i.file);
+      return COMMIT.listReply(ask.list, chosen);
+    }
+    const commit = COMMIT.parseCommit(text);
+    if (commit) {
+      pendingCapture = null;
+      const item = KEPT.buildItem({ words: commit.words, heard, now: clock(), kind: 'commitment', by: null, side: commit.side });
+      if (!kept || !item) { lastKept = null; return KEEP_FAILED; }
+      let saved;
+      try { saved = kept.add(item); } catch { lastKept = null; return KEEP_FAILED; }
+      lastKept = saved.file; commitCtx = [saved.file];
+      return presenting ? 'Kept.' : COMMIT.keptReply(saved);
+    }
+    return null;
   }
 
   // The answer, when Kelly's words are about keeping something; otherwise null
@@ -414,6 +546,8 @@ function createTalkController(deps) {
       if (KEPT.isCancel(text)) return 'Okay, nothing kept.';
       return keepWords(text, p.kind, heard, presenting);
     }
+    const said = commitReply(text, heard, presenting);
+    if (said) return said;
     if (lastKept) {
       const kind = KEPT.parseCorrection(text);
       if (kind) {
@@ -698,6 +832,7 @@ function createTalkController(deps) {
     briefSeq = 0;
     pendingCapture = null;
     pendingNext = false;
+    pendingClose = null; commitCtx = null; lastClosed = null;
     lastKept = null;   // what was kept stays kept: Start over never reaches it (nor the held place)
     if (store) { try { store.clear(); } catch { /* nothing to clear */ } }
     return publish();

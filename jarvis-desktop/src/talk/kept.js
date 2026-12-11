@@ -10,9 +10,14 @@
 //   - Kelly's words are kept whole and unchanged: the file body IS his words.
 //   - One capture, two kinds: "thought" or "commitment". JARVIS proposes the
 //     kind (kind_proposed_by: jarvis); Kelly can correct it in one sentence.
-//   - A commitment is HELD UNTOUCHED: status is always "held". owed_to and
-//     by_when are set only from his own words, as written, never inferred; an
-//     item whose owed_to or by_when is not in his words does not validate.
+//   - A commitment is open or closed (Commitments stage, Kelly 2026-12-11:
+//     "Approve scope"). R1's "held" still reads, and means open; no file is
+//     rewritten to change it. side says whose it is: "mine" (Kelly owes it),
+//     "theirs" (owed_by owes it to Kelly) or "decision" (waiting on a decision
+//     still to be made; making one never writes decisions.md). owed_to,
+//     owed_by and by_when are set only from his own words, as written, never
+//     inferred; an item whose names or dates are not in his words does not
+//     validate. Closing never deletes: the file stays, with closed_at.
 //   - A thought carries the research fields of the design (DESIGN_AND_ROADMAP
 //     §2.1). library_category "canon" can only be set by Kelly (invariant 3).
 //   - Nothing here sets a reminder, writes now.md or decisions.md, opens
@@ -22,6 +27,8 @@ const FORGIVE = require('./forgive.js');
 
 const SCHEMA = 'jarvis-kept.v1';
 const KINDS = Object.freeze(['thought', 'commitment']);
+const SIDES = Object.freeze(['mine', 'theirs', 'decision']);
+const STATUSES = Object.freeze(['held', 'open', 'closed']);
 const BY = Object.freeze(['jarvis', 'kelly']);
 const HORIZONS = Object.freeze(['past', 'present', 'next', 'future']);
 const CATEGORIES = Object.freeze(['canon', 'research', 'teachings', 'inquiry']);
@@ -81,6 +88,25 @@ function owedTo(words) {
   return name && String(words).includes(name) ? name : null;
 }
 
+// Whose commitment the words describe. Only Kelly's words name owed_by.
+const NAME = "([A-Z][a-z]+(?:\\s[A-Z][a-z]+)?)";
+const THEIRS_RES = [
+  new RegExp(`^${NAME}\\s+(?:said|says|told me|promised)\\s+(?:(?:she|he|they|that she|that he|that they|it)\\s*(?:'d|’d|would|will|'ll|’ll)|to)\\b`),
+  new RegExp(`^${NAME}\\s+(?:owes|still owes)\\s+me\\b`),
+  new RegExp(`\\b(?:[Ii]['’]?m|[Ii]\\s+am|[Ww]e['’]?re|[Ww]e\\s+are|[Ss]till)\\s+waiting\\s+(?:on|for)\\s+${NAME}\\s+to\\b`),
+  new RegExp(`\\b(?:[Ii]['’]?m|[Ii]\\s+am|[Ww]e['’]?re|[Ww]e\\s+are|[Ss]till)\\s+waiting\\s+(?:on|for)\\s+[\\s\\S]+?\\s+from\\s+${NAME}\\b`),
+];
+const DECISION_RE = /^(?:i\s+(?:still\s+)?(?:need|have|ought)\s+to|i\s+(?:must|should)|i'?ve\s+got\s+to|we\s+(?:still\s+)?(?:need|have)\s+to)\s+(?:decide|make\s+(?:a|the)\s+(?:decision|call))\b/i;
+function proposeSide(words) {
+  const w = String(words || '').trim().replace(/^(?:that|to)\s+/i, '');
+  for (const re of THEIRS_RES) {
+    const m = re.exec(w);
+    if (m && !NOT_A_NAME.has(m[1].split(' ')[0])) return { side: 'theirs', owed_by: m[1] };
+  }
+  if (DECISION_RE.test(w)) return { side: 'decision', owed_by: null };
+  return { side: 'mine', owed_by: null };
+}
+
 function proposeHorizon(words) {
   const w = String(words || '').toLowerCase();
   if (/\b(?:used to|back when|last (?:year|month|week)|years ago|in the past)\b/.test(w)) return 'past';
@@ -90,7 +116,7 @@ function proposeHorizon(words) {
 
 // ------------------------------------------------------------ items
 // Builds a new item from Kelly's words. kind is his if he named it.
-function buildItem({ words, heard = false, now = new Date(), kind = null, by = null }) {
+function buildItem({ words, heard = false, now = new Date(), kind = null, by = null, side = null, owedBy = null }) {
   const text = String(words || '').trim();
   const k = KINDS.includes(kind) ? kind : proposeKind(text);
   const base = {
@@ -102,13 +128,21 @@ function buildItem({ words, heard = false, now = new Date(), kind = null, by = n
     title: titleOf(text),
     words: text,
   };
-  return validate(withKindFields(base, k));
+  const shaped = withKindFields(base, k);
+  if (k === 'commitment') {
+    const seen = proposeSide(text);
+    shaped.side = SIDES.includes(side) ? side : seen.side;
+    shaped.owed_by = shaped.side === 'theirs' ? (owedBy || seen.owed_by) : null;
+    if (shaped.side !== 'mine') shaped.owed_to = null;
+  }
+  return validate(shaped);
 }
 
 function withKindFields(item, kind) {
   const words = item.words;
   if (kind === 'commitment') {
-    return { ...pick(item, ['schema', 'kind_proposed_by', 'captured', 'heard', 'title', 'words']), kind, status: 'held', owed_to: owedTo(words), by_when: byWhen(words) };
+    const seen = proposeSide(words);
+    return { ...pick(item, ['schema', 'kind_proposed_by', 'captured', 'heard', 'title', 'words']), kind, status: 'open', side: seen.side, owed_to: seen.side === 'mine' ? owedTo(words) : null, owed_by: seen.owed_by, by_when: byWhen(words), closed_at: null };
   }
   return {
     ...pick(item, ['schema', 'kind_proposed_by', 'captured', 'heard', 'title', 'words']),
@@ -160,11 +194,15 @@ function validate(raw) {
     words: raw.words,
   };
   if (raw.kind === 'commitment') {
-    // Held untouched: there is no other status in R1.
-    if (raw.status !== 'held') return null;
+    if (!STATUSES.includes(raw.status)) return null;
+    const side = raw.side === undefined || raw.side === null ? 'mine' : raw.side;   // R1 items are Kelly's own
+    if (!SIDES.includes(side)) return null;
     const said = (v) => v === null || v === undefined || (typeof v === 'string' && v.trim() !== '' && raw.words.includes(v));
-    if (!said(raw.owed_to) || !said(raw.by_when)) return null;
-    return { ...common, status: 'held', owed_to: raw.owed_to ?? null, by_when: raw.by_when ?? null };
+    if (!said(raw.owed_to) || !said(raw.by_when) || !said(raw.owed_by)) return null;
+    if (side !== 'theirs' && raw.owed_by) return null;
+    const closed = raw.status === 'closed';
+    if (closed !== isIso(raw.closed_at)) return null;   // closed exactly when it says when
+    return { ...common, status: raw.status, side, owed_to: raw.owed_to ?? null, owed_by: raw.owed_by ?? null, by_when: raw.by_when ?? null, closed_at: closed ? raw.closed_at : null };
   }
   const proposedBy = oneOf(raw.proposed_by, BY, null);
   if (!proposedBy) return null;
@@ -202,7 +240,7 @@ function validate(raw) {
 // ------------------------------------------------------------ the file
 // Front matter of one JSON value per line (valid YAML), then Kelly's words
 // whole. The words are the record; everything above them describes them.
-const FIELD_ORDER = ['schema', 'kind', 'kind_proposed_by', 'captured', 'heard', 'title', 'status', 'owed_to', 'by_when',
+const FIELD_ORDER = ['schema', 'kind', 'kind_proposed_by', 'captured', 'heard', 'title', 'status', 'side', 'owed_to', 'owed_by', 'by_when', 'closed_at',
   'captured_during', 'why_it_caught_me', 'source', 'source_status', 'evidence_class', 'horizon', 'domains',
   'library_category', 'disposition', 'attention', 'connects_to', 'resurface_when', 'proposed_by'];
 
@@ -367,7 +405,8 @@ function readBack(listing, only = null) {
   if (!listing || listing.status === 'unreadable') {
     return "I can't read what you've asked me to keep on this Mac right now, so I can't tell you what's there. Nothing in it has been changed.";
   }
-  const all = listing.items || [];
+  // A closed commitment is done: it stays in its file but leaves the read-back.
+  const all = (listing.items || []).filter((i) => i.status !== 'closed');
   const items = only ? all.filter((i) => i.kind === only) : all;
   const unread = (listing.unreadable || []).length;
   const unreadNote = unread ? ` ${plural(unread, 'kept file', 'kept files')} couldn't be read; ${unread === 1 ? 'it is' : 'they are'} untouched in the kept folder.` : '';
@@ -394,8 +433,8 @@ function readBack(listing, only = null) {
 }
 
 module.exports = {
-  SCHEMA, KINDS, HORIZONS, CATEGORIES, DISPOSITIONS, READBACK_SHOWN,
-  titleOf, proposeKind, byWhen, owedTo, proposeHorizon,
+  SCHEMA, KINDS, SIDES, HORIZONS, CATEGORIES, DISPOSITIONS, READBACK_SHOWN,
+  titleOf, proposeKind, proposeSide, byWhen, owedTo, proposeHorizon,
   buildItem, rekind, validate, serialize, parse, fileName,
   parseCapture, parseCorrection, parseReadBack, isCancel, stripAddress,
   echo, readBack,

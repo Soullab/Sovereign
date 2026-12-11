@@ -132,7 +132,7 @@ test('kind is proposed; owed_to and by_when come only from his own words, as wri
   const c = KEPT.buildItem({ words: 'Call Morgan back by Friday about the grant', now: NOW });
   assert.equal(c.kind, 'commitment');
   assert.equal(c.kind_proposed_by, 'jarvis');
-  assert.equal(c.status, 'held');
+  assert.equal(c.status, 'open');   // Commitments stage: new commitments are open (R1's "held" still reads as open)
   assert.equal(c.owed_to, 'Morgan');
   assert.equal(c.by_when, 'by Friday');
   const t = KEPT.buildItem({ words: 'What if MAIA met the unfamiliar the way a cell meets a signal', now: NOW });
@@ -355,7 +355,7 @@ test('invariant 1: keeping and reading back never write now.md, decisions.md or 
   } finally { fs.rmSync(base, { recursive: true, force: true }); }
 });
 
-test('invariant 2: nothing kept opens, dispatches or schedules anything; commitments stay held', async () => {
+test('invariant 2: nothing kept opens, dispatches or schedules anything; commitments stay open until Kelly closes them', async () => {
   const base = tmp();
   try {
     const { c, calls, dir } = controller({ base });
@@ -367,7 +367,7 @@ test('invariant 2: nothing kept opens, dispatches or schedules anything; commitm
     for (const f of files(dir)) {
       const item = KEPT.parse(fs.readFileSync(path.join(dir, f), 'utf8'));
       assert.equal(item.kind, 'commitment');
-      assert.equal(item.status, 'held');
+      assert.equal(item.status, 'open');
     }
     assert.equal(KEPT.validate({ ...KEPT.buildItem({ words: 'I need to call', now: NOW }), status: 'reminded' }), null);
     assert.deepEqual(IPC.VERBS, ['state', 'availability', 'listen-begin', 'listen-end', 'listen-cancel', 'ask', 'stop', 'open-brief', 'forget', 'conversation', 'work', 'library', 'resolve-item', 'record-decision']);
