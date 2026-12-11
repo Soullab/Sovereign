@@ -169,7 +169,7 @@ test('withdrawal: "forget that" right after keeping removes it completely', asyn
   const { c, dir } = controller(tmp());
   await say(c, 'Remember that the clinic code is 4471');
   assert.equal(files(dir).length, 1);
-  assert.match(await say(c, 'Forget that'), /^Withdrawn: it is no longer kept\. I've removed it from this conversation\. Anything already sent to Claude in earlier messages can't be called back\./);
+  assert.match(await say(c, 'Forget that'), /^Withdrawn: it is no longer kept\. I've removed those exact words from this conversation\. .*Anything already sent to Claude in earlier messages can't be called back\./);
   assert.equal(files(dir).length, 0);
   assert.equal(await say(c, 'Forget that'), MODEL, 'with nothing just kept, it is conversation');
 });
@@ -183,7 +183,7 @@ test('deliberate deletion asks first, names the item, and is distinct from closi
   assert.equal(await say(c, 'no'), 'Okay, nothing deleted.');
   assert.equal(files(dir).length, 2);
   await say(c, 'Delete the garden thought');
-  assert.match(await say(c, 'yes, delete it'), /^Deleted\. It is no longer kept on this Mac\. I've removed it from this conversation\. Anything already sent to Claude/);
+  assert.match(await say(c, 'yes, delete it'), /^Deleted\. It is no longer kept on this Mac\. I've removed those exact words from this conversation\. .*Anything already sent to Claude/);
   assert.equal(files(dir).length, 1);
   // Closing keeps the file; deleting removes it.
   await say(c, 'close the budget one');
@@ -211,7 +211,7 @@ test('a held place can be deleted on purpose, after confirmation', async () => {
   await say(c, 'Hold my place');
   await say(c, 'skip');
   assert.match(await say(c, 'Delete my place'), /^Delete the place you held on "Should we price per seat" from this Mac\?/);
-  assert.match(await say(c, 'yes, delete it'), /^Deleted that held place from this Mac\. I've removed it from this conversation\./);
+  assert.match(await say(c, 'yes, delete it'), /^Deleted that held place from this Mac\. I've removed those exact words from this conversation\./);
   assert.equal(JSON.parse(fs.readFileSync(placeFile, 'utf8')).foreground, null);
 });
 
@@ -396,7 +396,7 @@ test('recheck 2: deleting a kept thing also removes its words from a held place,
   await say(c, 'Hold my place');
   await say(c, 'skip');
   await say(c, 'delete the lantern grove one');
-  assert.match(await say(c, 'yes, delete it'), /I also removed those words from a place you held\./);
+  assert.match(await say(c, 'yes, delete it'), /I also removed them from a place you held\./);
   assert.doesNotMatch(fs.readFileSync(placeFile, 'utf8'), /forty-two hundred/);
   await say(c, 'What about the Lantern Grove retreat?');
   assert.doesNotMatch(JSON.stringify(calls.args[calls.args.length - 1]), /forty-two hundred/);
@@ -448,4 +448,13 @@ test('recheck 2: deleting the current place says which place is now current', as
   await say(c, 'skip');
   await say(c, 'Delete my place');
   assert.match(await say(c, 'yes, delete it'), /Your current place is now "Should we price per seat"\./);
+});
+
+test('recheck 3: George says plainly that reworded mentions are not removed', async () => {
+  const { c } = controller(tmp());
+  await say(c, 'Remember that the Lantern Grove retreat budget is forty-two hundred dollars');
+  await say(c, 'Is the Lantern Grove retreat budget of forty-two hundred dollars enough?');
+  await say(c, 'delete the lantern grove one');
+  assert.match(await say(c, 'yes, delete it'), /Anything said about it in other words is still there; click New chat to clear the whole conversation\./);
+  assert.match(JSON.stringify(c.conversation()), /budget of forty-two hundred dollars enough/, 'reworded: honestly left, not claimed removed');
 });

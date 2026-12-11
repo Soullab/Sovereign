@@ -545,9 +545,11 @@ function createTalkController(deps) {
   // What George says after a deletion or withdrawal: only what is true.
   function afterPurge(head, r) {
     const parts = [head];
-    if (!r.matched) parts.push('Nothing else in this conversation mentioned it.');
-    else parts.push(r.saved ? "I've removed it from this conversation." : "I removed it from this conversation on screen, but couldn't save that, so the saved copy may still hold it.");
-    if (r.places === 'done') parts.push('I also removed those words from a place you held.');
+    if (!r.matched) parts.push('Nothing else in this conversation used those exact words.');
+    else parts.push(r.saved ? "I've removed those exact words from this conversation." : "I removed those exact words from this conversation on screen, but couldn't save that, so the saved copy may still hold them.");
+    if (r.places === 'done') parts.push('I also removed them from a place you held.');
+    // Matching is by the exact words kept: said honestly, never implied otherwise.
+    parts.push('Anything said about it in other words is still there; click New chat to clear the whole conversation.');
     if (r.places === 'failed') parts.push("A place you held still mentions it: I couldn't change it just now.");
     if (r.library) parts.push('A brief in your Library still contains these words.');
     if (r.decisions) parts.push("A decision you recorded still contains these words and is still sent to Claude with each message; I don't change recorded decisions.");
