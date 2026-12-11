@@ -150,9 +150,80 @@ _review_migration_compose() {
     fi
 }
 
+# DATABASE CONTINUITY (founder principle 2026-12-11): routine application
+# releases never start, restart, recreate or modify the production database
+# container. Database maintenance is a separate, explicitly authorized act.
+#
+# Every compose call on a release path that could reconcile the `postgres`
+# service (run with depends_on, stack-wide `up`, `up <svc>` without --no-deps)
+# must instead require the database to be running/healthy already and pass
+# --no-deps. Without this, any .env.production edit drifts postgres's config
+# hash and the next release recreates it (2026-12-11 outage).
+DB_SERVICE="${POSTGRES_SERVICE:-postgres}"
+DB_CONTAINER="${POSTGRES_CONTAINER:-maia-postgres}"
+
+database_state() {
+    docker inspect -f '{{.State.Status}}/{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' \
+        "$DB_CONTAINER" 2>/dev/null || true
+}
+
+# Container identity: Id + StartedAt. Any change means it was recreated or restarted.
+database_identity() {
+    docker inspect -f '{{.Id}} {{.State.StartedAt}}' "$DB_CONTAINER" 2>/dev/null || true
+}
+
+require_database_running_or_abort() {
+    local phase="$1" st
+    st="$(database_state)"
+    if [ "$st" != "running/healthy" ]; then
+        log_error "$phase: database container '$DB_CONTAINER' is not running and healthy (state: ${st:-absent})."
+        log_error "Releases never start or recreate the database. Bring it up as a separate,"
+        log_error "authorized database operation, then re-run this command."
+        return 1
+    fi
+}
+
+# Reports loudly if the database container changed during a release step.
+# It cannot undo a change; it makes one impossible to miss.
+assert_database_unchanged() {
+    local phase="$1" before="$2" after
+    after="$(database_identity)"
+    if [ -z "$before" ] || [ "$after" != "$before" ]; then
+        log_error "$phase: DATABASE CONTAINER CHANGED during a release step."
+        log_error "  before: ${before:-unknown}"
+        log_error "  after:  ${after:-absent}"
+        log_error "Releases must leave the database untouched. Stop and investigate before continuing."
+        return 1
+    fi
+    log_success "$phase: database container unchanged (${after%% *}… started ${after#* })"
+}
+
+# Every default-profile service except the database, for `up -d --no-deps`.
+application_services() {
+    local services
+    services="$("$@" config --services)" || return 1
+    printf '%s\n' "$services" | grep -vxF "$DB_SERVICE" | tr '\n' ' '
+}
+
+# Stack-wide start for releases: every application service, never the database.
+release_up_application_services() {
+    local phase="$1" before services
+    require_database_running_or_abort "$phase" || return 1
+    before="$(database_identity)"
+    services="$(application_services deploy_ctx_compose)" || {
+        log_error "$phase: could not list compose services."
+        return 1
+    }
+    [ -n "${services// /}" ] || { log_error "$phase: no application services found."; return 1; }
+    # shellcheck disable=SC2086 # word-splitting the service list is intended
+    deploy_ctx_compose up -d --no-deps $services || return 1
+    assert_database_unchanged "$phase" "$before"
+}
+
 collect_pending_production_migrations() {
     local raw
-    if ! raw="$(_review_migration_compose --profile migrate run --rm -T migrate sh -c '
+    require_database_running_or_abort "Migration review" || return 1
+    if ! raw="$(_review_migration_compose --profile migrate run --rm --no-deps -T migrate sh -c '
         set -eu
         ledger="$(mktemp)"
         trap '"'"'rm -f "$ledger"'"'"' EXIT
@@ -384,7 +455,11 @@ run_migrations_or_abort() {
     fi
 
     log_info "Running database migrations before candidate swap..."
-    if deploy_ctx_compose --profile migrate run --rm migrate; then
+    require_database_running_or_abort "$phase migrations" || exit 1
+    local db_before
+    db_before="$(database_identity)"
+    if deploy_ctx_compose --profile migrate run --rm --no-deps migrate; then
+        assert_database_unchanged "$phase migrations" "$db_before" || exit 1
         log_success "Migrations applied before candidate swap"
         return 0
     fi
@@ -834,8 +909,8 @@ cmd_deploy() {
     prod_tag_guard_disarm
     tag_images_for_rollback "$GIT_COMMIT"
 
-    log_info "Starting containers after successful migrations..."
-    deploy_ctx_compose up -d
+    log_info "Starting application containers after successful migrations (database untouched)..."
+    release_up_application_services "Deployment" || exit 1
 
     log_info "Waiting for services to be healthy..."
     sleep 10
@@ -925,7 +1000,7 @@ cmd_update() {
     prod_tag_guard_disarm
     tag_images_for_rollback "$GIT_COMMIT"
 
-    deploy_ctx_compose up -d
+    release_up_application_services "Update" || exit 1
 
     # Post-swap: assert the running container is the commit we authorized.
     sleep 10
@@ -1273,7 +1348,11 @@ cmd_safe_mode() {
 
             # Restart maia to pick up the change
             log_info "Restarting MAIA in safe mode..."
-            docker compose -f "$COMPOSE_FILE" up -d maia
+            require_database_running_or_abort "Safe mode" || exit 1
+            local sm_db_before
+            sm_db_before="$(database_identity)"
+            docker compose -f "$COMPOSE_FILE" up -d --no-deps maia
+            assert_database_unchanged "Safe mode" "$sm_db_before" || exit 1
 
             log_success "Safe mode ENABLED. Non-essential features disabled."
             log_warn "Disabled features: geocode, astrology, heavy memory, exports, advanced voice"
@@ -1296,7 +1375,11 @@ cmd_safe_mode() {
 
             # Restart maia to pick up the change
             log_info "Restarting MAIA with full features..."
-            docker compose -f "$COMPOSE_FILE" up -d maia
+            require_database_running_or_abort "Safe mode" || exit 1
+            local sm_db_before
+            sm_db_before="$(database_identity)"
+            docker compose -f "$COMPOSE_FILE" up -d --no-deps maia
+            assert_database_unchanged "Safe mode" "$sm_db_before" || exit 1
 
             log_success "Safe mode DISABLED. All features enabled."
             send_alert "info" "Safe mode disabled" "{\"reason\": \"manual toggle\"}"
