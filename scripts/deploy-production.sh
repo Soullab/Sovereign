@@ -1324,9 +1324,74 @@ cmd_rollback() {
 }
 
 # ═══════════════════════════════════════════════════════════════════════════════
+# SET-ENV - Governed settings change (never touches the database)
+# ═══════════════════════════════════════════════════════════════════════════════
+# The only sanctioned way to change a production setting. Hand edits of
+# .env.production followed by a plain `up` drift postgres's config (it reads the
+# whole file via env_file) and recreate it on the next reconcile.
+#
+# Allow-list: key → permitted values → the services that must be recreated.
+# Values here are non-secret by construction; secrets are never set this way.
+ENV_FILE="${ENV_FILE:-$PROJECT_DIR/.env.production}"
+
+set_env_allowed() { # $1=key $2=value → prints services to recreate, or fails
+    case "$1" in
+        SOULLAB_HOME_DEFAULT) case "$2" in emergence|classic) echo "maia" ;; *) return 1 ;; esac ;;
+        SAFE_MODE)            case "$2" in 0|1) echo "maia" ;; *) return 1 ;; esac ;;
+        *) return 1 ;;
+    esac
+}
+
+# Core (no lock; callers hold the deploy-lane lock). Backs up the env file,
+# rewrites exactly one key atomically, recreates only its consumers --no-deps,
+# and asserts the database container is unchanged.
+apply_env_setting() {
+    local key="$1" value="$2" services backup tmp before
+    if ! services="$(set_env_allowed "$key" "$value")"; then
+        log_error "set-env: '$key=$value' is not on the allow-list."
+        log_error "  Allowed: SOULLAB_HOME_DEFAULT=emergence|classic, SAFE_MODE=0|1"
+        return 1
+    fi
+    [ -f "$ENV_FILE" ] || { log_error "set-env: $ENV_FILE not found."; return 1; }
+    require_database_running_or_abort "set-env $key" || return 1
+
+    backup="$ENV_FILE.bak-setenv-$(date -u +%Y%m%dT%H%M%SZ)"
+    cp -p "$ENV_FILE" "$backup" || { log_error "set-env: backup failed."; return 1; }
+    tmp="$(mktemp "$ENV_FILE.tmp.XXXXXX")" || return 1
+    awk -v k="$key" -v v="$value" '
+        BEGIN { done = 0 }
+        $0 ~ "^" k "=" { if (!done) { print k "=" v; done = 1 }; next }
+        { print }
+        END { if (!done) print k "=" v }
+    ' "$ENV_FILE" > "$tmp" || { rm -f "$tmp"; log_error "set-env: rewrite failed."; return 1; }
+    chmod --reference="$ENV_FILE" "$tmp" 2>/dev/null || chmod "$(stat -f %Lp "$ENV_FILE" 2>/dev/null || echo 600)" "$tmp"
+    mv "$tmp" "$ENV_FILE"
+    log_info "set-env: $key=$value (backup: $(basename "$backup"))"
+
+    before="$(database_identity)"
+    # shellcheck disable=SC2086 # services is a space-separated allow-list value
+    if ! docker compose -f "$COMPOSE_FILE" up -d --no-deps $services; then
+        log_error "set-env: recreating '$services' failed. Restore with: cp -p '$backup' '$ENV_FILE'"
+        return 1
+    fi
+    assert_database_unchanged "set-env $key" "$before" || return 1
+    log_success "set-env: $key=$value applied to: $services (database untouched)"
+}
+
+cmd_set_env() {
+    local pair="${1:-}" key value
+    case "$pair" in *=*) key="${pair%%=*}"; value="${pair#*=}" ;;
+        *) log_error "Usage: $0 set-env KEY=VALUE"; exit 1 ;; esac
+    cd "$PROJECT_DIR"
+    acquire_deploy_lock "deploy-production.sh set-env $key" "settings change (no build)"
+    apply_env_setting "$key" "$value" || exit 1
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════
 # SAFE-MODE - Toggle safe mode for degraded operation
 # ═══════════════════════════════════════════════════════════════════════════════
-# When something weird happens in prod, flip one switch and the app stays usable
+# When something weird happens in prod, flip one switch and the app stays usable.
+# Goes through the governed set-env path so the database is never touched.
 cmd_safe_mode() {
     local mode="${1:-status}"
     cd "$PROJECT_DIR"
@@ -1334,25 +1399,8 @@ cmd_safe_mode() {
     case "$mode" in
         on|enable|1)
             log_info "Enabling safe mode..."
-
-            # Set SAFE_MODE=1 in .env.production if not already set
-            if grep -q "^SAFE_MODE=" .env.production 2>/dev/null; then
-                if [[ "$OSTYPE" == "darwin"* ]]; then
-                    sed -i '' 's/^SAFE_MODE=.*/SAFE_MODE=1/' .env.production
-                else
-                    sed -i 's/^SAFE_MODE=.*/SAFE_MODE=1/' .env.production
-                fi
-            else
-                echo "SAFE_MODE=1" >> .env.production
-            fi
-
-            # Restart maia to pick up the change
-            log_info "Restarting MAIA in safe mode..."
-            require_database_running_or_abort "Safe mode" || exit 1
-            local sm_db_before
-            sm_db_before="$(database_identity)"
-            docker compose -f "$COMPOSE_FILE" up -d --no-deps maia
-            assert_database_unchanged "Safe mode" "$sm_db_before" || exit 1
+            acquire_deploy_lock "deploy-production.sh safe-mode on" "settings change (no build)"
+            apply_env_setting SAFE_MODE 1 || exit 1
 
             log_success "Safe mode ENABLED. Non-essential features disabled."
             log_warn "Disabled features: geocode, astrology, heavy memory, exports, advanced voice"
@@ -1361,25 +1409,8 @@ cmd_safe_mode() {
 
         off|disable|0)
             log_info "Disabling safe mode..."
-
-            # Set SAFE_MODE=0 in .env.production
-            if grep -q "^SAFE_MODE=" .env.production 2>/dev/null; then
-                if [[ "$OSTYPE" == "darwin"* ]]; then
-                    sed -i '' 's/^SAFE_MODE=.*/SAFE_MODE=0/' .env.production
-                else
-                    sed -i 's/^SAFE_MODE=.*/SAFE_MODE=0/' .env.production
-                fi
-            else
-                echo "SAFE_MODE=0" >> .env.production
-            fi
-
-            # Restart maia to pick up the change
-            log_info "Restarting MAIA with full features..."
-            require_database_running_or_abort "Safe mode" || exit 1
-            local sm_db_before
-            sm_db_before="$(database_identity)"
-            docker compose -f "$COMPOSE_FILE" up -d --no-deps maia
-            assert_database_unchanged "Safe mode" "$sm_db_before" || exit 1
+            acquire_deploy_lock "deploy-production.sh safe-mode off" "settings change (no build)"
+            apply_env_setting SAFE_MODE 0 || exit 1
 
             log_success "Safe mode DISABLED. All features enabled."
             send_alert "info" "Safe mode disabled" "{\"reason\": \"manual toggle\"}"
@@ -1449,6 +1480,9 @@ case "${1:-help}" in
     safe-mode)
         cmd_safe_mode "$2"
         ;;
+    set-env)
+        cmd_set_env "$2"
+        ;;
     *)
         echo "MAIA Sovereign - Production Deployment"
         echo ""
@@ -1461,6 +1495,7 @@ case "${1:-help}" in
         echo "  update      - Pull latest code, then build the pulled tip as an immutable snapshot"
         echo "  rollback   - Instant rollback to previous deployment"
         echo "  safe-mode  - Toggle safe mode (on/off/status)"
+        echo "  set-env KEY=VALUE - Governed settings change (allow-listed keys; never touches the database)"
         echo "  migrate <SHA> - Run reviewed database migrations from a NAMED immutable commit"
         echo "  logs       - Tail container logs"
         echo "  status     - Show container status"
