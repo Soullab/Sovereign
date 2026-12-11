@@ -11,6 +11,20 @@ import { NextRequest, NextResponse } from 'next/server'
 
 export const revalidate = false;
 import { query } from '@/lib/db/postgres'
+import { getMemberIdFromRequest } from '@/lib/auth/getMemberFromRequest'
+
+/**
+ * Columns a signed-out reader may see. The author's member id (user_id) is
+ * deliberately absent: `SELECT p.*` used to hand every published post's member
+ * id to any caller, which is the key other routes are looked up by.
+ * The author's chosen display name stays, as the byline of a published post.
+ */
+const PUBLIC_POST_COLUMNS = [
+  'id', 'user_name', 'user_avatar_url', 'title', 'content', 'excerpt',
+  'territory_id', 'content_type', 'content_tier', 'tags', 'element', 'tradition',
+  'related_chapter', 'source_path', 'status', 'is_pinned', 'is_featured',
+  'view_count', 'heart_count', 'comment_count', 'created_at', 'updated_at', 'published_at',
+].map((c) => `p.${c}`).join(', ')
 
 // Skip during static export (Capacitor builds)
 
@@ -119,7 +133,7 @@ export async function GET(request: NextRequest) {
     // Fetch posts
     const postsResult = await query(`
       SELECT
-        p.*,
+        ${PUBLIC_POST_COLUMNS},
         t.slug as territory_slug,
         t.name as territory_name,
         t.icon as territory_icon
@@ -161,8 +175,10 @@ export async function GET(request: NextRequest) {
 // POST - Create new post
 export async function POST(request: NextRequest) {
   try {
-    const userId = request.headers.get('x-user-id')
-    const userName = request.headers.get('x-user-name') || 'Anonymous'
+    // IDENTITY (security): the author is the verified session member. The
+    // x-user-id / x-user-name headers this route used to trust are set by the
+    // client, never by proxy.ts, so anyone could post as any member.
+    const userId = await getMemberIdFromRequest(request)
 
     if (!userId) {
       return NextResponse.json(
@@ -170,6 +186,15 @@ export async function POST(request: NextRequest) {
         { status: 401 }
       )
     }
+
+    // Byline: only the name the member chose to be called. Their registered
+    // name is never published by default.
+    const memberResult = await query(
+      'SELECT preferred_name FROM members WHERE id = $1',
+      [userId]
+    )
+    const preferred = memberResult.rows[0]?.preferred_name
+    const userName = typeof preferred === 'string' && preferred.trim() ? preferred.trim() : 'Anonymous'
 
     const body = await request.json()
     const {

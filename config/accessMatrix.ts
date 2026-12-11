@@ -244,6 +244,19 @@ export const ACCESS_RULES: AccessRule[] = [
   { prefix: '/partner/', public: true, notes: 'Partner portals' },
   { exact: '/partner-welcome', public: true, notes: 'Partner welcome' },
 
+  // Community API (mapped 2026-12-11 so none of it rides the permissive unmapped default, #717).
+  // Member-scoped routes need a session here AND derive the member from the session in the handler.
+  { exact: '/api/community/user-stats', minTier: 'free', notes: "The signed-in member's own counts. Handler ignores ?userId= and derives the member from the session; it used to return any named member's breakthrough/conversation/memory counts to a signed-out caller." },
+  { exact: '/api/community/commons/post', minTier: 'free', notes: 'Commons contribution. Handler derives the member from the session; it used to trust x-user-id and return the named member\'s average cognitive level in its 403.' },
+  { exact: '/api/community/elemental-alchemy/journal', minTier: 'free', notes: 'Elemental journal — owner-scoped; handler derives the member from the session.' },
+  { exact: '/api/community/posts', public: true, notes: 'GET: published posts for the public community hub, explicit columns without the author member id. POST: handler requires a verified session and takes the author from it, never from x-user-id/x-user-name.' },
+  { exact: '/api/community/search', public: true, notes: 'Search over published posts (no author fields), the Commons library and the book index.' },
+  { exact: '/api/community/territories', public: true, notes: 'Territory list for community browse.' },
+  { exact: '/api/community/content', public: true, notes: 'Curated community content.' },
+  { exact: '/api/community/channels', public: true, notes: 'Static channel list; POST is a non-persisting stub.' },
+  { exact: '/api/community/commons/posts-list', public: true, notes: 'Curated Commons library (static).' },
+  { regex: /^\/api\/community\/commons\/posts\/[^/]+$/, public: true, notes: 'Single curated Commons post (static). One path segment only, so a future route below it is not public by inheritance.' },
+
   // Community browse (public, no contribution)
   { exact: '/maia/community', public: true, notes: 'Community hub browse' },
   { exact: '/maia/community/library', public: true, notes: 'Library browse' },
