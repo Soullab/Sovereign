@@ -609,7 +609,8 @@ test('George says JARVIS and MAIA as names, not letters; the screen keeps the ca
   const reply = SHAPE.validateReply({ answer: 'JARVIS here. MAIA is live, and JARVISON stays as is.', options: [], brief: null });
   const spoken = SHAPE.speechText(reply);
   assert.match(spoken, /^Jarvis here\. Maya is live/);
-  assert.match(spoken, /JARVISON/);
+  // A longer word is never half-replaced; since 12-10 it is said whole as a word, not spelled.
+  assert.match(spoken, /and Jarvison stays/);
   assert.equal(reply.answer.startsWith('JARVIS here.'), true);
 });
 

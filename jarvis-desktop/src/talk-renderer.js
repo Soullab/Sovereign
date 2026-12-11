@@ -1,12 +1,14 @@
 /* JARVIS talk panel (renderer side). Founder ruling 2026-12-01, #1913.
  *
- * Hold the button and speak; let go when done. The words appear as text, then go
+ * Tap Talk, speak (pauses are fine), tap Done. The words appear as text, then go
  * to JARVIS through the same ask() as typed words (V-2). JARVIS answers on screen
  * and George says it aloud. Stop always stops. A brief opens in Claude Code only
  * when Kelly clicks, and he presses Send there (V-1).
  *
- * The microphone opens only after MAIN's talk gate grants it, and only while the
- * button is held. Nothing listens in the background.
+ * The microphone opens only after MAIN's talk gate grants it, and only between
+ * Kelly's tap on Talk and his tap on Done (or Cancel, Stop, Escape, or the
+ * two-minute limit). No wake word, nothing listens in the background
+ * (tap to talk: Kelly's ruling, 2026-12-10, replacing hold to talk).
  */
 'use strict';
 
@@ -29,10 +31,11 @@
   }
 
   const T = {
+    presentFrom: null,
     gate: { state: 'idle', listen_allowed: true, speech_alive: false, note: null },
     avail: null,
     turns: [],
-    holding: false,
+    micOpen: false,    // between his tap on Talk and Done/Cancel/Stop (tap to talk, 12-10)
     waitingForStop: false,
     rec: null,          // { stream, ctx, src, proc, chunks, rate, startedAt, listenId }
     busy: false,
@@ -41,6 +44,7 @@
     typed: '',
     pending: null,     // Kelly's words while JARVIS is thinking about them
     lastCount: -1,
+    follow: true,   // at the newest message: keep following it (Kelly, 12-10)
     loaded: false,
     work: { now: [], decisions: [], items: [], status: { now: 'unknown', decisions: 'unknown' } },   // shared with JARVIS in Claude Code; changed only by MAIN
     resolved: new Set(),                          // item ids handed to Claude Code in this window
@@ -88,7 +92,7 @@
       const canResolve = Boolean(it.id && it.resolvable === true);
       const action = !canResolve ? ''
         : T.resolved.has(it.id)
-          ? '<span class="workSent">Opened in Claude Code: press Send there</span>'
+          ? `<span class="workSent">Sent to Claude Code. If no new box appeared there, click again.</span><button class="btn subtle workResolve" data-talk="resolve" data-item="${esc(it.id)}">Resolve again</button>`
           : `<button class="btn subtle workResolve" data-talk="resolve" data-item="${esc(it.id)}">Resolve</button>`;
       return `<li><span class="workText">${label}</span>${action}</li>`;
     };
@@ -131,7 +135,7 @@
             <div><span class="talkLabel">Who does it</span> ${esc(r.brief.tier)}${r.brief.worker ? ` — ${esc(r.brief.worker)}` : ''}</div>
           </details>
           <div class="actions"><button class="btn primary" data-talk="open-brief" data-brief="${esc(t.brief_id)}">Open in Claude Code</button></div>
-          <div class="rowMeta">${t.opened ? '<b>Opened in Claude Code.</b> Read it there and press Send when you are ready.' : 'Nothing runs until you press Send in Claude Code.'}</div>
+          <div class="rowMeta">${t.opened ? '<b>Sent to Claude Code.</b> If no new box appeared there, click Open in Claude Code again. Nothing runs until you press Send there.' : 'Nothing runs until you press Send in Claude Code.'}</div>
         </div>`
       : '';
     return `<div class="talkAnswer">${answer}</div>${decision}${opts}${brief}`;
@@ -157,7 +161,10 @@
     const lastFor = new Map();
     T.turns.forEach((t, i) => { if (t.brief_id) lastFor.set(t.brief_id, i); });
     // Kelly's long turn says "JARVIS read all of it" only when a reply follows it.
-    const parts = T.turns.map((t, i) => turnHtml(t, !t.brief_id || lastFor.get(t.brief_id) === i, `long-${i}-${String(t.text || '').length}`, Boolean(T.turns[i + 1]?.reply)));
+    // Presentation mode: the conversation from before it began is not drawn.
+    const from = T.presentFrom === null || T.presentFrom === undefined ? 0 : Math.min(T.presentFrom, T.turns.length);
+    const parts = T.turns.map((t, i) => turnHtml(t, !t.brief_id || lastFor.get(t.brief_id) === i, `long-${i}-${String(t.text || '').length}`, Boolean(T.turns[i + 1]?.reply))).slice(from);
+    if (from > 0) parts.unshift('<div class="talkPresenting">Presenting · earlier conversation is kept off screen</div>');
     // The pending turn has the key it will keep once saved, so an open one stays open.
     if (T.pending) parts.push(turnHtml({ who: 'kelly', text: T.pending.text, heard: T.pending.heard }, true, `long-${T.turns.length}-${T.pending.text.length}`));
     const thinking = T.pending || ['transcribing', 'thinking'].includes(T.gate.state);
@@ -184,7 +191,43 @@
     return [...root.querySelectorAll('[data-talk]')].find((n) => focusKey(n) === key) || null;
   }
 
+  // The voice's real state, for the cockpit's orb: listening, thinking or
+  // speaking, or idle (the orb then shows nothing). Never guessed.
+  const voiceListeners = new Set();
+  let lastVoice = 'idle';
+  function voiceState() {
+    if (T.gate.state === 'speaking' || T.gate.speech_alive) return 'speaking';
+    if (T.rec || T.micOpen || T.gate.state === 'listening') return 'listening';
+    if (T.pending || T.busy || ['transcribing', 'thinking'].includes(T.gate.state)) return 'thinking';
+    return 'idle';
+  }
+  // The conversation's place (Kelly, 2026-12-10): open at the newest message;
+  // follow new replies while he is at the bottom; while he reads earlier
+  // messages, keep his place and never pull him down; a small arrow takes him
+  // back to the latest. Only the cockpit's thread scrolls in its own box.
+  const NEAR_BOTTOM = 48;
+  function threadBox() { return document.querySelector('.cockpit #talkPanel .workTurns'); }
+  function atBottom(box) { return box.scrollHeight - box.scrollTop - box.clientHeight <= NEAR_BOTTOM; }
+  function showLatest() {
+    const box = threadBox();
+    const b = document.querySelector('.cockpit #talkPanel .talkLatest');
+    if (b) b.hidden = !box || T.follow || box.scrollHeight <= box.clientHeight + 1;
+  }
+  function onThreadScroll(e) {
+    // A redraw replaces the box; the old one, now off the page, still reports a
+    // last scroll (to 0, which reads as "at the bottom"). Only the live box counts.
+    if (e.currentTarget !== threadBox()) return;
+    T.follow = atBottom(e.currentTarget); showLatest();
+  }
+  function settle() {
+    const box = threadBox();
+    if (box && T.follow) box.scrollTop = box.scrollHeight;
+    showLatest();
+  }
+
   function render() {
+    const v = voiceState();
+    if (v !== lastVoice) { lastVoice = v; voiceListeners.forEach((cb) => { try { cb(v); } catch { /* a listener never breaks the conversation */ } }); }
     const el = document.getElementById('talkPanel');
     if (!el) return;
     // Listening, speaking, busy and errors always draw at once, so Stop is
@@ -200,6 +243,9 @@
     openNow = openKeys;
     const typedBox = document.getElementById('talkTyped');
     const typedScroll = typedBox ? typedBox.scrollTop : 0;
+    // The conversation scrolls inside its own box in the cockpit; a redraw
+    // replaces that box, so keep where Kelly was reading (founder, 2026-12-09).
+    const turnsScroll = el.querySelector('.workTurns')?.scrollTop || 0;
     const longScroll = new Map([...el.querySelectorAll('.talkLongText[data-scroll]')].map((d) => [d.dataset.scroll, d.scrollTop]));
     const notice = countNotice(T.typed);
     const listening = Boolean(T.rec);
@@ -209,21 +255,29 @@
     // In the cockpit the work list is drawn beside the conversation, not in it.
     const inCockpit = Boolean(el.closest('.cockpit'));
     el.innerHTML = `<section class="talkPanel talkSimple">
+      ${inCockpit ? '' : '<div class="talkTop"><button class="btn subtle" data-talk="forget" title="Start over: clears this conversation on this Mac">New chat</button></div>'}
       ${inCockpit ? '' : workHtml()}
       <div class="workTurns">${threadHtml()}</div>
+      ${inCockpit ? '<button class="talkLatest" data-talk="latest" hidden aria-label="Go to the latest message" title="Go to the latest message"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg></button>' : ''}
       ${T.error ? `<div class="callout bad">${esc(T.error)}</div>` : ''}
       ${T.gate.note ? `<div class="callout slate">${esc(T.gate.note)}</div>` : ''}
       ${problemsHtml()}
-      ${listening ? '<div class="talkListening"><span class="micLight on" aria-hidden="true"></span>Listening… let go when you are done.</div>' : ''}
+      ${listening ? `<div class="talkListening" role="status"><span class="micLight on" aria-hidden="true"></span>Listening. Take your time; tap Done when you have finished.<span class="talkElapsed" aria-hidden="true">${elapsed()}</span></div>` : ''}
       <div class="talkComposer">
         <textarea id="talkTyped" rows="2" placeholder="Talk to JARVIS…" aria-label="Message to JARVIS" aria-describedby="talkCount">${esc(T.typed)}</textarea>
-        <button class="talkMic ${listening ? 'on' : ''}" data-talk="hold" ${canPress ? '' : 'disabled'} aria-pressed="${listening}" title="Hold to talk">${listening ? 'Listening' : 'Hold to talk'}</button>
+        <button class="talkMic ${listening ? 'on' : ''}" data-talk="talk" ${canPress ? '' : 'disabled'} aria-pressed="${listening}" title="${listening ? 'Done: send what you said' : 'Tap to talk, tap Done when finished'}">${listening ? 'Done' : 'Talk'}</button>
+        ${listening ? '<button class="btn subtle talkCancel" data-talk="cancel-listen" title="Stop listening and send nothing">Cancel</button>' : ''}
         ${speaking || T.busy ? '<button class="btn talkStop" data-talk="stop">Stop</button>' : `<button class="btn primary" data-talk="send" ${T.busy || notice.bad ? 'disabled' : ''}>Send</button>`}
       </div>
       <div id="talkCount" class="talkCount${notice.bad ? ' bad' : ''}" aria-live="polite">${esc(notice.text)}</div>
-      <div class="talkFoot"><span class="muted">Enter sends · Shift+Enter for a new line · This conversation is kept on this Mac. Your briefs stay in Soullab's Akashic.</span><button class="btn subtle" data-talk="forget">Start over</button></div>
+      <div class="talkFoot"><span class="muted">Enter sends · Shift+Enter for a new line · This conversation is kept on this Mac. Your briefs stay in Soullab's Akashic.</span></div>
     </section>`;
     for (const d of el.querySelectorAll('details[data-keep]')) if (openKeys.has(d.dataset.keep)) d.open = true;
+    const turnsAgain = el.querySelector('.workTurns');
+    if (turnsAgain) {
+      turnsAgain.scrollTop = turnsScroll;
+      if (inCockpit) turnsAgain.addEventListener('scroll', onThreadScroll, { passive: true });
+    }
     for (const d of el.querySelectorAll('.talkLongText[data-scroll]')) if (longScroll.has(d.dataset.scroll)) d.scrollTop = longScroll.get(d.dataset.scroll);
     const again = findByKey(el, activeKey);
     if (again && !again.disabled) {
@@ -233,9 +287,11 @@
     // After the caret, so a long text in the box stays where Kelly was reading.
     const typedAgain = document.getElementById('talkTyped');
     if (typedAgain) typedAgain.scrollTop = typedScroll;
-    if (count !== T.lastCount) {
-      T.lastCount = count;
-      // Show the newest turn from its first line, not the box under it.
+    const grew = count !== T.lastCount;
+    T.lastCount = count;
+    if (inCockpit) settle();
+    else if (grew) {
+      // Work view (the page scrolls): show the newest turn from its first line.
       const last = el.querySelector('.workTurns > .turn:last-child');
       if (last) last.scrollIntoView({ block: 'start' });
     }
@@ -280,9 +336,10 @@
     const words = String(text || '').trim();
     if (!words || T.busy) return;
     T.pending = { text: words, heard: Boolean(heard) };
+    T.follow = true;   // he just spoke: show his words and the reply
     T.error = ''; T.busy = true; render();
     try {
-      const r = await api.talk('ask', { text: words, heard: Boolean(heard) });
+      const r = await api.talk('ask', { text: words, heard: Boolean(heard), presentation: T.presentFrom !== null && T.presentFrom !== undefined });
       if (r && r.ok === false && !r.code) T.error = r.reason || 'JARVIS could not answer.';
       // Refused before anything was sent (too long, or JARVIS busy): the typed
       // words go back in the box, never lost (review of the long-text change).
@@ -330,6 +387,23 @@
     try { rec.ctx.close(); } catch {}
   }
 
+  // The on-device transcriber takes up to two minutes (whisper-stt MAX_SECONDS).
+  // Near that, the turn finishes by itself and what he said is sent; the
+  // microphone never stays open past it.
+  const LISTEN_MAX_MS = 115000;
+  let listenTimer = null;
+  function elapsed() {
+    const ms = T.rec ? Date.now() - T.rec.startedAt : 0;
+    const sec = Math.floor(ms / 1000);
+    return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+  }
+  function tickListening() {
+    if (!T.rec) { clearInterval(listenTimer); listenTimer = null; return; }
+    const out = document.querySelector('.talkElapsed');
+    if (out) out.textContent = elapsed();
+    if (Date.now() - T.rec.startedAt >= LISTEN_MAX_MS) { T.micOpen = false; finishListening(); }
+  }
+
   async function startListening() {
     const grant = await api.talk('listen-begin');
     if (!grant?.granted) {
@@ -342,7 +416,7 @@
       T.error = grant?.reason || 'JARVIS cannot listen right now.'; render();
       return;
     }
-    if (!T.holding) { await api.talk('listen-cancel'); return; }
+    if (!T.micOpen) { await api.talk('listen-cancel'); return; }
     let stream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
@@ -351,7 +425,7 @@
       T.error = 'JARVIS could not open the microphone. Check System Settings → Privacy & Security → Microphone.'; render();
       return;
     }
-    if (!T.holding) { stream.getTracks().forEach((t) => t.stop()); await api.talk('listen-cancel'); return; }
+    if (!T.micOpen) { stream.getTracks().forEach((t) => t.stop()); await api.talk('listen-cancel'); return; }
     // AudioWorklet, never ScriptProcessorNode: ScriptProcessor crashed the whole
     // renderer (black window) on Electron 28 / macOS as soon as the mic was wired.
     // The worklet is not connected to the speakers, so nothing is played back.
@@ -371,8 +445,10 @@
     const rec = { stream, ctx, src, proc, chunks: [], rate: ctx.sampleRate, startedAt: Date.now(), listenId: grant.listen_id };
     proc.port.onmessage = (e) => { if (e.data instanceof Float32Array) rec.chunks.push(e.data); };
     src.connect(proc);
-    if (!T.holding) { releaseMic(rec); await api.talk('listen-cancel'); return; }
-    T.rec = rec; T.error = ''; render();
+    if (!T.micOpen) { releaseMic(rec); await api.talk('listen-cancel'); return; }
+    T.rec = rec; T.error = '';
+    clearInterval(listenTimer); listenTimer = setInterval(tickListening, 1000);
+    render();
   }
 
   async function finishListening() {
@@ -381,7 +457,7 @@
     releaseMic(rec);
     if (Date.now() - rec.startedAt < 350) {
       await api.talk('listen-cancel');
-      T.error = 'Hold the button down while you speak, then let go.'; render();
+      T.error = 'That was too short to hear. Tap Talk, speak, then tap Done.'; render();
       return;
     }
     const wav = wavBytes(downsample(rec.chunks, rec.rate));
@@ -393,48 +469,50 @@
     await ask(r.text, true);
   }
 
-  async function press() {
-    if (T.holding) return;
-    T.holding = true; T.error = '';
-    await startListening();
+  // Tap to start, tap to finish. A pause in speech never ends the turn.
+  async function tapTalk() {
+    if (!T.micOpen) { T.micOpen = true; T.error = ''; await startListening(); return; }
+    T.micOpen = false; T.waitingForStop = false;
+    if (T.rec) await finishListening(); else { try { await api.talk('listen-cancel'); } catch {} render(); }
   }
 
-  async function release() {
-    if (!T.holding) return;
-    T.holding = false; T.waitingForStop = false;
-    if (T.rec) await finishListening(); else render();
+  // Cancel: the microphone closes and nothing is sent.
+  async function cancelListening() {
+    T.micOpen = false; T.waitingForStop = false;
+    if (T.rec) { const rec = T.rec; T.rec = null; releaseMic(rec); }
+    try { await api.talk('listen-cancel'); } catch {}
+    render();
   }
 
   async function stopAll() {
-    T.waitingForStop = false;
-    if (T.rec) { const rec = T.rec; T.rec = null; releaseMic(rec); }
+    T.waitingForStop = false; T.micOpen = false;
+    if (T.rec) { const rec = T.rec; T.rec = null; releaseMic(rec); try { await api.talk('listen-cancel'); } catch {} }
     try { await api.talk('stop'); } catch {}
     render();
   }
 
   // ---- events ----------------------------------------------------------------
-  document.addEventListener('pointerdown', (e) => {
-    const b = e.target.closest('[data-talk="hold"]');
-    if (!b || b.disabled) return;
-    e.preventDefault();
-    press();
-  });
-  document.addEventListener('pointerup', () => { release(); });
-  document.addEventListener('pointercancel', () => { release(); });
-  window.addEventListener('blur', () => { release(); });
-
+  // Talk / Done is an ordinary button: a click, Space or Enter taps it. Escape
+  // stops everything (listening is cancelled, nothing is sent).
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') { stopAll(); return; }
-    if ((e.key === ' ' || e.key === 'Enter') && e.target?.dataset?.talk === 'hold' && !e.repeat) { e.preventDefault(); press(); }
   });
-  document.addEventListener('keyup', (e) => {
-    if ((e.key === ' ' || e.key === 'Enter') && e.target?.dataset?.talk === 'hold') { e.preventDefault(); release(); }
-  });
+  // Closing the window ends the turn and closes the microphone.
+  window.addEventListener('pagehide', () => { if (T.rec) { const rec = T.rec; T.rec = null; releaseMic(rec); } });
 
   document.addEventListener('click', async (e) => {
     const b = e.target.closest('[data-talk]'); if (!b) return;
     const act = b.dataset.talk;
     if (act === 'stop') { await stopAll(); return; }
+    if (act === 'talk') { if (!b.disabled) await tapTalk(); return; }
+    if (act === 'cancel-listen') { await cancelListening(); return; }
+    if (act === 'latest') {
+      T.follow = true; settle();
+      // Back to the message box, with his words and caret as he left them.
+      const ta = document.getElementById('talkTyped');
+      if (ta) ta.focus({ preventScroll: true });
+      return;
+    }
     if (act === 'send') {
       const ta = document.getElementById('talkTyped');
       const text = ta ? ta.value : T.typed;
@@ -469,7 +547,7 @@
     }
     if (act === 'forget') {
       if (!window.confirm('Start over? This clears the conversation on this Mac. Your briefs stay in Soullab\'s Akashic; Start over doesn\'t remove them.')) return;
-      T.turns = []; T.error = ''; try { await api.talk('forget'); } catch {} render(); return;
+      T.turns = []; T.error = ''; if (T.presentFrom !== null && T.presentFrom !== undefined) T.presentFrom = 0; try { await api.talk('forget'); } catch {} render(); return;
     }
     if (act === 'open-brief') {
       // A click is the only approval (V-1/V-2). Kelly still presses Send in Claude Code.
@@ -519,7 +597,7 @@
     T.gate = s || T.gate;
     if (T.waitingForStop && s?.listen_allowed) {
       T.waitingForStop = false;
-      if (T.holding && !T.rec) { await startListening(); return; }
+      if (T.micOpen && !T.rec) { await startListening(); return; }
     }
     render();
   });
@@ -529,6 +607,10 @@
     work() { return T.work; },
     onWork(cb) { if (typeof cb === 'function') workListeners.add(cb); return () => workListeners.delete(cb); },
     refreshWork() { return loadWork().then(render); },
+    // After the cockpit moves the conversation (a redraw), put it back in place.
+    settle() { settle(); },
+    voice() { return voiceState(); },
+    onVoice(cb) { if (typeof cb === 'function') voiceListeners.add(cb); return () => voiceListeners.delete(cb); },
     // Words put in the message box for Kelly to send, or not. Nothing is sent.
     prefill(text) {
       T.typed = String(text || '');
@@ -537,6 +619,15 @@
       if (ta) { ta.value = T.typed; ta.focus(); ta.setSelectionRange(T.typed.length, T.typed.length); }
       updateCount();
     },
+    // Presentation mode (show-ready build): from now on, only what is said
+    // while presenting is drawn, and JARVIS answers for the room.
+    setPresentation(on) {
+      const want = Boolean(on);
+      const is = T.presentFrom !== null && T.presentFrom !== undefined;
+      if (want === is) return;
+      T.presentFrom = want ? T.turns.length : null;
+      render();
+    },
     mount() {
       render();
       if (!T.avail) refreshAvailability();
@@ -544,6 +635,9 @@
       else loadWork().then(render);
     },
   };
+  // A wider or taller window, or the serif face arriving, moves the bottom.
+  window.addEventListener('resize', settle);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(settle).catch(() => {});
   // Work finished in Claude Code shows up when Kelly comes back to the window.
   window.addEventListener('focus', () => { if (document.getElementById('talkPanel')) loadWork().then(render); });
   document.addEventListener('toggle', (e) => { if (e.target?.classList?.contains('talkWork')) T.workOpen = e.target.open; }, true);

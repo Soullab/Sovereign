@@ -20,6 +20,11 @@
 const { createTalkGate } = require('./talk-gate.js');
 const SHAPE = require('./reply-shape.js');
 const { forPrompt } = require('./shared-work.js');
+// One rule for what is private, shared with the cockpit's Presentation mode.
+const PRIVACY = require('../cockpit-model.js');
+const KEPT = require('./kept.js');
+const PLACE = require('./place.js');
+const PRESENTING_WITHHELD = "That touches something private, so I'll keep it for when we're not presenting.";
 
 // Long text (founder, 2026-12-07: "we need to be able to upload a lot of
 // text without it getting cut off"). One message may be up to 150,000
@@ -57,9 +62,17 @@ function createTalkController(deps) {
   // 2026-12-07). Read and record only; it can never open or send a brief, and
   // "Start over" never clears it.
   const briefLibrary = deps.library || null;
+  // kept-store.js (R1, founder rulings 2026-12-10): what Kelly asked JARVIS to
+  // keep, one file per item. Capture, correction and read-back are answered
+  // here, on this Mac: none of them goes to the model, writes the work list or
+  // decisions, or opens anything. "Start over" never reaches it.
+  const kept = deps.kept || null;
+  const places = deps.place || null;   // place-store.js (R2); null holds nothing
+  const clock = deps.now || (() => new Date());
 
-  let child = null;            // the live playback process, if any
+  let child = null;           // the live playback process, if any
   let history = [];            // the model's view of the conversation
+  let presentFrom = null;      // where Presentation mode began in history
   let turns = [];              // what Kelly sees: the same conversation, in order
   let note = null;             // a plain-language note about the last voice attempt
   const briefs = new Map();    // brief_id -> brief (main-composed)
@@ -80,7 +93,7 @@ function createTalkController(deps) {
       saved = r.data; found = r.status;
       restoreFrom(saved);
     } catch {
-      history = []; turns = []; briefs.clear(); briefSeq = 0;
+      history = []; turns = []; briefs.clear(); briefSeq = 0; presentFrom = null;
       note = 'The saved conversation could not be read, so JARVIS started fresh.';
     }
     // The Library is seeded once from the briefs this file already holds, but
@@ -301,13 +314,28 @@ function createTalkController(deps) {
   async function ask(req) {
     const text = String(req && typeof req === 'object' ? req.text || '' : '').trim();
     const heard = Boolean(req && typeof req === 'object' && req.heard);
+    // Presentation mode (show-ready build): Kelly is showing JARVIS to the
+    // team. JARVIS sees nothing private and none of the earlier conversation,
+    // and a reply that still touches anything private is neither shown nor
+    // spoken.
+    const presenting = Boolean(req && typeof req === 'object' && req.presentation === true);
+    if (presenting && presentFrom === null) presentFrom = history.length;
+    if (!presenting) presentFrom = null;
     if (!text) return { ok: false, reason: 'Say or type something first.' };
     // Never cut: too long is refused whole, and says so.
     if (text.length > MAX_TEXT) return { ok: false, too_long: true, reason: tooLong(text.length) };
-    if (SHAPE.isStopUtterance(text)) { stop(); return { ok: true, stopped: true }; }
+    if (SHAPE.isStopUtterance(text)) { pendingCapture = null; pendingNext = false; stop(); return { ok: true, stopped: true }; }
 
+    // George must be free to answer BEFORE anything is kept or a place held:
+    // words sent while he is still speaking are refused whole, visibly, and
+    // nothing is saved (Kelly, 2026-12-11: "fix the save order").
     const began = gate.beginThinking();
     if (!began.ok) return { ok: false, reason: began.reason };
+
+    let here = null;
+    try { here = placeReply(text, presenting) || keptReply(text, heard, presenting); } catch { gate.endThinking(); publish(); return { ok: false, reason: 'JARVIS could not do that just now.' }; }
+    if (here) return answerHere(text, heard, here, began);
+    lastKept = null;   // a correction applies only to the turn just after a capture
     const myEpoch = epoch;
     leftView = false; leftKept = false;
     addTurn({ who: 'kelly', text, heard });
@@ -316,10 +344,12 @@ function createTalkController(deps) {
     publish();
     let result;
     try {
-      const standing = withSharedWork(await getStanding(text));
-      result = await thinker.think({ text, history, standing });
-    } catch {
-      result = { ok: false, reason: 'JARVIS could not answer.' };
+      const standing = presenting ? presentingStanding() : withSharedWork(await getStanding(text));
+      result = await thinker.think({ text, history: presenting ? history.slice(Math.min(presentFrom, history.length)) : history, standing });
+    } catch (e) {
+      // The real cause, in a few plain words, rather than a bare failure.
+      const why = String((e && e.message) || '').replace(/\s+/g, ' ').slice(0, 160);
+      result = { ok: false, reason: why ? `JARVIS could not answer (${why}).` : 'JARVIS could not answer.' };
     } finally {
       gate.endThinking();
       publish();
@@ -333,7 +363,8 @@ function createTalkController(deps) {
       return { ok: false, reason: result.reason, code: result.code };
     }
 
-    const reply = result.reply;
+    let reply = result.reply;
+    if (presenting && PRIVACY.isPrivate(JSON.stringify(reply))) reply = { answer: PRESENTING_WITHHELD, options: [], brief: null, decision: null };
     history = withinBudget([...history, { role: 'user', content: `Kelly says: ${text}` }, { role: 'assistant', content: JSON.stringify(reply) }].slice(-MAX_HISTORY));
     const briefId = rememberBrief(reply.brief);
     const willSpeak = began.generation === gate.generation;
@@ -357,6 +388,148 @@ function createTalkController(deps) {
     if (leftKept || leftView) publish();
     if (willSpeak) speak(reply, began.generation).catch(() => { note = 'George\'s voice failed for this reply.'; publish(); });
     return { ok: true, reply, brief_id: briefId, spoken: willSpeak ? 'starting' : 'stopped' };
+  }
+
+  // ---- R1: keeping what Kelly does not want to forget ------------------------
+  let pendingCapture = null;   // "George, remember this." with the thing still to come
+  let lastKept = null;         // the file just kept, which Kelly may correct next turn
+  const KEEP_FAILED = "I couldn't keep that on this Mac just now, so it isn't saved. Please jot it down somewhere until this is fixed.";
+
+  function keepWords(words, kind, heard, presenting) {
+    const item = KEPT.buildItem({ words, heard, now: clock(), kind, by: null });
+    if (!kept || !item) { lastKept = null; return KEEP_FAILED; }
+    let saved;
+    try { saved = kept.add(item); } catch { lastKept = null; return KEEP_FAILED; }
+    lastKept = saved.file;
+    // While presenting, nothing Kelly kept is repeated to the room.
+    return presenting ? 'Kept.' : KEPT.echo(saved);
+  }
+
+  // The answer, when Kelly's words are about keeping something; otherwise null
+  // and the words go to the model as usual.
+  function keptReply(text, heard, presenting) {
+    if (pendingCapture) {
+      const p = pendingCapture;
+      pendingCapture = null;
+      if (KEPT.isCancel(text)) return 'Okay, nothing kept.';
+      return keepWords(text, p.kind, heard, presenting);
+    }
+    if (lastKept) {
+      const kind = KEPT.parseCorrection(text);
+      if (kind) {
+        const file = lastKept;
+        lastKept = null;
+        if (!kept) return KEEP_FAILED;
+        try {
+          const listing = kept.list();
+          const current = listing.items.find((i) => i.file === file);
+          if (!current) throw new Error('gone');
+          const next = KEPT.rekind(current, kind);
+          if (!next) throw new Error('refused');
+          kept.update(file, next);
+          if (current.kind === kind) return `Yes, it's kept as a ${kind}.`;
+        } catch {
+          return "I couldn't change that one on this Mac just now. It's still kept as it was.";
+        }
+        return `Changed: that's now kept as a ${kind}.`;
+      }
+    }
+    const capture = KEPT.parseCapture(text);
+    if (capture) {
+      if (!capture.words) { pendingCapture = { kind: capture.kind }; lastKept = null; return "I'm listening. What would you like me to keep?"; }
+      return keepWords(capture.words, capture.kind, heard, presenting);
+    }
+    const readBack = KEPT.parseReadBack(text);
+    if (readBack) {
+      lastKept = null;
+      if (presenting) return PRESENTING_WITHHELD;
+      let listing;
+      try { listing = kept ? kept.list() : { status: 'unreadable', items: [], unreadable: [] }; } catch { listing = { status: 'unreadable', items: [], unreadable: [] }; }
+      return KEPT.readBack(listing, readBack.only);
+    }
+    return null;
+  }
+
+  // ---- R2: the place-keeper, "take me back" -----------------------------------
+  // Holding a place asks one thing next ("what were you about to do next?").
+  // The answer is taken only if it is plainly an answer: a question, another
+  // capture, read-back, hold or take-me-back is handled as itself instead.
+  let pendingNext = false;
+
+  function readPlaces() {
+    if (!places) return { status: 'unreadable', doc: null };
+    try { return places.read(); } catch { return { status: 'unreadable', doc: null }; }
+  }
+
+  function placeReply(text, presenting) {
+    const hold = PLACE.parseHold(text);
+    const back = hold ? null : PLACE.parseBack(text);
+    if (pendingNext) {
+      pendingNext = false;
+      const isAnswer = !hold && !back && !/\?\s*$/.test(text) && !KEPT.parseCapture(text) && !KEPT.parseReadBack(text);
+      if (isAnswer) {
+        const now = readPlaces();
+        if (PLACE.isSkip(text)) {
+          const nextKept = now.status === 'ok' && now.doc.foreground ? now.doc.foreground.next_intended : '';
+          return nextKept ? `Okay. Your next step stays: "${nextKept.replace(/[.!?]+$/, '')}". Say "take me back" when you return.` : 'Okay, held without a next step. Say "take me back" when you return.';
+        }
+        if (now.status !== 'ok' || !now.doc.foreground) return PLACE.PLACE_FAILED;
+        try {
+          const doc = places.write({ ...now.doc, foreground: { ...now.doc.foreground, next_intended: PLACE.stripAddress(text).trim() } });
+          return PLACE.noted(doc.foreground);
+        } catch { return PLACE.PLACE_FAILED; }
+      }
+    }
+    if (hold) {
+      pendingCapture = null; lastKept = null;
+      const place = PLACE.buildPlace({ words: hold.words, thread: hold.thread, history, now: clock() });
+      if (!place) return PLACE.NOTHING_TO_HOLD;
+      const now = readPlaces();
+      if (now.status === 'unreadable') return places ? PLACE.PLACE_UNREADABLE : PLACE.PLACE_FAILED;
+      let doc;
+      try { doc = places.write(PLACE.hold(now.doc, place)); } catch { return PLACE.PLACE_FAILED; }
+      // While presenting, nothing about the place is said to the room, and no question is asked.
+      if (presenting) return 'Held your place.';
+      pendingNext = true;
+      return PLACE.held(doc.foreground);
+    }
+    if (back) {
+      const now = readPlaces();
+      // A named thread counts only if a held place matches it; otherwise the
+      // words are ordinary conversation ("take me back to 2019").
+      let index = -1;
+      if (back.to) {
+        if (now.status !== 'ok') return null;
+        const found = PLACE.findPlace(now.doc, back.to);
+        if (found === null) return null;
+        index = found;
+      }
+      pendingCapture = null; lastKept = null;
+      if (presenting) return PRESENTING_WITHHELD;
+      if (now.status === 'unreadable') return places ? PLACE.PLACE_UNREADABLE.replace(' Nothing new is held.', '') : PLACE.NOTHING_HELD;
+      let doc = now.doc;
+      if (!doc || !doc.foreground) return PLACE.NOTHING_HELD;
+      if (index >= 0) {
+        try { doc = places.write(PLACE.bringForward(doc, index)); } catch { doc = { ...doc, foreground: doc.paused[index], paused: doc.paused.filter((_, i) => i !== index) }; }
+      }
+      return PLACE.takeBack(doc.foreground, doc.paused.length);
+    }
+    return null;
+  }
+
+  // Shown, saved with the conversation and spoken like any reply, but never
+  // added to what the model sees (invariant 4: kept items are not sent wholesale).
+  function answerHere(text, heard, answer, began) {
+    addTurn({ who: 'kelly', text, heard });
+    const reply = SHAPE.validateReply({ answer, options: [], brief: null, decision: null });
+    addTurn({ who: 'jarvis', reply, brief_id: null, opened: false, decision_id: null, decision_words: '', recorded: false });
+    gate.endThinking();
+    note = null;
+    persist();
+    publish();
+    const willSpeak = began.generation === gate.generation;
+    if (willSpeak) speak(reply, began.generation).catch(() => { note = 'George\'s voice failed for this reply.'; publish(); });
+    return { ok: true, reply, brief_id: null, spoken: willSpeak ? 'starting' : 'stopped', kept: true };
   }
 
   const sameWords = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
@@ -444,7 +617,20 @@ function createTalkController(deps) {
     // heard in conversation; the others were recorded by JARVIS in Claude
     // Code. Either way Kelly has decided them: never ask again (Stage 1).
     parts.push(`Decisions Kelly has already made (the decisions record, newest last; a line marked NOT YET RECORDED is not yet in the project record). Never ask Kelly to make any of these again, and never offer them as options; cite the decision instead, unless something has materially changed, and then say what changed:\n${say(w.status?.decisions, w.decisions, '(none)')}${cutNote(w.cut?.decisions)}`);
+    parts.push(`Today is ${new Date().toISOString().slice(0, 10)}. When the project record above and the work list disagree, the work list's dated "standing as of" lines are usually newer: use the newest, and always say the date of what you are relying on. Never present older information as current.`);
     return parts.filter(Boolean).join('\n\n');
+  }
+
+  // What JARVIS may draw on while Kelly presents: only the work-list items
+  // with nothing private in them, and an instruction to keep to that.
+  function presentingStanding() {
+    let w;
+    try { w = shared ? shared.read() : null; } catch { w = null; }
+    const clean = w && Array.isArray(w.now) ? w.now.filter((x) => !PRIVACY.isPrivate(x)) : [];
+    return [
+      'PRESENTATION MODE: Kelly is showing JARVIS to the team right now. Speak to the room warmly and briefly about the work and where each project stands. Mention nothing private: no security or safety matters, no members, testers or named people outside the team, no access or accounts, no credentials, machines, hosts or servers, no money, nothing marked private, and no engineering detail such as links, issue or pull request numbers or commit hashes. Offer no decisions or options. If asked about any of that, say you will keep it for when you are not presenting.',
+      `Work that may be spoken about:\n${clean.length ? clean.map((x) => `- ${forPrompt(x)}`).join('\n') : '(nothing to show)'}`,
+    ].join('\n\n');
   }
 
   function work() {
@@ -510,6 +696,9 @@ function createTalkController(deps) {
     turns = [];
     briefs.clear();
     briefSeq = 0;
+    pendingCapture = null;
+    pendingNext = false;
+    lastKept = null;   // what was kept stays kept: Start over never reaches it (nor the held place)
     if (store) { try { store.clear(); } catch { /* nothing to clear */ } }
     return publish();
   }

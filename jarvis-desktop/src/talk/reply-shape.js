@@ -109,6 +109,7 @@ function systemPrompt() {
     'Only Kelly\'s own words in this turn can make a decision. Never take one from the project standing, the work list or the decisions already kept.',
     'Do not offer the same decision again. If Kelly clearly changes an earlier decision, offer the revised one, starting "Revises the earlier decision (…):". Reconsidering aloud or exploring a contradiction is not a revision.',
     'A recorded decision never authorizes anything. Starting work stays a separate, explicit step.',
+    'What JARVIS keeps, stated plainly whenever Kelly asks how your memory works (never guessed): (1) this conversation is kept on this Mac, and you see it again after JARVIS is reopened, until Kelly clicks New chat; (2) things Kelly asks to keep are saved on this Mac by the app, not by you: Kelly says "George, remember this" or "Remember that…" followed by the thing, and asks "What have I asked you to remember?" to hear them back; (3) Kelly\'s place is held by the app: "Hold my place" keeps where Kelly was, and "Take me back" reads it back. You cannot see what was kept or the held place, set no reminders, and never say something is kept or a place is held. If Kelly asks you to remember something in other words, say it is not saved yet and give the phrase. About yourself, say only what you can see; if asked which version or build of JARVIS is running, say you cannot tell from here.',
     '',
     'A spoken or typed "yes", "go", "do it" or "approved" never approves or starts anything. If Kelly says yes to work, prepare or keep the brief and say to click "Open in Claude Code" when ready.',
     'You cannot stop or start anything yourself; the Stop button and the word "stop" are handled by the app.',
@@ -161,8 +162,18 @@ function validateBrief(b) {
 // Names written in capitals that George would otherwise spell out letter by
 // letter. Only the spoken words change; the screen keeps the capitals.
 const SAY_AS = Object.freeze([[/\bJARVIS\b/g, 'Jarvis'], [/\bMAIA\b/g, 'Maya']]);
+// Kokoro reads any capitalised word it does not know letter by letter (checked
+// with its own phonemizer, 12-10: MERGED, SOULLAB, AKASHIC were spelled). So a
+// capitalised word of four or more letters with a vowel is said as a word, and
+// a status written with underscores (RULING_REQUIRED, which Kokoro drops) is
+// said as words. Short acronyms (PR, AI, UTC) are still said as letters.
+const KEEP_LETTERS = new Set(['UUID']);
+function wordCase(w) { return w.charAt(0) + w.slice(1).toLowerCase(); }
 function sayable(text) {
-  return SAY_AS.reduce((t, [re, word]) => t.replace(re, word), String(text || ''));
+  const named = SAY_AS.reduce((t, [re, word]) => t.replace(re, word), String(text || ''));
+  return named.replace(/\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*\b/g, (tok) => tok.split('_')
+    .map((w) => (w.length >= 4 && /[AEIOUY]/.test(w) && !/\d/.test(w) && !KEEP_LETTERS.has(w) ? wordCase(w) : w))
+    .join(' '));
 }
 
 // What George says aloud. The same words as on screen, in the same order.
@@ -257,7 +268,7 @@ function isStopUtterance(text) {
   return STOP_PHRASES.has(t);
 }
 
-module.exports = {
+module.exports = { sayable,
   P4_TIERS, REPLY_SCHEMA, BRIEF_SCHEMA, STANDING_EXCLUSIONS,
   INVISIBLE, CONTROL,
   systemPrompt, validateReply, validateBrief, speechText, briefMarkdown, resolveMarkdown, isResolvable, isStopUtterance,
