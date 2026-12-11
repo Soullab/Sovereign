@@ -158,7 +158,7 @@ test('his words survive the file whole: newlines, quotes, a "---" line, unicode'
 });
 
 // ---------------------------------------------------------------- custody
-test('store: owner-only folder and files, symlinked folder refused, no way to delete', () => {
+test('store: owner-only folder and files, symlinked folder refused; deleting removes only a readable item', () => {
   const base = tmp();
   try {
     const dir = path.join(base, 'kept');
@@ -168,7 +168,18 @@ test('store: owner-only folder and files, symlinked folder refused, no way to de
     assert.equal(mode(dir), 0o700);
     assert.equal(mode(path.join(dir, a.file)), 0o600);
     assert.match(a.file, KS.NAME_RE);
-    assert.deepEqual(Object.keys(st).sort(), ['add', 'dir', 'list', 'update']);
+    assert.deepEqual(Object.keys(st).sort(), ['add', 'dir', 'list', 'remove', 'update']);
+    // Deliberate deletion (combined candidate): only a named, readable item; never a link or a foreign name.
+    assert.throws(() => st.remove('../outside.md'), /refused/);
+    const b = st.add(KEPT.buildItem({ words: 'two', now: NOW }));
+    fs.writeFileSync(path.join(base, 'elsewhere.md'), 'x');
+    fs.unlinkSync(path.join(dir, b.file));
+    fs.symlinkSync(path.join(base, 'elsewhere.md'), path.join(dir, b.file));
+    assert.throws(() => st.remove(b.file), /unreadable/);
+    assert.equal(fs.existsSync(path.join(base, 'elsewhere.md')), true);
+    fs.unlinkSync(path.join(dir, b.file));
+    st.remove(a.file);
+    assert.equal(fs.existsSync(path.join(dir, a.file)), false);
     fs.mkdirSync(path.join(base, 'real'));
     fs.symlinkSync(path.join(base, 'real'), path.join(base, 'linked'));
     assert.throws(() => KS.createKeptStore(path.join(base, 'linked')).add(KEPT.buildItem({ words: 'x', now: NOW })), /refused/);
@@ -397,8 +408,9 @@ test('invariant 4: kept words never go to the model, and keeping never asks it',
 });
 
 test('the model is told what the app keeps (not the model) and never to claim a thing is kept', () => {
-  assert.match(SHAPE.systemPrompt(), /you see it again after JARVIS is reopened, until Kelly clicks New chat/);
+  assert.match(SHAPE.systemPrompt(), /this conversation \(until Kelly clicks New chat\)/);
   assert.match(SHAPE.systemPrompt(), /never say something is kept/);
+  assert.match(SHAPE.systemPrompt(), /You cannot keep, close, change or delete anything yourself/);
 });
 
 test('invariant 4 after a restart: kept words are still never in what the model sees', async () => {

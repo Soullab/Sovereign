@@ -85,10 +85,10 @@ test('"Hold my placve" holds the place and never reaches the model', async () =>
 
 test('George has one plain description of what JARVIS keeps, and does not guess about his build', () => {
   const p = SHAPE.systemPrompt();
-  assert.match(p, /this conversation is kept on this Mac, and you see it again after JARVIS is reopened, until Kelly clicks New chat/);
+  assert.match(p, /STAYS ON THIS MAC: everything Kelly keeps \(thoughts, commitments, decisions still to make\), Kelly\\?'s held places, and this conversation \(until Kelly clicks New chat\)/);
   assert.match(p, /"George, remember this" or "Remember that…"/);
   assert.match(p, /"What have I asked you to remember\?"/);
-  assert.match(p, /"Hold my place" keeps where Kelly was, and "Take me back" reads it back/);
+  assert.match(p, /holds a place with "Hold my place" and returns with "Take me back"/);
   assert.match(p, /if asked which version or build of JARVIS is running, say you cannot tell from here/);
   assert.doesNotMatch(p, /You keep nothing yourself between conversations/);
   assert.equal((p.match(/Hold my place/g) || []).length, 1, 'said once, in one place');

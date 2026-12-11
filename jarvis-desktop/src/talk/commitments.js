@@ -7,8 +7,9 @@
 // model access; talk-controller.js keeps and closes items through kept-store.js.
 //
 // The rules held here, each pinned by test/commitments.test.mjs:
-//   - Saying is intentional: only the families below keep something. A
-//     question never keeps anything.
+//   - Saying something never keeps it (combined candidate, 2026-12-11): the
+//     families below are only NOTICED; the model may ask once, and Kelly's
+//     "keep it" keeps it. A question is never even noticed.
 //   - Read-backs list only open items, in Kelly's own words, numbered so Kelly
 //     can name one, and say plainly when there are none.
 //   - Closing names the item it closes. An unclear "it" makes George ask which,
@@ -124,8 +125,32 @@ const parseUndo = withSlips((text) => {
   return null;
 });
 
+// "Keep it" after George asked: { as: null | 'thought' | 'commitment' | 'mine' | 'theirs' | 'decision' }.
+const KEEP_IT_RE = /^(?:(?:yes|yeah|yep|ok|okay|sure|please)\s+)*(?:(?:yes|please)\s+)?(?:keep|save|capture|hold on to) (?:it|that|this)(?: (?:as|for) (?:a |an )?(thought|commitment|decision|mine|theirs|something (?:i owe|they owe me)))?(?: please| for me)?$/;
+const parseKeepIt = withSlips((text) => {
+  const m = KEEP_IT_RE.exec(norm(stripAddress(text)));
+  if (!m) return null;
+  const as = m[1] === 'something i owe' ? 'mine' : m[1] === 'something they owe me' ? 'theirs' : (m[1] || null);
+  return { as };
+});
+// Taking back what was just kept.
+const WITHDRAW_RE = /^(?:(?:no|wait|sorry|actually|oops)\s+)*(?:(?:forget|withdraw|scratch|drop|unkeep) (?:that|it|this)|take (?:that|it) back|dont keep (?:that|it|this)|do not keep (?:that|it|this)|i didnt mean to keep (?:that|it)|never mind dont keep (?:that|it))(?: please)?$/;
+const parseWithdraw = withSlips((text) => WITHDRAW_RE.test(norm(stripAddress(text))));
+// Deleting for good: { it: true } | { words } | { place: true }.
+const DELETE_RE = /^(?:(?:please|ok|okay|and|so)\s+)*(?:delete|erase|remove|permanently delete|wipe)\s+(.+?)(?:\s+(?:for good|permanently|completely|from (?:this mac|my mac|jarvis|your memory)))?(?: please)?$/;
+const parseDelete = withSlips((text) => {
+  const t = norm(stripAddress(text));
+  if (/^(?:(?:please|ok|okay)\s+)*(?:delete|forget|erase|remove) (?:my|that|this|the) (?:held )?place(?: for good| permanently)?(?: please)?$/.test(t)) return { place: true };
+  const m = DELETE_RE.exec(t);
+  if (!m) return null;
+  const what = m[1].replace(/^(?:the|my)\s+/, '').replace(/\s+one$/, '');
+  if (/^(?:it|that|this|that one|this one|that thought|that commitment|it from memory)$/.test(what)) return { it: true };
+  return { words: what.replace(/^(?:thought|commitment) (?:about|on)\s+/, '') };
+});
+const parseConfirmDelete = (text) => /^(?:(?:yes|yeah|yep|ok|okay|sure)\s+)*(?:yes|delete it|yes delete it|go ahead(?: and delete it)?|do it|delete it for good)(?: please)?$/.test(norm(stripAddress(text)));
+
 // Items whose words contain every meaningful word Kelly named.
-const STOP = new Set(['the', 'a', 'an', 'to', 'about', 'of', 'for', 'with', 'on', 'my', 'one', 'that', 'thing', 'item', 'commitment']);
+const STOP = new Set(['the', 'a', 'an', 'to', 'about', 'of', 'for', 'with', 'on', 'my', 'one', 'that', 'thing', 'item', 'commitment', 'thought', 'place', 'note']);
 function matchByWords(items, words) {
   const want = norm(words).split(' ').filter((w) => w && !STOP.has(w));
   if (!want.length) return [];
@@ -154,36 +179,6 @@ function selectFor(list, items, now = new Date()) {
     case 'open': return items.filter(isOpen);
     default: return [];
   }
-}
-
-// ------------------------------------------------------------ what the model may see
-// Kelly, 2026-12-11 (relayed, then "Finish visibility first" typed in the
-// desktop acceptance session): George may see commitments, and commitments
-// only, with best practice: open items only, soonest due first, a fixed cap,
-// passed as quoted data, never as instructions. Kept thoughts and held places
-// stay invisible to the model. The model can never create, close or change one.
-const MODEL_CAP = 20;
-const MODEL_WORDS = 400;
-function dueRank(byWhen) {
-  const w = String(byWhen || '').toLowerCase();
-  if (!w) return 9;
-  if (/\b(?:today|tonight)\b/.test(w)) return 0;
-  if (/\btomorrow\b/.test(w)) return 1;
-  if (/\bnext\b/.test(w)) return 4;
-  if (/\b(?:this week|end of (?:the )?week|this weekend|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/.test(w)) return 2;
-  if (/\b(?:this month|end of (?:the )?month)\b/.test(w)) return 3;
-  return 5;
-}
-function forModel(items, quote) {
-  const open = (items || []).filter(isOpen)
-    .map((i, k) => ({ i, k }))
-    .sort((a, b) => dueRank(a.i.by_when) - dueRank(b.i.by_when) || (a.i.captured < b.i.captured ? -1 : a.i.captured > b.i.captured ? 1 : a.k - b.k))
-    .map((x) => x.i);
-  const shown = open.slice(0, MODEL_CAP);
-  const whose = (i) => (i.side === 'theirs' ? `owed to Kelly${i.owed_by ? ` by ${i.owed_by}` : ''}` : i.side === 'decision' ? 'a decision Kelly has still to make' : `Kelly owes it${i.owed_to ? ` (to ${i.owed_to})` : ''}`);
-  const text = (w) => { const s = String(w || ''); return s.length > MODEL_WORDS ? `${s.slice(0, MODEL_WORDS)}…` : s; };
-  const lines = shown.map((i, k) => `${k + 1}. ${JSON.stringify(quote(text(i.words)))} | ${whose(i)} | ${i.by_when ? `due: ${JSON.stringify(quote(i.by_when))}` : 'no due date given'}`);
-  return { lines, shown: shown.length, total: open.length };
 }
 
 // ------------------------------------------------------------ what George says
@@ -231,6 +226,7 @@ const CHANGE_FAILED = "I couldn't change that on this Mac just now. It's still a
 
 module.exports = {
   parseCommit, parseSideCorrection, parseAsk, parseClose, parsePick, parseUndo,
-  matchByWords, selectFor, isOpen, startOfWeek, forModel, dueRank, MODEL_CAP,
+  parseKeepIt, parseWithdraw, parseDelete, parseConfirmDelete,
+  matchByWords, selectFor, isOpen, startOfWeek,
   listReply, keptReply, askWhich, closed, reopened, EMPTY, KEEP_UNREADABLE, CHANGE_FAILED, SHOWN,
 };

@@ -134,7 +134,20 @@ function createKeptStore(dir = defaultDir(), { random = () => Math.random() } = 
     return { ...next, file: name };
   }
 
-  return { dir, list, add, update };
+  // Kelly deliberately deletes one item (confirmed first by talk-controller).
+  // Only a file that still reads and validates is removed, so an unreadable,
+  // linked or foreign file is never touched. Closing is not this: a closed
+  // commitment stays in its file.
+  function remove(name) {
+    if (typeof name !== 'string' || !NAME_RE.test(name)) throw new Error('item refused');
+    if (!dirUsable()) throw new Error('item unreadable');
+    const current = readOne(name);
+    if (!current) throw new Error('item unreadable');
+    fs.unlinkSync(path.join(dir, name));
+    return current;
+  }
+
+  return { dir, list, add, update, remove };
 }
 
 module.exports = { createKeptStore, defaultDir, MAX_FILE_BYTES, MAX_FILES, NAME_RE };
