@@ -57,7 +57,7 @@ const IMPERATIVE_RE = /^(?:to\s+)?(?:call|email|e-mail|text|message|pay|send|rep
 const NOT_A_NAME = new Set(['I', 'George', 'Jarvis', 'JARVIS', 'The', 'A', 'An', 'It', 'That', 'This', 'Today', 'Tomorrow', 'Tonight',
   'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday', 'January', 'February', 'March', 'April', 'May', 'June',
   'July', 'August', 'September', 'October', 'November', 'December', 'Soullab', 'MAIA']);
-// The verb may start a sentence ("Call Nathan"); the name must be capitalised.
+// The verb may start a sentence ("Call Morgan"); the name must be capitalised.
 const OWED_VERBS = ['promised', 'owe', 'told', 'back to', 'reply to', 'respond to', 'email', 'e-mail', 'call', 'text', 'message', 'send', 'pay', 'ask', 'tell', 'remind']
   .map((v) => `[${v[0].toUpperCase()}${v[0]}]${v.slice(1).replace(/ /g, '\\s+')}`).join('|');
 const OWED_RE = new RegExp(`\\b(?:${OWED_VERBS})\\s+([A-Z][a-z]+(?:\\s[A-Z][a-z]+)?)`);

@@ -74,12 +74,18 @@ function validate(doc) {
 const empty = () => ({ schema: SCHEMA, foreground: null, paused: [] });
 
 // A new place becomes the foreground; the old foreground goes to the front of paused.
+// Holding the same question again updates that place instead of adding a copy
+// (Kelly, 2026-12-11: "Yes, fix both"): any held copy of it, foreground or
+// paused, is replaced, and a next step already given is kept until a new one is.
+const sameQuestion = (a, b) => norm(a.question) === norm(b.question);
 function hold(doc, place) {
   const cur = validate(doc) || empty();
-  const next = validPlace(place);
+  let next = validPlace(place);
   if (!next) return null;
-  const paused = cur.foreground ? [cur.foreground, ...cur.paused] : [...cur.paused];
-  return { schema: SCHEMA, foreground: next, paused: paused.slice(0, MAX_PAUSED) };
+  const earlier = [cur.foreground, ...cur.paused].find((p) => p && sameQuestion(p, next));
+  if (earlier && !next.next_intended && earlier.next_intended) next = { ...next, next_intended: earlier.next_intended };
+  const others = [cur.foreground, ...cur.paused].filter((p) => p && !sameQuestion(p, next));
+  return { schema: SCHEMA, foreground: next, paused: others.slice(0, MAX_PAUSED) };
 }
 
 // Going back to a paused place brings it forward, and the foreground takes its spot.

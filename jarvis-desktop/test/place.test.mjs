@@ -21,13 +21,14 @@ const KS = require(path.join(src, 'talk', 'kept-store.js'));
 const PLACE = require(path.join(src, 'talk', 'place.js'));
 const PS = require(path.join(src, 'talk', 'place-store.js'));
 const IPC = require(path.join(src, 'talk', 'talk-ipc.js'));
+const { createTalkGate } = require(path.join(src, 'talk', 'talk-gate.js'));
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'jarvis-place-'));
 const mode = (p) => fs.statSync(p).mode & 0o777;
 const NOW = new Date('2026-12-10T23:40:00.000Z');
 const FOUND = 'Per-seat pricing fits teams. Per-studio pricing fits solo writers. The Writer\'s Studio free tier is built but switched off.';
 
-function controller(base, { answer = FOUND, options = [{ label: 'Per seat', prompt: 'Per seat' }, { label: 'Per studio', prompt: 'Per studio' }], placeDir } = {}) {
+function controller(base, { answer = FOUND, options = [{ label: 'Per seat', prompt: 'Per seat' }, { label: 'Per studio', prompt: 'Per studio' }], placeDir, gate } = {}) {
   const calls = { think: [] };
   const c = createTalkController({
     stt: { availability: () => ({ ready: true }) },
@@ -39,6 +40,7 @@ function controller(base, { answer = FOUND, options = [{ label: 'Per seat', prom
     kept: KS.createKeptStore(path.join(base, 'kept')),
     place: placeDir === null ? null : PS.createPlaceStore(placeDir || path.join(base, 'work')),
     now: () => NOW,
+    ...(gate ? { gate } : {}),
   });
   return { c, calls, file: path.join(placeDir || path.join(base, 'work'), PS.FILE_NAME) };
 }
@@ -222,4 +224,69 @@ test('R1 and R2 do not take each other\'s words; the model is told it holds no p
   assert.equal(require(path.join(src, 'talk', 'kept.js')).parseReadBack('Where was I?'), null);
   assert.match(SHAPE.systemPrompt(), /"hold my place" keeps where Kelly was on this Mac/);
   assert.deepEqual(IPC.VERBS, ['state', 'availability', 'listen-begin', 'listen-end', 'listen-cancel', 'ask', 'stop', 'open-brief', 'forget', 'conversation', 'work', 'library', 'resolve-item', 'record-decision']);
+});
+
+// ------------------------------------------------- save order (2026-12-11)
+test('while George is busy, nothing is held or kept: refused whole and visibly (R2 and R1)', async () => {
+  const base = tmp();
+  const gate = createTalkGate();
+  const { c, calls, file } = controller(base, { gate });
+  await c.ask({ text: 'Should Writer\'s Studio be priced per seat or per studio?' });
+  assert.equal(gate.beginThinking().ok, true);   // George is busy (as while still speaking)
+  for (const text of ['Hold my place', 'Remember this: the lease renews in March', 'Take me back']) {
+    const r = await c.ask({ text });
+    assert.equal(r.ok, false, `refused while busy: ${text}`);
+    assert.match(r.reason, /busy/);
+  }
+  assert.equal(fs.existsSync(file), false, 'no place written');
+  assert.equal(fs.existsSync(path.join(base, 'kept')), false, 'nothing kept');
+  assert.equal(calls.think.length, 1);
+  gate.endThinking();
+  // Free again: the same words now work, once.
+  assert.match(await say(c, 'Hold my place'), /^Held your place/);
+  assert.match(await say(c, 'skip'), /^Okay, held/);
+  assert.match(await say(c, 'Remember this: the lease renews in March'), /^Kept as a thought: "the lease renews in March"/);
+  assert.equal(fs.readdirSync(path.join(base, 'kept')).filter((n) => n.endsWith('.md')).length, 1);
+  assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).paused.length, 0);
+});
+
+test('a pending "remember this" or next-step question is not used up by words refused while busy', async () => {
+  const base = tmp();
+  const gate = createTalkGate();
+  const { c } = controller(base, { gate });
+  await say(c, 'George, remember this.');
+  gate.beginThinking();
+  assert.equal((await c.ask({ text: 'Call the printer back' })).ok, false);
+  gate.endThinking();
+  assert.match(await say(c, 'Call the printer back'), /^Kept as (?:a thought|a commitment): "Call the printer back"/);
+});
+
+// --------------------------------------------- identical holds (2026-12-11)
+test('holding the same question again updates that place instead of stacking copies', async () => {
+  const base = tmp();
+  const { c, file } = controller(base);
+  await c.ask({ text: 'Get the Writer\'s Studio status read' });
+  await say(c, 'Hold my place');
+  await say(c, 'Open the brief in Claude Code.');
+  await say(c, 'Hold my place');            // same question again, nothing new said
+  await say(c, 'Hold my place');
+  let doc = JSON.parse(fs.readFileSync(file, 'utf8'));
+  assert.equal(doc.paused.length, 0, 'no copies');
+  assert.equal(doc.foreground.next_intended, 'Open the brief in Claude Code.', 'the next step already given is kept');
+  assert.doesNotMatch(await say(c, 'Take me back'), /earlier place/);
+  // A different question still pauses the first.
+  await c.ask({ text: 'What does the Dream Team need from me?' });
+  await say(c, 'Hold my place');
+  await say(c, 'skip');
+  doc = JSON.parse(fs.readFileSync(file, 'utf8'));
+  assert.equal(doc.foreground.question, 'What does the Dream Team need from me?');
+  assert.equal(doc.paused.length, 1);
+  assert.equal(doc.paused[0].question, 'Get the Writer\'s Studio status read');
+  // Holding the first again brings it forward with its next step, still one copy each.
+  await say(c, 'Hold my place: Get the Writer\'s Studio status read');
+  assert.match(await say(c, 'skip'), /^Okay\. Your next step stays: "Open the brief in Claude Code"\./);
+  doc = JSON.parse(fs.readFileSync(file, 'utf8'));
+  assert.equal(doc.foreground.question, 'Get the Writer\'s Studio status read');
+  assert.equal(doc.foreground.next_intended, 'Open the brief in Claude Code.');
+  assert.deepEqual(doc.paused.map((p) => p.question), ['What does the Dream Team need from me?']);
 });

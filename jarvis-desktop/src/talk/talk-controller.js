@@ -326,14 +326,16 @@ function createTalkController(deps) {
     if (text.length > MAX_TEXT) return { ok: false, too_long: true, reason: tooLong(text.length) };
     if (SHAPE.isStopUtterance(text)) { pendingCapture = null; pendingNext = false; stop(); return { ok: true, stopped: true }; }
 
-    const placeAnswer = placeReply(text, presenting);
-    if (placeAnswer) return answerHere(text, heard, placeAnswer);
-    const keptAnswer = keptReply(text, heard, presenting);
-    if (keptAnswer) return answerHere(text, heard, keptAnswer);
-    lastKept = null;   // a correction applies only to the turn just after a capture
-
+    // George must be free to answer BEFORE anything is kept or a place held:
+    // words sent while he is still speaking are refused whole, visibly, and
+    // nothing is saved (Kelly, 2026-12-11: "fix the save order").
     const began = gate.beginThinking();
     if (!began.ok) return { ok: false, reason: began.reason };
+
+    let here = null;
+    try { here = placeReply(text, presenting) || keptReply(text, heard, presenting); } catch { gate.endThinking(); publish(); return { ok: false, reason: 'JARVIS could not do that just now.' }; }
+    if (here) return answerHere(text, heard, here, began);
+    lastKept = null;   // a correction applies only to the turn just after a capture
     const myEpoch = epoch;
     leftView = false; leftKept = false;
     addTurn({ who: 'kelly', text, heard });
@@ -466,8 +468,11 @@ function createTalkController(deps) {
       pendingNext = false;
       const isAnswer = !hold && !back && !/\?\s*$/.test(text) && !KEPT.parseCapture(text) && !KEPT.parseReadBack(text);
       if (isAnswer) {
-        if (PLACE.isSkip(text)) return 'Okay, held without a next step. Say "take me back" when you return.';
         const now = readPlaces();
+        if (PLACE.isSkip(text)) {
+          const nextKept = now.status === 'ok' && now.doc.foreground ? now.doc.foreground.next_intended : '';
+          return nextKept ? `Okay. Your next step stays: "${nextKept.replace(/[.!?]+$/, '')}". Say "take me back" when you return.` : 'Okay, held without a next step. Say "take me back" when you return.';
+        }
         if (now.status !== 'ok' || !now.doc.foreground) return PLACE.PLACE_FAILED;
         try {
           const doc = places.write({ ...now.doc, foreground: { ...now.doc.foreground, next_intended: PLACE.stripAddress(text).trim() } });
@@ -514,9 +519,7 @@ function createTalkController(deps) {
 
   // Shown, saved with the conversation and spoken like any reply, but never
   // added to what the model sees (invariant 4: kept items are not sent wholesale).
-  function answerHere(text, heard, answer) {
-    const began = gate.beginThinking();
-    if (!began.ok) return { ok: false, reason: began.reason };
+  function answerHere(text, heard, answer, began) {
     addTurn({ who: 'kelly', text, heard });
     const reply = SHAPE.validateReply({ answer, options: [], brief: null, decision: null });
     addTurn({ who: 'jarvis', reply, brief_id: null, opened: false, decision_id: null, decision_words: '', recorded: false });
