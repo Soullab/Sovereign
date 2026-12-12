@@ -190,4 +190,6 @@ export type CreativeFieldPayload = {
   standing: typeof CREATIVE_FIELD_STANDING;
   tools: CreativeTool[];
   obligationText: Record<Obligation, string>;
+  /** The viewer's admin role, so the page shows only the links that role can open. */
+  role?: string;
 };
