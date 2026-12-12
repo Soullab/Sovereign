@@ -109,7 +109,7 @@ export class SystemHealthMonitor {
 
   private async checkEndpoints(): Promise<EndpointHealth[]> {
     // Check the CURRENT application's health endpoint, not external URLs
-    const endpoints = ['/api/health/'];
+    const endpoints = ['/api/health'];
 
     const results: EndpointHealth[] = [];
 
