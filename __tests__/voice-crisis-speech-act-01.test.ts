@@ -78,7 +78,7 @@ describe('SAFETY-CRISIS-01 server-side crisis assessment', () => {
     const route = W('app/api/sovereign/app/maia/list/route.ts');
     expect(route.match(/assessCrisisWithCheckIn\(message, takeSafetyCheckIn\(crisisCheckInKey\)\)/g)).toHaveLength(1);
     // Continuation authority is session-bound; a missing sessionId gets no carry.
-    expect(route).toContain("const crisisCheckInKey = acceptedSessionId ?? '';");
+    expect(route).toContain("const crisisCheckInKey = acceptedSessionId ? `${userId}:${acceptedSessionId}` : '';");
     expect(route).not.toContain('member:${userId}');
     // Cognition uses the route's assessment, passed as a typed field (never meta).
     expect(route).toMatch(/input: message,\n(?:\s*\/\/.*\n)*\s*crisisAssessment,/);

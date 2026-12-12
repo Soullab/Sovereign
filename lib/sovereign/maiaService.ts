@@ -1958,7 +1958,10 @@ async function corePathResponse(
   }
 
   // Light conversation analysis
-  const conversationContext = conversationElementalTracker.processMessage(sessionId, input, effectiveHistory);
+  // MEMBER-ISO-03: the tracker's in-memory state is per member AND session. Keyed on the
+  // caller-chosen sessionId alone, one member could read and shape another's state.
+  const conversationContext = conversationElementalTracker.processMessage(
+    `${effectiveUserId ?? 'anon'}:${sessionId}`, input, effectiveHistory);
 
   // ── AIN-CONTEXT-01 · A6 · CORE self-location + known absence ──────────────
   // R1: account against the FINAL aperture. buildMaiaWisePrompt narrows
@@ -2470,7 +2473,10 @@ The current user has not provided their name. Address them as "friend" or "there
   }
 
   // Full conversation analysis
-  const conversationContext = conversationElementalTracker.processMessage(sessionId, input, effectiveHistory);
+  // MEMBER-ISO-03: the tracker's in-memory state is per member AND session. Keyed on the
+  // caller-chosen sessionId alone, one member could read and shape another's state.
+  const conversationContext = conversationElementalTracker.processMessage(
+    `${effectiveUserId ?? 'anon'}:${sessionId}`, input, effectiveHistory);
 
   // 🌀 PANCONSCIOUS FIELD ROUTING (Field Safety Gate)
   const cognitiveProfile = (meta as any).cognitiveProfile ?? null;

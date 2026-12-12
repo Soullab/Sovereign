@@ -158,3 +158,29 @@ describe('3 · both chat routes name guests only by a minted key', () => {
     expect(s).toMatch(/userId:\s*identityRef/);
   });
 });
+
+describe('4 · session-keyed state is also member-bound (MEMBER-ISO-03)', () => {
+  const list = () => source('GUEST_ISO_LIST_ROUTE', 'app/api/sovereign/app/maia/list/route.ts');
+  const service = () => source('GUEST_ISO_SERVICE', 'lib/sovereign/maiaService.ts');
+
+  it('safety check-in key joins the verified member to the session', () => {
+    expect(list()).toMatch(
+      /const crisisCheckInKey = acceptedSessionId \? `\$\{userId\}:\$\{acceptedSessionId\}` : '';/,
+    );
+  });
+
+  it('a check-in marked for one member is invisible to another on the same session', async () => {
+    const c = jest.requireActual('@/lib/safety/crisisCheckIn') as typeof import('@/lib/safety/crisisCheckIn');
+    (c as any).__resetSafetyCheckIns?.();
+    c.markSafetyCheckIn(`member-a:${SHARED_SID}`, 0);
+    expect(c.takeSafetyCheckIn(`member-b:${SHARED_SID}`, 1)).toBe(false);
+    expect(c.takeSafetyCheckIn(`member-a:${SHARED_SID}`, 1)).toBe(true);
+  });
+
+  it('elemental tracker state is keyed by member and session on every live path', () => {
+    const s = service();
+    expect(s).not.toMatch(/conversationElementalTracker\.processMessage\(\s*sessionId\s*,/);
+    const keyed = s.match(/conversationElementalTracker\.processMessage\(\s*`\$\{effectiveUserId \?\? 'anon'\}:\$\{sessionId\}`/g) ?? [];
+    expect(keyed.length).toBe(2);
+  });
+});

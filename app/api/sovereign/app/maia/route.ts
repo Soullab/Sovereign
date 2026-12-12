@@ -129,6 +129,14 @@ export async function POST(req: NextRequest) {
     }
 
     // 🚧 Maintenance Mode Gate
+    // GUEST-ISO-01 · verified members only, decided before the caller's sessionId touches
+    // any row. The proxy already refuses unauthenticated requests to /api/sovereign; this
+    // handler no longer relies on that. A guest's only key would be that sessionId.
+    const verifiedMemberId = await getMemberIdFromRequest(req);
+    if (!verifiedMemberId) {
+      return unauthenticatedResponse('auth_required');
+    }
+
     const effectiveSessionId = sessionId || 'default';
     const { enabled: maintenanceOn, message: maintenanceMsg } = await isMaintenanceEnabled();
     if (maintenanceOn) {
@@ -153,14 +161,6 @@ export async function POST(req: NextRequest) {
     }
 
     // Initialize database tables if needed
-    // GUEST-ISO-01 · verified members only, decided before the caller's sessionId touches
-    // any row. The proxy already refuses unauthenticated requests to /api/sovereign; this
-    // handler no longer relies on that. A guest's only key would be that sessionId.
-    const verifiedMemberId = await getMemberIdFromRequest(req);
-    if (!verifiedMemberId) {
-      return unauthenticatedResponse('auth_required');
-    }
-
     await initializeSessionTable();
 
     const session = await ensureSession(sessionId);

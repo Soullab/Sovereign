@@ -5,9 +5,9 @@
  * asked the member a safety question (`maiaAskedAboutSafety`). Read on the next
  * turns, so that a bare "yes" can escalate to the CLEAR referral.
  *
- * What it holds: a session key, a turn budget and an expiry. No member text, no
- * MAIA text, no member identifier beyond the session key the route already
- * holds. It lives in process memory only: nothing is written, logged or
+ * What it holds: a key, a turn budget and an expiry. The live route's key is the
+ * verified member id joined to the session id (MEMBER-ISO-03), so one member can
+ * never consume or clear another member's check-in. No member text, no MAIA text. It lives in process memory only: nothing is written, logged or
  * persisted, and a restart clears it. That is the right failure: a lost flag
  * returns the turn to single-turn assessment, it never invents an escalation.
  *

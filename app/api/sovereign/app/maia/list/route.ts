@@ -511,7 +511,10 @@ export async function POST(req: NextRequest) {
     // there is deliberately no cross-turn carry. Never fall back to memberId:
     // that could let one session inherit another session's safety standing.
     // The log line is content-free and suppressed under Sanctuary.
-    const crisisCheckInKey = acceptedSessionId ?? '';
+    // MEMBER-ISO-03: bound to the verified member AND the session. Keyed on the
+    // caller-chosen sessionId alone, one member could consume or clear another
+    // member's pending safety check-in.
+    const crisisCheckInKey = acceptedSessionId ? `${userId}:${acceptedSessionId}` : '';
     const crisisAssessment = assessCrisisWithCheckIn(message, takeSafetyCheckIn(crisisCheckInKey));
     if (crisisAssessment.tier === 'clear' || classifyCheckInAnswer(message) === 'negative') {
       clearSafetyCheckIn(crisisCheckInKey);

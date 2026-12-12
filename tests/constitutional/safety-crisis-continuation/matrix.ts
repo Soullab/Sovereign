@@ -31,7 +31,8 @@ const bodyStart = route.indexOf('const { sessionId');
 const bodyEnd = route.indexOf('const userId = await resolveMemberIdentity');
 const requestShape = bodyStart >= 0 && bodyEnd > bodyStart ? route.slice(bodyStart, bodyEnd) : '';
 ok('C2',
-  route.includes("const crisisCheckInKey = acceptedSessionId ?? '';")
+  // MEMBER-ISO-03: session-bound AND member-bound; never member-only.
+  route.includes("const crisisCheckInKey = acceptedSessionId ? `${userId}:${acceptedSessionId}` : '';")
     && !/(?:crisisCheckIn|crisisContinuation|continuationToken)\s*[:?]/.test(requestShape),
   'continuation authority is server-held and session-bound');
 
