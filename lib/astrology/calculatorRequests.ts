@@ -72,6 +72,13 @@ export const CALCULATOR_ACTIVE_BODY_LIMIT = 4;
 export interface CalculatorReadDependencies {
   schedule: (callback: () => void, milliseconds: number) => unknown;
   clear: (handle: unknown) => void;
+  /**
+   * Largest body this reader instance may ever be asked to buffer. Defaults to
+   * TRANSIT_BODY_LIMIT, which is what the calculator routes have always used.
+   * Another route that needs a larger ceiling makes its own instance (its own
+   * slots, its own ceiling); it never widens the calculators' reader.
+   */
+  maxBodyCeiling?: number;
 }
 type CalculatorObjectReader = (
   request: Request, maxBytes: number,
@@ -86,8 +93,9 @@ export function createCalculatorObjectReader(
   deps: CalculatorReadDependencies,
 ): CalculatorObjectReader {
   let active = 0;
+  const ceiling = deps.maxBodyCeiling ?? TRANSIT_BODY_LIMIT;
   return async (request, maxBytes) => {
-    if (!Number.isInteger(maxBytes) || maxBytes < 1 || maxBytes > TRANSIT_BODY_LIMIT) {
+    if (!Number.isInteger(maxBytes) || maxBytes < 1 || maxBytes > ceiling) {
       return failure(400, 'CALCULATOR_INVALID_BODY');
     }
     if (!request.body) return failure(400, 'CALCULATOR_INVALID_JSON');

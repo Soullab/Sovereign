@@ -17,10 +17,46 @@ import { NextRequest, NextResponse } from 'next/server';
 import { isOversize, validateReadingDoc } from '@/lib/astrology/proReading';
 import { deleteReading, getReading, saveReading } from '@/lib/astrology/proReadingStore';
 import { isSavedChartId } from '@/lib/astrology/proSavedCharts';
+import { createCalculatorObjectReader, type CalculatorFailure } from '@/lib/astrology/calculatorRequests';
 import { PRO_RESPONSE_HEADERS, proError, proOwnerStillCurrent, resolveProOwner } from '@/lib/astrology/proRouteAccess';
 
 /** Well above the largest valid reading (60,000 characters), so only abuse reaches it. */
 const MAX_BODY_BYTES = 400_000;
+
+/**
+ * The body is read by the same governed reader as the astrology calculators
+ * (lib/astrology/calculatorRequests.ts): bytes are counted as they stream, so
+ * a chunked body or a false Content-Length is stopped at the limit rather than
+ * buffered whole; a read that stalls is answered at the 5-second deadline
+ * without waiting for the transport to cooperate; a client that disconnects
+ * stops the read; only a few bodies are read at once per process; the buffer
+ * is zeroed afterwards; and the text must be valid UTF-8 JSON. This route has
+ * its own instance, with its own ceiling and slots, so the calculators' reader
+ * is never widened or shared.
+ */
+const READER_SYMBOL = Symbol.for('soullab.astrology.proReadingBodyReader.v1');
+function readReadingBody(request: Request) {
+  const registry = globalThis as typeof globalThis & Record<symbol, ReturnType<typeof createCalculatorObjectReader> | undefined>;
+  const reader = registry[READER_SYMBOL] ??
+    (registry[READER_SYMBOL] = createCalculatorObjectReader({
+      schedule: (callback, milliseconds) => setTimeout(callback, milliseconds),
+      clear: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+      maxBodyCeiling: MAX_BODY_BYTES,
+    }));
+  return reader(request, MAX_BODY_BYTES);
+}
+
+/** The reader's refusals, in this route's own words; no reader code reaches the browser. */
+function bodyRefusal(failure: CalculatorFailure): NextResponse {
+  if (failure.status === 413) return proError(413, 'reading_too_large');
+  if (failure.status === 408) return proError(408, 'reading_body_timeout');
+  if (failure.status === 429) {
+    const res = proError(429, 'reading_busy');
+    res.headers.set('Retry-After', String(failure.retryAfter ?? 1));
+    return res;
+  }
+  return proError(400, 'invalid_request');
+}
 
 type Chart = { ok: true; chartId: string | null } | { ok: false; response: NextResponse };
 
@@ -59,23 +95,15 @@ export async function PUT(request: NextRequest) {
   const owner = await resolveProOwner(request, true);
   if (!owner.ok) return owner.response;
 
-  const declared = Number(request.headers.get('content-length') ?? 0);
-  if (declared > MAX_BODY_BYTES) return proError(413, 'reading_too_large');
-  let raw: string;
-  try {
-    raw = await request.text();
-  } catch {
-    return proError(400, 'invalid_request');
+  // A declared length over the limit is refused before any byte is read. The
+  // declared length is never trusted otherwise: the reader counts real bytes.
+  const declared = request.headers.get('content-length');
+  if (declared !== null && /^\d+$/.test(declared.trim()) && Number(declared.trim()) > MAX_BODY_BYTES) {
+    return proError(413, 'reading_too_large');
   }
-  if (raw.length > MAX_BODY_BYTES) return proError(413, 'reading_too_large');
-  let body: unknown;
-  try {
-    body = JSON.parse(raw);
-  } catch {
-    return proError(400, 'invalid_request');
-  }
-  if (!body || typeof body !== 'object' || Array.isArray(body)) return proError(400, 'invalid_request');
-  const input = body as Record<string, unknown>;
+  const body = await readReadingBody(request);
+  if (!body.ok) return bodyRefusal(body);
+  const input = body.value;
   // Exactly these fields: an owner, a member id or anything else is refused, never read.
   if (Object.keys(input).sort().join(',') !== 'chart,doc,expectedVersion') return proError(400, 'unexpected_field');
 
