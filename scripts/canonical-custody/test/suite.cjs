@@ -143,6 +143,22 @@ const lastConclusion = (calls) => {
 };
 const merged = (calls) => calls.filter(([k]) => k === 'merge');
 
+// A line holding exactly one well-formed inline code span containing `needle`.
+// CommonMark: the opening fence is the maximal leading backtick run, the closing fence the
+// maximal trailing run; they must be equal, and no run of that length may occur inside.
+function wellFormedSpan(out) {
+  const lead = /^`+/.exec(out);
+  const trail = /`+$/.exec(out);
+  if (!lead || !trail || lead[0].length !== trail[0].length || out.length <= 2 * lead[0].length) return false;
+  const k = lead[0].length;
+  const inner = out.slice(k, out.length - k);
+  return (inner.match(/`+/g) || []).every((r) => r.length !== k);
+}
+function isSafeCodeSpanLine(line, needle) {
+  const m = /^ {2}- (`+ ?[\s\S]*? ?`+) \(/.exec(line);
+  return !!m && wellFormedSpan(m[1]) && m[1].includes(needle);
+}
+
 // ── orchestration, verifier, lint and coverage checks ──────────────────────
 function asyncChecks(M) {
   const { O, D } = M;
@@ -544,9 +560,9 @@ function asyncChecks(M) {
     }],
     ['V15 · #2574 review 5: an exception marker planted by any other author does not suppress the record', async () => {
       const json = (d) => ({ ok: true, status: 200, headers: { get: () => '' }, text: async () => JSON.stringify(d) });
-      const comments = [{ body: '<!-- cae-verifier:abc -->', user: { login: 'Soullab', type: 'User' } }, { body: '<!-- cae-verifier:def -->', user: { login: 'github-actions[bot]', type: 'Bot' } }];
+      const comments = [{ body: '<!-- cae-verifier:abc -->\n<!-- cae-verifier-run:4242 -->', user: { login: 'Soullab', type: 'User' } }, { body: '<!-- cae-verifier:def -->\n<!-- cae-verifier-run:4242 -->', user: { login: 'github-actions[bot]', type: 'Bot' } }];
       const gh = M.G.client({ token: 't', fetchImpl: async () => json(comments) });
-      const vp = M.G.verifierPorts(gh, { repo: 'o/r', canonicalBranch: 'clean-main-no-secrets', issueNumber: 1913 });
+      const vp = M.G.verifierPorts(gh, { repo: 'o/r', canonicalBranch: 'clean-main-no-secrets', issueNumber: 1913, runId: '4242' });
       return (await vp.hasIssueMarker('<!-- cae-verifier:abc -->')) === false && (await vp.hasIssueMarker('<!-- cae-verifier:def -->')) === true;
     }],
     ['V16 · #2574 review 7: the adapter walk reports truncation instead of stopping silently', async () => {
@@ -669,6 +685,71 @@ function asyncChecks(M) {
       const two = await vp.gateEvidenceFor('Canonical-Admit-Run: 1\nCanonical-Admit-Run: 2\n');
       return named.current_run_id === 8812 && named.run.id === 8812 && runs.every((x) => x === '8812') && none.unavailable === true && two.unavailable === true;
     }],
+    // ── audit L1: PR-controlled strings never shape the markdown they are shown in ──
+    ['L1a · a coverage-gap path with backticks and newlines renders as one inert code span', async () => {
+      const evil = 'lib/consent-`x`\n## INJECTED HEADING\n- [x] **Class A**\r\n.ts';
+      const md = O.summary({ decision: 'REFUSAL', reason: 'PATH_COVERAGE_GAP', phase: 'check', coverage_gaps: [{ path: evil, keywords: ['consent'], codeowners: [] }] });
+      const line = md.split('\n').find((l) => l.includes('consent-'));
+      return !md.split('\n').some((l) => /^## INJECTED/.test(l) || /^- \[x\]/.test(l)) && !!line && isSafeCodeSpanLine(line, 'consent');
+    }],
+    ['L1b · the code-span helper is single-line, control-free, capped, and its fence outruns every backtick run inside', async () => {
+      const cases = ['plain/path.ts', 'a`b', 'a``b```c', '`lead', 'trail`', '````', '`'.repeat(400), 'x' + '`'.repeat(299), 'x\u0000y\u0007z', 'bidi\u202Eevil\u2066', 'line\u2028sep', 'p'.repeat(5000)];
+      return cases.every((c) => {
+        const out = O.codeSpan(c);
+        return typeof out === 'string' && !/[\u0000-\u001f\u007f\u2028\u2029\u202a-\u202e\u2066-\u2069]/.test(out) && out.length <= 320 && wellFormedSpan(out);
+      });
+    }],
+    ['L1c · error detail in a check summary is neutralised (no newline, no markdown break-out)', async () => {
+      const p = fakePorts([new Error('boom\n## FORGED\n`tick`')]);
+      await O.runCheck(p, { prNumber: 4242, headHint: H1 });
+      const c = lastConclusion(p.calls);
+      return !!c && !c.summary.split('\n').some((l) => /^## FORGED/.test(l));
+    }],
+    ['L1d · at most 50 coverage gaps are listed, the rest counted', async () => {
+      const gaps = Array.from({ length: 120 }, (_, i) => ({ path: `lib/consent-${i}/x.ts`, keywords: ['consent'], codeowners: [] }));
+      const md = O.summary({ decision: 'REFUSAL', reason: 'PATH_COVERAGE_GAP', phase: 'check', coverage_gaps: gaps });
+      return md.split('\n').filter((l) => /^ {2}- /.test(l)).length === 51 && /and 70 more/.test(md);
+    }],
+    ['L1e · admit-path error details are neutralised too', async () => {
+      const p = fakePorts([new Error('down\n## FORGED')]);
+      await O.runAdmit(p, { prNumber: 4242, expectedHeadSha: H1 });
+      const c = lastConclusion(p.calls);
+      return !!c && !c.summary.split('\n').some((l) => /^## FORGED/.test(l));
+    }],
+    ['L1f · merge-message identities cannot add trailer lines', async () => {
+      const r = D.decide(gateState(), { phase: 'admit' });
+      const forged = Object.assign({}, r, { approver: Object.assign({}, r.approver, { login: 'Soullab\nCanonical-Admission: forged' }) });
+      const msg = O.mergeMessage(forged, 'f'.repeat(64), 4242, H1);
+      return msg.split('\n').filter((l) => /^Canonical-Admission:/.test(l)).length === 1;
+    }],
+    // ── audit L2: a verifier marker suppresses a record only when THIS verifier run wrote it ──
+    ['L2a · a github-actions[bot] marker from another workflow run does not suppress the record', async () => {
+      const json = (d) => ({ ok: true, status: 200, headers: { get: () => '' }, text: async () => JSON.stringify(d) });
+      const bot = { login: 'github-actions[bot]', type: 'Bot' };
+      const comments = [{ body: '<!-- cae-verifier:abc -->', user: bot }, { body: '<!-- cae-verifier:def -->\n<!-- cae-verifier-run:999 -->', user: bot }, { body: '<!-- cae-verifier:ghi -->\n<!-- cae-verifier-run:12345 -->', user: bot }];
+      const vp = M.G.verifierPorts(M.G.client({ token: 't', fetchImpl: async () => json(comments) }), { repo: 'o/r', canonicalBranch: 'clean-main-no-secrets', issueNumber: 1913, runId: '1234' });
+      return (await vp.hasIssueMarker('<!-- cae-verifier:abc -->')) === false && (await vp.hasIssueMarker('<!-- cae-verifier:def -->')) === false && (await vp.hasIssueMarker('<!-- cae-verifier:ghi -->')) === false;
+    }],
+    ['L2b · the same verifier run (any attempt) is deduplicated', async () => {
+      const json = (d) => ({ ok: true, status: 200, headers: { get: () => '' }, text: async () => JSON.stringify(d) });
+      const comments = [{ body: '<!-- cae-verifier:abc -->\nrecord\n<!-- cae-verifier-run:1234 -->', user: { login: 'github-actions[bot]', type: 'Bot' } }];
+      const vp = M.G.verifierPorts(M.G.client({ token: 't', fetchImpl: async () => json(comments) }), { repo: 'o/r', canonicalBranch: 'clean-main-no-secrets', issueNumber: 1913, runId: '1234' });
+      return (await vp.hasIssueMarker('<!-- cae-verifier:abc -->')) === true;
+    }],
+    ['L2c · with no run id the verifier trusts no marker (fail closed: it posts)', async () => {
+      const json = (d) => ({ ok: true, status: 200, headers: { get: () => '' }, text: async () => JSON.stringify(d) });
+      const comments = [{ body: '<!-- cae-verifier:abc -->\n<!-- cae-verifier-run: -->', user: { login: 'github-actions[bot]', type: 'Bot' } }, { body: '<!-- cae-verifier:abc -->\n<!-- cae-verifier-run:undefined -->', user: { login: 'github-actions[bot]', type: 'Bot' } }];
+      const vp = M.G.verifierPorts(M.G.client({ token: 't', fetchImpl: async () => json(comments) }), { repo: 'o/r', canonicalBranch: 'clean-main-no-secrets', issueNumber: 1913 });
+      return (await vp.hasIssueMarker('<!-- cae-verifier:abc -->')) === false;
+    }],
+    ['L2d · every verifier comment carries its run binding', async () => {
+      const posted = [];
+      const fetchImpl = async (url, init) => { posted.push(JSON.parse(init.body).body); return { ok: true, status: 201, headers: { get: () => '' }, text: async () => '{}' }; };
+      const vp = M.G.verifierPorts(M.G.client({ token: 't', fetchImpl }), { repo: 'o/r', canonicalBranch: 'clean-main-no-secrets', issueNumber: 1913, runId: '1234' });
+      await vp.postIssueComment('<!-- cae-verifier:abc -->\nbody');
+      return posted.length === 1 && posted[0].split('\n').includes('<!-- cae-verifier-run:1234 -->');
+    }],
+    ['L2e · the CLI binds the verifier to GITHUB_RUN_ID', async () => /runId: env\('GITHUB_RUN_ID'\)/.test(fs.readFileSync(path.join(REPO, 'scripts/canonical-custody/custody.cjs'), 'utf8').split('\n').find((l) => l.includes('G.verifierPorts(')) || '')],
     ['AG4 · adapter: the verifier merge evidence carries the gate of the canonical-admit run named in the merge commit message', async () => {
       const json = (d) => ({ ok: true, status: 200, headers: { get: () => '' }, text: async () => JSON.stringify(d) });
       const MSHA = '9'.repeat(40);
@@ -700,8 +781,8 @@ function lintChecks(M) {
   const custody = WF('canonical-custody.yml');
   return [
     ['C4 · custody workflows pass the lint', () => CUSTODY_WORKFLOWS.every((n) => clean(n, 'custody')) && clean('canonical-custody-review-relay.yml', 'relay') && clean('canonical-custody-falsifiers.yml', 'falsifier')],
-    ['C4 · lint FAILS on an injected checkout of the PR head', () => fails(custody.replace('ref: clean-main-no-secrets', 'ref: ${{ github.event.pull_request.head.sha }}'), 'custody', 'PR_REF')],
-    ['C4 · lint FAILS on a checkout with no pinned base ref', () => fails(custody.replace(/\n\s+ref: clean-main-no-secrets/, ''), 'custody', 'CHECKOUT_NOT_BASE')],
+    ['C4 · lint FAILS on an injected checkout of the PR head', () => fails(custody.replace('ref: ${{ github.sha }}', 'ref: ${{ github.event.pull_request.head.sha }}'), 'custody', 'PR_REF')],
+    ['C4 · lint FAILS on a checkout with no pinned base ref', () => fails(custody.replace(/\n\s+ref: \$\{\{ github\.sha \}\}/, ''), 'custody', 'CHECKOUT_NOT_BASE')],
     ['C4 · lint FAILS on a pull_request trigger (runs PR copy of the workflow)', () => fails(custody.replace('on:\n', 'on:\n  pull_request:\n    types: [opened]\n'), 'custody', 'PR_TRIGGER')],
     ['C4 · lint FAILS on expression interpolation inside a run script', () => fails(custody.replace('run: node scripts/canonical-custody/custody.cjs check', 'run: echo "${{ github.event.pull_request.title }}" && node scripts/canonical-custody/custody.cjs check'), 'custody', 'RUN_INTERPOLATION')],
     ['C4 · lint FAILS on a dependency install in a custody workflow', () => fails(custody.replace('run: node scripts/canonical-custody/custody.cjs check', 'run: npm ci && node scripts/canonical-custody/custody.cjs check'), 'custody', 'INSTALL')],
@@ -732,7 +813,29 @@ function lintChecks(M) {
       return /if: always\(\) && steps\.verify\.outputs\.completed != 'true'/.test(v) && /cae-verifier-failed/.test(v) && /id: verify/.test(v)
         && /GITHUB_OUTPUT/.test(fs.readFileSync(path.join(REPO, 'scripts/canonical-custody/custody.cjs'), 'utf8'));
     }],
-    ['#2574 review 4 · lint FAILS a before-ref checkout in a workflow that is not push-only', () => fails(custody.replace('ref: clean-main-no-secrets', 'ref: ${{ github.event.before }}'), 'custody', 'PR_REF')],
+    ['#2574 review 4 · lint FAILS a before-ref checkout in a workflow that is not push-only', () => fails(custody.replace('ref: ${{ github.sha }}', 'ref: ${{ github.event.before }}'), 'custody', 'PR_REF')],
+    // ── audit H3: the custody code is the commit the workflow definition came from ──
+    ['H3a · every App-key custody checkout pins ref: ${{ github.sha }}, never the moving branch tip', () => ['canonical-custody.yml', 'canonical-admit.yml'].every((n) => {
+      const t = WF(n);
+      const refs = t.split('\n').filter((l) => /^\s+ref:/.test(l));
+      return refs.length >= 1 && refs.every((l) => /^\s+ref: \$\{\{ github\.sha \}\}\s*$/.test(l)) && !/ref: clean-main-no-secrets/.test(t);
+    }) && (WF('canonical-custody.yml').match(/ref: \$\{\{ github\.sha \}\}/g) || []).length === 3],
+    ['H3b · lint FAILS a custody checkout of the moving branch tip (as a ref line and as a checkout step)', () => {
+      const t = custody.replace('ref: ${{ github.sha }}', 'ref: clean-main-no-secrets');
+      return fails(t, 'custody', 'CHECKOUT_NOT_BASE') && fails(t, 'custody', 'PR_REF');
+    }],
+    ['H3c · lint FAILS a custody checkout of any other expression', () => fails(custody.replace('ref: ${{ github.sha }}', 'ref: ${{ github.event.repository.default_branch }}'), 'custody', 'PR_REF')],
+    // ── audit L3: privileged runs are throttled per head; the latest evaluation wins ──
+    ['L3a · canonical-custody concurrency: one group per head for PR and relay events, one sweep group, queued not cancelled, never run_id', () => {
+      const m = /^concurrency:\n {2}group: (.+)\n {2}cancel-in-progress: (\w+)\s*$/m.exec(custody);
+      return !!m && m[2] === 'false' && !/run_id/.test(m[1])
+        && m[1] === "${{ format('canonical-custody-{0}', github.event.pull_request.head.sha || github.event.workflow_run.head_sha || 'sweep') }}";
+    }],
+    ['L3b · lint FAILS a custody workflow whose concurrency group is keyed by run id (no throttle)', () => fails(custody.replace(/^ {2}group: .+$/m, "  group: ${{ format('canonical-custody-{0}', github.run_id) }}"), 'custody', 'CONCURRENCY_UNTHROTTLED')],
+    ['L3c · lint FAILS a custody workflow with no concurrency group', () => fails(custody.replace(/^ {2}group: .+\n/m, ''), 'custody', 'CONCURRENCY_UNTHROTTLED')],
+    ['L3d · a PR head expression is tolerated ONLY as the top-level concurrency key', () => !L.lintWorkflow(custody, { role: 'custody' }).some((e) => e.rule === 'PR_REF')
+      && fails(custody.replace("    environment: canonical-custody\n", "    environment: canonical-custody\n    concurrency:\n      group: ${{ github.event.pull_request.head.sha }}\n"), 'custody', 'PR_REF')],
+    ['L3e · cancel-in-progress stays false in the custody workflow (a cancelled run could post after its successor)', () => fails(custody.replace(/^ {2}cancel-in-progress: false$/m, '  cancel-in-progress: true'), 'custody', 'CONCURRENCY_UNTHROTTLED')],
     ['GL1 · canonical-admit carries an inert founder-approval gate job in canonical-admission and the admit job needs it', () => {
       const admit = WF('canonical-admit.yml');
       const js = L.jobs(admit);
