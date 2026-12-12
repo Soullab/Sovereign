@@ -211,7 +211,13 @@ function ports(gh, { repo, canonicalBranch, checkName = 'canonical-custody', app
 }
 
 // Ports for the post-admission verifier (GITHUB_TOKEN; it posts issue comments only).
-function verifierPorts(gh, { repo, canonicalBranch, before, after, issueNumber, log = console.log } = {}) {
+// Audit L2: a marker suppresses a record only when it was written by THIS verifier run (any
+// attempt of it): every verifier comment ends with a run-binding line carrying GITHUB_RUN_ID,
+// and only github-actions[bot] comments that carry the marker AND this run's binding line
+// count. A comment planted by any other workflow, or by an earlier run, suppresses nothing.
+// No run id → no marker is trusted (fail closed: the record is posted).
+function verifierPorts(gh, { repo, canonicalBranch, before, after, issueNumber, runId, log = console.log } = {}) {
+  const runLine = /^[0-9]+$/.test(String(runId || '')) ? `<!-- cae-verifier-run:${runId} -->` : null;
   // Exactly one `Canonical-Admit-Run:` line, written by canonical-admit into the merge commit.
   async function gateEvidenceFor(message) {
     const ids = [...String(message || '').matchAll(/^Canonical-Admit-Run: ([0-9]+)\s*$/gm)].map((m) => m[1]);
@@ -260,10 +266,11 @@ function verifierPorts(gh, { repo, canonicalBranch, before, after, issueNumber, 
     // other author cannot suppress an exception record.
     async hasIssueMarker(marker) {
       const { items } = await gh.paginate(`/repos/${repo}/issues/${issueNumber}/comments`, { maxPages: 100 });
-      return items.some((c) => c.user && c.user.login === 'github-actions[bot]' && c.user.type === 'Bot' && (c.body || '').includes(marker));
+      if (!runLine) return false;
+      return items.some((c) => c.user && c.user.login === 'github-actions[bot]' && c.user.type === 'Bot' && (c.body || '').includes(marker) && (c.body || '').split('\n').includes(runLine));
     },
     async postIssueComment(body) {
-      await gh.request('POST', `/repos/${repo}/issues/${issueNumber}/comments`, { body });
+      await gh.request('POST', `/repos/${repo}/issues/${issueNumber}/comments`, { body: runLine ? `${body}\n${runLine}` : body });
     },
   };
 }
