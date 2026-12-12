@@ -98,30 +98,20 @@ describe('D · a pending invite is identified by email AND destination', () => {
   });
 });
 
-describe('F · an existing member is only reported as added when membership is observed', () => {
-  const asExistingMember = () => {
+describe('F · an existing account holder is not added to the Co-Lab at invite time', () => {
+  it('creates a pending invite for the named Co-Lab and adds nobody', async () => {
     mockQuery.mockImplementation(async (sql: string) => {
       const text = String(sql);
-      if (/SELECT name, username FROM members/i.test(text)) {
-        return { rows: [{ name: 'Kelly', username: 'kelly' }], rowCount: 1 };
-      }
-      if (/SELECT id FROM members WHERE LOWER\(email\)/i.test(text)) {
+      if (/INSERT INTO team_invites/i.test(text)) return { rows: [{ id: 'invite-1', token: 'tok-1' }], rowCount: 1 };
+      if (/SELECT name, username FROM members/i.test(text)) return { rows: [{ name: 'Kelly', username: 'kelly' }], rowCount: 1 };
+      if (/FROM members WHERE LOWER\(email\)/i.test(text)) {
         return { rows: [{ id: '33333333-3333-3333-3333-333333333333' }], rowCount: 1 };
       }
       return { rows: [], rowCount: 0 };
     });
-  };
-
-  it('fails closed when the member did not actually land in the team', async () => {
-    asExistingMember();
-    mockIsMember.mockResolvedValue(false);
     const res = await POST(req({ email: 't@example.com', teamId: TEAM }));
-    expect(res.status).toBe(500);
-  });
-
-  it('adds to the named team, never an inferred one', async () => {
-    asExistingMember();
-    await POST(req({ email: 't@example.com', teamId: TEAM }));
-    expect(addMemberToTeam).toHaveBeenCalledWith(TEAM, expect.any(String), 'member');
+    expect(res.status).toBe(200);
+    expect(addMemberToTeam).not.toHaveBeenCalled();
+    expect(mockQuery.mock.calls.filter((c) => /INSERT INTO team_invites/i.test(String(c[0])))).toHaveLength(1);
   });
 });

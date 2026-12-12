@@ -1,0 +1,11 @@
+-- Rollback for 20261207000001_team_invite_mail_reservations.sql (TEAM-INVITE-MAIL-01).
+--
+-- The table is a capacity counter with no approval records, so it is dropped without an export
+-- guard. With it gone, Co-Lab invitation email admission fails closed: no invitation email is sent
+-- until the table exists again. Invitation links themselves are unaffected.
+BEGIN;
+SET LOCAL lock_timeout = '5s';
+
+DROP TABLE IF EXISTS team_invite_mail_reservations;
+
+COMMIT;
