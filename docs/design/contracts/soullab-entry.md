@@ -10,6 +10,7 @@ surfaces:
   - app/reset-password/page.tsx
   - app/onboarding/page.tsx
   - app/faq/page.tsx
+  - components/onboarding/FAQSection.tsx
   - app/resume/page.tsx
   - app/oauth-success/page.tsx
   - app/enter/page.tsx
