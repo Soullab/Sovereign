@@ -41,7 +41,7 @@ export async function GET(
         cc.attribution, cc.safety_notes, cc.when_helpful, cc.when_not,
         cc.created_at, cc.submitted_at, cc.published_at,
         cc.review_notes, cc.usage_count, cc.save_count,
-        m.id as author_id, m.name as author_name, m.preferred_name as author_preferred_name
+        m.name as author_name, m.preferred_name as author_preferred_name
       FROM commons_contributions cc
       JOIN members m ON cc.created_by = m.id
       WHERE cc.id = $1`,
@@ -83,7 +83,7 @@ export async function GET(
         usageCount: row.usage_count,
         saveCount: row.save_count,
         author: {
-          id: row.author_id,
+          // MEMBER-ISO-02: public author is a display name only; no internal member id.
           name: row.author_preferred_name || row.author_name,
         },
       },
