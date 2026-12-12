@@ -385,6 +385,7 @@ export default function SessionRoomPage() {
         ? { clientId: selectedBooking.clientId }
         : {}),
       ...(keepLinkPrivate ? { keepLinkPrivate: true } : {}),
+      sessionSupport,
     });
   };
 
@@ -941,6 +942,21 @@ ${insightsSection}
               </p>
             )}
 
+            {ctx.captureError && (
+              <div role="alert" className="mt-3 rounded-lg border border-red-500/30 bg-red-500/10 p-2.5">
+                <div className="flex items-start gap-2">
+                  <AlertCircle className="w-3.5 h-3.5 text-red-400 mt-0.5 shrink-0" />
+                  <p className="text-xs text-red-200/90 flex-1">{ctx.captureError}</p>
+                  <button
+                    onClick={() => ctx.clearCaptureError()}
+                    className="text-[10px] uppercase tracking-wider text-red-300/70 hover:text-red-200"
+                  >
+                    Dismiss
+                  </button>
+                </div>
+              </div>
+            )}
+
             {ctx.tabAudioError && (
               <div className="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/10 p-2.5">
                 <div className="flex items-start gap-2">
@@ -977,7 +993,7 @@ ${insightsSection}
             <p className="text-center text-xs text-slate-600 mt-3">
               Your browser will request microphone access.
               {captureTabAudio && ' You\'ll also be asked to pick a meeting tab — remember to enable "Share tab audio".'}
-              {' '}All transcription runs locally.
+              {' '}Audio is transcribed on Soullab&apos;s own server, not on this device.
             </p>
 
             {/* Past sessions + transcript import */}
@@ -1138,6 +1154,21 @@ ${insightsSection}
         {/* ── RECORDING PHASE ──────────────────────────────────────── */}
         {phase === 'recording' && (
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
+            {ctx.captureError && (
+              <div role="alert" className="mb-3 rounded-lg border border-red-500/30 bg-red-500/10 p-2.5">
+                <div className="flex items-start gap-2">
+                  <AlertCircle className="w-3.5 h-3.5 text-red-400 mt-0.5 shrink-0" />
+                  <p className="text-xs text-red-200/90 flex-1">{ctx.captureError}</p>
+                  <button
+                    onClick={() => ctx.clearCaptureError()}
+                    className="text-[10px] uppercase tracking-wider text-red-300/70 hover:text-red-200"
+                  >
+                    Dismiss
+                  </button>
+                </div>
+              </div>
+            )}
+
             {/* Top bar */}
             <div className="flex items-center justify-between mb-4">
               <h1 className="text-lg font-medium text-white flex items-center gap-2">
@@ -1288,7 +1319,7 @@ ${insightsSection}
                     { key: 'markers' as RailTab, label: 'Markers', icon: Tag, count: ctx.markers.length },
                     { key: 'maia' as RailTab, label: 'Ask MAIA', icon: MessageCircle, count: ctx.maiaExchanges.length },
                     { key: 'insights' as RailTab, label: 'Insights', icon: Eye, count: ctx.insights.length },
-                  ]).map(tab => (
+                  ]).filter(tab => tab.key !== 'maia' || ctx.sessionSupport).map(tab => (
                     <button
                       key={tab.key}
                       onClick={() => setActiveTab(tab.key)}
@@ -1397,7 +1428,7 @@ ${insightsSection}
                   )}
 
                   {/* ── Ask MAIA Tab ─────────────────────────── */}
-                  {activeTab === 'maia' && (
+                  {activeTab === 'maia' && ctx.sessionSupport && (
                     <div className="flex flex-col h-[calc(100vh-260px)]">
                       <h2 className="text-sm font-medium text-slate-400 mb-2">Ask MAIA</h2>
 

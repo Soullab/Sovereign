@@ -76,11 +76,11 @@ export async function POST(request: NextRequest) {
             chunkIndex: flushDecision.finalChunkIndex ?? -1,
           });
           console.log(
-            `[SegmentGate] Flushed pending candidate on stop (${flushDecision.reason}): "${flushDecision.finalText.slice(0, 80)}..."`
+            `[SegmentGate] Flushed pending candidate on stop (${flushDecision.reason}): ${flushDecision.finalText.length} chars`
           );
         } else {
           console.log(
-            `[SegmentGate] Flushed candidate suppressed as duplicate at stop: "${flushDecision.finalText.slice(0, 50)}..."`
+            `[SegmentGate] Flushed candidate suppressed as duplicate at stop: ${flushDecision.finalText.length} chars`
           );
         }
       }
@@ -126,8 +126,11 @@ export async function POST(request: NextRequest) {
 
     console.log(`🛑 [SUPERVISION] Session stopped: ${session.id}`);
 
-    // Trigger analysis if requested (default: true)
-    const triggerAnalysis = body.triggerAnalysis !== false;
+    // Trigger analysis if requested (default: true). A session started with
+    // Session Support Off (metadata.sessionSupport === false) is never analysed,
+    // whatever the client sends.
+    const supportOff = (session.metadata as Record<string, unknown> | undefined)?.sessionSupport === false;
+    const triggerAnalysis = body.triggerAnalysis !== false && !supportOff;
     let analysisQueued = false;
 
     // If not triggering analysis, mark as complete immediately
