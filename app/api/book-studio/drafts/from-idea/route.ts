@@ -16,6 +16,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { promises as fs } from 'fs';
 import path from 'path';
+import { requireFounder } from '@/lib/founder/founderAuth';
 
 function slugify(input: string): string {
   return input
@@ -25,7 +26,15 @@ function slugify(input: string): string {
     .slice(0, 80);
 }
 
+/** Idea ids become part of a file name: letters, digits, '-' and '_' only. */
+const IDEA_ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
+
 export async function POST(req: NextRequest) {
+  const auth = await requireFounder();
+  if (!auth.ok) {
+    return NextResponse.json({ error: auth.error }, { status: auth.status });
+  }
+
   try {
     const { ideaId, title, content } = await req.json();
 
@@ -34,6 +43,13 @@ export async function POST(req: NextRequest) {
         { error: 'Missing ideaId, title, or content' },
         { status: 400 },
       );
+    }
+
+    if (typeof ideaId !== 'string' || !IDEA_ID_PATTERN.test(ideaId)) {
+      return NextResponse.json({ error: 'Invalid ideaId' }, { status: 400 });
+    }
+    if (typeof title !== 'string' || typeof content !== 'string') {
+      return NextResponse.json({ error: 'Invalid title or content' }, { status: 400 });
     }
 
     const draftsDir = path.join(process.cwd(), 'docs', 'book-studio', 'drafts');
@@ -53,7 +69,11 @@ Created: ${date}
 ${content}
 `;
 
-    const filePath = path.join(draftsDir, `${slug}.md`);
+    const filePath = path.resolve(draftsDir, `${slug}.md`);
+    // Defence in depth: the draft must land directly inside the drafts folder.
+    if (path.dirname(filePath) !== path.resolve(draftsDir)) {
+      return NextResponse.json({ error: 'Invalid ideaId' }, { status: 400 });
+    }
     await fs.writeFile(filePath, markdown, 'utf8');
 
     return NextResponse.json({
