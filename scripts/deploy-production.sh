@@ -204,12 +204,14 @@ assert_database_unchanged() {
 # --no-deps, but it means any plain reconcile WOULD recreate the database.
 # Prints "drift", "in-sync" or "unknown". $@ = compose invocation.
 database_config_drift() {
-    local want have
-    want="$("$@" config --hash "$DB_SERVICE" 2>/dev/null | awk '{print $2}')"
-    have="$(docker inspect -f '{{index .Config.Labels "com.docker.compose.config-hash"}}' "$DB_CONTAINER" 2>/dev/null || true)"
-    if [ -z "$want" ] || [ -z "$have" ]; then echo unknown
-    elif [ "$want" = "$have" ]; then echo in-sync
-    else echo drift; fi
+    # Ask compose itself, without acting: a dry-run reconcile of the database
+    # service alone says "Running" when in sync and "Recreate" when its config
+    # drifted. Independent of how a compose version hashes config.
+    local out
+    out="$("$@" up --dry-run --no-deps -d "$DB_SERVICE" 2>&1)" || { echo unknown; return 0; }
+    if printf '%s' "$out" | grep -q 'Recreat'; then echo drift
+    elif printf '%s' "$out" | grep -q 'Running'; then echo in-sync
+    else echo unknown; fi
 }
 
 report_database_config_drift() { # $1=phase, rest=compose invocation

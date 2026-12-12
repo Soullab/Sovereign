@@ -132,9 +132,10 @@ fixed() { # $1=label, rest=command
 }
 # Drift detection: in sync after a fresh reconcile, drift after an env edit.
 "${C[@]}" up -d --wait postgres >/dev/null 2>&1; wait_healthy
-d1="$(database_config_drift "${C[@]}")"; drift; d2="$(database_config_drift "${C[@]}")"
+b0="$(pg_id)"; d1="$(database_config_drift "${C[@]}")"; drift; d2="$(database_config_drift "${C[@]}")"; b1="$(pg_id)"
 [ "$d1" = in-sync ] && [ "$d2" = drift ] && ok "config-drift guard: in-sync, then 'drift' after an env edit" \
   || bad "config-drift guard reported '$d1' then '$d2' (want in-sync, drift)"
+[ "$b0" = "$b1" ] && ok "config-drift guard (dry run) left postgres untouched" || bad "drift detection changed postgres"
 fixed "deploy/update swap (release_up_application_services)" release_up_application_services "E2E"
 fixed "migration (run --rm --no-deps migrate)" deploy_ctx_compose --profile migrate run --rm --no-deps migrate
 fixed "quick-lane probe (run --rm --no-deps -T migrate)" deploy_ctx_compose --profile migrate run --rm --no-deps -T migrate
