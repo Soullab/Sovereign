@@ -14,6 +14,7 @@ import { useRouter } from 'next/navigation';
 import { ArrowLeft, Map as MapIcon, Palette, RefreshCw } from 'lucide-react';
 import { adminFetch } from '@/lib/admin/adminFetch';
 import type { CreativeFieldPayload, CreativeTool } from '@/lib/creative/toolRegistry';
+import StoryPreviewPanel from '@/components/admin/marketing/story/StoryPreviewPanel';
 
 const KIND_LABEL: Record<CreativeTool['kind'], string> = { image: 'Image', video: 'Video', assembly: 'Assembly' };
 
@@ -129,6 +130,7 @@ export default function CreativeFieldAdminPage() {
 
   return (
     <main className="min-h-screen bg-[#0d1117] text-white">
+      <meta name="robots" content="noindex, nofollow" />
       <header className="sticky top-0 z-20 border-b border-white/10 bg-[#0d1117]/90 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-6 py-4">
           <div className="flex items-center gap-4">
@@ -200,6 +202,8 @@ export default function CreativeFieldAdminPage() {
                 <ToolCard key={tool.id} tool={tool} obligationText={payload.obligationText} />
               ))}
             </section>
+
+            <StoryPreviewPanel />
 
             <p className="text-xs text-white/35">Owner record: {payload.standing.ownerIssue}</p>
           </>
