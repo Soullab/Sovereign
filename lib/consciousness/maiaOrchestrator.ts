@@ -27,7 +27,7 @@ import { MemoryWritebackService, type MemoryMode } from '@/lib/memory/MemoryWrit
 import { resolveMemoryMode, logMemoryGateDenial } from '@/lib/memory/MemoryGate';
 import { containsSensitiveData } from '@/lib/memory/sensitivePatterns';
 import { getMCPConsciousnessIntegration, type OracleContextEnrichment } from '@/lib/mcp/integrations';
-import { retrieveForMode, formatForPrompt, type RetrievalResult } from '@/lib/ain/knowledge/RetrievalService';
+import { retrieveGovernedKnowledge, formatGovernedKnowledgeAddendum, type GovernedRetrievalHit } from '@/lib/ain/knowledge/GovernedRetrievalService';
 import { computeFacetDecision, type FacetDecisionPacket } from '@/lib/consciousness/FacetDecisionLoop';
 import { logAgentRun, logIntegrationPass } from '@/lib/services/corpusCallosumService';
 import { TurnPosture } from '@/lib/sanctuary/turnPosture';
@@ -466,38 +466,32 @@ export async function generateMaiaTurn(input: MaiaConsciousnessInput): Promise<M
     layersFailed.push('mcp-context');
   }
 
-  // 📚 AIN KNOWLEDGE: Retrieve mode-aware wisdom from embedded source texts
-  // Maps mode to domain filters: care→therapeutic, talk→jungian/philosophy, divination→astrology/enneagram
+  // 📚 AIN KNOWLEDGE (#1819): the same governed rule as the canonical MAIA route.
+  // Only sources admitted through the governed registry and its runtime authority
+  // plane can be retrieved; the operational kill-switch is the same env flag; and
+  // Sanctuary refuses before any retrieval call. No userId is passed anywhere on this
+  // path, so no retrieval analytics row (which would hold the member's words) is written.
   let ainKnowledgeContext = '';
-  let ainKnowledgeChunks: RetrievalResult[] = [];
-  const sessionMode = (context as any)?.mode || (meta as any)?.mode || 'talk';
+  let governedHits: GovernedRetrievalHit[] = [];
 
-  try {
-    const ainStartTime = Date.now();
+  if (process.env.AIN_KNOWLEDGE_GATE_ENABLED === '1' && !isSanctuary) {
+    try {
+      const ainStartTime = Date.now();
+      governedHits = await retrieveGovernedKnowledge(message);
+      ainKnowledgeContext = formatGovernedKnowledgeAddendum(governedHits) ?? '';
 
-    // Retrieve relevant knowledge based on conversation mode
-    ainKnowledgeChunks = await retrieveForMode(message, sessionMode, {
-      limit: 3,
-      minSimilarity: 0.35,
-      userId,
-    });
-
-    if (ainKnowledgeChunks.length > 0) {
-      // Format for prompt injection
-      ainKnowledgeContext = formatForPrompt(ainKnowledgeChunks, 1500);
-
-      console.log(`📚 [AINKnowledge] Retrieved ${ainKnowledgeChunks.length} chunks for ${sessionMode} mode`);
-      console.log(`   Sources: ${ainKnowledgeChunks.map(c => c.sourceTitle).join(', ')}`);
-      console.log(`   Similarity: ${ainKnowledgeChunks.map(c => (c.similarity * 100).toFixed(1) + '%').join(', ')}`);
-
-      layerTimings['ain-knowledge'] = Date.now() - ainStartTime;
-      layersSuccessful.push('ain-knowledge');
-    } else {
-      console.log(`📚 [AINKnowledge] No relevant chunks found for "${message.substring(0, 50)}..."`); // leak-guard:ignore
+      if (governedHits.length > 0) {
+        const sources = [...new Set(governedHits.map((hit) => hit.source.subjectId))];
+        console.log(`📚 [AINKnowledge] governed retrieved=${governedHits.length} sources=${sources.join(',')}`);
+        layerTimings['ain-knowledge'] = Date.now() - ainStartTime;
+        layersSuccessful.push('ain-knowledge');
+      } else {
+        console.log('📚 [AINKnowledge] no governed source cleared the boundaries');
+      }
+    } catch (error) {
+      console.warn('[AINKnowledge] Governed retrieval failed closed (continuing without):', error);
+      layersFailed.push('ain-knowledge');
     }
-  } catch (error) {
-    console.warn('[AINKnowledge] Retrieval failed (continuing without):', error);
-    layersFailed.push('ain-knowledge');
   }
 
   // 1️⃣ ALWAYS: Get base MAIA response first (core functionality) with conversation context
@@ -536,13 +530,13 @@ export async function generateMaiaTurn(input: MaiaConsciousnessInput): Promise<M
           taskContext: mcpEnrichment.taskContext,
           consciousnessMarkers: mcpEnrichment.consciousnessMarkers,
         } : undefined,
-        // 📚 AIN KNOWLEDGE: Mode-aware wisdom from embedded sources
+        // 📚 AIN KNOWLEDGE: governed sources only (see the gate above)
         ainKnowledgeContext: ainKnowledgeContext || undefined,
-        ainKnowledge: ainKnowledgeChunks.length > 0 ? {
-          chunksRetrieved: ainKnowledgeChunks.length,
-          sources: ainKnowledgeChunks.map(c => c.sourceTitle),
-          domains: [...new Set(ainKnowledgeChunks.map(c => c.domain))],
-          avgSimilarity: ainKnowledgeChunks.reduce((sum, c) => sum + c.similarity, 0) / ainKnowledgeChunks.length,
+        ainKnowledge: governedHits.length > 0 ? {
+          chunksRetrieved: governedHits.length,
+          sources: governedHits.map(h => h.source.displayTitle),
+          domains: [...new Set(governedHits.map(h => h.chunk.domain))],
+          avgSimilarity: governedHits.reduce((sum, h) => sum + Number(h.chunk.similarity), 0) / governedHits.length,
         } : undefined,
         // MAIA-PAI conversational kernel context
         conversationContext: {
