@@ -209,4 +209,23 @@ describe('Export Data API - Auth + Whitelist', () => {
 
     expect(data.settings).toBeNull();
   });
+
+  it('never selects the sign-in passkey into the export', async () => {
+    mockGetCurrentSession.mockResolvedValue({ memberId: 'fictional-member-a' });
+    mockQuery.mockResolvedValue({ rows: [] });
+    await POST(new NextRequest('http://localhost:3000/api/members/export-data', { method: 'POST' }));
+    const profileSql = mockQuery.mock.calls
+      .map((call) => String(call[0]))
+      .find((sql) => /FROM\s+members\b/i.test(sql));
+    expect(profileSql).toBeDefined();
+    expect(profileSql).not.toMatch(/\bpasskey\b/i);
+  });
+
+  it('is mapped explicitly in the access matrix and is never public', async () => {
+    const { matchRule, checkAccess } = await import('@/config/accessMatrix');
+    const path = '/api/members/export-data';
+    expect(matchRule(path)?.exact).toBe(path);
+    expect(matchRule(path)?.public).toBeFalsy();
+    expect(checkAccess(path, 'free', [], false).allowed).toBe(false);
+  });
 });
