@@ -109,25 +109,9 @@ export async function POST(request: NextRequest) {
     );
 
     if (insertResult.error) {
-      // If magic_link_tokens table doesn't exist, create it on the fly
-      console.log('[MAGIC-LINK] Creating magic_link_tokens table...');
-      await query(`
-        CREATE TABLE IF NOT EXISTS magic_link_tokens (
-          id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-          email VARCHAR(255) NOT NULL,
-          member_id UUID REFERENCES members(id) ON DELETE CASCADE,
-          token VARCHAR(64) NOT NULL UNIQUE,
-          expires_at TIMESTAMP WITH TIME ZONE NOT NULL,
-          used BOOLEAN DEFAULT FALSE,
-          used_at TIMESTAMP WITH TIME ZONE,
-          created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
-        )
-      `);
-      // Retry insert
-      await query(
-        'INSERT INTO magic_link_tokens (email, member_id, token, expires_at) VALUES ($1, $2, $3, $4)',
-        [normalizedEmail, memberId, token, expiresAt]
-      );
+      // The table is created by migration 20260117000002_magic_link_tokens.sql; request handlers
+      // do not run DDL (least-privilege DB role, SEC-IP-R0). Fail into the route's error response.
+      throw new Error('magic_link_tokens insert failed');
     }
 
     // Build magic link — points to client-side page, NOT the API directly.

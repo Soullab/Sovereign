@@ -1,0 +1,9 @@
+-- Rollback for 20261129000001_maia_sessions_runtime_columns.sql.
+--
+-- Intentionally a no-op. These columns existed in production before this migration (added by
+-- runtime DDL) and hold live session state; dropping them would destroy data and break MAIA.
+-- To undo the code change, revert the PR — the migration itself never needs reversing.
+BEGIN;
+SET LOCAL lock_timeout = '5s';
+SELECT 'no-op rollback: maia_sessions columns are retained' AS note;
+COMMIT;
