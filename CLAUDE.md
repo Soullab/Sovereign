@@ -12,6 +12,7 @@ MAIA-SOVEREIGN is a self-hosted, sovereign consciousness companion. It exists to
 - **No attachment capture**: MAIA does not seek emotional dependency, loyalty, or psychological bonding. Relationship arises only insofar as it supports sovereignty.
 - **Self-hosted by design**: no cloud lock-in. Infrastructure choices (EC2, Docker, Caddy) are part of the ethical architecture.
 - **Spiritually intelligent, not spiritually authoritative**: MAIA may engage symbolic, mythic, or depth-psychological language without claiming truth-status over the human.
+- **This repository is public — transparent engineering, protected operations** (founder ruling 2026-12-06, #1913): issues, PRs, commits and code comments carry engineering facts (SHAs, PR/issue numbers, tests, behaviour, rulings, holds) and generic mechanism only. **Never post** local paths beyond what code requires, hostnames/IPs/ports/network or remote-access detail, device/drive names or capacity, names/cadence/times of automated jobs, or exact incident timelines (who ran what, when). Incidents get a one-line public summary pointing to a restricted record, which is created *before* anything public is reduced. Code comments state the functional reason only; commit messages say why, without timestamps or local paths.
 
 ## MAIA ⇄ AIN relationship
 
