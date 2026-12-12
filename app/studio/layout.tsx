@@ -149,6 +149,11 @@ export default function StudioLayout({
 
   // Skip practitioner check on /studio/create page
   const isCreatePage = pathname === '/studio/create';
+  // A meeting review is opened by being one of its participants (or an approved reviewer),
+  // never by having a practice (#1895, F3). A signed-in member without a practice gets a
+  // plain meeting shell; the meeting route itself decides whether they may see the meeting.
+  const isMeetingReview = /^\/studio\/encounters\/[^/]+\/meeting\/?$/.test(pathname ?? '');
+  const [meetingGuest, setMeetingGuest] = useState(false);
 
   // Check if user is a practitioner and load their modules
   useEffect(() => {
@@ -170,6 +175,7 @@ export default function StudioLayout({
 
         if (data.isPractitioner) {
           setIsPractitioner(true);
+          setMeetingGuest(false); // e.g. a guest who has just set up a practice
           setPractitionerName(data.identity?.name ?? null);
           setCoLabName(data.identity?.coLabName ?? null);
           setCoLabRole(data.identity?.coLabRole ?? null);
@@ -191,11 +197,18 @@ export default function StudioLayout({
             router.replace('/studio/field');
             return;
           }
+        } else if (isMeetingReview) {
+          setMeetingGuest(true);
+          return;
         } else {
           router.replace('/studio/create');
           return;
         }
       } catch {
+        if (isMeetingReview) {
+          setMeetingGuest(true);
+          return;
+        }
         router.replace('/studio/create');
         return;
       } finally {
@@ -204,7 +217,7 @@ export default function StudioLayout({
     }
 
     checkPractitioner();
-  }, [isCreatePage, router, pathname]);
+  }, [isCreatePage, isMeetingReview, router, pathname]);
 
   // Callback for StudioModeWatcher — re-filters nav when mode changes
   const handleModeChange = useCallback((mode: StudioMode) => {
@@ -290,8 +303,10 @@ export default function StudioLayout({
     }
   };
 
-  // Show loading while checking practitioner status
-  if (checkingPractitioner && !isCreatePage) {
+  // Show loading while checking practitioner status. A meeting guest who navigates on to
+  // another Studio page waits here too, until the check for that page redirects them: the
+  // practice shell never renders for a member without a practice (review finding).
+  if ((checkingPractitioner || (meetingGuest && !isMeetingReview)) && !isCreatePage) {
     return (
       <MaiaBoundaryLayout boundary="studio" railRecede>
       <div className="min-h-screen bg-[#1a1a2e] flex items-center justify-center">
@@ -304,8 +319,9 @@ export default function StudioLayout({
     );
   }
 
-  // Create page gets minimal layout (no sidebar)
-  if (isCreatePage) {
+  // Create page, and a meeting opened by a member without a practice, get the minimal
+  // layout: no sidebar and no practice tools.
+  if (isCreatePage || (meetingGuest && isMeetingReview)) {
     return (
       <MaiaBoundaryLayout boundary="studio" railRecede>
       <div className="min-h-screen bg-[#1a1a2e]">

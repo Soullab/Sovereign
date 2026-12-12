@@ -29,7 +29,7 @@ export async function GET(request: NextRequest, { params }: Params) {
     const { id: encounterId } = await params;
 
     const enc = await db.query(
-      `SELECT id FROM encounters WHERE id = $1 AND practitioner_id = $2`,
+      `SELECT id FROM encounters WHERE id = $1 AND practitioner_id = $2 AND review_mode IS NULL`,
       [encounterId, practitionerId]
     );
     if (enc.rows.length === 0) return NextResponse.json({ error: 'Not found' }, { status: 404 });
@@ -54,7 +54,7 @@ export async function POST(request: NextRequest, { params }: Params) {
     const { id: encounterId } = await params;
 
     const enc = await db.query(
-      `SELECT id FROM encounters WHERE id = $1 AND practitioner_id = $2`,
+      `SELECT id FROM encounters WHERE id = $1 AND practitioner_id = $2 AND review_mode IS NULL`,
       [encounterId, practitionerId]
     );
     if (enc.rows.length === 0) return NextResponse.json({ error: 'Not found' }, { status: 404 });

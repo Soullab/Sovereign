@@ -32,7 +32,7 @@ const SCRIPT: MeetingEvent[] = [
   { type: 'confirm_speaker', at: 16, actorId: CLEO, turnId: 'a-t4' },
   { type: 'stop', at: 17, actorId: BRAM },
   turn(BRAM, 'While MAIA is paused: budget is tight.', { addressed: true, at: 18, turnId: 'a-t5' }),
-  { type: 'resume', at: 19, actorId: ADA },
+  { type: 'resume', at: 19, actorId: BRAM }, // the person who paused lifts it
   { type: 'reflect', at: 20, actorId: CLEO, artifactId: 'a-hr1', text: 'I will draft the production schedule by Friday.' },
   { type: 'accept', at: 21, actorId: ADA, artifactId: 'a-hr1', kind: 'commitment', resultId: 'a-ar1' },
   { type: 'accept', at: 22, actorId: DOV, artifactId: 'cand-a-t2', kind: 'insight', resultId: 'a-ar2' },

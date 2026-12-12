@@ -172,6 +172,24 @@ export async function GET(request: NextRequest, { params }: Params) {
       return NextResponse.json({ error: 'Not found' }, { status: 404 });
     }
 
+    // A meeting under participant review (#1895, Stage 1b) belongs to its participants. Owning
+    // the Encounter does not open its record: it is read on the meeting page, by participants.
+    if (encounter.review_mode === 'participants') {
+      const participantsRes = await db.query(
+        `SELECT id, display_name, role FROM encounter_participants WHERE encounter_id = $1 ORDER BY created_at`,
+        [id],
+      );
+      return NextResponse.json({
+        encounter,
+        participants: participantsRes.rows,
+        transcript: null,
+        turns: [],
+        moments: [],
+        reflections: [],
+        meetingReview: true,
+      });
+    }
+
     const [participantsRes, transcriptRes, momentsRes, reflectionsRes] = await Promise.all([
       db.query(`SELECT * FROM encounter_participants WHERE encounter_id = $1 ORDER BY created_at`, [id]),
       db.query(`SELECT * FROM encounter_transcripts WHERE encounter_id = $1`, [id]),
