@@ -50,3 +50,7 @@ jobs:
         env:
           DBSAFE_ALLOW_PULL: '1'
         run: bash scripts/verify-db-continuity-e2e.sh
+      - name: Rollback rehearsal — real cmd_rollback on a disposable stack keeps postgres unchanged
+        env:
+          DBSAFE_ALLOW_PULL: '1'
+        run: bash scripts/verify-rollback-e2e.sh
