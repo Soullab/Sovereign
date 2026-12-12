@@ -6,6 +6,7 @@ import { logStancePre, logStancePost } from '../sovereign/stanceReanchor';
 import { AIN_INTEGRATIVE_ALCHEMY_SENTINEL } from './prompts/ainIntegrativeAlchemy';
 import { logVoiceTierTelemetry } from '../db/voiceTierTelemetry';
 import type { TextResult, ProviderMeta } from './types';
+import { turnSignal, claudeTurnTimeoutMs, claudeTurnMaxRetries, throwIfTurnAborted } from './turnContext';
 
 // Model configuration
 // ARCHITECTURE: MAIA's mind is the consciousness system (Spiralogic, AIN, prompts)
@@ -146,6 +147,15 @@ export async function generateWithClaude(
   try {
     console.log(`🧠 Calling Claude (${selection.model})...`);
 
+    // LC-5 D1: inside a MAIA turn with MAIA_ABORT_PROPAGATION on, the call is
+    // cancelled when the turn is released, with a timeout below the route budget
+    // and fewer retries. Otherwise the SDK defaults apply, as before.
+    throwIfTurnAborted();
+    const signal = turnSignal();
+    const requestOptions = signal
+      ? { signal, timeout: claudeTurnTimeoutMs(), maxRetries: claudeTurnMaxRetries() }
+      : undefined;
+
     const message = await client.messages.create({
       model: selection.model,
       max_tokens: CLAUDE_MAX_TOKENS,
@@ -154,7 +164,7 @@ export async function generateWithClaude(
       messages: [
         { role: 'user', content: userInput }
       ],
-    });
+    }, requestOptions);
 
     const content = message.content[0];
     if (content.type !== 'text') {
