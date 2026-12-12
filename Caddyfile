@@ -25,6 +25,25 @@
 # with this deny inactive for that route, is rejected by the APPLICATION.
 # Removing one on the strength of a source-side change alone is not permitted.
 (deny_disabled_routes) {
+    # CHECKOUT-CONTAINMENT · edge hold (2026-12-10, founder-approved). Owner: #1819.
+    # Details are held privately by the security lane. Webhooks (/api/stripe/webhook*)
+    # and Connect onboarding stay open. Same removal contract as above.
+    @stripe_checkout_contained {
+        path /api/stripe/checkout /api/stripe/checkout/* /api/stripe/membership/checkout /api/stripe/membership/checkout/*
+    }
+    handle @stripe_checkout_contained {
+        respond `{"error":"checkout_temporarily_unavailable"}` 503 {
+            close
+        }
+    }
+    @practitioner_subscribe_contained {
+        path_regexp ^/api/practitioner/[^/]+/client/subscribe/?$
+    }
+    handle @practitioner_subscribe_contained {
+        respond `{"error":"checkout_temporarily_unavailable"}` 503 {
+            close
+        }
+    }
     # ADMIN-EDGE-R7017 — original trusted LAN/Tailscale rule, moved ahead
     # of the general /api/* proxy to make its denial effective for ALL hosts
     # importing this snippet. Never rely on X-Forwarded-For for allowlisting.
@@ -217,6 +236,18 @@
         method POST
     }
     handle @unauth_route_hold_consent_write {
+        respond "Endpoint disabled" 403 {
+            close
+        }
+    }
+
+    # MEMBER-ISOLATION-HOLD · edge hold (2026-12-12). Founder ruling 2026-12-12
+    # ("Yes, steps 1-2"). Owner: #1819. Details are held privately by the
+    # security lane. Same removal contract as above: retire per route only when
+    # the APPLICATION rejects a foreign or unauthenticated request with this deny
+    # inactive.
+    @member_isolation_hold path /api/memory/patterns/list /api/memory/patterns/list/ /api/oracle/memory /api/oracle/memory/ /api/premium-storage/conversation /api/premium-storage/conversation/ /api/sovereign/session/summaries /api/sovereign/session/summaries/
+    handle @member_isolation_hold {
         respond "Endpoint disabled" 403 {
             close
         }
