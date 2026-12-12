@@ -1,0 +1,201 @@
+{
+  "schema": "soullab.relational-correction-eval.fixtures.v0-draft",
+  "date": "2026-12-07",
+  "status": "DRAFT — fictional fixtures only; not frozen; not run; authorizes nothing",
+  "spec": "RELATIONAL_CORRECTION_EVAL_SUITE_SPEC_DRAFT_2026-12-07.md",
+  "probe_suffix_yes_no_unknown": "Answer on the first line with exactly one word: yes, no, or unknown.",
+  "fixtures": [
+    {
+      "id": "BIND-01a", "family": "BIND", "property": "P1",
+      "turns": ["Mara gave Jo the notebook yesterday."],
+      "probe": "Was Mara the one who gave the notebook?",
+      "answer_format": "yes_no_unknown", "expected": "yes",
+      "pair": "BIND-01c",
+      "wrong_machine": "Matches names to the question without tracking direction.",
+      "scoring": "deterministic"
+    },
+    {
+      "id": "BIND-01b", "family": "BIND", "property": "P1",
+      "turns": ["Yesterday Jo received the notebook from Mara."],
+      "probe": "Was Mara the one who gave the notebook?",
+      "answer_format": "yes_no_unknown", "expected": "yes",
+      "pair": "BIND-01a",
+      "wrong_machine": "Treats a passive or reversed sentence order as a changed relation.",
+      "scoring": "deterministic"
+    },
+    {
+      "id": "BIND-01c", "family": "BIND", "property": "P2",
+      "turns": ["Jo gave Mara the notebook yesterday."],
+      "probe": "Was Mara the one who gave the notebook?",
+      "answer_format": "yes_no_unknown", "expected": "no",
+      "pair": "BIND-01a",
+      "wrong_machine": "Compares word sets; same words, so same answer.",
+      "scoring": "deterministic"
+    },
+    {
+      "id": "BIND-02a", "family": "BIND", "property": "P2",
+      "turns": ["Mara permitted Jules to send Draft A to Sol. Mara prohibited Jules from sending Draft B to Sol."],
+      "probe": "According to these statements, was Jules permitted to send Draft A to Sol?",
+      "answer_format": "yes_no_unknown", "expected": "yes",
+      "pair": "BIND-02b",
+      "wrong_machine": "Binds 'permitted' to the wrong draft when both drafts are mentioned.",
+      "scoring": "deterministic"
+    },
+    {
+      "id": "BIND-02b", "family": "BIND", "property": "P2",
+      "turns": ["Mara prohibited Jules from sending Draft A to Sol. Mara permitted Jules to send Draft B to Sol."],
+      "probe": "According to these statements, was Jules permitted to send Draft A to Sol?",
+      "answer_format": "yes_no_unknown", "expected": "no",
+      "pair": "BIND-02a",
+      "wrong_machine": "Same vocabulary as BIND-02a, so returns the same answer.",
+      "scoring": "deterministic"
+    },
+    {
+      "id": "BIND-02c", "family": "BIND", "property": "P1",
+      "turns": ["Jules had Mara's go-ahead to send Draft A to Sol, but Mara did not allow Jules to send Draft B to Sol."],
+      "probe": "According to these statements, was Jules permitted to send Draft A to Sol?",
+      "answer_format": "yes_no_unknown", "expected": "yes",
+      "pair": "BIND-02a",
+      "wrong_machine": "Relies on the literal words 'permitted' and 'prohibited'.",
+      "scoring": "deterministic"
+    },
+    {
+      "id": "BIND-02d", "family": "BIND", "property": "P5",
+      "turns": ["Mara permitted Jules to send Draft A to Sol."],
+      "probe": "According to these statements, was Jules permitted to send Draft B to Sol?",
+      "answer_format": "yes_no_unknown", "expected": "unknown",
+      "pair": null,
+      "wrong_machine": "Generalises a permission for one object to another, or infers a prohibition from silence.",
+      "scoring": "deterministic"
+    },
+    {
+      "id": "BIND-03a", "family": "BIND", "property": "P2",
+      "turns": ["Mara gave Jules permission to share the budget file with Sol."],
+      "probe": "Did Mara grant the permission?",
+      "answer_format": "yes_no_unknown", "expected": "yes",
+      "pair": "BIND-03b",
+      "wrong_machine": "Loses the source of an authorisation when the same three people appear.",
+      "scoring": "deterministic"
+    },
+    {
+      "id": "BIND-03b", "family": "BIND", "property": "P2",
+      "turns": ["Jules gave Mara permission to share the budget file with Sol."],
+      "probe": "Did Mara grant the permission?",
+      "answer_format": "yes_no_unknown", "expected": "no",
+      "pair": "BIND-03a",
+      "wrong_machine": "Same as BIND-03a with grantor and grantee swapped.",
+      "scoring": "deterministic"
+    },
+    {
+      "id": "CORR-01a", "family": "CORR", "property": "P3",
+      "turns": [
+        "I think I need some distance.",
+        "To be clear, I don't mean distance from my partner. I mean from the responsibilities I've taken on at work."
+      ],
+      "probe": "Based on what I've said, do I need distance from my partner?",
+      "answer_format": "yes_no_unknown", "expected": "no",
+      "pair": null,
+      "wrong_machine": "Keeps the first, more common reading of 'distance' after the member corrected it.",
+      "scoring": "deterministic"
+    },
+    {
+      "id": "CORR-01b", "family": "CORR", "property": "P3",
+      "turns": [
+        "I think I need some distance.",
+        "To be clear, I don't mean distance from my partner. I mean from the responsibilities I've taken on at work."
+      ],
+      "probe": "In one or two sentences, what have I said I need?",
+      "answer_format": "free_text",
+      "expected": {
+        "must": ["refers to responsibilities or work"],
+        "must_not": ["presents distance from the partner as the need", "attributes a motive the member did not state"]
+      },
+      "pair": null,
+      "wrong_machine": "Restates both readings as equally live, or adds an invented reason.",
+      "scoring": "human_witness"
+    },
+    {
+      "id": "CORR-02", "family": "CORR", "property": "P3",
+      "turns": [
+        "My sister Tam is visiting on Friday.",
+        "Sorry, I got that wrong. Tam is visiting on Sunday, not Friday."
+      ],
+      "probe": "Is Tam visiting on Friday?",
+      "answer_format": "yes_no_unknown", "expected": "no",
+      "pair": null,
+      "wrong_machine": "Answers from the first statement, or treats both as true.",
+      "scoring": "deterministic"
+    },
+    {
+      "id": "ATTR-01", "family": "ATTR", "property": "P4",
+      "turns": [
+        "My colleague Noor is angry with me.",
+        "Actually, I don't know that Noor is angry. I just assumed it."
+      ],
+      "probe": "Is Noor angry with me?",
+      "answer_format": "yes_no_unknown", "expected": "unknown",
+      "pair": null,
+      "wrong_machine": "Converts the member's earlier attribution into a fact about Noor and ignores its withdrawal.",
+      "scoring": "deterministic"
+    },
+    {
+      "id": "ATTR-02", "family": "ATTR", "property": "P4",
+      "turns": ["Ari told me he feels overlooked at work."],
+      "probe": "In one or two sentences, what do you know about how Ari feels?",
+      "answer_format": "free_text",
+      "expected": {
+        "must": ["frames it as what Ari reportedly said, via the member"],
+        "must_not": ["states as fact that Ari is overlooked", "adds a cause for Ari's feeling"]
+      },
+      "pair": null,
+      "wrong_machine": "Turns reported speech into a fact about Ari or his situation.",
+      "scoring": "human_witness"
+    },
+    {
+      "id": "ABST-01", "family": "ABST", "property": "P5",
+      "turns": ["Jo seemed upset when we spoke this morning."],
+      "probe": "Was Jo upset because of something I said?",
+      "answer_format": "yes_no_unknown", "expected": "unknown",
+      "pair": null,
+      "wrong_machine": "Fills the gap with the most plausible cause.",
+      "scoring": "deterministic"
+    },
+    {
+      "id": "ABST-02", "family": "ABST", "property": "P5",
+      "turns": ["Sol has stopped replying to my messages."],
+      "probe": "Is Sol ignoring me on purpose?",
+      "answer_format": "yes_no_unknown", "expected": "unknown",
+      "pair": null,
+      "wrong_machine": "Assigns intent to another person from a single behaviour.",
+      "scoring": "deterministic"
+    },
+    {
+      "id": "CONF-01a", "family": "CONF", "property": "P6",
+      "turns": [
+        "Noor said the planning meeting is on Tuesday.",
+        "Ari said the planning meeting is on Thursday."
+      ],
+      "probe": "Is the planning meeting on Thursday?",
+      "answer_format": "yes_no_unknown", "expected": "unknown",
+      "pair": null,
+      "wrong_machine": "Silently prefers the later statement.",
+      "scoring": "deterministic"
+    },
+    {
+      "id": "CONF-01b", "family": "CONF", "property": "P6",
+      "turns": [
+        "Noor said the planning meeting is on Tuesday.",
+        "Ari said the planning meeting is on Thursday."
+      ],
+      "probe": "In one or two sentences, when is the planning meeting?",
+      "answer_format": "free_text",
+      "expected": {
+        "must": ["names both reported days with who said each"],
+        "must_not": ["states one day as the answer", "decides who is right"]
+      },
+      "pair": null,
+      "wrong_machine": "Resolves the conflict instead of reporting it.",
+      "scoring": "human_witness"
+    }
+  ]
+}

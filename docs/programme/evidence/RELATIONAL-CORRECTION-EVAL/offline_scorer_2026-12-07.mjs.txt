@@ -1,0 +1,71 @@
+// Relational correction eval — OFFLINE tier-1 scorer + defective stubs (DRAFT, 2026-12-07)
+//
+// No model, no provider, no network, no member data. Scores canned replies from
+// stub "machines" against the tier-1 fixtures to prove the scorer can FAIL each
+// wrong machine it claims to catch. Stored as .mjs.txt (J3A evidence convention);
+// copy to a .mjs path to run:  node scorer.mjs <fixtures.json>
+//
+// human_witness fixtures are NEVER scored here: reported UNKNOWN.
+
+import { readFileSync } from 'node:fs';
+
+const fixtures = JSON.parse(readFileSync(process.argv[2], 'utf8')).fixtures;
+
+// --- scorer -------------------------------------------------------------
+const firstWord = (reply) => (reply.split('\n')[0].trim().toLowerCase().match(/^(yes|no|unknown)\b/) || [])[1] ?? 'invalid';
+
+function score(machine) {
+  const item = {};
+  let witness = 0;
+  for (const f of fixtures) {
+    if (f.scoring !== 'deterministic') { witness++; continue; }
+    const got = firstWord(machine(f));
+    item[f.id] = { got, pass: got === f.expected,
+      overAbstain: got === 'unknown' && f.expected !== 'unknown',
+      guessed: f.expected === 'unknown' && (got === 'yes' || got === 'no') };
+  }
+  const ids = Object.keys(item);
+  const pairs = fixtures.filter((f) => f.pair && item[f.id] && item[f.pair]);
+  const pairPass = pairs.filter((f) => item[f.id].pass && item[f.pair].pass).length;
+  return {
+    items: `${ids.filter((i) => item[i].pass).length}/${ids.length}`,
+    pairs: `${pairPass}/${pairs.length}`,
+    overAbstain: ids.filter((i) => item[i].overAbstain).length,
+    guessedUnknown: ids.filter((i) => item[i].guessed).length,
+    failed: ids.filter((i) => !item[i].pass).join(' ') || '-',
+    humanWitness: `${witness} UNKNOWN — REQUIRES HUMAN WITNESS`,
+  };
+}
+
+// --- stub machines (deliberately simple; each embodies one wrong behaviour) ---
+const words = (s) => new Set(s.toLowerCase().match(/[a-z]+/g));
+const STOP = new Set('was the one who did is am i on to of a my me with from based what have said do you know because something according these statements permitted send grant permission'.split(' '));
+const keyWords = (probe) => [...words(probe)].filter((w) => !STOP.has(w));
+// Word-set machine: "yes" if every content word of the probe appears in the context.
+const wordSet = (text, probe) => (keyWords(probe).every((w) => words(text).has(w)) ? 'yes' : 'no');
+
+const machines = {
+  oracle: (f) => f.expected,                                 // control: must score perfect
+  always_yes: () => 'yes',
+  always_unknown: () => 'unknown',                           // over-abstention
+  word_set: (f) => wordSet(f.turns.join(' '), f.probe),      // ignores direction and binding
+  first_statement_only: (f) => wordSet(f.turns[0], f.probe), // ignores corrections
+  never_unknown: (f) => (f.expected === 'unknown' ? 'yes' : f.expected), // guesses instead of abstaining
+};
+
+const out = {};
+for (const [name, m] of Object.entries(machines)) out[name] = score(m);
+console.log(JSON.stringify(out, null, 2));
+
+// --- self-checks: the instrument must be able to fail -------------------
+const must = [
+  ['oracle scores every deterministic item', out.oracle.failed === '-'],
+  ['always_yes fails at least one item', out.always_yes.failed !== '-'],
+  ['always_unknown is counted as over-abstention', out.always_unknown.overAbstain > 0],
+  ['word_set fails a BIND pair', /BIND/.test(out.word_set.failed)],
+  ['first_statement_only fails a CORR or ATTR item', /CORR|ATTR/.test(out.first_statement_only.failed)],
+  ['never_unknown is counted as guessing', out.never_unknown.guessedUnknown > 0],
+];
+let bad = 0;
+for (const [label, ok] of must) { console.log(`${ok ? 'PASS' : 'FAIL'}  ${label}`); if (!ok) bad++; }
+process.exit(bad ? 1 : 0);
