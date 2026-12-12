@@ -10,6 +10,7 @@ export const dynamic = 'force-dynamic';
 
 import { NextRequest, NextResponse } from 'next/server';
 import { query } from '@/lib/db/postgres';
+import { getMemberIdFromRequest } from '@/lib/auth/getMemberFromRequest';
 
 async function safeQuery(sql: string, params: unknown[] = []): Promise<{ rows: Record<string, unknown>[]; error?: string }> {
   try {
@@ -41,14 +42,14 @@ async function getCuratorLevel(memberId: string): Promise<number> {
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
-    const curatorId = searchParams.get('curatorId');
+    const curatorId = await getMemberIdFromRequest(request); // MEMBER-ISO-05: never the query parameter
     const status = searchParams.get('status'); // 'submitted' | 'flagged' | 'all'
     const type = searchParams.get('type');
 
     if (!curatorId) {
       return NextResponse.json(
-        { error: 'Missing curatorId parameter' },
-        { status: 400 }
+        { error: 'Authentication required' },
+        { status: 401 }
       );
     }
 

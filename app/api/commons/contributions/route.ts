@@ -11,6 +11,7 @@ export const dynamic = 'force-dynamic';
 
 import { NextRequest, NextResponse } from 'next/server';
 import { query } from '@/lib/db/postgres';
+import { getMemberIdFromRequest } from '@/lib/auth/getMemberFromRequest';
 
 // Safety keywords that auto-flag for review
 const SAFETY_KEYWORDS = [
@@ -134,7 +135,6 @@ export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
     const {
-      memberId,
       type,
       status, // 'draft' or 'submitted'
       title,
@@ -145,9 +145,15 @@ export async function POST(request: NextRequest) {
       whenNot,
     } = body;
 
-    if (!memberId || !type || !title || !content) {
+    // MEMBER-ISO-05: identity is the verified member; any id the caller sends is ignored.
+    const memberId = await getMemberIdFromRequest(request);
+    if (!memberId) {
+      return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
+    }
+
+    if (!type || !title || !content) {
       return NextResponse.json(
-        { error: 'Missing required fields: memberId, type, title, content' },
+        { error: 'Missing required fields: type, title, content' },
         { status: 400 }
       );
     }

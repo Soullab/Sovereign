@@ -10,6 +10,7 @@ export const dynamic = 'force-dynamic';
 
 import { NextRequest, NextResponse } from 'next/server';
 import { query } from '@/lib/db/postgres';
+import { getMemberIdFromRequest } from '@/lib/auth/getMemberFromRequest';
 import { resolveMemberDisplayName } from '@/lib/stellium/clients';
 
 async function safeQuery(sql: string, params: unknown[] = []): Promise<{ rows: Record<string, unknown>[]; error?: string }> {
@@ -28,13 +29,12 @@ async function safeQuery(sql: string, params: unknown[] = []): Promise<{ rows: R
 
 export async function GET(request: NextRequest) {
   try {
-    const { searchParams } = new URL(request.url);
-    const memberId = searchParams.get('memberId');
+    const memberId = await getMemberIdFromRequest(request); // MEMBER-ISO-05: never the query parameter
 
     if (!memberId) {
       return NextResponse.json(
-        { error: 'Missing memberId parameter' },
-        { status: 400 }
+        { error: 'Authentication required' },
+        { status: 401 }
       );
     }
 

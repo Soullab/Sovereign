@@ -11,6 +11,7 @@ export const dynamic = 'force-dynamic';
 
 import { NextRequest, NextResponse } from 'next/server';
 import { query } from '@/lib/db/postgres';
+import { getMemberIdFromRequest } from '@/lib/auth/getMemberFromRequest';
 
 async function safeQuery(sql: string, params: unknown[] = []): Promise<{ rows: Record<string, unknown>[]; error?: string }> {
   try {
@@ -28,13 +29,12 @@ async function safeQuery(sql: string, params: unknown[] = []): Promise<{ rows: R
 
 export async function GET(request: NextRequest) {
   try {
-    const { searchParams } = new URL(request.url);
-    const memberId = searchParams.get('memberId');
+    const memberId = await getMemberIdFromRequest(request); // MEMBER-ISO-05: never the query parameter
 
     if (!memberId) {
       return NextResponse.json(
-        { error: 'Missing memberId parameter' },
-        { status: 400 }
+        { error: 'Authentication required' },
+        { status: 401 }
       );
     }
 
@@ -81,13 +81,13 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json();
-    const { memberId } = body as { memberId: string };
+    // MEMBER-ISO-05: identity is the verified member; a body memberId is ignored.
+    const memberId = await getMemberIdFromRequest(request);
 
     if (!memberId) {
       return NextResponse.json(
-        { error: 'Missing memberId' },
-        { status: 400 }
+        { error: 'Authentication required' },
+        { status: 401 }
       );
     }
 
@@ -111,7 +111,7 @@ export async function POST(request: NextRequest) {
     }
 
     const row = result.rows[0];
-    console.log(`[CONTRIBUTIONS] Orientation completed for member: ${memberId}`);
+    console.log('[CONTRIBUTIONS] Orientation completed');
 
     return NextResponse.json({
       success: true,

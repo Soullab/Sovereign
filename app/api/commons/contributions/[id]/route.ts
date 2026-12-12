@@ -12,6 +12,7 @@ export const dynamic = 'force-dynamic';
 
 import { NextRequest, NextResponse } from 'next/server';
 import { query } from '@/lib/db/postgres';
+import { getMemberIdFromRequest } from '@/lib/auth/getMemberFromRequest';
 
 async function safeQuery(sql: string, params: unknown[] = []): Promise<{ rows: Record<string, unknown>[]; error?: string }> {
   try {
@@ -41,6 +42,7 @@ export async function GET(
         cc.attribution, cc.safety_notes, cc.when_helpful, cc.when_not,
         cc.created_at, cc.submitted_at, cc.published_at,
         cc.review_notes, cc.usage_count, cc.save_count,
+        cc.created_by,
         m.name as author_name, m.preferred_name as author_preferred_name
       FROM commons_contributions cc
       JOIN members m ON cc.created_by = m.id
@@ -63,6 +65,15 @@ export async function GET(
     }
 
     const row = result.rows[0];
+
+    // MEMBER-ISO-05: only published contributions are public. A draft, submission or
+    // returned piece (with its review notes) is visible to its author alone.
+    if (row.status !== 'published') {
+      const viewer = await getMemberIdFromRequest(request);
+      if (!viewer || viewer !== row.created_by) {
+        return NextResponse.json({ error: 'Contribution not found' }, { status: 404 });
+      }
+    }
 
     return NextResponse.json({
       contribution: {
@@ -108,7 +119,6 @@ export async function PUT(
     const { id } = await params;
     const body = await request.json();
     const {
-      memberId,
       status, // optional: 'submitted' to resubmit
       title,
       content,
@@ -118,10 +128,12 @@ export async function PUT(
       whenNot,
     } = body;
 
+    // MEMBER-ISO-05: identity is the verified member; any id the caller sends is ignored.
+    const memberId = await getMemberIdFromRequest(request);
     if (!memberId) {
       return NextResponse.json(
-        { error: 'Missing memberId' },
-        { status: 400 }
+        { error: 'Authentication required' },
+        { status: 401 }
       );
     }
 
@@ -249,13 +261,13 @@ export async function DELETE(
 ) {
   try {
     const { id } = await params;
-    const { searchParams } = new URL(request.url);
-    const memberId = searchParams.get('memberId');
+    // MEMBER-ISO-05: identity is the verified member; any id the caller sends is ignored.
+    const memberId = await getMemberIdFromRequest(request);
 
     if (!memberId) {
       return NextResponse.json(
-        { error: 'Missing memberId' },
-        { status: 400 }
+        { error: 'Authentication required' },
+        { status: 401 }
       );
     }
 
