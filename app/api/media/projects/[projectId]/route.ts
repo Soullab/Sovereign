@@ -11,15 +11,8 @@ export async function generateStaticParams() { return []; }
 
 import { NextRequest, NextResponse } from 'next/server';
 import db from '@/lib/db/postgres';
-import { getMemberIdFromRequest } from '@/lib/auth/getMemberFromRequest';
+import { resolveMediaOwner } from '@/lib/media/mediaOwner';
 import { UpdateProjectSchema } from '@/lib/media/types';
-
-const DEV_PRACTITIONER_ID = '0a93962d-55a2-4deb-ad46-5268ee19be54';
-
-async function getPractitionerId(memberId: string): Promise<string | null> {
-  if (process.env.NODE_ENV === 'development') return DEV_PRACTITIONER_ID;
-  return DEV_PRACTITIONER_ID;
-}
 
 // Privacy fields that cannot be updated when source_session_id is set
 const SESSION_LOCKED_FIELDS = [
@@ -31,18 +24,10 @@ type RouteParams = { params: Promise<{ projectId: string }> };
 export async function GET(request: NextRequest, { params }: RouteParams) {
   try {
     const { projectId } = await params;
-    let memberId = await getMemberIdFromRequest(request);
-    if (!memberId && process.env.NODE_ENV === 'development') {
-      memberId = '00000000-0000-0000-0000-000000000001';
-    }
-    if (!memberId) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
+    const owner = await resolveMediaOwner(request);
+    if (!owner.ok) return owner.response;
 
-    const practitionerId = await getPractitionerId(memberId);
-    if (!practitionerId) {
-      return NextResponse.json({ error: 'No practitioner found' }, { status: 404 });
-    }
+    const practitionerId = owner.practitionerId;
 
     // Fetch project with related data
     const [projectResult, assetsResult, transcriptResult, jobsResult, integrationsResult] = await Promise.all([
@@ -82,18 +67,10 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
 export async function PATCH(request: NextRequest, { params }: RouteParams) {
   try {
     const { projectId } = await params;
-    let memberId = await getMemberIdFromRequest(request);
-    if (!memberId && process.env.NODE_ENV === 'development') {
-      memberId = '00000000-0000-0000-0000-000000000001';
-    }
-    if (!memberId) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
+    const owner = await resolveMediaOwner(request);
+    if (!owner.ok) return owner.response;
 
-    const practitionerId = await getPractitionerId(memberId);
-    if (!practitionerId) {
-      return NextResponse.json({ error: 'No practitioner found' }, { status: 404 });
-    }
+    const practitionerId = owner.practitionerId;
 
     const body = await request.json();
     const input = UpdateProjectSchema.parse(body);
@@ -171,18 +148,10 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
 export async function DELETE(request: NextRequest, { params }: RouteParams) {
   try {
     const { projectId } = await params;
-    let memberId = await getMemberIdFromRequest(request);
-    if (!memberId && process.env.NODE_ENV === 'development') {
-      memberId = '00000000-0000-0000-0000-000000000001';
-    }
-    if (!memberId) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
+    const owner = await resolveMediaOwner(request);
+    if (!owner.ok) return owner.response;
 
-    const practitionerId = await getPractitionerId(memberId);
-    if (!practitionerId) {
-      return NextResponse.json({ error: 'No practitioner found' }, { status: 404 });
-    }
+    const practitionerId = owner.practitionerId;
 
     // Soft delete: set status to 'archived'
     const result = await db.query(

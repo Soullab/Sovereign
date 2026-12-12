@@ -9,30 +9,23 @@ export async function generateStaticParams() { return []; }
 
 import { NextRequest, NextResponse } from 'next/server';
 import db from '@/lib/db/postgres';
-import { getMemberIdFromRequest } from '@/lib/auth/getMemberFromRequest';
+import { resolveMediaOwner } from '@/lib/media/mediaOwner';
 import { getFileStream, fileExists, getFileSizeSync } from '@/lib/media/storage';
-
-const DEV_PRACTITIONER_ID = '0a93962d-55a2-4deb-ad46-5268ee19be54';
 
 type RouteParams = { params: Promise<{ projectId: string; exportId: string }> };
 
 export async function GET(request: NextRequest, { params }: RouteParams) {
   try {
     const { projectId, exportId } = await params;
-    let memberId = await getMemberIdFromRequest(request);
-    if (!memberId && process.env.NODE_ENV === 'development') {
-      memberId = '00000000-0000-0000-0000-000000000001';
-    }
-    if (!memberId) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
+    const owner = await resolveMediaOwner(request);
+    if (!owner.ok) return owner.response;
 
     const result = await db.query(
       `SELECT e.storage_path, e.export_type, e.file_size_bytes
        FROM media_exports e
        JOIN media_projects p ON p.id = e.project_id
        WHERE e.id = $1 AND e.project_id = $2 AND p.practitioner_id = $3`,
-      [exportId, projectId, DEV_PRACTITIONER_ID]
+      [exportId, projectId, owner.practitionerId]
     );
 
     if (result.rows.length === 0) {
