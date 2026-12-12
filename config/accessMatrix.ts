@@ -620,6 +620,12 @@ export const ACCESS_RULES: AccessRule[] = [
 
   // Telemetry API (POST = free, GET = admin-gated in route handler)
   { prefix: '/api/telemetry', minTier: 'free', notes: 'World telemetry events' },
+  // Reading library search, Jeeves and stats: signed-in members only (#1819). Each handler
+  // also refuses without a verified member. Article reading and the videos list keep their
+  // own existing handling.
+  { exact: '/api/library/search', minTier: 'free', notes: 'Library semantic search — signed-in members (#1819)' },
+  { exact: '/api/library/ask-jeeves', minTier: 'free', notes: 'Jeeves research synthesis — signed-in members (#1819)' },
+  { exact: '/api/library/stats', minTier: 'free', notes: 'Library stats — signed-in members (#1819)' },
   // Client diagnostic telemetry MUST be reachable when auth is broken or incomplete —
   // that is the failure state it was built to observe (redirect loops, voice failures
   // from the signin page). Endpoint validates events via strict allowlist + truncates

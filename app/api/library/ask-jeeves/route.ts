@@ -4,6 +4,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { LibraryService } from '@/lib/library/LibraryService';
+import { getMemberIdFromRequest } from '@/lib/auth/getMemberFromRequest';
 import { isKimiAvailable } from '@/lib/ai/kimiClient';
 
 export const dynamic = 'force-dynamic';
@@ -27,6 +28,10 @@ interface AskJeevesRequest {
  * - "Ask Jeeves" feature in Soullab for deep exploration
  */
 export async function POST(request: NextRequest) {
+  // #1819: the reading library and Jeeves are for signed-in members.
+  if (!(await getMemberIdFromRequest(request))) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
   const t0 = Date.now();
 
   try {
@@ -139,7 +144,11 @@ export async function POST(request: NextRequest) {
  *
  * Health check and stats for Ask Jeeves feature.
  */
-export async function GET() {
+export async function GET(request: NextRequest) {
+  // #1819: the reading library and Jeeves are for signed-in members.
+  if (!(await getMemberIdFromRequest(request))) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
   try {
     const library = new LibraryService();
     const stats = await library.getStats();
