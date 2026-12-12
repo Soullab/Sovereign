@@ -150,9 +150,108 @@ _review_migration_compose() {
     fi
 }
 
+# DATABASE CONTINUITY (founder principle 2026-12-11): routine application
+# releases never start, restart, recreate or modify the production database
+# container. Database maintenance is a separate, explicitly authorized act.
+#
+# Every compose call on a release path that could reconcile the `postgres`
+# service (run with depends_on, stack-wide `up`, `up <svc>` without --no-deps)
+# must instead require the database to be running/healthy already and pass
+# --no-deps. Without this, any .env.production edit drifts postgres's config
+# hash and the next release recreates it (2026-12-11 outage).
+DB_SERVICE="${POSTGRES_SERVICE:-postgres}"
+DB_CONTAINER="${POSTGRES_CONTAINER:-maia-postgres}"
+
+database_state() {
+    docker inspect -f '{{.State.Status}}/{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' \
+        "$DB_CONTAINER" 2>/dev/null || true
+}
+
+# Container identity: Id + StartedAt. Any change means it was recreated or restarted.
+database_identity() {
+    docker inspect -f '{{.Id}} {{.State.StartedAt}}' "$DB_CONTAINER" 2>/dev/null || true
+}
+
+require_database_running_or_abort() {
+    local phase="$1" st
+    st="$(database_state)"
+    if [ "$st" != "running/healthy" ]; then
+        log_error "$phase: database container '$DB_CONTAINER' is not running and healthy (state: ${st:-absent})."
+        log_error "Releases never start or recreate the database. Bring it up as a separate,"
+        log_error "authorized database operation, then re-run this command."
+        return 1
+    fi
+}
+
+# Reports loudly if the database container changed during a release step.
+# It cannot undo a change; it makes one impossible to miss.
+assert_database_unchanged() {
+    local phase="$1" before="$2" after
+    after="$(database_identity)"
+    if [ -z "$before" ] || [ "$after" != "$before" ]; then
+        log_error "$phase: DATABASE CONTAINER CHANGED during a release step."
+        log_error "  before: ${before:-unknown}"
+        log_error "  after:  ${after:-absent}"
+        log_error "Releases must leave the database untouched. Stop and investigate before continuing."
+        return 1
+    fi
+    log_success "$phase: database container unchanged (${after%% *}… started ${after#* })"
+}
+
+# Postgres config drift: the running container's compose config hash differs
+# from what compose would build now (e.g. after an .env.production edit, since
+# postgres reads the whole file). Harmless while every release path is
+# --no-deps, but it means any plain reconcile WOULD recreate the database.
+# Prints "drift", "in-sync" or "unknown". $@ = compose invocation.
+database_config_drift() {
+    # Ask compose itself, without acting: a dry-run reconcile of the database
+    # service alone says "Running" when in sync and "Recreate" when its config
+    # drifted. Independent of how a compose version hashes config.
+    local out
+    out="$("$@" up --dry-run --no-deps -d "$DB_SERVICE" 2>&1)" || { echo unknown; return 0; }
+    if printf '%s' "$out" | grep -q 'Recreat'; then echo drift
+    elif printf '%s' "$out" | grep -q 'Running'; then echo in-sync
+    else echo unknown; fi
+}
+
+report_database_config_drift() { # $1=phase, rest=compose invocation
+    local phase="$1"; shift
+    case "$(database_config_drift "$@")" in
+        drift)   log_warn "$phase: postgres config has DRIFTED from its running container. This release" \
+                 && log_warn "  leaves it untouched (--no-deps), but any plain compose reconcile would recreate it." \
+                 && log_warn "  Resolve only in an authorized database maintenance window." ;;
+        in-sync) log_info "$phase: postgres config in sync with its running container." ;;
+        *)       log_warn "$phase: could not determine postgres config drift." ;;
+    esac
+}
+
+# Every default-profile service except the database, for `up -d --no-deps`.
+application_services() {
+    local services
+    services="$("$@" config --services)" || return 1
+    printf '%s\n' "$services" | grep -vxF "$DB_SERVICE" | tr '\n' ' '
+}
+
+# Stack-wide start for releases: every application service, never the database.
+release_up_application_services() {
+    local phase="$1" before services
+    require_database_running_or_abort "$phase" || return 1
+    report_database_config_drift "$phase" deploy_ctx_compose
+    before="$(database_identity)"
+    services="$(application_services deploy_ctx_compose)" || {
+        log_error "$phase: could not list compose services."
+        return 1
+    }
+    [ -n "${services// /}" ] || { log_error "$phase: no application services found."; return 1; }
+    # shellcheck disable=SC2086 # word-splitting the service list is intended
+    deploy_ctx_compose up -d --no-deps $services || return 1
+    assert_database_unchanged "$phase" "$before"
+}
+
 collect_pending_production_migrations() {
     local raw
-    if ! raw="$(_review_migration_compose --profile migrate run --rm -T migrate sh -c '
+    require_database_running_or_abort "Migration review" || return 1
+    if ! raw="$(_review_migration_compose --profile migrate run --rm --no-deps -T migrate sh -c '
         set -eu
         ledger="$(mktemp)"
         trap '"'"'rm -f "$ledger"'"'"' EXIT
@@ -384,7 +483,11 @@ run_migrations_or_abort() {
     fi
 
     log_info "Running database migrations before candidate swap..."
-    if deploy_ctx_compose --profile migrate run --rm migrate; then
+    require_database_running_or_abort "$phase migrations" || exit 1
+    local db_before
+    db_before="$(database_identity)"
+    if deploy_ctx_compose --profile migrate run --rm --no-deps migrate; then
+        assert_database_unchanged "$phase migrations" "$db_before" || exit 1
         log_success "Migrations applied before candidate swap"
         return 0
     fi
@@ -834,8 +937,8 @@ cmd_deploy() {
     prod_tag_guard_disarm
     tag_images_for_rollback "$GIT_COMMIT"
 
-    log_info "Starting containers after successful migrations..."
-    deploy_ctx_compose up -d
+    log_info "Starting application containers after successful migrations (database untouched)..."
+    release_up_application_services "Deployment" || exit 1
 
     log_info "Waiting for services to be healthy..."
     sleep 10
@@ -925,7 +1028,7 @@ cmd_update() {
     prod_tag_guard_disarm
     tag_images_for_rollback "$GIT_COMMIT"
 
-    deploy_ctx_compose up -d
+    release_up_application_services "Update" || exit 1
 
     # Post-swap: assert the running container is the commit we authorized.
     sleep 10
@@ -1249,9 +1352,74 @@ cmd_rollback() {
 }
 
 # ═══════════════════════════════════════════════════════════════════════════════
+# SET-ENV - Governed settings change (never touches the database)
+# ═══════════════════════════════════════════════════════════════════════════════
+# The only sanctioned way to change a production setting. Hand edits of
+# .env.production followed by a plain `up` drift postgres's config (it reads the
+# whole file via env_file) and recreate it on the next reconcile.
+#
+# Allow-list: key → permitted values → the services that must be recreated.
+# Values here are non-secret by construction; secrets are never set this way.
+ENV_FILE="${ENV_FILE:-$PROJECT_DIR/.env.production}"
+
+set_env_allowed() { # $1=key $2=value → prints services to recreate, or fails
+    case "$1" in
+        SOULLAB_HOME_DEFAULT) case "$2" in emergence|classic) echo "maia" ;; *) return 1 ;; esac ;;
+        SAFE_MODE)            case "$2" in 0|1) echo "maia" ;; *) return 1 ;; esac ;;
+        *) return 1 ;;
+    esac
+}
+
+# Core (no lock; callers hold the deploy-lane lock). Backs up the env file,
+# rewrites exactly one key atomically, recreates only its consumers --no-deps,
+# and asserts the database container is unchanged.
+apply_env_setting() {
+    local key="$1" value="$2" services backup tmp before
+    if ! services="$(set_env_allowed "$key" "$value")"; then
+        log_error "set-env: '$key=$value' is not on the allow-list."
+        log_error "  Allowed: SOULLAB_HOME_DEFAULT=emergence|classic, SAFE_MODE=0|1"
+        return 1
+    fi
+    [ -f "$ENV_FILE" ] || { log_error "set-env: $ENV_FILE not found."; return 1; }
+    require_database_running_or_abort "set-env $key" || return 1
+
+    backup="$ENV_FILE.bak-setenv-$(date -u +%Y%m%dT%H%M%SZ)"
+    cp -p "$ENV_FILE" "$backup" || { log_error "set-env: backup failed."; return 1; }
+    tmp="$(mktemp "$ENV_FILE.tmp.XXXXXX")" || return 1
+    awk -v k="$key" -v v="$value" '
+        BEGIN { done = 0 }
+        $0 ~ "^" k "=" { if (!done) { print k "=" v; done = 1 }; next }
+        { print }
+        END { if (!done) print k "=" v }
+    ' "$ENV_FILE" > "$tmp" || { rm -f "$tmp"; log_error "set-env: rewrite failed."; return 1; }
+    chmod --reference="$ENV_FILE" "$tmp" 2>/dev/null || chmod "$(stat -f %Lp "$ENV_FILE" 2>/dev/null || echo 600)" "$tmp"
+    mv "$tmp" "$ENV_FILE"
+    log_info "set-env: $key=$value (backup: $(basename "$backup"))"
+
+    before="$(database_identity)"
+    # shellcheck disable=SC2086 # services is a space-separated allow-list value
+    if ! docker compose -f "$COMPOSE_FILE" up -d --no-deps $services; then
+        log_error "set-env: recreating '$services' failed. Restore with: cp -p '$backup' '$ENV_FILE'"
+        return 1
+    fi
+    assert_database_unchanged "set-env $key" "$before" || return 1
+    log_success "set-env: $key=$value applied to: $services (database untouched)"
+}
+
+cmd_set_env() {
+    local pair="${1:-}" key value
+    case "$pair" in *=*) key="${pair%%=*}"; value="${pair#*=}" ;;
+        *) log_error "Usage: $0 set-env KEY=VALUE"; exit 1 ;; esac
+    cd "$PROJECT_DIR"
+    acquire_deploy_lock "deploy-production.sh set-env $key" "settings change (no build)"
+    apply_env_setting "$key" "$value" || exit 1
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════
 # SAFE-MODE - Toggle safe mode for degraded operation
 # ═══════════════════════════════════════════════════════════════════════════════
-# When something weird happens in prod, flip one switch and the app stays usable
+# When something weird happens in prod, flip one switch and the app stays usable.
+# Goes through the governed set-env path so the database is never touched.
 cmd_safe_mode() {
     local mode="${1:-status}"
     cd "$PROJECT_DIR"
@@ -1259,21 +1427,8 @@ cmd_safe_mode() {
     case "$mode" in
         on|enable|1)
             log_info "Enabling safe mode..."
-
-            # Set SAFE_MODE=1 in .env.production if not already set
-            if grep -q "^SAFE_MODE=" .env.production 2>/dev/null; then
-                if [[ "$OSTYPE" == "darwin"* ]]; then
-                    sed -i '' 's/^SAFE_MODE=.*/SAFE_MODE=1/' .env.production
-                else
-                    sed -i 's/^SAFE_MODE=.*/SAFE_MODE=1/' .env.production
-                fi
-            else
-                echo "SAFE_MODE=1" >> .env.production
-            fi
-
-            # Restart maia to pick up the change
-            log_info "Restarting MAIA in safe mode..."
-            docker compose -f "$COMPOSE_FILE" up -d maia
+            acquire_deploy_lock "deploy-production.sh safe-mode on" "settings change (no build)"
+            apply_env_setting SAFE_MODE 1 || exit 1
 
             log_success "Safe mode ENABLED. Non-essential features disabled."
             log_warn "Disabled features: geocode, astrology, heavy memory, exports, advanced voice"
@@ -1282,21 +1437,8 @@ cmd_safe_mode() {
 
         off|disable|0)
             log_info "Disabling safe mode..."
-
-            # Set SAFE_MODE=0 in .env.production
-            if grep -q "^SAFE_MODE=" .env.production 2>/dev/null; then
-                if [[ "$OSTYPE" == "darwin"* ]]; then
-                    sed -i '' 's/^SAFE_MODE=.*/SAFE_MODE=0/' .env.production
-                else
-                    sed -i 's/^SAFE_MODE=.*/SAFE_MODE=0/' .env.production
-                fi
-            else
-                echo "SAFE_MODE=0" >> .env.production
-            fi
-
-            # Restart maia to pick up the change
-            log_info "Restarting MAIA with full features..."
-            docker compose -f "$COMPOSE_FILE" up -d maia
+            acquire_deploy_lock "deploy-production.sh safe-mode off" "settings change (no build)"
+            apply_env_setting SAFE_MODE 0 || exit 1
 
             log_success "Safe mode DISABLED. All features enabled."
             send_alert "info" "Safe mode disabled" "{\"reason\": \"manual toggle\"}"
@@ -1366,6 +1508,9 @@ case "${1:-help}" in
     safe-mode)
         cmd_safe_mode "$2"
         ;;
+    set-env)
+        cmd_set_env "$2"
+        ;;
     *)
         echo "MAIA Sovereign - Production Deployment"
         echo ""
@@ -1378,6 +1523,7 @@ case "${1:-help}" in
         echo "  update      - Pull latest code, then build the pulled tip as an immutable snapshot"
         echo "  rollback   - Instant rollback to previous deployment"
         echo "  safe-mode  - Toggle safe mode (on/off/status)"
+        echo "  set-env KEY=VALUE - Governed settings change (allow-listed keys; never touches the database)"
         echo "  migrate <SHA> - Run reviewed database migrations from a NAMED immutable commit"
         echo "  logs       - Tail container logs"
         echo "  status     - Show container status"

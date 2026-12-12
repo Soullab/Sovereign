@@ -79,7 +79,7 @@ for fn in cmd_deploy cmd_update; do
   g=$(printf '%s\n' "$body" | grep -n 'review_migration_custody_or_abort' | head -1 | cut -d: -f1)
   d=$(printf '%s\n' "$body" | grep -n 'prod_tag_guard_disarm' | head -1 | cut -d: -f1)
   t=$(printf '%s\n' "$body" | grep -n 'tag_images_for_rollback' | head -1 | cut -d: -f1)
-  u=$(printf '%s\n' "$body" | grep -n 'deploy_ctx_compose up' | head -1 | cut -d: -f1)
+  u=$(printf '%s\n' "$body" | grep -n 'release_up_application_services' | head -1 | cut -d: -f1)
   if [ -n "$a" ] && [ -n "$b" ] && [ -n "$g" ] && [ -n "$d" ] && [ -n "$t" ] && [ -n "$u" ] \
      && [ "$a" -lt "$b" ] && [ "$b" -lt "$g" ] && [ "$g" -lt "$d" ] && [ "$d" -lt "$t" ] && [ "$t" -lt "$u" ]; then
     ok "$fn: arm < build < gate < disarm < tags < swap"
@@ -113,7 +113,9 @@ T="$E/tags"
 case "\$*" in
   "exec maia-sovereign printenv GIT_COMMIT") echo "$E_RUNNING"; exit 0 ;;
   *" build"*) echo sha256:candidate > "\$T/prod"; exit 0 ;;                 # compose build moves :prod
-  *"run --rm -T migrate"*) echo database/migrations/20990101000000_x.sql; exit 0 ;;  # one pending
+  *"run --rm --no-deps -T migrate"*) echo database/migrations/20990101000000_x.sql; exit 0 ;;  # one pending
+  "inspect -f "*"State.Status"*" maia-postgres") echo running/healthy; exit 0 ;;   # database continuity guard
+  "inspect -f "*"{{.Id}}"*" maia-postgres") echo "fixture-db 2026-12-11T00:00:00Z"; exit 0 ;;
   "image inspect "*"{{.Id}}"*) f="\$T/\${3##*:}"; [ -f "\$f" ] || exit 1; cat "\$f"; exit 0 ;;
   "image inspect "*|"inspect "*) echo "GIT_COMMIT=$E_SHORT"; exit 0 ;;
   "tag "*) case "\$2" in sha256:*) v="\$2" ;; *) v="\$(cat "\$T/\${2##*:}")" || exit 1 ;; esac

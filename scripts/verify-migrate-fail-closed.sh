@@ -45,6 +45,9 @@ echo ""
 run_case() { # $1=script $2=migrate exit code $3=phase
   bash -c '
     source "$1" >/dev/null 2>&1
+    # Database continuity guard: fixture database is running/healthy and unchanged.
+    database_state() { echo running/healthy; }
+    database_identity() { echo "fixture-db 2026-12-11T00:00:00Z"; }
     set +e
     MAIA_BUILD_CONTEXT=/tmp/step3-fixture-snapshot
     # The immediate pending-set re-witness is read-only and empty in this fixture.
@@ -137,7 +140,7 @@ for fn, phase, success in (
         'gate': body.find(f'review_migration_custody_or_abort "{phase}"'),
         'migrate': bare.start(),
         'tag': body.find('tag_images_for_rollback "$GIT_COMMIT"'),
-        'swap': body.find('deploy_ctx_compose up -d'),
+        'swap': body.find('release_up_application_services'),
         'verify': body.find('deploy_ctx_verify_running "$GIT_COMMIT"'),
         'success': body.find(f'log_success "{success}"'),
     }
