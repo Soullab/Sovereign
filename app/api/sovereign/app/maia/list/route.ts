@@ -375,6 +375,21 @@ export async function POST(req: NextRequest) {
       finalUserId: userId ? memberRef(userId) : 'null',
     });
 
+    // GUEST-ISO-01 · this route serves verified members only. The proxy already refuses
+    // unauthenticated requests to /api/sovereign (config/accessMatrix.ts), so in
+    // production no request reaches the guest branch; refusing here as well means the
+    // handler never relies on that. A guest's only key would be the caller-supplied
+    // sessionId, which reaches shared session rows, safety check-ins and turn counters.
+    // Fail closed before any of that runs.
+    if (!userId) {
+      return jsonWithCors(req, {
+        error: 'Please sign in to continue.',
+        reason: 'auth_required',
+        retryable: false,
+        action: { type: 'reauthenticate', href: '/signin' },
+      }, 401);
+    }
+
     // 🔞 ADULTS-ONLY-01 (founder rulings 2026-11-29; CT PA 26-15 § 6): the single
     // adult check before MAIA cognition. Members: the verified session's row.
     // Guests: the device's own confirmation. Fails closed.

@@ -153,6 +153,14 @@ export async function POST(req: NextRequest) {
     }
 
     // Initialize database tables if needed
+    // GUEST-ISO-01 · verified members only, decided before the caller's sessionId touches
+    // any row. The proxy already refuses unauthenticated requests to /api/sovereign; this
+    // handler no longer relies on that. A guest's only key would be that sessionId.
+    const verifiedMemberId = await getMemberIdFromRequest(req);
+    if (!verifiedMemberId) {
+      return unauthenticatedResponse('auth_required');
+    }
+
     await initializeSessionTable();
 
     const session = await ensureSession(sessionId);
@@ -171,7 +179,6 @@ export async function POST(req: NextRequest) {
     //     the verified session fails closed;
     //   · no verified session ⇒ guest, and a guest reads no member material and writes
     //     nothing member-attributed.
-    const verifiedMemberId = await getMemberIdFromRequest(req);
     const claimedUserId = typeof userId === 'string' ? userId.trim() : '';
     const isGuestMarker =
       claimedUserId === '' || claimedUserId === 'guest' || claimedUserId.startsWith('anon:');
@@ -183,7 +190,8 @@ export async function POST(req: NextRequest) {
       return unauthenticatedResponse('identity_mismatch');
     }
 
-    // `memberId` is null for guests. Every member-scoped read/write below keys off it.
+    // `memberId` is the verified member. The guest handling below is kept as a second
+    // line of defence and is unreachable while the check above stands.
     const memberId: string | null = verifiedMemberId;
 
     // 🔞 ADULTS-ONLY-01 (founder rulings 2026-11-29; CT PA 26-15 § 6): the single
@@ -235,9 +243,10 @@ export async function POST(req: NextRequest) {
     let cognitiveProfile = null;
     let fieldSafety = null;
 
-    // AUTH-01-D: keyed to the VERIFIED member, or to the explicit guest namespace above
-    // — never to a bare caller-supplied identifier. The protective field-safety gate
-    // still runs for guests rather than being silently disabled for them.
+    // AUTH-01-D: keyed to the VERIFIED member, or to the per-request guest key above
+    // — never to a bare caller-supplied identifier. (A per-request guest key has no
+    // cognitive profile, so this gate could not fire for a guest; guests are refused
+    // above, so the case does not arise.)
     if (memberId || session.id) {
       try {
         cognitiveProfile = await getCognitiveProfile(identityRef);

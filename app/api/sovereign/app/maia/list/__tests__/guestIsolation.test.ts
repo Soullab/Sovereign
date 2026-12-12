@@ -1,57 +1,60 @@
 /**
- * GUEST-ISO-01 — a guest can never read or continue another guest's conversation.
+ * GUEST-ISO-01 — no party can read or continue another's conversation through the chat
+ * routes by choosing a sessionId.
  *
- * Before: the live chat route keyed a guest by `session.id`, which is whatever `sessionId`
- * the request body named. Turns were written with that as their owner, and the history
- * read for the next turn bound `owner = meta.userId = session.id`. Anyone who knew or chose
- * the same sessionId (a second guest on the same browser, or a caller who learned the id)
- * read that history and continued the conversation.
+ * Before: with no verified member, the live chat route keyed the caller by `session.id`,
+ * which is whatever `sessionId` the request body named. Turns were written with that as
+ * their owner and the next turn's history read bound `owner = session.id`, so anyone using
+ * the same sessionId read and continued that conversation (and a member-shaped sessionId
+ * reached member-keyed reads). The proxy refuses unauthenticated /api/sovereign requests in
+ * production, so the handlers relied on the proxy alone.
  *
- * After: a guest is named only by `mintGuestKey()`, a server-minted per-request key.
+ * After: both handlers refuse a request with no verified member (401) before the caller's
+ * sessionId touches any session row or safety check-in. Behind that, any guest naming would
+ * use a server-minted per-request key (mintGuestKey), never the sessionId.
  *
- * Proof, in three parts:
- *  1. The key: fresh on every call, prefixed, independent of any caller input.
- *  2. The store lane end to end (database mocked as an in-memory table): with the old keying
- *     (owner = sessionId) a second guest on the same sessionId reads the first guest's turns;
- *     with minted keys it reads nothing.
- *  3. Both chat routes name guests only through mintGuestKey, never through the session id,
- *     and keep durable guest writes off (comments stripped). The list route is the live one.
+ * Proof:
+ *  1. The key: fresh on every call, prefixed, independent of caller input.
+ *  2. Both real POST handlers, with identity resolving to nobody: 401, and no session row,
+ *     session table or safety check-in is touched.
+ *  3. Source pins on the guest naming behind the refusal (comments stripped).
  *
- * Negative control: GUEST_ISO_LIST_ROUTE / GUEST_ISO_MAIA_ROUTE point part 3 at another copy
- * of a route file; run against the pre-fix routes it fails.
+ * Negative control: GUEST_ISO_LIST_ROUTE / GUEST_ISO_MAIA_ROUTE point part 3 at other copies;
+ * part 2 is controlled by running this file in a checkout of the pre-fix commit.
  */
 import { readFileSync } from 'fs';
+import { NextRequest } from 'next/server';
 import { join } from 'path';
 
-type Row = { session_id: string; user_id: string; role: 'user' | 'assistant'; content: string; created_at: string; exchange_id: string | null };
-const table: Row[] = [];
-let clock = 0;
-
-const mockQuery = jest.fn(async (sql: string, params: unknown[] = []) => {
-  if (/FROM conversation_turns/.test(sql)) {
-    const [sessionId, owner] = params as [string, string];
-    return { rows: table.filter((r) => r.session_id === sessionId && r.user_id === owner) };
-  }
-  return { rows: [] };
-});
-jest.mock('@/lib/db/postgres', () => ({ query: (...args: unknown[]) => (mockQuery as any)(...args) }));
-jest.mock('@/lib/memory/stores/TurnsStore', () => ({
-  TurnsStore: {
-    addExchange: async (_posture: unknown, userId: string, sessionId: string, u: string, a: string, exchangeId?: string) => {
-      const at = () => new Date(Date.UTC(2026, 0, 1, 0, 0, clock++)).toISOString();
-      table.push({ session_id: sessionId, user_id: userId, role: 'user', content: u, created_at: at(), exchange_id: exchangeId ?? null });
-      table.push({ session_id: sessionId, user_id: userId, role: 'assistant', content: a, created_at: at(), exchange_id: exchangeId ?? null });
-    },
-  },
+const mockEnsureSession = jest.fn(async (id?: string) => ({ id: id ?? 'x', turns: 0 }));
+const mockInitSessionTable = jest.fn(async () => {});
+const mockTakeCheckIn = jest.fn(() => false);
+jest.mock('server-only', () => ({}));
+jest.mock('@/lib/db/schemaGate', () => ({ ensureSchemaReady: async () => {} }));
+jest.mock('@/lib/auth/getMemberFromRequest', () => ({
+  getMemberIdFromRequest: async () => null,
+  getMemberIdClaim: () => null,
 }));
+jest.mock('@/lib/sovereign/sessionManager', () => ({
+  ...jest.requireActual('@/lib/sovereign/sessionManager'),
+  ensureSession: (...a: unknown[]) => (mockEnsureSession as any)(...a),
+  initializeSessionTable: (...a: unknown[]) => (mockInitSessionTable as any)(...a),
+}));
+jest.mock('@/lib/safety/crisisCheckIn', () => ({
+  ...jest.requireActual('@/lib/safety/crisisCheckIn'),
+  takeSafetyCheckIn: (...a: unknown[]) => (mockTakeCheckIn as any)(...a),
+}));
+jest.mock('@/lib/system/systemSettings', () => ({
+  ...jest.requireActual('@/lib/system/systemSettings'),
+  isMaintenanceEnabled: async () => ({ enabled: false, message: '' }),
+}));
+jest.mock('@/lib/db/postgres', () => ({ query: jest.fn(async () => ({ rows: [] })) }));
 
 import { mintGuestKey, isGuestKey, GUEST_KEY_PREFIX } from '@/lib/auth/guestIdentity';
 
 const SHARED_SID = 'sid_fictional_shared_browser';
-const FIRST_GUEST_WORDS = 'fictional first guest: something private';
 
 beforeEach(() => {
-  table.length = 0;
   jest.spyOn(console, 'warn').mockImplementation(() => {});
 });
 afterEach(() => jest.restoreAllMocks());
@@ -68,20 +71,39 @@ describe('1 · the guest key', () => {
   });
 });
 
-describe('2 · the store lane: a second guest on the same sessionId', () => {
-  async function scenario(firstKey: string, secondKey: string) {
-    const sm = await import('@/lib/sovereign/sessionManager');
-    await sm.addConversationExchange(SHARED_SID, FIRST_GUEST_WORDS, 'reply', { userId: firstKey, exchangeId: 'x1' });
-    const window = await sm.getSessionContinuityWindow(SHARED_SID, 10, secondKey);
-    return window.exchanges.map((e) => e.userMessage);
-  }
+describe('2 · both chat routes refuse a request with no verified member, before any session row', () => {
+  // Executes the real POST handlers. Identity resolves to nobody; everything a handler
+  // would touch with the caller's sessionId is a spy. Run against the pre-fix routes
+  // (see GUEST_ISO_* below) the handlers carry on as a guest and these fail.
+  const body = { sessionId: SHARED_SID, message: 'hello', userId: 'guest' };
+  const request = (path: string) =>
+    new NextRequest(`https://soullab.life${path}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
 
-  it('CONTROL — old keying (owner = sessionId): the second guest reads the first guest', async () => {
-    expect(await scenario(SHARED_SID, SHARED_SID)).toEqual([FIRST_GUEST_WORDS]);
+  beforeEach(() => {
+    jest.spyOn(console, 'log').mockImplementation(() => {});
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    for (const f of [mockEnsureSession, mockInitSessionTable, mockTakeCheckIn]) f.mockClear();
   });
 
-  it('minted keys: the second guest reads nothing', async () => {
-    expect(await scenario(mintGuestKey(), mintGuestKey())).toEqual([]);
+  it('live list route: 401, and the caller sessionId never reaches a session row or check-in', async () => {
+    const { POST } = await import('../route');
+    const res = await POST(request('/api/sovereign/app/maia/list'));
+    expect(res.status).toBe(401);
+    expect(mockEnsureSession).not.toHaveBeenCalled();
+    expect(mockInitSessionTable).not.toHaveBeenCalled();
+    expect(mockTakeCheckIn).not.toHaveBeenCalled();
+  });
+
+  it('dormant maia route: 401, and the caller sessionId never reaches a session row', async () => {
+    const { POST } = await import('../../route');
+    const res = await POST(request('/api/sovereign/app/maia'));
+    expect(res.status).toBe(401);
+    expect(mockEnsureSession).not.toHaveBeenCalled();
+    expect(mockInitSessionTable).not.toHaveBeenCalled();
   });
 });
 
@@ -119,15 +141,20 @@ describe('3 · both chat routes name guests only by a minted key', () => {
 
   it('live list route: the server identity overrides client meta in the orchestrator call', () => {
     const s = list();
+    // The server identity must be set in the SAME object literal as the meta spread,
+    // after it: the next few lines, not any later occurrence in the file.
     const spread = s.indexOf('...withoutClientPromptAuthority(meta)');
-    const set = s.indexOf('userId: effectiveUserId,', spread);
     expect(spread).toBeGreaterThan(-1);
-    expect(set).toBeGreaterThan(spread);
+    const window = s.slice(spread, spread + 400);
+    expect(window).toMatch(/userId:\s*effectiveUserId\s*,/);
+    expect(window.indexOf('}')).toBe(-1);
   });
 
   it('dormant maia route: same rule', () => {
     const s = dormant();
     expect(s).toMatch(/const guestKey = mintGuestKey\(\);/);
     expect(s).not.toMatch(/guestKey\s*=\s*[^;]*session\.id/);
+    expect(s).toMatch(/const identityRef: string = memberId \?\? guestKey;/);
+    expect(s).toMatch(/userId:\s*identityRef/);
   });
 });
