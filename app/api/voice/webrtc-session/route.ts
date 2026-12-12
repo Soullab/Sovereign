@@ -1,3 +1,4 @@
+import { UNAUTH_ROUTE_HOLD, unauthenticatedRouteHoldResponse } from '@/lib/security/unauthenticatedRouteHold';
 import { NextRequest, NextResponse } from 'next/server';
 
 export const dynamic = 'force-dynamic';
@@ -6,6 +7,8 @@ export const dynamic = 'force-dynamic';
  * Accepts SDP offer from browser, creates session with OpenAI
  */
 export async function POST(req: NextRequest) {
+  // UNAUTH-ROUTE-HOLD: deliberate, unconditional refusal. See lib/security/unauthenticatedRouteHold.ts.
+  if (UNAUTH_ROUTE_HOLD) return unauthenticatedRouteHoldResponse();
   // Static export: return stub response during pre-rendering
   if (process.env.CAPACITOR_BUILD) {
     return NextResponse.json({ stub: true });

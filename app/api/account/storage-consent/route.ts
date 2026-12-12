@@ -11,6 +11,7 @@ export const revalidate = false;
  * NOT from client-provided form fields.
  */
 
+import { UNAUTH_ROUTE_HOLD, unauthenticatedRouteHoldResponse } from '@/lib/security/unauthenticatedRouteHold';
 import { NextRequest, NextResponse } from 'next/server';
 import { query } from '@/lib/db/postgres';
 
@@ -40,6 +41,8 @@ type StorageConsentPatch = {
 };
 
 export async function POST(req: NextRequest) {
+  // UNAUTH-ROUTE-HOLD: deliberate, unconditional refusal. See lib/security/unauthenticatedRouteHold.ts.
+  if (UNAUTH_ROUTE_HOLD) return unauthenticatedRouteHoldResponse();
   try {
     // Clone request to read body twice (once for memberId, once for patch)
     const body = await req.json();
@@ -103,6 +106,8 @@ export async function POST(req: NextRequest) {
 
 // GET endpoint to retrieve current consent state
 export async function GET(req: NextRequest) {
+  // UNAUTH-ROUTE-HOLD: deliberate, unconditional refusal. See lib/security/unauthenticatedRouteHold.ts.
+  if (UNAUTH_ROUTE_HOLD) return unauthenticatedRouteHoldResponse();
   // Static export: return stub response during pre-rendering
   if (process.env.CAPACITOR_BUILD) {
     return NextResponse.json({ stub: true });
