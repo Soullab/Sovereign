@@ -1,5 +1,6 @@
 export const dynamic = 'force-dynamic';
 import { NextRequest, NextResponse } from 'next/server';
+import { requireSessionMember } from '@/lib/auth/requireSessionMember';
 
 export const revalidate = false;
 
@@ -12,6 +13,19 @@ export const revalidate = false;
  * - JSON (.json) - Machine readable with full metadata
  * - Plain Text (.txt) - Simple text format
  */
+
+/**
+ * Identity: the member whose conversations are exported is the verified SESSION
+ * member, and nobody else. A `userId` in the query or body is never authority:
+ * if one is sent and it names anyone other than the session member, the request
+ * is refused (403) before any read.
+ */
+function refuseOtherMember() {
+  return NextResponse.json(
+    { error: 'You can export only your own conversations.' },
+    { status: 403, headers: { 'Cache-Control': 'private, no-store' } },
+  );
+}
 
 interface ExportOptions {
   format: 'markdown' | 'json' | 'txt';
@@ -219,24 +233,20 @@ export async function GET(request: NextRequest) {
   if (process.env.CAPACITOR_BUILD) {
     return NextResponse.json({ stub: true });
   }
+  const actor = await requireSessionMember(request);
+  if ('error' in actor) return actor.error;
+  const userId = actor.memberId;
   try {
     const { searchParams } = new URL(request.url);
 
     // Parse parameters
-    const userId = searchParams.get('userId');
+    const claimedUserId = searchParams.get('userId');
+    if (claimedUserId && claimedUserId !== userId) return refuseOtherMember();
     const sessionId = searchParams.get('sessionId');
     const format = (searchParams.get('format') || 'markdown') as 'markdown' | 'json' | 'txt';
     const includeMetadata = searchParams.get('includeMetadata') === 'true';
     const startDate = searchParams.get('startDate');
     const endDate = searchParams.get('endDate');
-
-    // Validate required parameters
-    if (!userId) {
-      return NextResponse.json({
-        error: 'User ID is required',
-        usage: 'GET /api/conversations/export?userId=<userId>&format=markdown|json|txt&sessionId=<optional>&includeMetadata=true|false&startDate=<ISO>&endDate=<ISO>'
-      }, { status: 400 });
-    }
 
     // Build query using local postgres (sovereignty-compliant)
     const { query: pgQuery } = await import('@/lib/db/postgres');
@@ -341,10 +351,13 @@ export async function GET(request: NextRequest) {
  * Export specific conversations with more complex filtering
  */
 export async function POST(request: NextRequest) {
+  const actor = await requireSessionMember(request);
+  if ('error' in actor) return actor.error;
+  const userId = actor.memberId;
   try {
     const body = await request.json();
     const {
-      userId,
+      userId: claimedUserId,
       sessionIds = [],
       format = 'markdown',
       includeMetadata = false,
@@ -352,10 +365,8 @@ export async function POST(request: NextRequest) {
       title
     } = body;
 
-    if (!userId) {
-      return NextResponse.json({
-        error: 'User ID is required'
-      }, { status: 400 });
+    if (claimedUserId !== undefined && claimedUserId !== null && claimedUserId !== userId) {
+      return refuseOtherMember();
     }
 
     // Build query using local postgres (sovereignty-compliant)
