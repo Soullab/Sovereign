@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Capacitor } from '@capacitor/core';
+import { hasPriorMaiaData, snapshotStorage } from '@/lib/entry/priorMaiaData';
 
 // 🔍 MODULE BEACON — fires if this JS chunk loads at all (no React needed)
 // If you never see this in Safari console, the chunk itself isn't executing.
@@ -99,19 +100,10 @@ export default function EnterPage() {
       return;
     }
 
-    // Case 2: Detect ANY MAIA-related data in localStorage = returning user
-    const hasAnyMaiaData =
-      betaOnboardingComplete ||
-      explorerId ||
-      explorerName ||
-      localStorage.getItem('maiaPermanentUser') ||
-      localStorage.getItem('betaUserId') ||
-      localStorage.getItem('beta_user') ||
-      Object.keys(localStorage).some(key =>
-        key.includes('maia') ||
-        key.includes('explorer') ||
-        key.includes('beta')
-      );
+    // Case 2: Detect prior MAIA data in localStorage = returning user.
+    // The guest subscription record the app writes for every visitor is not
+    // prior data — see lib/entry/priorMaiaData.ts.
+    const hasAnyMaiaData = hasPriorMaiaData(snapshotStorage(localStorage));
 
     if (hasAnyMaiaData) {
       console.log('[NAV] /enter -> /welcome-back (reason: returning user)');
