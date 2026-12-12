@@ -86,7 +86,7 @@ import {
 import { enforceIdentityPredicateConstraint, logIdentityGuardTelemetry } from './identityPredicateGuard';
 import { validateSocraticResponse, type SocraticValidationResult } from '../validation/socraticValidator';
 import { lattice } from '../memory/ConsciousnessMemoryLattice';
-import type { ConsciousnessEvent, SpiralFacet, LifePhase, MemoryField } from '../memory/ConsciousnessMemoryLattice';
+import type { ConsciousnessEvent, SpiralFacet, LifePhase } from '../memory/ConsciousnessMemoryLattice';
 import { containsSensitiveData } from '../memory/sensitivePatterns';
 import {
   adaptResponsePromptWithPolicy,
@@ -3413,70 +3413,11 @@ export async function getMaiaResponse(req: MaiaRequest): Promise<MaiaResponse> {
       // Continue without atlas - MAIA can still function
     }
 
-    // 🔮 MEMORY RECALL: Get resonant memories for context (mode-aware + lightweight)
-    let memoryField: MemoryField | null = null;
-    try {
-      const activeMode = normalizeMode((meta as any)?.mode);
-      const recallKey = userId || sessionId;
-
-      console.log(`🎭 [MODE] activeMode=${activeMode} userId=${userId ?? 'none'} sessionId=${sessionId ?? 'none'}`);
-
-      // Scribe = Fathom capture: prefer FAST; only recall if explicitly escalated
-      const allowRecall =
-        activeMode === 'counsel' ||
-        activeMode === 'dialogue' ||
-        (activeMode === 'scribe' && isScribeEscalation(input));
-
-      if (recallKey && allowRecall) {
-        const recallStart = Date.now();
-
-        memoryField = await lattice.resonanceRecall(recallKey, {
-          query: input,
-          facet: atlasResult?.facet
-            ? {
-                element: atlasResult.element.toUpperCase() as SpiralFacet['element'],
-                phase: (atlasResult.phase as 1 | 2 | 3) || 1,
-                code: atlasResult.facet
-              }
-            : undefined,
-        });
-
-        // Dialogue = light recall + relational continuity: clamp what we *use* (fast + stable)
-        if (activeMode === 'dialogue' && memoryField) {
-          memoryField = {
-            ...memoryField,
-            nodes: (memoryField.nodes || []).slice(0, 3),
-            stuckPatterns: (memoryField.stuckPatterns || []).slice(0, 1),
-            breakthroughMoments: (memoryField.breakthroughMoments || []).slice(0, 1),
-          } as typeof memoryField;
-        }
-
-        // Scribe escalation: still clamp (scribe should not balloon into long psychoanalysis)
-        if (activeMode === 'scribe' && memoryField) {
-          memoryField = {
-            ...memoryField,
-            nodes: (memoryField.nodes || []).slice(0, 2),
-            stuckPatterns: [],
-            breakthroughMoments: (memoryField.breakthroughMoments || []).slice(0, 1),
-          } as typeof memoryField;
-        }
-
-        console.log(
-          `🔮 [MEMORY] Recalled ${memoryField?.nodes?.length ?? 0} resonant memories ` +
-          `(${activeMode}) in ${Date.now() - recallStart}ms`
-        );
-        if (memoryField && memoryField.stuckPatterns && memoryField.stuckPatterns.length > 0) {
-          console.log(`⚠️  [MEMORY] Detected ${memoryField.stuckPatterns.length} stuck patterns`);
-        }
-        if (memoryField && memoryField.breakthroughMoments && memoryField.breakthroughMoments.length > 0) {
-          console.log(`✨ [MEMORY] Found ${memoryField.breakthroughMoments.length} breakthrough moments`);
-        }
-      }
-    } catch (memErr) {
-      console.error('⚠️  [MEMORY] Recall failed (non-blocking):', memErr);
-      // Memory should never block the conversation
-      memoryField = null;
-    }
+    // Lattice "resonance recall" was retired on 2026-12-05 (founder ruling under #1819).
+    // Its result was never read after this point, so it never reached MAIA's prompt,
+    // and in production it failed on every turn: `lattice_nodes` does not exist there.
+    // Any future recall belongs to the Temporal Relational Memory programme, behind
+    // the LM-03 memory gate.
 
     // 🎯 DELIBERATION GATE (Phase 2 Integration Point)
     const GAP_THRESHOLD = 15; // percent - matches Python backend threshold
@@ -4105,79 +4046,10 @@ export async function getMaiaResponse(req: MaiaRequest): Promise<MaiaResponse> {
         console.log(`⏭️  [MEMORY] Skipped lattice elevation (mode: ${activeMode}, scribe capture only)`);
       }
 
-      // 🔮 SEMANTIC EMBEDDING: Store vector for semantic search (mode-aware)
-      try {
-        // Note: activeMode already declared above at line 1063
-        // Scribe = Fathom capture: NO embeddings unless explicit escalation
-        // Dialogue = optional embeddings only when message is "substantive"
-        // Counsel = embeddings always (or almost always)
-        const shouldEmbed =
-          activeMode === 'counsel' ||
-          (activeMode === 'dialogue' && input.trim().split(/\s+/).length >= 18) ||
-          (activeMode === 'scribe' && isScribeEscalation(input));
-
-        if (!memoryKey || !shouldEmbed) {
-          // Keep conversation flowing; skip expensive work
-          if (process.env.DEBUG_SEMANTIC === '1') {
-            console.log(`[SEMANTIC] Skipping embedding: mode=${activeMode}, shouldEmbed=${shouldEmbed}`);
-          }
-        } else {
-          const DEBUG_SEMANTIC = process.env.DEBUG_SEMANTIC === '1';
-
-          if (DEBUG_SEMANTIC) {
-            console.log(`[SEMANTIC] Starting embedding generation (mode=${activeMode})...`);
-          }
-
-          const { generateLocalEmbedding } = await import('../memory/embeddings');
-          const { query: dbQuery } = await import('../db/postgres');
-
-          // Create semantic text from conversation exchange
-          const semanticText = `User: ${input}\n\nMAIA: ${text.substring(0, 1000)}`;
-
-          if (DEBUG_SEMANTIC) {
-            console.log(`[SEMANTIC] Generating embedding for ${semanticText.length} chars...`);
-          }
-
-          const embedding = await generateLocalEmbedding(semanticText);
-
-          if (DEBUG_SEMANTIC) {
-            console.log(`[SEMANTIC] Embedding generated: ${embedding?.length || 0} dims`);
-          }
-
-          // Validate embedding before insert
-          if (embedding && embedding.length === 768) {
-            // Prepare metadata with context
-            const metadata = {
-              facet: atlasResult?.facet || null,
-              emotion: null, // AtlasResult doesn't include emotion classification
-              timestamp: new Date().toISOString(),
-              mode: activeMode
-            };
-
-            // Store in semantic_memory_vectors (dedicated retrieval table)
-            await dbQuery(
-              `INSERT INTO semantic_memory_vectors (
-                user_id, chunk_text, chunk_type, metadata, vector_embedding, created_at
-              ) VALUES ($1, $2, $3, $4, $5::vector, NOW())`,
-              [
-                memoryKey,
-                semanticText,
-                'conversation',
-                JSON.stringify(metadata),
-                `[${embedding.join(',')}]` // pgvector format with explicit cast
-              ]
-            );
-
-            if (DEBUG_SEMANTIC) {
-              console.log(`🔮 [SEMANTIC] Vector stored: ${embedding.length} dims, mode=${activeMode}, facet=${metadata.facet}`);
-            }
-          } else {
-            console.warn(`⚠️  [SEMANTIC] Skipping insert: embedding.length=${embedding?.length || 0} (expected 768)`);
-          }
-        }
-      } catch (embErr) {
-        console.error('⚠️  [SEMANTIC] Embedding storage failed (non-blocking):', embErr);
-      }
+      // The semantic-embedding write to `semantic_memory_vectors` was retired on
+      // 2026-12-05 (founder ruling under #1819). No code read that table, so a
+      // successful write only retained conversation text nothing used; in
+      // production the table does not exist and every write failed.
     } catch (memErr) {
       console.error('⚠️  [MEMORY] Integration failed (non-blocking):', memErr);
       // Memory formation should never block the conversation
