@@ -17,6 +17,7 @@
 import { processAllSources, KnowledgeChunk } from '../lib/ain/knowledge/ChunkingService';
 import { toPgVectorLiteral } from '../lib/db/pgvector';
 import pg from 'pg';
+import * as fs from 'fs';
 import { requireDatabaseUrl } from '../lib/db/databaseUrl';
 
 const AIN_SOURCE_DIR = './data/ain/source';
@@ -91,6 +92,10 @@ async function main() {
 
   // Process source files
   console.log('\n[2/5] Chunking source files...');
+  if (!fs.existsSync(AIN_SOURCE_DIR)) {
+    console.error(`The private corpus is not present at ${AIN_SOURCE_DIR} (PRIVATE-CORPUS-01: never in the repository).`);
+    process.exit(1);
+  }
   const chunks = await processAllSources(AIN_SOURCE_DIR);
   console.log(`      Generated ${chunks.length} chunks`);
 

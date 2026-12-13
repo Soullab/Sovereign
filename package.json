@@ -234,6 +234,8 @@
     "matrix:s3-constitutional": "tsx tests/constitutional/s3/matrix.ts",
     "matrix:ws-academy": "tsx tests/constitutional/writers-studio-academy/matrix.ts",
     "matrix:safety-crisis": "tsx tests/constitutional/safety-crisis/matrix.ts",
+    "test:private-corpus": "REQUIRE_PRIVATE_CORPUS=1 jest --config jest.config.js --runInBand --forceExit lib/corpus lib/library lib/ain/knowledge",
+    "test:member-isolation": "jest --config jest.config.js --runInBand --forceExit app/api/sovereign/app/maia/list/__tests__/guestIsolation.test.ts app/api/community/posts/__tests__/memberIdentity.test.ts app/api/community/__tests__/memberIso04.test.ts app/api/commons/contributions/__tests__/noMemberId.test.ts app/api/commons/contributions/__tests__/memberIso05.test.ts app/api/community/__tests__/memberIsolation.test.ts __tests__/community-api-access-matrix.test.ts app/api/community/__tests__/bookAuth.test.ts app/book-studio/__tests__/bookPagesEdition.test.ts",
     "typecheck:h1-cohort-gate": "node scripts/typecheck-h1-cohort-gate.mjs",
     "matrix:h1-cohort-gate": "tsx tests/constitutional/h1-cohort-gate/matrix.ts",
     "typecheck:s3-substrate": "node scripts/typecheck-s3-substrate.mjs",

@@ -59,7 +59,8 @@ interface RepairPlan {
 
 function walkFiles(dir: string): string[] {
   const out: string[] = [];
-  if (!fs.existsSync(dir)) return out;
+  // PRIVATE-CORPUS-01: an absent private corpus is a refusal, never an empty index.
+  if (!fs.existsSync(dir)) throw new Error(`The private corpus is not present at ${dir}.`);
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) out.push(...walkFiles(full));

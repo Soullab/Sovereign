@@ -13,7 +13,7 @@ import {
   type DatabaseChunkRow,
 } from '../eaIngestContract';
 import type { KnowledgeChunk } from '../../ain/knowledge/ChunkingService';
-import { describeWithPrivateCorpus, testWithPrivateCorpus } from '@/lib/corpus/__tests__/privateCorpus';
+import { describeWithCanonicalCorpus, describeWithPrivateCorpus, testWithCanonicalCorpus, testWithPrivateCorpus } from '@/lib/corpus/__tests__/privateCorpus';
 
 const sampleChunk = (overrides: Partial<KnowledgeChunk> = {}): KnowledgeChunk => ({
   sourceFile: EA_INGEST_CONTRACT.sourceFile,
@@ -37,7 +37,7 @@ const rowFor = (chunk: KnowledgeChunk): DatabaseChunkRow => ({
 });
 
 describe('CORPUS-INGEST-EA-01 contract', () => {
-  testWithPrivateCorpus('the canonical repository still produces the frozen EA build', async () => {
+  testWithCanonicalCorpus('the canonical repository still produces the frozen EA build', async () => {
     const repoRoot = path.resolve(__dirname, '../../..');
     const witness = await witnessEaBuild(repoRoot);
 
