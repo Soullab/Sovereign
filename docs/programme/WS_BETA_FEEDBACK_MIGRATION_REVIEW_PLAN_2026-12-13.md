@@ -12,6 +12,8 @@
 
 Inside one transaction with `SET LOCAL lock_timeout = '5s'`, it drops and re-adds `writer_studio_beta_feedback_studio_mode_check`, widening the allowed values from `home, write, develop, review` to `home, write, develop, review, publish, listen` (NULL stays allowed). It changes nothing else.
 
+The old reader already depends on the widened set: it sends `publish` and `listen`, which the current constraint rejects, so those notes fail with a 500 today. So the widened check is needed by both readers. A code rollback keeps it, and the rollback file is for a deliberate schema reversal only.
+
 Harness observation, read-only, 2026-12-13:
 - Production `writer_studio_beta_feedback` holds 0 rows. Its check constraints are `note_check`, `orientation_context_check`, `signal_check` and `studio_mode_check`.
 - Comparing the target tree's migration files with the production `schema_migrations` ledger leaves exactly this one file pending.
