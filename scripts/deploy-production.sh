@@ -1581,7 +1581,9 @@ elif mode == "dbpass":
     for i, l in enumerate(lines):
         if l.startswith("DATABASE_URL="):
             m = re.match(r"^(DATABASE_URL=postgres(?:ql)?://)([^:@/]+):([^@]*)(@.*)$", l)
-            if not m: sys.exit("DATABASE_URL has an unexpected shape; refusing")
+            if not m:
+                if os.environ.get("ROTATE_STRICT") == "1": sys.exit("DATABASE_URL has an unexpected shape; refusing")
+                report.append("DATABASE_URL: not a soullab password URL; left unchanged"); continue
             if m.group(2) != "soullab":
                 report.append("DATABASE_URL: user is not soullab; left unchanged"); continue
             lines[i] = m.group(1) + m.group(2) + ":" + pw + m.group(4); report.append("DATABASE_URL: password changed")
