@@ -6,6 +6,7 @@
 -- Rollback: 20261213000001_writer_studio_beta_feedback_publish_listen_rollback.rollback
 
 BEGIN;
+SET LOCAL lock_timeout = '5s';
 
 ALTER TABLE writer_studio_beta_feedback
   DROP CONSTRAINT IF EXISTS writer_studio_beta_feedback_studio_mode_check;
