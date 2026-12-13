@@ -16,16 +16,10 @@ import { getMemberIdFromRequest } from '@/lib/auth/getMemberFromRequest'
 const NO_STORE = { 'Cache-Control': 'private, no-store' }
 
 export const revalidate = false;
-import fs from 'fs'
-import path from 'path'
+import { parseEditionMarkdown, readSaleEditionMarkdown } from '@/lib/book/elementalAlchemyEdition'
 
-// Skip during static export (Capacitor builds)
-
-// Use the full book with complete chapter content
-const BOOK_PATH = path.join(
-  process.cwd(),
-  'app/api/_backend/data/founder-knowledge/elemental-alchemy-full.json'
-)
+// The complete book is the sale edition (KDP 2026-07-03, founder ruling 2026-12-13),
+// read from private storage through the member-checked loader.
 
 export async function GET(request: NextRequest) {
   // During static export, return empty response
@@ -46,15 +40,15 @@ export async function GET(request: NextRequest) {
   const chapterNum = searchParams.get('chapter')
 
   try {
-    if (!fs.existsSync(BOOK_PATH)) {
+    const markdown = await readSaleEditionMarkdown(memberId)
+    if (markdown === null) {
       return NextResponse.json(
         { error: 'Book data not found' },
         { status: 404, headers: NO_STORE }
       )
     }
 
-    const bookContent = fs.readFileSync(BOOK_PATH, 'utf-8')
-    const bookData = JSON.parse(bookContent)
+    const bookData = parseEditionMarkdown(markdown)
 
     // If requesting specific chapter
     if (chapterNum) {

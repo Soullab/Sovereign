@@ -3,7 +3,7 @@
  * Render the full Elemental Alchemy manuscript as a reflowable EPUB3
  * for Kindle Direct Publishing eBook upload.
  *
- * Source of truth: docs/book-studio/ELEMENTAL_ALCHEMY_FROM_ORIGINAL_FULL.md
+ * Source of truth: the sale edition in private book storage (private-book/, never committed)
  * (same source as the print pipeline — see render-book-print.ts).
  *
  * Pipeline: markdown → pandoc EPUB3 (with cover + metadata + CSS + plates).
@@ -23,7 +23,7 @@ import path from 'node:path';
 import { execSync } from 'node:child_process';
 
 const REPO_ROOT = process.cwd();
-const MD_PATH = path.join(REPO_ROOT, 'docs/book-studio/ELEMENTAL_ALCHEMY_FROM_ORIGINAL_FULL.md');
+const MD_PATH = path.join(process.env.BOOK_PRIVATE_DIR || path.join(REPO_ROOT, 'private-book'), 'elemental-alchemy-kdp-2026-07-03.md');
 const CSS_PATH = path.join(REPO_ROOT, 'lib/manuscript/render/epub-book.css');
 const LUA_FILTER = path.join(REPO_ROOT, 'lib/manuscript/render/canonical-plates.lua');
 const COVER_PATH = path.join(REPO_ROOT, 'public/book-studio/elemental-alchemy-cover.jpg');

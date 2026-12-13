@@ -14,7 +14,7 @@ import { execSync } from 'child_process'
 
 const AUDIOBOOK_OUTPUT = './audiobook-output/chapters'
 const PUBLIC_AUDIOBOOK = './public/audiobook/elemental-alchemy'
-const BOOK_PATH = './app/api/_backend/data/founder-knowledge/elemental-alchemy-full.json'
+const BOOK_PATH = './private-book/retired/elemental-alchemy-full-2026-01.json'
 
 interface BookData {
   title: string

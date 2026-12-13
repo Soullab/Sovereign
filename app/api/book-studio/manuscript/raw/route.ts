@@ -6,26 +6,22 @@
  * smart importer can fetch the source directly without copy-paste.
  *
  * Source of truth (per book studio canon):
- *   docs/book-studio/ELEMENTAL_ALCHEMY_FROM_ORIGINAL_FULL.md
+ *   the sale edition in private book storage (lib/book/elementalAlchemyEdition.ts)
  */
 
 import { NextRequest, NextResponse } from 'next/server';
 import { getMemberIdFromRequest } from '@/lib/auth/getMemberFromRequest';
-import fs from 'node:fs/promises';
-import path from 'node:path';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-const MD_PATH = path.join(
-  process.cwd(),
-  'docs/book-studio/ELEMENTAL_ALCHEMY_FROM_ORIGINAL_FULL.md',
-);
+import { readSaleEditionMarkdown } from '@/lib/book/elementalAlchemyEdition';
 
 export async function GET(request: NextRequest) {
   // BOOK-AUTH-01: the complete text is for signed-in members (founder ruling
   // 2026-12-13). Checked here as well as by the proxy.
-  if (!(await getMemberIdFromRequest(request).catch(() => null))) {
+  const memberId = await getMemberIdFromRequest(request).catch(() => null);
+  if (!memberId) {
     return NextResponse.json(
       { error: 'Please sign in to read the book.' },
       { status: 401, headers: { 'Cache-Control': 'private, no-store' } }
@@ -33,22 +29,22 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const content = await fs.readFile(MD_PATH, 'utf-8');
+    const content = await readSaleEditionMarkdown(memberId);
+    if (content === null) throw new Error('missing');
     return new NextResponse(content, {
       status: 200,
       headers: {
         'Content-Type': 'text/markdown; charset=utf-8',
-        'Cache-Control': 'no-cache, no-store, must-revalidate',
+        'Cache-Control': 'private, no-store',
       },
     });
   } catch (err) {
     return NextResponse.json(
       {
         error: 'Manuscript source not found',
-        details:
-          'Expected docs/book-studio/ELEMENTAL_ALCHEMY_FROM_ORIGINAL_FULL.md. Check .dockerignore allowance.',
+        details: 'The sale edition is not present in private book storage (BOOK_PRIVATE_DIR).',
       },
-      { status: 404 },
+      { status: 404, headers: { 'Cache-Control': 'private, no-store' } },
     );
   }
 }
