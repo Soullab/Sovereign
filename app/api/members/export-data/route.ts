@@ -68,7 +68,8 @@ export async function POST(request: NextRequest) {
     ] = await Promise.all([
       // Basic profile
       query(
-        `SELECT id, username, name, email, passkey, bio, timezone,
+        // The passkey is a sign-in credential, not member content: it never leaves in an export.
+        `SELECT id, username, name, email, bio, timezone,
                 onboarded, created_at, last_sign_in
          FROM members WHERE id = $1`,
         [memberId]
