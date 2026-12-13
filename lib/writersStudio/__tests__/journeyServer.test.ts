@@ -1,5 +1,5 @@
 /** @jest-environment node */
-import { query, queryWithExpectedRefusal } from '@/lib/db/postgres';
+import { query, queryWithExpectedRefusal, transaction } from '@/lib/db/postgres';
 import { deleteMessage, sendMessage } from '@/lib/team/ChannelService';
 import { isTeamMember } from '@/lib/team/teamMembership';
 import {
@@ -12,7 +12,8 @@ import {
 } from '../journeyServer';
 import { JOURNEY_PROMPTS, colabMessageBody, validateAnswerInput } from '../journey';
 
-jest.mock('@/lib/db/postgres', () => ({ query: jest.fn(), queryWithExpectedRefusal: jest.fn() }));
+jest.mock('@/lib/db/postgres', () => ({ query: jest.fn(), queryWithExpectedRefusal: jest.fn(), transaction: jest.fn() }));
+jest.mock('@/lib/recovery/r20DeletionLedger', () => ({ sealR20DeletionLedger: jest.fn(), r20LedgerErrorCode: () => 'R20_TEST' }));
 jest.mock('@/lib/team/ChannelService', () => ({ sendMessage: jest.fn(), deleteMessage: jest.fn() }));
 jest.mock('@/lib/team/teamMembership', () => ({ isTeamMember: jest.fn() }));
 
@@ -181,23 +182,87 @@ describe('sharing to the Beta Co-Lab happens only by the writer’s explicit act
 });
 
 describe('withdrawing removes the answer everywhere', () => {
-  it('soft-deletes any live Co-Lab copy as the author and withdraws every version of that answer', async () => {
-    q.mockResolvedValueOnce({ rows: [{ prompt_key: 'edit_felt_like_mine' }] })
-      .mockResolvedValueOnce({ rows: [{ channel_id: CHANNEL, message_id: 'm9' }] })
-      .mockResolvedValueOnce({ rowCount: 2, rows: [] });
-    del.mockResolvedValueOnce({ ok: true });
+  const tx = { query: jest.fn() };
+  beforeEach(() => {
+    tx.query.mockReset();
+    (transaction as jest.Mock).mockReset().mockImplementation(async (fn: any) => fn(tx));
+  });
 
-    expect(await withdrawJourneyAnswer(ME, ANSWER)).toEqual({ ok: true, withdrawn: 2 });
-    expect(del).toHaveBeenCalledWith(CHANNEL, 'm9', ME, expect.stringContaining('withdrawn'));
-    const update = q.mock.calls[2];
-    expect(update[0]).toContain('WHERE member_id = $1 AND prompt_key = $2 AND withdrawn_at IS NULL');
-    expect(update[1]).toEqual([ME, 'edit_felt_like_mine']);
+  it('withdraws every version, hides the author\'s Co-Lab copy, records the re-apply and seals LAST in ONE transaction, then confirms', async () => {
+    q.mockResolvedValueOnce({ rows: [{ prompt_key: 'edit_felt_like_mine' }] });
+    tx.query
+      .mockResolvedValueOnce({ rows: [] })                                                  // recovery-capture lock
+      .mockResolvedValueOnce({ rows: [{ id: ANSWER, colab_message_id: 'm9' }, { id: 'v1', colab_message_id: null }] })
+      .mockResolvedValueOnce({ rowCount: 2, rows: [] })                                     // withdraw
+      .mockResolvedValueOnce({ rowCount: 1, rows: [] })                                     // Co-Lab soft delete
+      .mockResolvedValueOnce({ rows: [{ id: 'man-1' }] })                                   // manifest
+      .mockResolvedValueOnce({ rowCount: 2, rows: [] });                                    // tombstones
+    const seal = jest.fn().mockResolvedValue({ sealed: true });
+
+    expect(await withdrawJourneyAnswer(ME, ANSWER, seal)).toEqual({ ok: true, withdrawn: 2 });
+    const sql = tx.query.mock.calls.map((c) => String(c[0]));
+    expect(sql[0]).toContain('pg_advisory_xact_lock');
+    expect(sql[1]).toContain('FOR UPDATE');
+    expect(sql[2]).toContain('WHERE member_id = $1 AND prompt_key = $2 AND withdrawn_at IS NULL');
+    expect(sql[3]).toContain('UPDATE team_messages');
+    expect(sql[3]).toContain('sender_id = $2 AND deleted_at IS NULL');
+    expect(tx.query.mock.calls[3][1]).toEqual([['m9'], ME, expect.stringContaining('withdrawn')]);
+    expect(sql[4]).toContain("'member_deletion', 'verified-member-self-service'");
+    expect(sql[5]).toContain('provenance_tombstones');
+    expect(tx.query.mock.calls[5][1]).toEqual(['man-1', 'writer_studio_journey_answers:withdrawn', [ANSWER, 'v1']]);
+    expect(del).not.toHaveBeenCalled();
+    expect(seal).toHaveBeenCalledTimes(2);
+    expect(seal.mock.calls[0][0]).toBe(tx);             // write-ahead, inside the transaction
+    expect(seal.mock.calls[1][0]).toBeUndefined();      // confirmation after commit
+    expect(seal.mock.invocationCallOrder[0]).toBeGreaterThan(tx.query.mock.invocationCallOrder[5]);
+  });
+
+  it('a repeat withdrawal that changes nothing records nothing and does not seal', async () => {
+    q.mockResolvedValueOnce({ rows: [{ prompt_key: 'edit_felt_like_mine' }] });
+    tx.query
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [{ id: ANSWER, colab_message_id: null }] })
+      .mockResolvedValueOnce({ rowCount: 0, rows: [] });
+    const seal = jest.fn();
+    expect(await withdrawJourneyAnswer(ME, ANSWER, seal)).toEqual({ ok: true, withdrawn: 0 });
+    expect(tx.query).toHaveBeenCalledTimes(3);
+    expect(seal).not.toHaveBeenCalled();
+  });
+
+  it('fails closed: when the seal cannot be written the transaction rolls back and the call fails', async () => {
+    q.mockResolvedValueOnce({ rows: [{ prompt_key: 'edit_felt_like_mine' }] });
+    (transaction as jest.Mock).mockImplementation(async (fn: any) => fn(tx)); // a throw inside = rollback
+    tx.query
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [{ id: ANSWER, colab_message_id: null }] })
+      .mockResolvedValueOnce({ rowCount: 1, rows: [] })
+      .mockResolvedValueOnce({ rows: [{ id: 'man-1' }] })
+      .mockResolvedValueOnce({ rowCount: 1, rows: [] });
+    const seal = jest.fn().mockRejectedValue(Object.assign(new Error('x'), { code: 'R20_LEDGER_KEY_UNAVAILABLE' }));
+    await expect(withdrawJourneyAnswer(ME, ANSWER, seal)).rejects.toMatchObject({ code: 'R20_LEDGER_KEY_UNAVAILABLE' });
+    expect(seal).toHaveBeenCalledTimes(1);
+  });
+
+  it('a missed confirmation after commit is logged by code only; the withdrawal and its seal stand', async () => {
+    const err = jest.spyOn(console, 'error').mockImplementation(() => {});
+    q.mockResolvedValueOnce({ rows: [{ prompt_key: 'edit_felt_like_mine' }] });
+    tx.query
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [{ id: ANSWER, colab_message_id: null }] })
+      .mockResolvedValueOnce({ rowCount: 1, rows: [] })
+      .mockResolvedValueOnce({ rows: [{ id: 'man-1' }] })
+      .mockResolvedValueOnce({ rowCount: 1, rows: [] });
+    const seal = jest.fn().mockResolvedValueOnce({ sealed: true }).mockRejectedValueOnce(new Error('later'));
+    expect(await withdrawJourneyAnswer(ME, ANSWER, seal)).toEqual({ ok: true, withdrawn: 1 });
+    expect(err).toHaveBeenCalledWith(expect.stringContaining('confirmation pending'), { code: 'R20_TEST' });
+    err.mockRestore();
   });
 
   it('refuses to withdraw someone else’s answer and touches nothing', async () => {
     q.mockResolvedValueOnce({ rows: [] });
     expect(await withdrawJourneyAnswer(ME, ANSWER)).toEqual({ ok: false, refusal: 'not_found' });
     expect(del).not.toHaveBeenCalled();
+    expect(transaction).not.toHaveBeenCalled();
     expect(q).toHaveBeenCalledTimes(1);
   });
 });

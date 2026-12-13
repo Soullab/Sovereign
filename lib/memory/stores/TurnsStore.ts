@@ -5,7 +5,8 @@
  * This provides the "what did we just talk about" continuity.
  */
 
-import { query } from '../../db/postgres';
+import { query, transaction } from '../../db/postgres';
+import { purgeAndSealSanctuarySession, confirmSanctuaryPurgeSeal } from '../../recovery/sanctuaryPurge';
 import { TurnPosture, contentWritable } from '../../sanctuary/turnPosture';
 import { Provenance } from '../../provenance/provenance';
 import { LimitsEnforcer } from '../../limits/LimitsEnforcer';
@@ -315,28 +316,33 @@ export const TurnsStore = {
   },
 
   /**
-   * Sanctuary purge, scoped to the verified member: deletes only that member's
-   * own turns in the session. A session id alone never authorizes deleting
-   * another member's turns.
+   * Sanctuary erase of the member's own words in a session that is not theirs.
+   * Restore-durable like deleteBySessionId (R20, #1793): only the member's own
+   * rows, recorded and sealed in one transaction; nothing else in the session
+   * is touched.
    */
   async deleteBySessionIdForMember(sessionId: string, memberId: string): Promise<number> {
-    const result = await query(
-      `DELETE FROM conversation_turns WHERE session_id = $1 AND user_id = $2`,
-      [sessionId, memberId]
+    const result = await transaction((tx) =>
+      purgeAndSealSanctuarySession(tx, sessionId, memberId, undefined, 'own_words'),
     );
-    return result.rowCount ?? 0;
+    if (result.recorded) await confirmSanctuaryPurgeSeal();
+    return result.turns;
   },
 
   /**
-   * Delete all turns for a session, regardless of owner. Not for request paths:
-   * use deleteBySessionIdForMember wherever a member initiates the purge.
+   * Sanctuary purge of a member's session.
+   *
+   * Restore-durable and owner-scoped (R20, #1793): removes the member's turns
+   * and derived memory for the session, writes content-free per-row tombstones,
+   * and seals the independent R20 ledger, all in one transaction. A seal
+   * failure rolls the purge back (no committed-but-restorable state). A session
+   * owned by another member is refused.
    */
-  async deleteBySessionId(sessionId: string): Promise<number> {
-    const result = await query(
-      `DELETE FROM conversation_turns WHERE session_id = $1`,
-      [sessionId]
-    );
-    return result.rowCount ?? 0;
+  async deleteBySessionId(sessionId: string, memberId: string): Promise<number> {
+    const result = await transaction((tx) => purgeAndSealSanctuarySession(tx, sessionId, memberId));
+    // Committed: confirm the write-ahead seal (best effort; see sanctuaryPurge).
+    if (result.recorded) await confirmSanctuaryPurgeSeal();
+    return result.turns;
   },
 
   /**
