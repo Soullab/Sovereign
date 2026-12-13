@@ -94,6 +94,19 @@ print(f"""INSERT INTO writer_source_landing_intents (id, member_id, artifact_ref
   original_format) VALUES ('{uuid.uuid4()}','{pending_member}','manuscript-sources/{uuid.uuid4()}.source.enc',
   '{'0'*64}',10,'text');""")
 with open(os.path.join(ns, f"{uuid.uuid4()}.source.enc.pending"), "wb") as fh: fh.write(b"partial")
+# a pre-encryption ("legacy") arrival: plain stored file, no landing intent
+lm, la = uuid.uuid4(), uuid.uuid4()
+legacy = b"FICTIONAL-WITNESS-TEXT-legacy plain file"
+lref = f"manuscript-sources/mt{secrets.token_hex(4)}-{secrets.token_hex(8)}.docx"
+with open(os.path.join(ns, lref.split("/", 1)[1]), "wb") as fh: fh.write(legacy)
+with open(os.path.join(os.path.dirname(ns), "..", "legacy.ref"), "w") as fh: fh.write(lref)
+print(f"INSERT INTO members VALUES ('{lm}');")
+print(f"""INSERT INTO manuscript_source_arrivals (id, member_id, source_kind, artifact_ref, artifact_hash, artifact_size,
+  original_filename, source_text, source_text_hash, extraction_method, extractor_version) VALUES ('{la}','{lm}',
+  'artifact_extraction','{lref}','{h(legacy)}',{len(legacy)},'fictional-legacy.docx','FICTIONAL-WITNESS-TEXT-legacy',
+  '{h(legacy)}','fixture','fixture');""")
+# an orphan plain file nothing references (never captured)
+with open(os.path.join(ns, f"mt{secrets.token_hex(4)}-orphan.pdf"), "wb") as fh: fh.write(b"FICTIONAL-WITNESS-TEXT-orphan")
 print("COMMIT;")
 PY
 
@@ -118,13 +131,13 @@ first_obj(){ find "$ROOT/vault/manuscript-sources" -name '*.source.enc' | sort |
 
 # ── 1. paired capture passes and verifies on a cold key home ─────────────────
 if out="$(capture 2>&1)"; then
-  case "$out" in *"RECOVERY_POINT_PUBLISHED: objects=3 "*) ok "paired capture published (3 objects, pending landing and partial file excluded)" ;; *) bad "capture output: $out" ;; esac
+  case "$out" in *"RECOVERY_POINT_PUBLISHED: objects=3 "*"legacy=1 "*) ok "paired capture published (3 encrypted + 1 legacy; pending landing, partial and orphan files excluded)" ;; *) bad "capture output: $out" ;; esac
 else bad "paired capture: $out"; fi
 POINT="$(find "$ROOT/out" -mindepth 1 -maxdepth 1 -name 'wsrp-*' | head -1)"
 [ -n "$POINT" ] || { printf '\nno recovery point published; stopping\n%s passed · %s failed\n' "$PASS" "$((FAILED+1))"; exit 1; }
 [ "$(leftovers)" = 0 ] && ok "no pending directory left behind" || bad "pending directory left behind"
 if v="$(verify_cold "$POINT" 2>&1)"; then
-  case "$v" in *"VERIFY_PASS: objects=3"*) ok "cold-key verify: ciphertext, plaintext and pairing agree" ;; *) bad "verify: $v" ;; esac
+  case "$v" in *"VERIFY_PASS: objects=3 legacy=1"*) ok "cold-key verify: ciphertext, plaintext and pairing agree" ;; *) bad "verify: $v" ;; esac
 else bad "verify: $v"; fi
 if grep -rqa 'FICTIONAL-WITNESS-TEXT\|fictional-1.docx\|manuscript-sources/' "$ROOT/out"; then
   bad "plaintext text, file name or ref visible at rest"
@@ -142,6 +155,11 @@ cp -p "$ROOT/saved.enc" "$victim"
 AFTER="python3 -c \"import sys;p=sys.argv[1];b=bytearray(open(p,'rb').read());b[0]^=1;open(p,'wb').write(b)\" '$victim'" \
   expect_refused "object bytes flipped after DB snapshot" VAULT_OBJECT_HASH_MISMATCH capture
 cp -p "$ROOT/saved.enc" "$victim"
+lvictim="$ROOT/vault/$(cat "$ROOT/legacy.ref")"; cp -p "$lvictim" "$ROOT/saved-legacy"
+AFTER="rm -f '$lvictim'" expect_refused "legacy file deleted after DB snapshot" VAULT_OBJECT_ABSENT capture
+cp -p "$ROOT/saved-legacy" "$lvictim"
+AFTER="printf x >> '$lvictim'" expect_refused "legacy file changed after DB snapshot" VAULT_OBJECT_SIZE_MISMATCH capture
+cp -p "$ROOT/saved-legacy" "$lvictim"
 ln "$victim" "$ROOT/vault/manuscript-sources/zz-hardlink.source.enc"
 expect_refused "hard link inside the vault namespace" VAULT_LINK_REFUSED capture
 rm -f "$ROOT/vault/manuscript-sources/zz-hardlink.source.enc"

@@ -21,6 +21,11 @@ Class A review is still owed. Governed by #1791 (WS-BACKUP-ERASURE-01); see the 
 4. `pairing.json` (hashes and counts only, plus `sha256(artifact_ref)` per object) and both parts are published
    together by one directory rename.
 
+**Pre-encryption ("legacy") arrivals** (added 2026-12-13 after the first production attempt refused on them):
+arrivals whose file predates encrypted landing and has no landing intent are captured too, each checked against the
+arrival's own `artifact_hash` and `artifact_size`. They are plain files inside the encrypted point, so the
+recovery key alone opens them. Vault files that nothing in the snapshot references are never captured.
+
 `verify DIR` decrypts with the private key and checks ciphertext, plaintext, manifest and object pairing.
 `affected --ref REF DIR...` finds the recovery points that hold a Work after Delete Work, without decrypting.
 

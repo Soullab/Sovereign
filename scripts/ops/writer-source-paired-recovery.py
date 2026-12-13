@@ -107,13 +107,32 @@ SELECT json_build_object(
           AND a.artifact_ref = l.artifact_ref
           AND a.artifact_hash = l.original_sha256
           AND a.artifact_size = l.original_bytes)),
+  -- Pre-encryption ("legacy") arrivals: a plain stored file, no landing intent,
+  -- integrity bound by the arrival's own artifact_hash and artifact_size.
+  'legacyObjects', COALESCE((
+    SELECT json_agg(json_build_object(
+      'storageClass', 'writer-source-legacy-arrival',
+      'memberId', a.member_id,
+      'manuscriptId', a.manuscript_id,
+      'arrivalId', a.id,
+      'artifactRef', a.artifact_ref,
+      'sha256', a.artifact_hash,
+      'bytes', a.artifact_size) ORDER BY a.artifact_ref)
+      FROM manuscript_source_arrivals a
+     WHERE a.artifact_ref LIKE 'manuscript-sources/%'
+       AND a.artifact_ref !~ '[.]source[.]enc$'
+       AND NOT EXISTS (SELECT 1 FROM writer_source_landing_intents l WHERE l.arrival_id = a.id)), '[]'::json),
   'vaultArrivalsWithoutRecordedIntent', (
     SELECT count(*) FROM manuscript_source_arrivals a
-     WHERE a.artifact_ref LIKE 'manuscript-sources/%' AND NOT EXISTS (
-       SELECT 1 FROM writer_source_landing_intents l
-        WHERE l.arrival_id = a.id AND l.state = 'ARRIVAL_RECORDED'))
+     WHERE a.artifact_ref LIKE 'manuscript-sources/%'
+       AND NOT EXISTS (
+         SELECT 1 FROM writer_source_landing_intents l
+          WHERE l.arrival_id = a.id AND l.state = 'ARRIVAL_RECORDED')
+       AND NOT (a.artifact_ref !~ '[.]source[.]enc$' AND NOT EXISTS (
+         SELECT 1 FROM writer_source_landing_intents l WHERE l.arrival_id = a.id)))
 )
 """
+LEGACY_REF_RE = re.compile(r"^manuscript-sources/[A-Za-z0-9][A-Za-z0-9._-]{0,200}$")
 
 
 class Refused(Exception):
@@ -248,7 +267,20 @@ def read_snapshot(cfg: dict) -> tuple[bytes, dict]:
                 or obj["ciphertextBytes"] <= 0:
             refuse("DB_OBJECT_CIPHERTEXT_METADATA_INVALID")
         seen.add(ref)
+    for obj in snap["legacyObjects"]:
+        ref = obj["artifactRef"]
+        if not LEGACY_REF_RE.fullmatch(ref) or ".." in ref or ref in seen:
+            refuse("DB_LEGACY_REF_INVALID")
+        if not HEX64.fullmatch(obj["sha256"] or "") or not isinstance(obj["bytes"], int) or obj["bytes"] <= 0:
+            refuse("DB_LEGACY_METADATA_INVALID")
+        seen.add(ref)
     return raw, snap
+
+
+def expected_entries(snap: dict) -> dict:
+    expected = {o["artifactRef"]: (o["ciphertextSha256"], o["ciphertextBytes"]) for o in snap["objects"]}
+    expected.update({o["artifactRef"]: (o["sha256"], o["bytes"]) for o in snap["legacyObjects"]})
+    return expected
 
 
 def vault_stream(cfg: dict) -> subprocess.Popen:
@@ -392,7 +424,8 @@ def capture(mode: str) -> int:
     try:
         db_raw, snap = read_snapshot(cfg)
         objects = snap["objects"]
-        expected = {o["artifactRef"]: (o["ciphertextSha256"], o["ciphertextBytes"]) for o in objects}
+        legacy = snap["legacyObjects"]
+        expected = expected_entries(snap)
         if cfg["after_snapshot"]:
             # Fixture-only hook to inject skew between the two halves.
             subprocess.run(cfg["after_snapshot"], shell=True, check=True)
@@ -423,7 +456,9 @@ def capture(mode: str) -> int:
             "sourceCommit": commit,
             "objectCount": len(objects),
             "objectCiphertextBytesTotal": sum(o["ciphertextBytes"] for o in objects),
-            "objectRefSha256": sorted(sha256(o["artifactRef"].encode()) for o in objects),
+            "legacyObjectCount": len(legacy),
+            "legacyObjectBytesTotal": sum(o["bytes"] for o in legacy),
+            "objectRefSha256": sorted(sha256(o["artifactRef"].encode()) for o in objects + legacy),
             "recoveryManifestSha256": sha256(stable_json(manifest).encode()),
             "databasePart": {"plaintextSha256": sha256(db_part), "plaintextBytes": len(db_part),
                              "generationSha256": manifest["databaseGenerationSha256"],
@@ -431,7 +466,8 @@ def capture(mode: str) -> int:
             "vaultPart": {"plaintextSha256": vault_sha, "plaintextBytes": vault_bytes,
                           "ciphertextSha256": file_sha256(vault_path)},
             "recoveryRequires": ["this recovery point's OpenPGP private key",
-                                 "the Writer Source KMS key and its AWS credential"],
+                                 "the Writer Source KMS key and its AWS credential (encrypted objects)",
+                                 "legacy objects are plain files inside this point: the private key alone opens them"],
         }
         pairing_path = os.path.join(pending, "pairing.json")
         with open(pairing_path, "w", encoding="utf-8") as fh:
@@ -452,6 +488,7 @@ def capture(mode: str) -> int:
         raise
     print(f"RECOVERY_POINT_PUBLISHED: objects={pairing['objectCount']} "
           f"object_bytes={pairing['objectCiphertextBytesTotal']} "
+          f"legacy={pairing['legacyObjectCount']} legacy_bytes={pairing['legacyObjectBytesTotal']} "
           f"manifest_sha256={pairing['recoveryManifestSha256']}")
     print("RESTORE_NOT_YET_PROVEN_BY_THIS_ACT: run verify on a cold host, then a staged restore")
     return 0
@@ -500,8 +537,18 @@ def verify(point: str) -> int:
             if not member.isfile() or member.name in entries:
                 refuse("VAULT_ENTRY_INVALID")
             entries[member.name] = tin.extractfile(member).read()
-    if set(entries) != {o["artifactRef"] for o in manifest["objects"]}:
+    legacy = snap["legacyObjects"]
+    if set(entries) != {o["artifactRef"] for o in manifest["objects"] + legacy}:
         refuse("VAULT_SET_MISMATCH")
+    bound_arrivals = {row["arrival_id"] for row in snap["landingIntents"] if row.get("arrival_id")}
+    for obj in legacy:
+        data, arrival = entries[obj["artifactRef"]], arrivals.get(obj["arrivalId"])
+        if (not arrival or arrival["artifact_ref"] != obj["artifactRef"] or arrival["artifact_hash"] != obj["sha256"]
+                or obj["arrivalId"] in bound_arrivals
+                or len(data) != obj["bytes"] or sha256(data) != obj["sha256"]):
+            refuse("LEGACY_OBJECT_PAIRING_MISMATCH")
+    if len(legacy) != pairing["legacyObjectCount"]:
+        refuse("LEGACY_COUNT_MISMATCH")
     for obj in manifest["objects"]:
         data = entries[obj["artifactRef"]]
         intent, arrival = intents.get(obj["landingIntentId"]), arrivals.get(obj["arrivalId"])
@@ -513,7 +560,7 @@ def verify(point: str) -> int:
             refuse("OBJECT_PAIRING_MISMATCH")
     if len(manifest["objects"]) != pairing["objectCount"]:
         refuse("OBJECT_COUNT_MISMATCH")
-    print(f"VERIFY_PASS: objects={len(manifest['objects'])} paired with database snapshot; "
+    print(f"VERIFY_PASS: objects={len(manifest['objects'])} legacy={len(legacy)} paired with database snapshot; "
           f"ciphertext and plaintext hashes agree")
     print("NOT_PROVEN_HERE: decryption of objects through the Writer Source KMS key; staged restore")
     return 0
