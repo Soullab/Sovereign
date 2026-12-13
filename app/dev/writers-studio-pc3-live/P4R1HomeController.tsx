@@ -168,6 +168,10 @@ export default function P4R1HomeController() {
 
   // The program this visit's own link chose (?path=…), if any. Read by Begin and by an import made at its door.
   const studioPath = useMemo(() => pathFromParam(params?.get('path')), [params]);
+  /* At a program's import door the member sees the program and its recommended setting, as at Begin, and may keep the
+     pages as ordinary writing instead. Both start as the program recommends; nothing joins or is set unseen. */
+  const [importInProgram, setImportInProgram] = useState(true);
+  const [importRevisionsPaused, setImportRevisionsPaused] = useState(true);
 
   const completeImport = useCallback(async (manuscriptId: string) => {
     // Refresh is useful for the real member path and harmless in the bounded
@@ -177,11 +181,12 @@ export default function P4R1HomeController() {
     const spark = pendingSpark.current;
     /* "I already have pages" at a program's door (its own link chose it, ?path=…): the imported Work belongs to that
        program, as Begin would make it (WS beta case study 2026-12-13: College Essay imports had no program). Only the
-       program is sent (lib/writersStudio/importCarry.ts). */
-    const importPath = studioPath?.id ?? null;
+       program is sent only as the member left it on the import page (lib/writersStudio/importCarry.ts). */
+    const importPath = studioPath && importInProgram ? studioPath.id : null;
+    const revisionsPausedConfirmed = importPath !== null && studioPath?.recommended.maiaRevisionsPaused === true && importRevisionsPaused;
     if (spark !== null || importPath !== null) {
       try {
-        await carryImportIntoWork(apiFetch, manuscriptId, spark, importPath);
+        await carryImportIntoWork(apiFetch, manuscriptId, spark, { programId: importPath, revisionsPausedConfirmed });
         pendingSpark.current = null;
       } catch {
         // Told plainly, never silently dropped: the manuscript is saved; the spark is not yet.
@@ -190,7 +195,7 @@ export default function P4R1HomeController() {
       }
     }
     open(manuscriptId, undefined, true);
-  }, [refresh, open, studioPath]);
+  }, [refresh, open, studioPath, importInProgram, importRevisionsPaused]);
 
   /* H1-R2 — a mode request with no Work carried. A single manuscript (in the
      Continue Work, or in the whole Studio when there is none) is a place to go;
@@ -452,6 +457,24 @@ export default function P4R1HomeController() {
             ) : carryStep === 'not_held' ? (
               <p className="wsio-note wsio-carry-note">{CARRY_COPY.notHeld}</p>
             ) : null}
+            {studioPath ? (
+              <section className="wsio-stack" data-import-program={studioPath.id}>
+                <label className="wsio-check" htmlFor="wsio-import-program">
+                  <input id="wsio-import-program" type="checkbox" checked={importInProgram}
+                    onChange={(e) => setImportInProgram(e.target.checked)} data-import-program-keep />
+                  <span><b>Make these pages my {studioPath.name.toLowerCase()}</b><br />
+                    <span className="wsio-note">Untick to bring them in as ordinary writing.</span></span>
+                </label>
+                {importInProgram && studioPath.recommendedCopy.maiaRevisionsPaused ? (
+                  <label className="wsio-check" htmlFor="wsio-import-revisions">
+                    <input id="wsio-import-revisions" type="checkbox" checked={importRevisionsPaused}
+                      onChange={(e) => setImportRevisionsPaused(e.target.checked)} data-import-revisions />
+                    <span><b>{studioPath.recommendedCopy.maiaRevisionsPaused.label}</b><br />
+                      <span className="wsio-note">{studioPath.recommendedCopy.maiaRevisionsPaused.hint}</span></span>
+                  </label>
+                ) : null}
+              </section>
+            ) : null}
             <P4R1ImportManuscript
               localReview={localReviewRequested}
               sourceIntakeReleased={releaseCapabilities.authority.sourceIntakeReleased}
@@ -462,9 +485,12 @@ export default function P4R1HomeController() {
         }
         footer={sparkCarryFailed ? (
           <div className="p4r1-error" role="alert" data-spark-carry-failed>
-            <p>{pendingSpark.current !== null
-              ? 'Your manuscript is saved. The spark you chose to hold could not be added to its Work just now.'
-              : 'Your manuscript is saved. It could not be placed in your ' + (studioPath?.name.toLowerCase() ?? 'program') + ' just now.'}</p>
+            <p>{(() => {
+              const program = studioPath && importInProgram ? 'your ' + studioPath.name.toLowerCase() : null;
+              const spark = pendingSpark.current !== null ? 'the spark you chose to hold' : null;
+              const missing = [spark, program ? 'its place in ' + program : null].filter(Boolean).join(' and ');
+              return 'Your manuscript is saved. ' + missing.charAt(0).toUpperCase() + missing.slice(1) + ' could not be added just now.';
+            })()}</p>
             <div className="wsio-row">
               <button type="button" className="fr-home-primary" onClick={() => { const id = sparkCarryFailed; setSparkCarryFailed(null); void completeImport(id); }}>Try again</button>
               <button type="button" className="fr-home-quiet" onClick={() => { const id = sparkCarryFailed; pendingSpark.current = null; setSparkCarryFailed(null); open(id, undefined, true); }}>Open my manuscript without it</button>

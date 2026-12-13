@@ -22,15 +22,15 @@ function fakeFetch(patchStatus = 200) {
 describe('import carry', () => {
   it('an import at the College Essay door joins that program, on the Work holding the new manuscript', async () => {
     const { fn, calls } = fakeFetch();
-    await carryImportIntoWork(fn, 'm-new', null, 'college-essay');
+    await carryImportIntoWork(fn, 'm-new', null, { programId: 'college-essay', revisionsPausedConfirmed: true });
     const patch = calls.find((c) => c.init?.method === 'PATCH')!;
     expect(patch.url).toBe('/api/sovereign/living-works/work-new');
-    expect(JSON.parse(String(patch.init!.body))).toEqual({ studioPath: 'college-essay' });
+    expect(JSON.parse(String(patch.init!.body))).toEqual({ studioPath: 'college-essay', maiaRevisionsPaused: true });
   });
 
-  it('carries the held spark and the program together, and never a recommended setting', async () => {
+  it('carries the held spark and the program together; an unticked setting is not sent (F19)', async () => {
     const { fn, calls } = fakeFetch();
-    await carryImportIntoWork(fn, 'm-new', 'A letter to my grandmother', 'college-essay');
+    await carryImportIntoWork(fn, 'm-new', 'A letter to my grandmother', { programId: 'college-essay', revisionsPausedConfirmed: false });
     const body = JSON.parse(String(calls.find((c) => c.init?.method === 'PATCH')!.init!.body));
     expect(body).toEqual({ purpose: 'A letter to my grandmother', studioPath: 'college-essay' });
     expect(body).not.toHaveProperty('maiaRevisionsPaused');
@@ -38,19 +38,27 @@ describe('import carry', () => {
 
   it('an ordinary import with nothing held sends nothing', async () => {
     const { fn } = fakeFetch();
-    await carryImportIntoWork(fn, 'm-new', null, null);
+    await carryImportIntoWork(fn, 'm-new', null, { programId: null, revisionsPausedConfirmed: true });
     expect(fn).not.toHaveBeenCalled();
-    expect(importCarryPatch(null, null)).toBeNull();
+    expect(importCarryPatch(null, { programId: null, revisionsPausedConfirmed: true })).toBeNull();
+  });
+
+  it('pages kept as ordinary writing carry only the spark, never the program or its setting', () => {
+    expect(importCarryPatch('My spark', { programId: null, revisionsPausedConfirmed: true })).toEqual({ purpose: 'My spark' });
   });
 
   it('a server refusal (age attestation, #1900) is surfaced, never swallowed', async () => {
     const { fn } = fakeFetch(403);
-    await expect(carryImportIntoWork(fn, 'm-new', null, 'college-essay')).rejects.toThrow('import carry:403');
+    await expect(carryImportIntoWork(fn, 'm-new', null, { programId: 'college-essay', revisionsPausedConfirmed: true })).rejects.toThrow('import carry:403');
   });
 
   it('the Home controller uses it with the program from the visit’s own link', () => {
     const src = require('fs').readFileSync(require('path').join(process.cwd(), 'app/dev/writers-studio-pc3-live/P4R1HomeController.tsx'), 'utf-8');
-    expect(src).toMatch(/carryImportIntoWork\(apiFetch, manuscriptId, spark, importPath\)/);
-    expect(src).toMatch(/const importPath = studioPath\?\.id \?\? null/);
+    expect(src).toMatch(/carryImportIntoWork\(apiFetch, manuscriptId, spark, \{ programId: importPath, revisionsPausedConfirmed \}\)/);
+    expect(src).toMatch(/const importPath = studioPath && importInProgram \? studioPath\.id : null/);
+    // The member sees the program and its recommended setting on the import page; nothing joins unseen.
+    expect(src).toMatch(/data-import-program=\{studioPath\.id\}/);
+    expect(src).toMatch(/data-import-program-keep/);
+    expect(src).toMatch(/recommendedCopy\.maiaRevisionsPaused\.label/);
   });
 });

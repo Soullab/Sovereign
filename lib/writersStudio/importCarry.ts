@@ -5,16 +5,29 @@
  * - the program whose door the member imported at (its own link chose it, ?path=…), so a College Essay import is a
  *   College Essay Work, exactly as Begin would make it.
  *
- * Only these are sent. A program's recommended settings are sent only when the member ticks them at Begin (F19); import
- * does not show them, so it never sends them. The server alone decides whether the Work may join a program students may
+ * The import page shows the program and its recommended setting exactly as Begin does: the member may keep the Work out
+ * of the program, and the setting is sent only while they keep it ticked (F19). Nothing joins silently. The server alone
+ * decides whether the Work may join a program students may
  * use (age attestation, #1900); a refusal throws, and the caller tells the member plainly that the manuscript is saved.
  */
 export type ImportCarryFetch = (url: string, init?: RequestInit) => Promise<Response>;
 
-export function importCarryPatch(spark: string | null, programId: string | null): { purpose?: string; studioPath?: string } | null {
-  const patch: { purpose?: string; studioPath?: string } = {};
+export interface ImportProgramChoice {
+  /** The program the member kept for this import, or null when they chose ordinary writing (or there was no program door). */
+  programId: string | null;
+  /** True only while the member keeps the program's recommended "pause MAIA's revisions" ticked. */
+  revisionsPausedConfirmed: boolean;
+}
+
+type ImportCarryPatch = { purpose?: string; studioPath?: string; maiaRevisionsPaused?: true };
+
+export function importCarryPatch(spark: string | null, choice: ImportProgramChoice): ImportCarryPatch | null {
+  const patch: ImportCarryPatch = {};
   if (spark !== null) patch.purpose = spark;
-  if (programId !== null) patch.studioPath = programId;
+  if (choice.programId !== null) {
+    patch.studioPath = choice.programId;
+    if (choice.revisionsPausedConfirmed) patch.maiaRevisionsPaused = true;
+  }
   return Object.keys(patch).length > 0 ? patch : null;
 }
 
@@ -22,9 +35,9 @@ export async function carryImportIntoWork(
   apiFetch: ImportCarryFetch,
   manuscriptId: string,
   spark: string | null,
-  programId: string | null,
+  choice: ImportProgramChoice,
 ): Promise<void> {
-  const patch = importCarryPatch(spark, programId);
+  const patch = importCarryPatch(spark, choice);
   if (!patch) return;
   const listing = await apiFetch('/api/sovereign/living-works');
   const body = await listing.json().catch(() => null) as { works?: { id: string; expressions?: { expressionId: string }[] }[] } | null;
