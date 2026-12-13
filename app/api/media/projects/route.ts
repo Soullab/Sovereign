@@ -10,31 +10,16 @@ export async function generateStaticParams() { return []; }
 
 import { NextRequest, NextResponse } from 'next/server';
 import db from '@/lib/db/postgres';
-import { getMemberIdFromRequest } from '@/lib/auth/getMemberFromRequest';
+import { resolveMediaOwner } from '@/lib/media/mediaOwner';
 import { CreateProjectSchema, ListProjectsSchema } from '@/lib/media/types';
 import { ensureProjectDirs } from '@/lib/media/storage';
 
-const DEV_PRACTITIONER_ID = '0a93962d-55a2-4deb-ad46-5268ee19be54';
-
-async function getPractitionerId(memberId: string): Promise<string | null> {
-  if (process.env.NODE_ENV === 'development') return DEV_PRACTITIONER_ID;
-  return DEV_PRACTITIONER_ID; // TODO: look up from members/practitioners
-}
-
 export async function GET(request: NextRequest) {
   try {
-    let memberId = await getMemberIdFromRequest(request);
-    if (!memberId && process.env.NODE_ENV === 'development') {
-      memberId = '00000000-0000-0000-0000-000000000001';
-    }
-    if (!memberId) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
+    const owner = await resolveMediaOwner(request);
+    if (!owner.ok) return owner.response;
 
-    const practitionerId = await getPractitionerId(memberId);
-    if (!practitionerId) {
-      return NextResponse.json({ error: 'No practitioner found' }, { status: 404 });
-    }
+    const practitionerId = owner.practitionerId;
 
     const { searchParams } = new URL(request.url);
     const params = ListProjectsSchema.parse(Object.fromEntries(searchParams));
@@ -91,18 +76,10 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    let memberId = await getMemberIdFromRequest(request);
-    if (!memberId && process.env.NODE_ENV === 'development') {
-      memberId = '00000000-0000-0000-0000-000000000001';
-    }
-    if (!memberId) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
+    const owner = await resolveMediaOwner(request);
+    if (!owner.ok) return owner.response;
 
-    const practitionerId = await getPractitionerId(memberId);
-    if (!practitionerId) {
-      return NextResponse.json({ error: 'No practitioner found' }, { status: 404 });
-    }
+    const practitionerId = owner.practitionerId;
 
     const body = await request.json();
     const input = CreateProjectSchema.parse(body);

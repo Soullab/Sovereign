@@ -12,7 +12,7 @@ export async function generateStaticParams() { return []; }
 
 import { NextRequest, NextResponse } from 'next/server';
 import db from '@/lib/db/postgres';
-import { getMemberIdFromRequest } from '@/lib/auth/getMemberFromRequest';
+import { resolveMediaOwner } from '@/lib/media/mediaOwner';
 import {
   storeChunk, allChunksReceived, assembleChunks,
   checkDiskSpace, ensureProjectDirs,
@@ -22,22 +22,15 @@ import { enqueueProcessingPipeline } from '@/lib/media/enqueueJobs';
 import { detectMediaType } from '@/lib/media/types';
 import type { MediaType } from '@/lib/media/types';
 
-const DEV_PRACTITIONER_ID = '0a93962d-55a2-4deb-ad46-5268ee19be54';
-
 type RouteParams = { params: Promise<{ projectId: string }> };
 
 export async function POST(request: NextRequest, { params }: RouteParams) {
   try {
     const { projectId } = await params;
-    let memberId = await getMemberIdFromRequest(request);
-    if (!memberId && process.env.NODE_ENV === 'development') {
-      memberId = '00000000-0000-0000-0000-000000000001';
-    }
-    if (!memberId) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
+    const owner = await resolveMediaOwner(request);
+    if (!owner.ok) return owner.response;
 
-    const practitionerId = DEV_PRACTITIONER_ID;
+    const practitionerId = owner.practitionerId;
 
     // Verify project
     const projectResult = await db.query(

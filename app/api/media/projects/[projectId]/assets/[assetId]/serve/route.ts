@@ -9,23 +9,16 @@ export async function generateStaticParams() { return []; }
 
 import { NextRequest, NextResponse } from 'next/server';
 import db from '@/lib/db/postgres';
-import { getMemberIdFromRequest } from '@/lib/auth/getMemberFromRequest';
+import { resolveMediaOwner } from '@/lib/media/mediaOwner';
 import { getFileStream, getFileSizeSync, fileExists } from '@/lib/media/storage';
-
-const DEV_PRACTITIONER_ID = '0a93962d-55a2-4deb-ad46-5268ee19be54';
 
 type RouteParams = { params: Promise<{ projectId: string; assetId: string }> };
 
 export async function GET(request: NextRequest, { params }: RouteParams) {
   try {
     const { projectId, assetId } = await params;
-    let memberId = await getMemberIdFromRequest(request);
-    if (!memberId && process.env.NODE_ENV === 'development') {
-      memberId = '00000000-0000-0000-0000-000000000001';
-    }
-    if (!memberId) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
+    const owner = await resolveMediaOwner(request);
+    if (!owner.ok) return owner.response;
 
     // Verify ownership and get asset
     const result = await db.query(
@@ -33,7 +26,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
        FROM media_assets a
        JOIN media_projects p ON p.id = a.project_id
        WHERE a.id = $1 AND a.project_id = $2 AND p.practitioner_id = $3`,
-      [assetId, projectId, DEV_PRACTITIONER_ID]
+      [assetId, projectId, owner.practitionerId]
     );
 
     if (result.rows.length === 0) {
