@@ -3,6 +3,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { LibraryService } from '@/lib/library/LibraryService';
+import { getMemberIdFromRequest } from '@/lib/auth/getMemberFromRequest';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,6 +21,10 @@ interface SearchRequest {
  * Returns relevant chunks with provenance.
  */
 export async function POST(request: NextRequest) {
+  // #1819: the reading library and Jeeves are for signed-in members.
+  if (!(await getMemberIdFromRequest(request))) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
   const t0 = Date.now();
 
   try {

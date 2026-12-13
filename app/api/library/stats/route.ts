@@ -1,7 +1,8 @@
 // app/api/library/stats/route.ts
 // Library statistics endpoint
 
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
+import { getMemberIdFromRequest } from '@/lib/auth/getMemberFromRequest';
 import { LibraryService } from '@/lib/library/LibraryService';
 import { isKimiAvailable } from '@/lib/ai/kimiClient';
 
@@ -12,7 +13,11 @@ export const dynamic = 'force-dynamic';
  *
  * Get library statistics for the dashboard.
  */
-export async function GET() {
+export async function GET(request: NextRequest) {
+  // #1819: the reading library and Jeeves are for signed-in members.
+  if (!(await getMemberIdFromRequest(request))) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
   try {
     const library = new LibraryService();
     const stats = await library.getStats();
