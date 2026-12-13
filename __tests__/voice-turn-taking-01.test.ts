@@ -160,3 +160,21 @@ describe('TURN-01 · an unfinished sentence is not a yield (founder 2026-12-13)'
     expect(src).toContain('lastInterimTextRef.current || accumulatedTranscript.current');
   });
 });
+
+describe('TURN-01 · no capture path ends a turn on the module default pause (founder 2026-12-13)', () => {
+  it('passes the member\'s own pause to every Whisper capture', () => {
+    const src = W('components/voice/ContinuousConversation.tsx');
+    const calls = [...src.matchAll(/recordAndTranscribe\(([^)]*?)(\)|,\s*\{)/g)];
+    expect(calls.length).toBeGreaterThanOrEqual(3);
+    // Each call either passes the getter inline or opens an options object that carries it.
+    for (const m of calls) {
+      const rest = src.slice(Math.max(0, m.index! - 200), m.index! + 900);
+      expect(rest).toMatch(/getSilenceHoldoffMs: effectiveSilenceMs/);
+    }
+    // The sovereign capture passes it for every platform, not inside the desktop-only options.
+    const sovereign = src.slice(src.indexOf('const result = await recordAndTranscribe(stream, {'));
+    const desktopOnly = sovereign.slice(sovereign.indexOf('...(info.isDesktop ? {'), sovereign.indexOf('} : {}),'));
+    expect(desktopOnly).not.toContain('getSilenceHoldoffMs');
+    expect(sovereign.slice(0, sovereign.indexOf('...(info.isDesktop ? {'))).toContain('getSilenceHoldoffMs: effectiveSilenceMs');
+  });
+});
