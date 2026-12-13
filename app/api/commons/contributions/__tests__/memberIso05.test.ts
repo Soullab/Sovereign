@@ -29,7 +29,9 @@ jest.mock('@/lib/db/postgres', () => ({
     if (/FROM members/.test(sql)) return { rows: [{ preferred_name: 'Fictional', name: 'F' }] };
     if (/COUNT\(\*\)/.test(sql)) return { rows: [{ total: '0', count: '0' }] };
     if (/FROM commons_contributions/.test(sql)) {
-      return { rows: [{ id: 'c1', status: contributionStatus, created_by: owner, title: 't', type: 'practice' }] };
+      const row: Record<string, unknown> = { id: 'c1', status: contributionStatus, created_by: owner, title: 't', type: 'practice', author_name: 'Fictional' };
+      if (/m\.id as author_id/.test(sql)) row.author_id = owner;
+      return { rows: [row] };
     }
     return { rows: [{ id: 'c1', status: 'draft', member_id: params[0] }] };
   }),
@@ -130,4 +132,13 @@ describe('curator authority comes from the verified member', () => {
     expect(update).toBeDefined();
     expect(update!.params).toContain(A);
   });
+});
+
+it('the review queue shows curators the author name, never the member id', async () => {
+  verified = A; owner = B; contributionStatus = 'submitted';
+  const res = await (await import('../review-queue/route')).GET(req('/review-queue'));
+  expect(res.status).toBe(200);
+  const text = JSON.stringify(await res.json());
+  expect(text).toContain('Fictional');
+  expect(text).not.toContain(B);
 });

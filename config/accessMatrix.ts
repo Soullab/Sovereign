@@ -248,9 +248,11 @@ export const ACCESS_RULES: AccessRule[] = [
   // Member-scoped routes need a session here AND derive the member from the session in the handler.
   { exact: '/api/community/user-stats', minTier: 'free', notes: "The signed-in member's own counts. Handler ignores ?userId= and derives the member from the session; it used to return any named member's breakthrough/conversation/memory counts to a signed-out caller." },
   { exact: '/api/community/commons/post', minTier: 'free', notes: 'Commons contribution. Handler derives the member from the session; it used to trust x-user-id and return the named member\'s average cognitive level in its 403.' },
+  { exact: '/api/community/elemental-alchemy/ask', minTier: 'free', notes: 'Ask MAIA about a book passage. Handler derives the member from the session (MEMBER-ISO-04) and forwards only that session.' },
   { exact: '/api/community/elemental-alchemy/journal', minTier: 'free', notes: 'Elemental journal — owner-scoped; handler derives the member from the session.' },
   { exact: '/api/community/posts', public: true, notes: 'GET: published posts for the public community hub, explicit columns without the author member id. POST: handler requires a verified session and takes the author from it, never from x-user-id/x-user-name.' },
   { exact: '/api/community/search', public: true, notes: 'Search over published posts (no author fields), the Commons library and the book index.' },
+  { exact: '/api/community/elemental-alchemy/list', public: true, notes: 'Static book chapter list read from disk; no member data.' },
   { exact: '/api/community/territories', public: true, notes: 'Territory list for community browse.' },
   { exact: '/api/community/content', public: true, notes: 'Curated community content.' },
   { exact: '/api/community/channels', public: true, notes: 'Static channel list; POST is a non-persisting stub.' },
@@ -678,7 +680,7 @@ export const ACCESS_RULES: AccessRule[] = [
   { exact: '/api/auth/refresh-and-redirect', public: true, notes: 'Refresh session cookies and redirect' },
   { exact: '/api/practitioners/check', public: true, notes: 'Check practitioner status' },
   { exact: '/api/commons/contributions', public: true, notes: 'GET public contributions' },
-  { exact: '/api/commons/contributions/orientation', public: true, notes: 'Orientation content' },
+  { exact: '/api/commons/contributions/orientation', minTier: 'free', notes: "The signed-in member's own orientation state (MEMBER-ISO-05); GET and POST need a session." },
 
   // ASTROLOGY-BETA-ACCESS-20261023 — exact routes only, no /api/astrology/* wildcard.
   // Calculators accept supplied sky/birth facts and never resolve a member or

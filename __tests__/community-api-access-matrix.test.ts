@@ -10,6 +10,7 @@ const MEMBER_SCOPED = [
   '/api/community/user-stats',
   '/api/community/commons/post',
   '/api/community/elemental-alchemy/journal',
+  '/api/community/elemental-alchemy/ask',
 ];
 
 const PUBLIC_BROWSE = [

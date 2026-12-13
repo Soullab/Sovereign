@@ -46,7 +46,7 @@ export async function POST(req: NextRequest) {
     // ============================================================================
     // 🧠 COMMUNITY COMMONS COGNITIVE GATE
     // ============================================================================
-    console.log(`🧠 [Commons Gate] Checking eligibility for userId: ${userId}`);
+    console.log('🧠 [Commons Gate] Checking eligibility');
 
     const eligibility =
       await LearningSystemOrchestrator.checkCommunityCommonsEligibility(userId);
@@ -70,7 +70,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    console.log(`✅ [Commons Gate] User ${userId} is eligible - proceeding with post creation`);
+    console.log('✅ [Commons Gate] Eligible - proceeding with post creation');
 
     // ============================================================================
     // POST CREATION
@@ -97,11 +97,7 @@ export async function POST(req: NextRequest) {
     // 2. Migration in database/migrations/
     // 3. Integration with lib/db/postgres.ts
 
-    console.log(`📝 [Commons] Post submission received (not yet persisted):`, {
-      userId,
-      title: title.trim(),
-      tags: tags || [],
-    });
+    console.log('📝 [Commons] Post submission received (not yet persisted)');
 
     // Return success with note about current limitations
     const mockPostId = `pending-${Date.now()}`;
