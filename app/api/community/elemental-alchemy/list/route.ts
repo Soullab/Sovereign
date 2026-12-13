@@ -33,7 +33,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ chapters: [] });
   }
 
-  const memberId = await getMemberIdFromRequest(request)
+  const memberId = await getMemberIdFromRequest(request).catch(() => null)
   if (!memberId) {
     return NextResponse.json(
       { error: 'Please sign in to read the book.' },
