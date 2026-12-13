@@ -472,3 +472,13 @@ maia-jest-cache/
 # BOOK-AUTH-01: protected book files (sale edition, retired editions, exports) live in
 # private storage mounted at runtime (BOOK_PRIVATE_DIR), never in the repository.
 private-book/
+
+# PRIVATE-CORPUS-01 (founder, 2026-12-13): book and corpus text never enters the public
+# repository. MAIA's corpus sources live in private storage (on the server, mounted
+# read-only at runtime); locally this directory is private and untracked.
+data/ain/source/
+# Complete or near-complete Elemental Alchemy manuscripts are kept privately.
+docs/book-studio/ELEMENTAL_ALCHEMY_MANUSCRIPT.md
+docs/book-studio/ELEMENTAL_ALCHEMY_REBUILT_COMPLETE_DRAFT.md
+docs/book-studio/ELEMENTAL_ALCHEMY_PROOF_PASS_01.md
+docs/book-studio/canvas-snapshot-*.json

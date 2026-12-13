@@ -11,17 +11,18 @@ import {
   resetGlobalLibraryAuthorityCacheForTests,
 } from '../globalRetrievalAuthority';
 import { EA_INGEST_CONTRACT } from '../../corpus/eaIngestContract';
+import { describeWithPrivateCorpus, testWithPrivateCorpus } from '@/lib/corpus/__tests__/privateCorpus';
 
 describe('J6 · global Library retrieval authority', () => {
   afterEach(() => resetGlobalLibraryAuthorityCacheForTests());
 
-  test('canonical authority resolves exactly the admitted EA path + exact checksum', () => {
+  testWithPrivateCorpus('canonical authority resolves exactly the admitted EA path + exact checksum', () => {
     const repoRoot = path.resolve(__dirname, '../../..');
     const keys = getGlobalLibraryAuthorityKeys(repoRoot);
     expect(keys).toEqual([{ filePath: EA_INGEST_CONTRACT.sourcePath, checksum: EA_INGEST_CONTRACT.sourceSha256 }]);
   });
 
-  test('SQL requires unscoped rows plus the exact admitted path/checksum pair', () => {
+  testWithPrivateCorpus('SQL requires unscoped rows plus the exact admitted path/checksum pair', () => {
     const repoRoot = path.resolve(__dirname, '../../..');
     const filter = buildGlobalLibraryAuthoritySql('s', 2, repoRoot);
     expect(filter.clause).toContain('s.practitioner_member_id IS NULL');
@@ -47,22 +48,27 @@ describe('J6 · global Library retrieval authority', () => {
     expect(source.match(/buildGlobalLibraryAuthoritySql\('s', params\.length \+ 1\)/g)).toHaveLength(2);
   });
 
-  test('production Docker custody is an exact allowlist, never the historical data/ain tree', () => {
+  test('production Docker custody carries the declaration only; the admitted source is a private read-only mount', () => {
     const repoRoot = path.resolve(__dirname, '../../..');
     const ignore = fs.readFileSync(path.join(repoRoot, '.dockerignore'), 'utf8');
     const dockerfile = fs.readFileSync(path.join(repoRoot, 'Dockerfile'), 'utf8');
+    const compose = fs.readFileSync(path.join(repoRoot, 'docker-compose.production.yml'), 'utf8');
 
     expect(ignore).not.toMatch(/^data\/ain\/$/m);
     expect(ignore).toContain('data/ain/*');
     expect(ignore).toContain('!data/ain/corpus-admission.json');
-    expect(ignore).toContain('!data/ain/source/Elemental Alchemy_ The Ancient Art of Living a Phenomenal Life.md');
+    expect(ignore).toMatch(/^data\/ain\/source\/$/m);
+    expect(ignore).not.toMatch(/^!data\/ain\/source/m);
     expect(ignore).toContain('!docs/corpus-authority/elemental-alchemy.md');
 
-    expect(dockerfile).toContain('find data/ain/source -type f');
+    // The build refuses any corpus text in its context, and never copies a source into the image.
+    expect(dockerfile).toMatch(/find data\/ain\/source -type f 2>\/dev\/null \| wc -l \| tr -d ' '\)" = "0"/);
     expect(dockerfile).toContain('find docs/corpus-authority -type f');
-    expect(dockerfile).toContain('ingest-elemental-alchemy-governed.ts --runtime-custody');
+    expect(dockerfile).not.toMatch(/COPY[^\n]*data\/ain\/source/);
     expect(dockerfile).toContain('/app/data/ain/corpus-admission.json');
-    expect(dockerfile).toContain('/app/data/ain/source ./data/ain/source');
     expect(dockerfile).toContain('/app/docs/corpus-authority ./docs/corpus-authority');
+
+    // At runtime the J6 authority plane reads the private copy, read-only, at the governed path.
+    expect(compose).toMatch(/maia-private\/ain-source\}:\/app\/data\/ain\/source:ro/);
   });
 });
