@@ -72,3 +72,28 @@ describe('Home wiring', () => {
     expect(read('components/astrology/CurrentTransitsField.tsx')).toMatch(/Open Astrology Studio →/);
   });
 });
+
+describe('Studios the member opted into or paid for are always present (founder direction 2026-12-13)', () => {
+  it('shows a granted Studio even when it was not chosen, after the Pro rooms', () => {
+    const { studios } = arrangeMyStudios(places('journal', 'ideas'), [ASTRO], places('writing'));
+    expect(studios.map((s) => s.key)).toEqual(['pro-astrology', 'writing', 'ideas']);
+  });
+
+  it('shows a granted Studio the member also chose only once', () => {
+    const { studios } = arrangeMyStudios(places('writing', 'divination'), [], places('writing'));
+    expect(studios.map((s) => s.key)).toEqual(['writing', 'divination']);
+  });
+
+  it('never lets a grant turn a Living Space into a Studio', () => {
+    const { studios } = arrangeMyStudios([], [], places('journal'));
+    expect(studios).toEqual([]);
+  });
+});
+
+describe('Home: Here · Now leaves out what My Studios already shows', () => {
+  it('filters shortcuts by the studio keys Home displays', () => {
+    const home = readFileSync(join(process.cwd(), 'app/home/page.tsx'), 'utf8');
+    expect(home).toContain("arrangeMyStudios(chosen, proRooms, writerAdmitted && writing ? [writing] : [])");
+    expect(home).toContain('.filter(({ id }) => !studioKeys.has(id))');
+  });
+});
