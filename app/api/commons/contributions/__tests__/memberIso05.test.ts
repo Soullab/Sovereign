@@ -23,7 +23,7 @@ const calls: Array<{ sql: string; params: unknown[] }> = [];
 jest.mock('@/lib/db/postgres', () => ({
   query: jest.fn(async (sql: string, params: unknown[] = []) => {
     calls.push({ sql, params });
-    if (/contribution_levels/.test(sql)) {
+    if (/contribution_levels/.test(sql) && !/FROM commons_contributions/.test(sql)) {
       return { rows: [{ level, member_id: params[0], orientation_completed: true, accepted_count: 0 }] };
     }
     if (/FROM members/.test(sql)) return { rows: [{ preferred_name: 'Fictional', name: 'F' }] };
