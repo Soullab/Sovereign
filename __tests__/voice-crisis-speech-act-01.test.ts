@@ -86,8 +86,9 @@ describe('SAFETY-CRISIS-01 server-side crisis assessment', () => {
     expect(route).toContain("crisisAssessment.tier === 'ambiguous' && maiaAskedAboutSafety(sovereignText)");
     // Assessment sits below the durable member-turn write (F1 loss window).
     expect(route.indexOf('const crisisAssessment = ')).toBeGreaterThan(route.indexOf('memberTurnDurable = await TurnsStore.addExchangeTurn'));
-    // success, field-safety boundary, and the four error/timeout responses
-    expect(route.match(/\.\.\.\(safetyReferral \? \{ safetyReferral \} : \{\}\)/g)).toHaveLength(6);
+    // success, field-safety boundary, the four error/timeout responses, and the
+    // usage-pause response (USAGE-LIMITS-01), which deliberately carries the referral
+    expect(route.match(/\.\.\.\(safetyReferral \? \{ safetyReferral \} : \{\}\)/g)).toHaveLength(7);
   });
 
   it('safety context is server-authored: a client value is always overwritten', () => {
