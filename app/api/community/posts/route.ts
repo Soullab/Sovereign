@@ -19,12 +19,15 @@ import { getMemberIdFromRequest } from '@/lib/auth/getMemberFromRequest'
  * id to any caller, which is the key other routes are looked up by.
  * The author's chosen display name stays, as the byline of a published post.
  */
-const PUBLIC_POST_COLUMNS = [
+const PUBLIC_POST_COLUMN_NAMES = [
   'id', 'user_name', 'user_avatar_url', 'title', 'content', 'excerpt',
   'territory_id', 'content_type', 'content_tier', 'tags', 'element', 'tradition',
   'related_chapter', 'source_path', 'status', 'is_pinned', 'is_featured',
   'view_count', 'heart_count', 'comment_count', 'created_at', 'updated_at', 'published_at',
-].map((c) => `p.${c}`).join(', ')
+] as const
+const PUBLIC_POST_COLUMNS = PUBLIC_POST_COLUMN_NAMES.map((c) => `p.${c}`).join(', ')
+// MEMBER-ISO-02: the created post is returned with the same columns, never user_id.
+const PUBLIC_POST_RETURNING = PUBLIC_POST_COLUMN_NAMES.join(', ')
 
 // Skip during static export (Capacitor builds)
 
@@ -248,7 +251,7 @@ export async function POST(request: NextRequest) {
         territory_id, content_type, content_tier,
         tags, element, tradition, published_at
       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NOW())
-      RETURNING *
+      RETURNING ${PUBLIC_POST_RETURNING}
     `, [
       userId,
       userName,
