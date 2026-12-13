@@ -163,7 +163,7 @@ function cleanContent(text: string): string {
 
 // Main execution
 const sourcePath = path.join(__dirname, '../data/ain/source/Elemental Alchemy_ The Ancient Art of Living a Phenomenal Life.md');
-const outputPath = path.join(__dirname, '../app/api/_backend/data/founder-knowledge/elemental-alchemy-full.json');
+const outputPath = path.join(__dirname, '../private-book/retired/elemental-alchemy-full-2026-01.json');
 
 console.log('Reading source file...');
 const markdown = fs.readFileSync(sourcePath, 'utf-8');

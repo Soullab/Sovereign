@@ -10,6 +10,7 @@ export const dynamic = 'force-dynamic';
 
 import { NextRequest, NextResponse } from 'next/server';
 import { query } from '@/lib/db/postgres';
+import { getMemberIdFromRequest } from '@/lib/auth/getMemberFromRequest';
 
 async function safeQuery(sql: string, params: unknown[] = []): Promise<{ rows: Record<string, unknown>[]; error?: string }> {
   try {
@@ -41,14 +42,14 @@ async function getCuratorLevel(memberId: string): Promise<number> {
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
-    const curatorId = searchParams.get('curatorId');
+    const curatorId = await getMemberIdFromRequest(request); // MEMBER-ISO-05: never the query parameter
     const status = searchParams.get('status'); // 'submitted' | 'flagged' | 'all'
     const type = searchParams.get('type');
 
     if (!curatorId) {
       return NextResponse.json(
-        { error: 'Missing curatorId parameter' },
-        { status: 400 }
+        { error: 'Authentication required' },
+        { status: 401 }
       );
     }
 
@@ -81,7 +82,7 @@ export async function GET(request: NextRequest) {
         cc.id, cc.type, cc.status, cc.title, cc.content, cc.tags,
         cc.attribution, cc.when_helpful, cc.when_not,
         cc.submitted_at,
-        m.id as author_id, m.name as author_name, m.preferred_name as author_preferred_name,
+        m.name as author_name, m.preferred_name as author_preferred_name,
         COALESCE(cl.level, 0) as author_level,
         COALESCE(cl.accepted_count, 0) as author_accepted_count
       FROM commons_contributions cc
@@ -114,7 +115,7 @@ export async function GET(request: NextRequest) {
         whenNot: row.when_not,
         submittedAt: row.submitted_at,
         createdBy: {
-          id: row.author_id,
+          // MEMBER-ISO-02: curators see the author's name and standing, not the member id.
           name: row.author_preferred_name || row.author_name,
           contributorLevel: row.author_level,
           acceptedCount: row.author_accepted_count,

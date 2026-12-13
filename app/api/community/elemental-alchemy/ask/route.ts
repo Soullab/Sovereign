@@ -7,6 +7,7 @@ export const dynamic = 'force-dynamic';
  */
 
 import { NextRequest, NextResponse } from 'next/server';
+import { getMemberIdFromRequest } from '@/lib/auth/getMemberFromRequest';
 import type { ElementKey } from '@/lib/elemental-alchemy/assessmentQuestions';
 
 interface AskMaiaRequest {
@@ -14,7 +15,8 @@ interface AskMaiaRequest {
   question?: string;
   element: ElementKey;
   chapterNum: number;
-  userId: string;
+  /** Ignored: identity comes from the verified session (MEMBER-ISO-04). */
+  userId?: string;
   chapterTitle?: string;
   chapterContent?: string;
 }
@@ -26,11 +28,17 @@ export async function POST(request: NextRequest) {
   }
   try {
     const body: AskMaiaRequest = await request.json();
-    const { teaching, question, element, chapterNum, userId, chapterTitle, chapterContent } = body;
+    // MEMBER-ISO-04: the asker is the verified member, never a body field. A body
+    // `userId` let any caller act as any member in the forwarded chat.
+    const userId = await getMemberIdFromRequest(request);
+    if (!userId) {
+      return NextResponse.json({ ok: false, error: 'Authentication required' }, { status: 401 });
+    }
+    const { teaching, question, element, chapterNum, chapterTitle, chapterContent } = body;
 
-    if (!teaching || !element || !userId) {
+    if (!teaching || !element) {
       return NextResponse.json(
-        { ok: false, error: 'teaching, element, and userId required' },
+        { ok: false, error: 'teaching and element required' },
         { status: 400 }
       );
     }
@@ -64,13 +72,18 @@ Please share your insight as MAIA, drawing from Kelly's elemental wisdom to offe
     `.trim();
 
     // Get base URL for internal API call
-    const baseUrl = request.nextUrl.origin;
+    // Fixed loopback base: the caller's session is forwarded below, so the target must
+    // never be derived from the request's Host header.
+    const baseUrl = `http://127.0.0.1:${process.env.PORT || 3000}`;
 
     // Forward to main chat API with book context
     const chatResponse = await fetch(`${baseUrl}/api/between/chat`, {
       method: 'POST',
       headers: {
-        'Content-Type': 'application/json'
+        'Content-Type': 'application/json',
+        // Forward the caller's own session so the chat route verifies the same member.
+        ...(request.headers.get('cookie') ? { cookie: request.headers.get('cookie')! } : {}),
+        ...(request.headers.get('x-session-token') ? { 'x-session-token': request.headers.get('x-session-token')! } : {}),
       },
       body: JSON.stringify({
         message: contextualMessage,

@@ -468,3 +468,7 @@ audit-logs/
 # Local caches and macOS markers (never source)
 maia-jest-cache/
 .metadata_never_index
+
+# BOOK-AUTH-01: protected book files (sale edition, retired editions, exports) live in
+# private storage mounted at runtime (BOOK_PRIVATE_DIR), never in the repository.
+private-book/
