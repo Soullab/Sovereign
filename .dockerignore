@@ -146,3 +146,6 @@ backups/
 
 # BOOK-AUTH-01: protected book files are mounted at runtime, never baked into the image.
 private-book/
+
+# PRIVATE-CORPUS-01: retired January edition of Elemental Alchemy — never in an image.
+app/api/_backend/data/founder-knowledge/elemental-alchemy-full.json
