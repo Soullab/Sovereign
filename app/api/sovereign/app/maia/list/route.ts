@@ -97,6 +97,7 @@ export async function OPTIONS(req: NextRequest) {
 import { getMaiaResponse } from '@/lib/sovereign/maiaService';
 import { assessCrisisWithCheckIn, classifyCheckInAnswer, crisisLogLine, maiaAskedAboutSafety, referralFor, CRISIS_REFERRAL } from '@/lib/safety/crisisAssessment';
 import { takeSafetyCheckIn, clearSafetyCheckIn, markSafetyCheckIn } from '@/lib/safety/crisisCheckIn';
+import { checkMaiaTurnAllowance, maiaMessageWithinLimit, MAIA_LIMIT_MESSAGES } from '@/lib/limits/maiaTurnAllowance';
 import { withoutClientPromptAuthority } from '@/lib/sovereign/clientPromptAuthority';
 import { launchRelationalFieldShadow } from '@/lib/maia/relational-field-shadow/runner';
 // F1 durable turn acceptance (audit 2026-08-10): this route is the serving
@@ -555,6 +556,70 @@ export async function POST(req: NextRequest) {
         200,
         commandAcceptanceCanonHeaders,
       );
+    }
+
+    // USAGE-LIMITS-01 — per-member usage limits: post-F1 and crisis assessment,
+    // pre-O8/F2/cognition, so every bound is decided before any model call.
+    // Placement is deliberate: the member's words are already durable (F1), and
+    // a crisis referral, if any, rides on the pause response. Bounds come from
+    // counts and length only — never from content. Command-only turns above
+    // spend no model call and are not limited. See lib/limits/maiaTurnAllowance.ts.
+    {
+      const usageMode = ((meta as any)?.mode ?? (meta as any)?.maiaMode?.mode) as string | undefined;
+      const usageCanonHeaders = () => makeCanonHeaders({
+        requestId,
+        pipeline: 'direct',
+        source: 'direct',
+        mode: isSanctuary ? 'SANCTUARY' : 'STANDARD',
+        validation: null,
+        repaired: false,
+      });
+      const usageResponse = (message: string, usagePause: Record<string, unknown>, status: number) =>
+        jsonWithCors(
+          req,
+          {
+            message,
+            usagePause,
+            route: {
+              endpoint: '/api/sovereign/app/maia/list',
+              type: 'Sovereign Consciousness Interface',
+              operational: true,
+              mode: 'usage-pause',
+              safeMode: SAFE_MODE,
+              voiceEnabled: false,
+            },
+            metadata: {
+              processingProfile: 'USAGE_PAUSE',
+              processingTimeMs: Date.now() - start,
+              tierProcessing: false,
+              voiceRequested: false,
+              memberTurnDurable,
+            },
+            ...(safetyReferral ? { safetyReferral } : {}),
+          },
+          status,
+          usageCanonHeaders(),
+        );
+
+      if (!maiaMessageWithinLimit(message, usageMode)) {
+        return usageResponse(MAIA_LIMIT_MESSAGES.length, { kind: 'length' }, 413);
+      }
+
+      if (isRecognizedUser) {
+        const allowance = await checkMaiaTurnAllowance({
+          memberId: userId!,
+          surface: 'text',
+          currentTurnCounted: memberTurnDurable,
+        });
+        if (!allowance.allowed) {
+          console.log(`[MAIA] usage pause kind=${allowance.kind} rid=${requestId}`);
+          return usageResponse(
+            allowance.message,
+            { kind: allowance.kind, retryAfterSeconds: allowance.retryAfterSeconds },
+            200,
+          );
+        }
+      }
     }
 
     // O8R4 — EXPLICIT CAPABILITY INQUIRY: text-only, post-F1 / pre-F2.

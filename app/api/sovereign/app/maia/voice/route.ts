@@ -6,6 +6,8 @@ import { NextRequest, NextResponse } from "next/server";
 
 export const revalidate = false;
 import { synthesizeMaiaVoice } from "@/lib/voice/maiaVoiceService";
+import { getMemberIdFromRequest } from "@/lib/auth/getMemberFromRequest";
+import { checkMaiaTurnAllowance, maiaVoiceTextWithinLimit, MAIA_LIMIT_MESSAGES } from "@/lib/limits/maiaTurnAllowance";
 
 // Skip during static export (Capacitor builds)
 
@@ -25,6 +27,35 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         { error: "Missing 'text' in body" },
         { status: 400 }
+      );
+    }
+
+    // USAGE-LIMITS-01 — per-member usage limits, decided before any voice
+    // provider call. Voice shares the member's daily allowance with text.
+    // Counts and length only; the reply text is never stored or logged.
+    const memberId = await getMemberIdFromRequest(req);
+    if (!memberId) {
+      return NextResponse.json(
+        { error: "Please sign in to hear MAIA's voice.", code: "SIGN_IN_REQUIRED" },
+        { status: 401 }
+      );
+    }
+    if (!maiaVoiceTextWithinLimit(body.text)) {
+      return NextResponse.json(
+        { message: MAIA_LIMIT_MESSAGES.voiceLength, usagePause: { kind: "length" } },
+        { status: 413 }
+      );
+    }
+    const allowance = await checkMaiaTurnAllowance({ memberId, surface: "voice" });
+    if (!allowance.allowed) {
+      const headers: Record<string, string> = { "Cache-Control": "no-store" };
+      if (allowance.retryAfterSeconds) headers["Retry-After"] = String(allowance.retryAfterSeconds);
+      return NextResponse.json(
+        {
+          message: allowance.message,
+          usagePause: { kind: allowance.kind, retryAfterSeconds: allowance.retryAfterSeconds },
+        },
+        { status: 429, headers }
       );
     }
 
