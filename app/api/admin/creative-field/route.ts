@@ -34,6 +34,7 @@ export async function GET(req: NextRequest) {
     standing: CREATIVE_FIELD_STANDING,
     tools: CREATIVE_TOOLS,
     obligationText: OBLIGATION_TEXT,
+    role: auth.role,
   };
   return NextResponse.json(body, { headers: { 'Cache-Control': 'no-store' } });
 }

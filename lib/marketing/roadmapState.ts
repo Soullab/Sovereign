@@ -79,6 +79,7 @@ export async function readRoadmapState(): Promise<RoadmapState> {
        FROM ops_tasks
       WHERE category = 'marketing'
         AND metadata->>'source' = $1
+        AND COALESCE(metadata->>'kind', 'task') <> 'edit'
         AND deleted_at IS NULL`,
     [ROADMAP_STATE_SOURCE],
   );
