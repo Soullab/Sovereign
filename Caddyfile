@@ -262,6 +262,26 @@
             close
         }
     }
+
+    # COMMUNITY-POSTS-HOLD · edge hold (2026-12-12). Founder ruling 2026-12-11
+    # ("Block posting and viewing"). Owner: #1819. Details are held privately by
+    # the security lane. Refuses every method. Same removal contract as above.
+    @community_posts_hold path /api/community/posts /api/community/posts/*
+    handle @community_posts_hold {
+        respond "Endpoint disabled" 403 {
+            close
+        }
+    }
+
+    # COMMUNITY-ACTIVITY-HOLD · edge hold (2026-12-13). Founder ruling 2026-12-12.
+    # Owner: #1819. Details are held privately by the security lane. Refuses every
+    # method. Same removal contract as above.
+    @community_activity_hold path /api/community/user-stats /api/community/user-stats/* /api/community/elemental-alchemy/ask /api/community/elemental-alchemy/ask/*
+    handle @community_activity_hold {
+        respond "Endpoint disabled" 403 {
+            close
+        }
+    }
 }
 
 # Local development - no TLS
