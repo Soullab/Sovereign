@@ -249,6 +249,7 @@ export const ACCESS_RULES: AccessRule[] = [
   { exact: '/api/community/user-stats', minTier: 'free', notes: "The signed-in member's own counts. Handler ignores ?userId= and derives the member from the session; it used to return any named member's breakthrough/conversation/memory counts to a signed-out caller." },
   { exact: '/api/community/commons/post', minTier: 'free', notes: 'Commons contribution. Handler derives the member from the session; it used to trust x-user-id and return the named member\'s average cognitive level in its 403.' },
   { exact: '/api/community/elemental-alchemy/ask', minTier: 'free', notes: 'Ask MAIA about a book passage. Handler derives the member from the session (MEMBER-ISO-04) and forwards only that session.' },
+  { exact: '/api/community/elemental-alchemy/list', minTier: 'free', notes: 'Complete Elemental Alchemy text — signed-in members only (BOOK-AUTH-01); handler also requires a verified session and sends no-store.' },
   { exact: '/api/community/elemental-alchemy/journal', minTier: 'free', notes: 'Elemental journal — owner-scoped; handler derives the member from the session.' },
   { exact: '/api/community/posts', public: true, notes: 'GET: published posts for the public community hub, explicit columns without the author member id. POST: handler requires a verified session and takes the author from it, never from x-user-id/x-user-name.' },
   { exact: '/api/community/search', public: true, notes: 'Search over published posts (no author fields), the Commons library and the book index.' },
