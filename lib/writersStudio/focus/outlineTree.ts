@@ -34,10 +34,18 @@ export interface OutlineInput {
 const level = (d: number | null | undefined): 1 | 2 | 3 | null =>
   d === 1 || d === 2 || d === 3 ? d : null;
 
+// "Chapter 1", "Chapter IV" and the spelled-out "Chapter One" / "Chapter Twenty-One" are the same writer's act of
+// naming a chapter (WS beta case study 2026-12-13: "Chapter One — The Late Frost" left Develop and Review with no chapter).
+const UNITS = 'one|two|three|four|five|six|seven|eight|nine';
+const TEENS = 'ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen';
+const TENS = 'twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety';
+const CHAPTER_NUMBER = `\\d+|[ivxlcdm]+|${TEENS}|(?:${TENS})(?:[-\\s](?:${UNITS}))?|${UNITS}`;
+const CHAPTER_HEADING = new RegExp(`^chapter\\s+(?:${CHAPTER_NUMBER})\\b`, 'i');
+
 export const explicitRole = (heading: string | null): OutlineRole => {
   const h = heading?.trim() ?? '';
   if (/^part\b/i.test(h)) return 'part';
-  if (/^chapter\s+(?:\d+|[ivxlcdm]+)\b/i.test(h)) return 'chapter';
+  if (CHAPTER_HEADING.test(h)) return 'chapter';
   return 'other';
 };
 
