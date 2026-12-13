@@ -293,6 +293,25 @@
         }
     }
 
+    # BOOK-PAGES-HOLD · edge hold (2026-12-13). Founder ruling 2026-12-13.
+    # Owner: #1819. Details are held privately by the security lane. Refuses every
+    # method. Same removal contract as above.
+    @book_pages_hold path /book-studio/read /book-studio/read/* /book-studio/book /book-studio/book/*
+    handle @book_pages_hold {
+        respond "Endpoint disabled" 403 {
+            close
+        }
+    }
+
+    # COMMUNITY-SEARCH-HOLD · edge hold (2026-12-13). Founder ruling 2026-12-13. Refuses every
+    # method. Retire only after the application fix is deployed and independently verified.
+    @community_search_hold path /api/community/search /api/community/search/*
+    handle @community_search_hold {
+        respond "Endpoint disabled" 403 {
+            close
+        }
+    }
+
     # EA-LIST-HOLD · edge hold (2026-12-13). Founder ruling 2026-12-13. Refuses every
     # method. Retire only after the application fix is deployed and independently verified.
     @ea_list_hold path /api/community/elemental-alchemy/list /api/community/elemental-alchemy/list/*
