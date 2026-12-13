@@ -3,11 +3,15 @@ export const dynamic = 'force-dynamic';
 import { NextRequest, NextResponse } from 'next/server';
 import { query } from '@/lib/db/postgres';
 import { resolveMemberDisplayName } from '@/lib/stellium/clients';
+import { requireSessionMember } from '@/lib/auth/requireSessionMember';
 
 /**
  * User Profile API endpoint
- * Returns basic profile information for guest users and authenticated users
- * Now fetches the real name from the members table!
+ * Returns basic profile information for the signed-in member.
+ *
+ * Identity: the member looked up is the verified SESSION member, by id, and nobody
+ * else. A `userId` naming anyone other than the session member is refused (403); the
+ * lookup never resolves a username or passkey to a member.
  */
 
 export async function GET(request: NextRequest) {
@@ -15,10 +19,20 @@ export async function GET(request: NextRequest) {
   if (process.env.CAPACITOR_BUILD) {
     return NextResponse.json({ stub: true });
   }
+  const actor = await requireSessionMember(request);
+  if ('error' in actor) return actor.error;
   try {
     const { searchParams } = new URL(request.url);
-    const userId = searchParams.get('userId');
+    const requestedUserId = searchParams.get('userId');
     const domain = searchParams.get('domain');
+    const requestedGuest = requestedUserId === 'guest' || Boolean(requestedUserId?.startsWith('guest_'));
+    if (requestedUserId && !requestedGuest && requestedUserId !== actor.memberId) {
+      return NextResponse.json(
+        { success: false, error: 'You can read only your own profile.' },
+        { status: 403, headers: { 'Cache-Control': 'private, no-store' } },
+      );
+    }
+    const userId = requestedGuest ? requestedUserId : actor.memberId;
 
     // Try to get a more personalized name based on userId or use a fallback
     // Note: 'Explorer' is filtered as a generic name, so use 'Friend' as default
@@ -28,16 +42,11 @@ export async function GET(request: NextRequest) {
     // First, try to look up the member in the database
     if (userId && userId !== 'guest' && !userId.startsWith('guest_')) {
       try {
-        // Check if userId is a valid member ID, username, or passkey
-        // Note: id is UUID type, so we cast to text for string comparison
-        // Also check for legacy format where username is embedded (e.g., 'kelly-nezat' should match username 'kelly')
-        const legacyUsername = userId.includes('-') ? userId.split('-')[0] : null;
-
+        // The session member, by id only. Note: id is UUID type, so cast to text.
         const result = await query(
-          `SELECT id, name, username, passkey, preferred_name FROM members
-           WHERE id::text = $1 OR username = $1 OR passkey = $1
-           OR ($2::text IS NOT NULL AND username = $2)`,
-          [userId, legacyUsername]
+          `SELECT id, name, username, preferred_name FROM members
+           WHERE id::text = $1`,
+          [userId]
         );
 
         if (result.rows.length > 0) {
