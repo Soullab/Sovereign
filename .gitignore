@@ -482,3 +482,6 @@ docs/book-studio/ELEMENTAL_ALCHEMY_MANUSCRIPT.md
 docs/book-studio/ELEMENTAL_ALCHEMY_REBUILT_COMPLETE_DRAFT.md
 docs/book-studio/ELEMENTAL_ALCHEMY_PROOF_PASS_01.md
 docs/book-studio/canvas-snapshot-*.json
+
+# PRIVATE-CORPUS-01: the January 2026 edition of Elemental Alchemy is retired and private (private-book/retired/).
+app/api/_backend/data/founder-knowledge/elemental-alchemy-full.json
