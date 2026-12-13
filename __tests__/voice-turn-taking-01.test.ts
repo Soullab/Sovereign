@@ -7,6 +7,8 @@ import {
   automaticEndpointingAllowed,
   observeContinuedPause,
   resolveTurnSilenceMs,
+  holdForUnfinishedSentence,
+  utteranceEndsOpen,
 } from '@/lib/voice/turnTaking';
 
 const W = (p: string) => readFileSync(join(process.cwd(), p), 'utf8');
@@ -123,5 +125,38 @@ describe('TURN-01 · conversational sovereignty', () => {
     expect(bar).not.toContain("I&apos;m done");
     expect(bar).toContain('onClick={onDone}');
     expect(bar).toContain('onClick={onStop}');
+  });
+});
+
+describe('TURN-01 · an unfinished sentence is not a yield (founder 2026-12-13)', () => {
+  const natural = DEFAULT_TURN_TAKING_PREFERENCES;
+
+  it('recognizes words that leave a sentence open', () => {
+    // The founder's own cut-off, 2026-12-13: "...looking forward to having some"
+    expect(utteranceEndsOpen("I'm looking forward to having some")).toBe(true);
+    for (const t of ['we have marketers and', 'what to call the', 'it is a kind of', 'so um', 'I\u2019m', 'because']) {
+      expect([t, utteranceEndsOpen(t)]).toEqual([t, true]);
+    }
+  });
+
+  it('does not hold sentences that read as finished', () => {
+    for (const t of ['', '   ', 'I feel good', 'that is all I wanted to say', 'tell me about the team.', 'is it the?', 'I love that']) {
+      expect([t, utteranceEndsOpen(t)]).toEqual([t, false]);
+    }
+  });
+
+  it('extends the wait to the selected Space ceiling, never shortening it', () => {
+    expect(holdForUnfinishedSentence(3500, natural, 'bring in a salesperson and a')).toBe(CONVERSATIONAL_SPACE_CONFIG.natural.adaptiveCeilingMs);
+    expect(holdForUnfinishedSentence(3500, natural, 'bring in a salesperson')).toBe(3500);
+    // A longer learned or Care/Scribe wait is never cut back.
+    expect(holdForUnfinishedSentence(12000, natural, 'and the')).toBe(12000);
+    const spacious = { ...natural, conversationalSpace: 'spacious' as const };
+    expect(holdForUnfinishedSentence(6000, spacious, 'and the')).toBe(CONVERSATIONAL_SPACE_CONFIG.spacious.adaptiveCeilingMs);
+  });
+
+  it('governs every automatic endpoint through effectiveSilenceMs', () => {
+    const src = W('components/voice/ContinuousConversation.tsx');
+    expect(src).toMatch(/const effectiveSilenceMs = useCallback\(\(\) => holdForUnfinishedSentence\(/);
+    expect(src).toContain('lastInterimTextRef.current || accumulatedTranscript.current');
   });
 });

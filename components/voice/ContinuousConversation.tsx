@@ -42,6 +42,7 @@ import {
   automaticEndpointingAllowed,
   observeContinuedPause,
   resolveTurnSilenceMs,
+  holdForUnfinishedSentence,
   type TurnRhythmState,
   type TurnTakingPreferences,
 } from '@/lib/voice/turnTaking';
@@ -583,10 +584,14 @@ export const ContinuousConversation = forwardRef<ContinuousConversationRef, Cont
     turnTakingPreferencesRef.current = turnTakingPreferences;
   }, [turnTakingPreferences]);
 
-  const effectiveSilenceMs = useCallback(() => resolveTurnSilenceMs(
+  // Every automatic endpoint (web, native partials, native VAD, VAD fallback) reads its wait
+  // from here. While the member's latest words end mid-sentence ("…and a", "…having some"),
+  // the pause is word-finding, so the wait extends to the Space's ceiling (founder 2026-12-13).
+  // The newest words are the live interim when there is one (it is cleared on each final).
+  const effectiveSilenceMs = useCallback(() => holdForUnfinishedSentence(
+    resolveTurnSilenceMs(turnTakingPreferencesRef.current, turnRhythmRef.current, silenceThreshold),
     turnTakingPreferencesRef.current,
-    turnRhythmRef.current,
-    silenceThreshold,
+    lastInterimTextRef.current || accumulatedTranscript.current,
   ), [silenceThreshold]);
 
   const notePauseContinuation = useCallback((armedAt: number, source: string) => {
