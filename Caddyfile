@@ -292,6 +292,15 @@
             close
         }
     }
+
+    # BOOKS-INTEGRATE-HOLD · edge hold (2026-12-13). Founder ruling 2026-12-13. Refuses every
+    # method. Retire only after the application fix is deployed and independently verified.
+    @books_integrate_hold path /api/books/integrate /api/books/integrate/*
+    handle @books_integrate_hold {
+        respond "Endpoint disabled" 403 {
+            close
+        }
+    }
 }
 
 # Local development - no TLS
@@ -1379,6 +1388,10 @@ beta.soullab.life {
         Referrer-Policy no-referrer
     }
     route {
+        # BOOKS-INTEGRATE-HOLD · edge hold (2026-12-13). Founder ruling 2026-12-13. Every method.
+        @books_integrate_hold path /api/books/integrate /api/books/integrate/*
+        respond @books_integrate_hold "Endpoint disabled" 403
+
         @beta_enrollment path /signup /api/members/register* /api/members/email-code* /api/members/magic-link* /api/auth/google* /api/auth/apple* /api/auth/signin/google* /api/auth/signin/apple* /api/invites* /api/team/invite*
         respond @beta_enrollment 404
 
