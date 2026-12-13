@@ -1421,22 +1421,42 @@ cmd_set_env() {
 # One named row at a time. Each row is a FIXED allow-list entry: which keys change,
 # where the new values come from, and which services are recreated. No caller can
 # name a service, a key, or a command. The database container is never recreated;
-# a database role password changes with ALTER ROLE inside the running database.
+# a database role password changes with ALTER ROLE inside the running database,
+# sent as a precomputed SCRAM-SHA-256 verifier so the server never sees the
+# password itself (nothing to leak into its logs, even on error).
 #
 # Value sources:
 #   generate — 32 random bytes (hex) made on this host; never printed.
-#   inbox    — one file per key in $ROTATE_INBOX (dir 700, file 600, owner = you),
-#              placed there by the operator; single line; shredded after use.
+#   inbox    — one file per key in $ROTATE_INBOX (dir 700, file 600, owner = you,
+#              one hard link, not a symlink), placed there by the operator; a
+#              single token of [A-Za-z0-9._~+/:@=-], 8+ chars; deleted after use.
 #   file     — a mounted secret file replaced whole from $ROTATE_INBOX/<NAME>.
 #   remove   — the keys are deleted.
 #   db/role  — a generated password set by ALTER ROLE (db also updates DATABASE_URL
 #              and POSTGRES_PASSWORD).
+#   signout  — revokes every active member sign-in (auth_sessions) in the running
+#              database. Member sessions are stored tokens, not signed with any env
+#              secret, so this is the only step that signs members out. No rollback.
 #
-# Every row backs up what it changes; `rotate-rollback <backup>` restores it.
-ROTATE_INBOX="${ROTATE_INBOX:-$HOME/rotate-inbox}"
-ROTATE_DB_NAME="${ROTATE_DB_NAME:-maia_consciousness}"
-ROTATE_SMTP_TOKEN_PATH="${ROTATE_SMTP_TOKEN_PATH:-$HOME/.config/soullab-mail/noreply.smtp-token}"
-ROTATE_AWS_CREDENTIALS_PATH="${ROTATE_AWS_CREDENTIALS_PATH:-$HOME/.config/soullab-writer/aws-credentials}"
+# Every row backs up what it changes (mode 600); `rotate-rollback <backup>`
+# restores the NEWEST row only. Backups hold the OLD (compromised) values:
+# delete them once the old values are revoked at their providers.
+#
+# Paths and names are fixed here. Overrides are honoured only with ROTATE_TEST=1
+# (the offline test harness).
+if [ "${ROTATE_TEST:-}" = "1" ]; then
+    ROTATE_INBOX="${ROTATE_INBOX:-$HOME/rotate-inbox}"
+    ROTATE_SMTP_TOKEN_PATH="${ROTATE_SMTP_TOKEN_PATH:-$HOME/.config/soullab-mail/noreply.smtp-token}"
+    ROTATE_AWS_CREDENTIALS_PATH="${ROTATE_AWS_CREDENTIALS_PATH:-$HOME/.config/soullab-writer/aws-credentials}"
+    ROTATE_ENV_FILE="$ENV_FILE"; ROTATE_DB_CONTAINER="$DB_CONTAINER"
+else
+    ROTATE_INBOX="$HOME/rotate-inbox"
+    ROTATE_SMTP_TOKEN_PATH="$HOME/.config/soullab-mail/noreply.smtp-token"
+    ROTATE_AWS_CREDENTIALS_PATH="$HOME/.config/soullab-writer/aws-credentials"
+    ROTATE_ENV_FILE="$PROJECT_DIR/.env.production"; ROTATE_DB_CONTAINER="maia-postgres"
+fi
+ROTATE_DB_NAME="maia_consciousness"
+ROTATE_COMPOSE_PROJECT="maia-sovereign"
 ROTATE_ALLOWED_SERVICES="maia maia-api maia-embed-worker maia-comms-worker maia-summary-worker maia-media-worker rlm caddy oldhead demo palisades maia-local-inference maia-nostr-relay coturn livekit"
 ROTATE_APP_SERVICES="maia maia-api maia-embed-worker maia-comms-worker maia-summary-worker maia-media-worker rlm"
 
@@ -1444,7 +1464,9 @@ rotate_row_spec() { # $1=row → "mode|keys|services"
     case "$1" in
         db)         echo "db|DATABASE_URL POSTGRES_PASSWORD|$ROTATE_APP_SERVICES" ;;
         replicator) echo "role|replicator|" ;;
-        ai)         echo "inbox|ANTHROPIC_API_KEY OPENAI_API_KEY|$ROTATE_APP_SERVICES" ;;
+        signout)    echo "signout|auth_sessions|" ;;
+        anthropic)  echo "inbox|ANTHROPIC_API_KEY|$ROTATE_APP_SERVICES" ;;
+        openai)     echo "inbox|OPENAI_API_KEY|$ROTATE_APP_SERVICES" ;;
         stripe)     echo "inbox|STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET STRIPE_CONNECT_WEBHOOK_SECRET|maia maia-api" ;;
         sessions)   echo "generate|JWT_SECRET CLIENT_SESSION_SECRET AUTH_CODE_PEPPER|maia maia-api" ;;
         internal)   echo "generate|ADMIN_RESET_SECRET CRON_SECRET INTERNAL_ALERT_TOKEN STATUS_PAGE_PASSWORD LABTOOLS_ADMIN_PASSWORD|maia maia-api" ;;
@@ -1471,38 +1493,55 @@ rotate_file_target() { # $1=file name → path
 }
 
 rotate_compose() {
-    docker compose -p "${MAIA_COMPOSE_PROJECT:-maia-sovereign}" --project-directory "$PROJECT_DIR" \
-        -f "$COMPOSE_FILE" --env-file "$ENV_FILE" "$@"
+    docker compose -p "$ROTATE_COMPOSE_PROJECT" --project-directory "$PROJECT_DIR" \
+        -f "$COMPOSE_FILE" --env-file "$ROTATE_ENV_FILE" "$@"
 }
 
 # Services from the row that are allow-listed AND currently running. A stopped
 # service is never started by a rotation. postgres/migrate can never pass.
+# Messages go to stderr: stdout is the result.
 rotate_running_services() { # $@=row services
     local running s out=""
-    running=" $(rotate_compose ps --services --status running 2>/dev/null | tr '\n' ' ') "
+    if ! running="$(rotate_compose ps --services --status running 2>/dev/null)"; then
+        log_error "rotate: could not list running services (compose ps failed); refusing." >&2; return 1
+    fi
+    running=" $(printf '%s' "$running" | tr '\n' ' ') "
     for s in "$@"; do
-        case "$s" in postgres|migrate) log_error "rotate: refusing database service '$s'"; return 1 ;; esac
-        case " $ROTATE_ALLOWED_SERVICES " in *" $s "*) ;; *) log_error "rotate: '$s' is not allow-listed"; return 1 ;; esac
+        case "$s" in postgres|migrate) log_error "rotate: refusing database service '$s'" >&2; return 1 ;; esac
+        case " $ROTATE_ALLOWED_SERVICES " in *" $s "*) ;; *) log_error "rotate: '$s' is not allow-listed" >&2; return 1 ;; esac
         case "$running" in *" $s "*) out="$out $s" ;; esac
     done
     echo "${out# }"
 }
 
-rotate_check_owner_mode() { # $1=path $2=wanted mode → 0 if owned by us with that mode
-    local p="$1" want="$2" owner mode
-    owner="$(stat -c %u "$p" 2>/dev/null || stat -f %u "$p")"
-    mode="$(stat -c %a "$p" 2>/dev/null || stat -f %Lp "$p")"
-    [ "$owner" = "$(id -u)" ] && [ "$mode" = "$want" ]
+rotate_safe_regular_file() { # $1=path $2=wanted mode → 0 if a plain file, ours, that mode, one link
+    local p="$1" want="$2"
+    [ -f "$p" ] && [ ! -L "$p" ] || return 1
+    [ "$(stat -c %u "$p" 2>/dev/null || stat -f %u "$p")" = "$(id -u)" ] || return 1
+    [ "$(stat -c %a "$p" 2>/dev/null || stat -f %Lp "$p")" = "$want" ] || return 1
+    [ "$(stat -c %h "$p" 2>/dev/null || stat -f %l "$p")" = "1" ] || return 1
 }
 
-# Rewrites keys in an env file in place (atomic, mode preserved). Values arrive
-# through the ROTATE_PAIRS environment variable (NUL-free, newline-separated
-# KEY=VALUE), never through argv. Prints only key names and changed/unchanged.
-rotate_rewrite_env() { # $1=env file $2=mode(set|remove|dbpass) ; values in env ROTATE_PAIRS / ROTATE_DBPASS
+rotate_safe_dir() { # $1=path → 0 if a real dir, ours, mode 700
+    local p="$1"
+    [ -d "$p" ] && [ ! -L "$p" ] || return 1
+    [ "$(stat -c %u "$p" 2>/dev/null || stat -f %u "$p")" = "$(id -u)" ] || return 1
+    [ "$(stat -c %a "$p" 2>/dev/null || stat -f %Lp "$p")" = "700" ]
+}
+
+rotate_backup() { # $1=src $2=dst → private copy (600), never wider
+    ( umask 077; cp "$1" "$2" ) && chmod 600 "$2"
+}
+
+# Rewrites keys in an env file in place (atomic, owner and mode preserved, temp
+# file always removed). Values arrive through environment variables of THIS
+# process only (prefix assignments), never through argv. Prints key names only.
+rotate_rewrite_env() { # $1=env file $2=mode(set|remove|dbpass)
     python3 - "$1" "$2" <<'PY'
 import os, sys, re, hashlib, tempfile, stat
 path, mode = sys.argv[1], sys.argv[2]
-lines = open(path).read().split("\n")
+with open(path, newline="") as f:
+    lines = f.read().split("\n")
 def h(v): return hashlib.sha256(v.encode()).hexdigest()
 report = []
 if mode == "set":
@@ -1518,8 +1557,10 @@ if mode == "set":
             lines[i] = f"{k}={pairs[k]}"; seen.add(k)
         elif "=" in l and k in pairs:
             lines[i] = None
-    for k in pairs:
-        if k not in seen: report.append(f"{k}: absent here (left absent)")
+    missing = [k for k in pairs if k not in seen]
+    if missing and os.environ.get("ROTATE_STRICT") == "1":
+        sys.exit("refusing: key(s) absent from " + os.path.basename(path) + ": " + " ".join(missing))
+    for k in missing: report.append(f"{k}: absent here (left absent)")
 elif mode == "remove":
     keys = set(os.environ.get("ROTATE_KEYS", "").split())
     for i, l in enumerate(lines):
@@ -1527,173 +1568,248 @@ elif mode == "remove":
             report.append(f"{l.split('=',1)[0]}: removed"); lines[i] = None
 elif mode == "dbpass":
     pw = os.environ["ROTATE_DBPASS"]
-    user = os.environ.get("ROTATE_DBUSER", "soullab")
     for i, l in enumerate(lines):
         if l.startswith("DATABASE_URL="):
             m = re.match(r"^(DATABASE_URL=postgres(?:ql)?://)([^:@/]+):([^@]*)(@.*)$", l)
             if not m: sys.exit("DATABASE_URL has an unexpected shape; refusing")
-            if m.group(2) != user:
-                report.append(f"DATABASE_URL: user is not {user}; left unchanged"); continue
+            if m.group(2) != "soullab":
+                report.append("DATABASE_URL: user is not soullab; left unchanged"); continue
             lines[i] = m.group(1) + m.group(2) + ":" + pw + m.group(4); report.append("DATABASE_URL: password changed")
         elif l.startswith("POSTGRES_PASSWORD="):
             lines[i] = "POSTGRES_PASSWORD=" + pw; report.append("POSTGRES_PASSWORD: changed")
+    if os.environ.get("ROTATE_STRICT") == "1" and "DATABASE_URL: password changed" not in report:
+        sys.exit("refusing: DATABASE_URL for soullab not found; role left unchanged")
 out = "\n".join(l for l in lines if l is not None)
 st = os.stat(path)
 fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path) or ".", prefix=".rotate.")
-with os.fdopen(fd, "w") as f: f.write(out)
-os.chmod(tmp, stat.S_IMODE(st.st_mode))
-os.replace(tmp, path)
+try:
+    with os.fdopen(fd, "w", newline="") as f:
+        f.write(out); f.flush(); os.fsync(f.fileno())
+    os.chmod(tmp, stat.S_IMODE(st.st_mode))
+    try: os.chown(tmp, st.st_uid, st.st_gid)
+    except PermissionError: pass
+    os.replace(tmp, path)
+finally:
+    if os.path.exists(tmp): os.unlink(tmp)
 for r in report: print("  " + os.path.basename(path) + " " + r)
 PY
 }
 
-rotate_alter_role() { # $1=role ; password in env ROTATE_DBPASS (hex only)
-    case "$ROTATE_DBPASS" in *[!0-9a-f]*|"") log_error "rotate: generated password is not hex"; return 1 ;; esac
+# Prints the SQL for ALTER ROLE with a SCRAM-SHA-256 verifier built from the
+# password in ROTATE_DBPASS (environment of this call only). The cleartext never
+# reaches the server, its logs, pg_stat_statements or psql's error echo.
+rotate_role_sql() { # $1=role
+    ROTATE_ROLE="$1" python3 - <<'PY'
+import os, hashlib, hmac, base64, sys
+role = os.environ["ROTATE_ROLE"]
+if role not in ("soullab", "replicator"): sys.exit("role not allow-listed")
+pw = os.environ["ROTATE_DBPASS"].encode()
+salt = os.urandom(16); it = 4096
+salted = hashlib.pbkdf2_hmac("sha256", pw, salt, it)
+ck = hmac.new(salted, b"Client Key", "sha256").digest()
+sk = hmac.new(salted, b"Server Key", "sha256").digest()
+stored = hashlib.sha256(ck).digest()
+b = lambda x: base64.b64encode(x).decode()
+v = f"SCRAM-SHA-256${it}:{b(salt)}${b(stored)}:{b(sk)}"
+print("SET log_statement = 'none';")
+print("SET log_min_error_statement = 'panic';")
+print("SET log_min_duration_statement = -1;")
+print(f"ALTER ROLE {role} PASSWORD '{v}';")
+PY
+}
+
+rotate_alter_role() { # $1=role ; password in ROTATE_DBPASS (prefix assignment)
+    local sql err
     case "$1" in soullab|replicator) ;; *) log_error "rotate: role '$1' not allow-listed"; return 1 ;; esac
-    # printf is a shell builtin: the password never appears in a process list.
-    printf "SET log_statement = 'none';\nALTER ROLE %s PASSWORD '%s';\n" "$1" "$ROTATE_DBPASS" \
-        | docker exec -i "$DB_CONTAINER" psql -U soullab -d "$ROTATE_DB_NAME" -v ON_ERROR_STOP=1 -q -X >/dev/null
+    sql="$(rotate_role_sql "$1")" || return 1
+    if ! err="$(printf '%s\n' "$sql" | docker exec -i "$ROTATE_DB_CONTAINER" \
+            psql -U soullab -d "$ROTATE_DB_NAME" -v ON_ERROR_STOP=1 -q -X 2>&1 >/dev/null)"; then
+        log_error "rotate: ALTER ROLE $1 failed: $(printf '%s\n' "$err" | grep -m1 -oE '^(ERROR|FATAL):[^"]{0,80}')"
+        return 1
+    fi
 }
 
 rotate_recreate() { # $1=phase ; $@ services
     local phase="$1"; shift
-    [ "$#" -eq 0 ] && { log_info "$phase: no running services to recreate"; return 0; }
-    local out
+    if [ "$#" -eq 0 ]; then
+        log_error "$phase: none of this row's services is running; nothing would pick up the change."
+        return 1
+    fi
+    # Compose output is never echoed: its parse errors can quote env values.
     # shellcheck disable=SC2068
-    if ! out="$(rotate_compose up -d --no-deps --force-recreate $@ 2>&1)"; then
-        log_error "$phase: recreating '$*' failed. Last compose lines:"
-        printf '%s\n' "$out" | tail -n 5 | sed 's/^/    /'
+    if ! rotate_compose up -d --no-deps --force-recreate --no-build --pull never $@ >/dev/null 2>&1; then
+        log_error "$phase: recreating '$*' failed. Inspect with: docker compose ps (output withheld: may quote values)."
         return 1
     fi
     log_success "$phase: recreated: $*"
 }
 
+rotate_preflight() { # $1=label
+    command -v flock >/dev/null 2>&1 || { log_error "rotate: needs flock (kernel lock); refusing on this host."; return 1; }
+    command -v python3 >/dev/null 2>&1 && command -v openssl >/dev/null 2>&1 \
+        || { log_error "rotate: needs python3 and openssl."; return 1; }
+    [ -f "$ROTATE_ENV_FILE" ] && [ ! -L "$ROTATE_ENV_FILE" ] || { log_error "rotate: $ROTATE_ENV_FILE missing or a link."; return 1; }
+    case "$(stat -c %a "$ROTATE_ENV_FILE" 2>/dev/null || stat -f %Lp "$ROTATE_ENV_FILE")" in
+        600|640) ;; *) log_error "rotate: $ROTATE_ENV_FILE must be mode 600 or 640 first."; return 1 ;; esac
+    require_database_running_or_abort "$1" || return 1
+}
+
 cmd_rotate() {
-    local row="${1:-}" spec mode keys services k ts envbak dotbak before svc
+    set +x
+    local row="${1:-}" spec mode keys services k ts envbak dotbak before svc pw="" pairs="" v f target
+    trap 'pw=""; pairs=""; v=""' EXIT
     if ! spec="$(rotate_row_spec "$row")"; then
-        log_error "Usage: $0 rotate <db|replicator|ai|stripe|sessions|internal|linked|google|messaging|smtp-file|turn|livekit|apns|aws-file|supabase|sweep>"
+        log_error "Usage: $0 rotate <db|replicator|signout|anthropic|openai|stripe|sessions|internal|linked|google|messaging|smtp-file|turn|livekit|apns|aws-file|supabase|sweep>"
         exit 1
     fi
     IFS='|' read -r mode keys services <<< "$spec"
     cd "$PROJECT_DIR"
+    rotate_preflight "rotate $row" || exit 1
     acquire_deploy_lock "deploy-production.sh rotate $row" "secret rotation (no build)"
-    [ -f "$ENV_FILE" ] || { log_error "rotate: $ENV_FILE not found."; exit 1; }
-    require_database_running_or_abort "rotate $row" || exit 1
     # shellcheck disable=SC2086
-    svc="$(rotate_running_services $services)" || exit 1
+    if ! svc="$(rotate_running_services $services)"; then exit 1; fi
+    if [ -z "$svc" ] && [ "$mode" != role ] && [ "$mode" != signout ]; then
+        log_error "rotate $row: none of [$services] is running; refusing (nothing would pick up the change)."; exit 1
+    fi
 
-    # Gather every value BEFORE changing anything: a row is all-or-nothing.
-    local pairs="" v f
+    # Gather and validate every value BEFORE changing anything: a row is all-or-nothing.
     case "$mode" in
         generate)
             for k in $keys; do v="$(openssl rand -hex 32)"; pairs="$pairs$k=$v"$'\n'; done ;;
-        inbox)
-            [ -d "$ROTATE_INBOX" ] && rotate_check_owner_mode "$ROTATE_INBOX" 700 \
-                || { log_error "rotate: $ROTATE_INBOX must exist, be yours, mode 700."; exit 1; }
+        inbox|file)
+            rotate_safe_dir "$ROTATE_INBOX" || { log_error "rotate: $ROTATE_INBOX must be a real directory, yours, mode 700. Nothing changed."; exit 1; }
             for k in $keys; do
                 f="$ROTATE_INBOX/$k"
-                [ -f "$f" ] && [ ! -L "$f" ] && rotate_check_owner_mode "$f" 600 \
-                    || { log_error "rotate: $f missing, a link, or not mode 600 / yours. Nothing changed."; exit 1; }
-                [ "$(grep -c '' "$f")" -le 1 ] && [ -s "$f" ] && ! grep -q $'\r' "$f" \
-                    || { log_error "rotate: $f must be one non-empty line. Nothing changed."; exit 1; }
-                v="$(head -n1 "$f")"
-                pairs="$pairs$k=$v"$'\n'
+                rotate_safe_regular_file "$f" 600 && [ -s "$f" ] \
+                    || { log_error "rotate: $f missing, empty, a link, hard-linked, or not mode 600 / yours. Nothing changed."; exit 1; }
+                if [ "$mode" = inbox ]; then
+                    v="$(LC_ALL=C tr -d '\n' < "$f")"
+                    [ "$(LC_ALL=C wc -l < "$f" | tr -d ' ')" -le 1 ] && [[ $v =~ ^[A-Za-z0-9._~+/:@=-]{8,}$ ]] \
+                        || { log_error "rotate: $f must be one token of [A-Za-z0-9._~+/:@=-], 8+ chars. Nothing changed."; exit 1; }
+                    pairs="$pairs$k=$v"$'\n'
+                else
+                    target="$(rotate_file_target "$k")" || { log_error "rotate: no target for $k"; exit 1; }
+                    rotate_safe_regular_file "$target" 600 || { log_error "rotate: target for $k must be a plain file, yours, mode 600. Nothing changed."; exit 1; }
+                fi
             done ;;
-        file)
-            for k in $keys; do
-                f="$ROTATE_INBOX/$k"
-                [ -f "$f" ] && [ ! -L "$f" ] && [ -s "$f" ] && rotate_check_owner_mode "$f" 600 \
-                    || { log_error "rotate: $f missing, empty, a link, or not mode 600 / yours. Nothing changed."; exit 1; }
-                rotate_file_target "$k" >/dev/null || { log_error "rotate: no target for $k"; exit 1; }
-            done ;;
-        db|role) ROTATE_DBPASS="$(openssl rand -hex 32)"; export ROTATE_DBPASS ;;
-        remove|none) ;;
+        db|role) pw="$(openssl rand -hex 32)" ;;
+        remove|none|signout) ;;
     esac
 
     ts="$(date -u +%Y%m%dT%H%M%SZ)"
-    envbak="$ENV_FILE.bak-rotate-$row-$ts"
-    cp -p "$ENV_FILE" "$envbak" || { log_error "rotate: backup failed."; exit 1; }
-    dotbak=""
-    if [ -f "$PROJECT_DIR/.env" ]; then
-        dotbak="$PROJECT_DIR/.env.bak-rotate-$row-$ts"; cp -p "$PROJECT_DIR/.env" "$dotbak"
-    fi
-    log_info "rotate $row: backups $(basename "$envbak")${dotbak:+, $(basename "$dotbak")}"
+    envbak=""; dotbak=""
+    local hint="No rollback: re-run this row if needed."
+    case "$mode" in role|signout) ;; *)
+        envbak="$ROTATE_ENV_FILE.bak-rotate-$row-$ts"
+        rotate_backup "$ROTATE_ENV_FILE" "$envbak" || { log_error "rotate: backup failed."; exit 1; }
+        if [ -f "$PROJECT_DIR/.env" ] && [ ! -L "$PROJECT_DIR/.env" ]; then
+            dotbak="$PROJECT_DIR/.env.bak-rotate-$row-$ts"; rotate_backup "$PROJECT_DIR/.env" "$dotbak" || exit 1
+        fi
+        log_info "rotate $row: backups $(basename "$envbak")${dotbak:+, $(basename "$dotbak")} (old values: delete after revocation)"
+        hint="Roll back with: $0 rotate-rollback $(basename "$envbak")" ;;
+    esac
     before="$(database_identity)"
 
     case "$mode" in
         generate|inbox)
-            ROTATE_PAIRS="$pairs" rotate_rewrite_env "$ENV_FILE" set || { cp -p "$envbak" "$ENV_FILE"; exit 1; }
-            [ -n "$dotbak" ] && ROTATE_PAIRS="$pairs" rotate_rewrite_env "$PROJECT_DIR/.env" set >/dev/null ;;
+            ROTATE_STRICT=1 ROTATE_PAIRS="$pairs" rotate_rewrite_env "$ROTATE_ENV_FILE" set || { cp -p "$envbak" "$ROTATE_ENV_FILE"; log_error "rotate: rewrite failed; env restored."; exit 1; }
+            if [ -n "$dotbak" ]; then ROTATE_PAIRS="$pairs" rotate_rewrite_env "$PROJECT_DIR/.env" set >/dev/null || { log_error "rotate: .env rewrite failed. $hint"; exit 1; }; fi ;;
         remove)
-            ROTATE_KEYS="$keys" rotate_rewrite_env "$ENV_FILE" remove || { cp -p "$envbak" "$ENV_FILE"; exit 1; }
-            [ -n "$dotbak" ] && ROTATE_KEYS="$keys" rotate_rewrite_env "$PROJECT_DIR/.env" remove >/dev/null ;;
+            ROTATE_KEYS="$keys" rotate_rewrite_env "$ROTATE_ENV_FILE" remove || { cp -p "$envbak" "$ROTATE_ENV_FILE"; exit 1; }
+            if [ -n "$dotbak" ]; then ROTATE_KEYS="$keys" rotate_rewrite_env "$PROJECT_DIR/.env" remove >/dev/null || { log_error "rotate: .env rewrite failed. $hint"; exit 1; }; fi ;;
         db)
-            rotate_rewrite_env "$ENV_FILE" dbpass || { cp -p "$envbak" "$ENV_FILE"; exit 1; }
-            if ! rotate_alter_role soullab; then
-                cp -p "$envbak" "$ENV_FILE"; log_error "rotate db: ALTER ROLE failed; env restored, nothing changed."; exit 1
+            ROTATE_STRICT=1 ROTATE_DBPASS="$pw" rotate_rewrite_env "$ROTATE_ENV_FILE" dbpass || { cp -p "$envbak" "$ROTATE_ENV_FILE"; log_error "rotate db: env rewrite refused; nothing changed (role untouched)."; exit 1; }
+            if ! ROTATE_DBPASS="$pw" rotate_alter_role soullab; then
+                cp -p "$envbak" "$ROTATE_ENV_FILE"; log_error "rotate db: env restored, role unchanged, nothing changed."; exit 1
             fi
             log_success "rotate db: role soullab password changed inside the running database"
-            [ -n "$dotbak" ] && rotate_rewrite_env "$PROJECT_DIR/.env" dbpass >/dev/null ;;
+            log_warn "rotate db: POSTGRES_PASSWORD changed in the env file. Never run a plain 'compose up' for postgres; its config hash now differs and a plain reconcile would recreate the database."
+            if [ -n "$dotbak" ]; then ROTATE_DBPASS="$pw" rotate_rewrite_env "$PROJECT_DIR/.env" dbpass >/dev/null || { log_error "rotate db: .env rewrite failed AFTER the role changed. $hint"; exit 1; }; fi ;;
+        signout)
+            local n
+            if ! n="$(printf '%s\n' "UPDATE auth_sessions SET revoked = TRUE WHERE revoked = FALSE;" \
+                    | docker exec -i "$ROTATE_DB_CONTAINER" psql -U soullab -d "$ROTATE_DB_NAME" -v ON_ERROR_STOP=1 -q -X -At 2>&1)"; then
+                log_error "rotate signout: revoke failed: $(printf '%s\n' "$n" | grep -m1 -oE '^(ERROR|FATAL):.{0,80}')"; exit 1
+            fi
+            log_success "rotate signout: active member sign-ins revoked (${n:-UPDATE}). Everyone signs in again once." ;;
         role)
-            rotate_alter_role "$keys" || { log_error "rotate: ALTER ROLE $keys failed; nothing changed."; exit 1; }
-            log_success "rotate: role $keys password changed (no env consumer)" ;;
+            ROTATE_DBPASS="$pw" rotate_alter_role "$keys" || { log_error "rotate: nothing changed."; exit 1; }
+            log_success "rotate: role $keys password changed. It is stored nowhere: set a known one by hand if a replica is ever attached." ;;
         file)
             for k in $keys; do
-                local target; target="$(rotate_file_target "$k")"
-                cp -p "$target" "$target.bak-rotate-$ts"
-                cat "$ROTATE_INBOX/$k" > "$target"   # keeps the target's owner and mode
+                target="$(rotate_file_target "$k")"
+                rotate_backup "$target" "$target.bak-rotate-$ts" || exit 1
+                ( umask 077; cp "$ROTATE_INBOX/$k" "$target.rotate-new.$ts" ) && chmod 600 "$target.rotate-new.$ts" \
+                    && mv -f "$target.rotate-new.$ts" "$target" || { log_error "rotate: replacing $k failed. $hint"; exit 1; }
                 log_success "rotate $row: $k replaced (backup $(basename "$target").bak-rotate-$ts)"
             done ;;
     esac
-    unset ROTATE_DBPASS pairs
+    pw=""; pairs=""; v=""
 
-    # shellcheck disable=SC2086
-    if ! rotate_recreate "rotate $row" $svc; then
-        log_error "Roll back with: $0 rotate-rollback $(basename "$envbak")"; exit 1
+    if [ "$mode" != role ] && [ "$mode" != signout ]; then
+        # shellcheck disable=SC2086
+        rotate_recreate "rotate $row" $svc || { log_error "$hint"; exit 1; }
     fi
     assert_database_unchanged "rotate $row" "$before" || exit 1
     case "$mode" in inbox|file) for k in $keys; do shred -u "$ROTATE_INBOX/$k" 2>/dev/null || rm -f "$ROTATE_INBOX/$k"; done ;; esac
-    echo "$ts $row $mode keys=[$keys] services=[$svc] backup=$(basename "$envbak")" >> "$PROJECT_DIR/.rotation-ledger"
-    log_success "rotate $row done. Verify, then keep: $(basename "$envbak") until the old values are revoked."
-    log_info "Rollback: $0 rotate-rollback $(basename "$envbak")"
+    echo "$ts $row $mode keys=[$keys] services=[$svc] backup=${envbak:+$(basename "$envbak")}" >> "$PROJECT_DIR/.rotation-ledger"
+    log_success "rotate $row done.${envbak:+ Keep $(basename "$envbak") only until the old values are revoked.}"
+    log_info "$hint"
 }
 
 cmd_rotate_rollback() {
-    local name="${1:-}" row ts spec mode keys services svc before pw k
-    case "$name" in .env.production.bak-rotate-*-????????T??????Z) ;; *)
-        log_error "Usage: $0 rotate-rollback .env.production.bak-rotate-<row>-<timestamp>"; exit 1 ;; esac
-    ts="${name##*-}"; row="${name#.env.production.bak-rotate-}"; row="${row%-$ts}"
+    set +x
+    local name="${1:-}" row ts spec mode keys services svc before pw="" k target newest
+    trap 'pw=""' EXIT
+    if [[ ! $name =~ ^\.env\.production\.bak-rotate-([a-z-]+)-([0-9]{8}T[0-9]{6}Z)$ ]]; then
+        log_error "Usage: $0 rotate-rollback .env.production.bak-rotate-<row>-<timestamp>"; exit 1
+    fi
+    row="${BASH_REMATCH[1]}"; ts="${BASH_REMATCH[2]}"
     spec="$(rotate_row_spec "$row")" || { log_error "rotate-rollback: unknown row '$row'"; exit 1; }
     IFS='|' read -r mode keys services <<< "$spec"
+    case "$mode" in
+        role)   log_error "rotate-rollback: a role password has no stored old value; rotate it again instead."; exit 1 ;;
+        remove) log_error "rotate-rollback: refusing to restore removed Supabase keys (project rule)."; exit 1 ;;
+        signout) log_error "rotate-rollback: revoked sign-ins are not restored; members simply sign in again."; exit 1 ;;
+    esac
     cd "$PROJECT_DIR"
-    [ -f "$PROJECT_DIR/$name" ] || { log_error "rotate-rollback: $name not found"; exit 1; }
-    acquire_deploy_lock "deploy-production.sh rotate-rollback $row" "secret rotation rollback (no build)"
-    require_database_running_or_abort "rotate-rollback $row" || exit 1
-    [ "$mode" = role ] && { log_error "rotate-rollback: a role password has no stored old value; rotate it again instead."; exit 1; }
-    # shellcheck disable=SC2086
-    svc="$(rotate_running_services $services)" || exit 1
-    before="$(database_identity)"
-    cp -p "$PROJECT_DIR/$name" "$ENV_FILE"
-    [ -f "$PROJECT_DIR/.env.bak-rotate-$row-$ts" ] && cp -p "$PROJECT_DIR/.env.bak-rotate-$row-$ts" "$PROJECT_DIR/.env"
-    if [ "$mode" = file ]; then
-        for k in $keys; do local target; target="$(rotate_file_target "$k")"
-            [ -f "$target.bak-rotate-$ts" ] && cat "$target.bak-rotate-$ts" > "$target"; done
+    rotate_safe_regular_file "$PROJECT_DIR/$name" 600 || { log_error "rotate-rollback: $name missing, a link, or not a private file of yours."; exit 1; }
+    newest="$(ls -1a "$PROJECT_DIR" | grep -E '^\.env\.production\.bak-rotate-[a-z-]+-[0-9]{8}T[0-9]{6}Z$' \
+        | sed -E 's/.*-([0-9]{8}T[0-9]{6}Z)$/\1 &/' | sort | tail -n1 | cut -d' ' -f2)"
+    if [ "$newest" != "$name" ]; then
+        log_error "rotate-rollback: $name is not the newest rotation backup ($newest). Restoring it would revert later rows; roll those back first."
+        exit 1
     fi
+    rotate_preflight "rotate-rollback $row" || exit 1
+    acquire_deploy_lock "deploy-production.sh rotate-rollback $row" "secret rotation rollback (no build)"
+    # shellcheck disable=SC2086
+    if ! svc="$(rotate_running_services $services)"; then exit 1; fi
+    before="$(database_identity)"
     if [ "$mode" = db ]; then
-        pw="$(python3 -c 'import re,sys
+        pw="$(python3 -c 'import re,sys,urllib.parse
 for l in open(sys.argv[1]):
     m=re.match(r"^DATABASE_URL=postgres(?:ql)?://soullab:([^@]*)@",l)
-    if m: print(m.group(1)); break' "$ENV_FILE")"
-        case "$pw" in ""|*"'"*) log_error "rotate-rollback: restored DATABASE_URL password unusable; restore the role by hand."; exit 1 ;; esac
-        printf "SET log_statement = 'none';\nALTER ROLE soullab PASSWORD '%s';\n" "$pw" \
-            | docker exec -i "$DB_CONTAINER" psql -U soullab -d "$ROTATE_DB_NAME" -v ON_ERROR_STOP=1 -q -X >/dev/null \
-            || { log_error "rotate-rollback: ALTER ROLE failed"; exit 1; }
-        unset pw
+    if m: print(urllib.parse.unquote(m.group(1))); break' "$PROJECT_DIR/$name")"
+        [ -n "$pw" ] || { log_error "rotate-rollback: no soullab password in the backup; restore the role by hand."; exit 1; }
+        ROTATE_DBPASS="$pw" rotate_alter_role soullab || exit 1
+        pw=""
         log_success "rotate-rollback: role soullab password restored"
+    fi
+    local pre="$PROJECT_DIR/.env.production.pre-rollback-$(date -u +%Y%m%dT%H%M%SZ)"
+    rotate_backup "$ROTATE_ENV_FILE" "$pre" || exit 1
+    log_info "rotate-rollback: current env kept as $(basename "$pre")"
+    if [ "$mode" != file ] && [ "$mode" != none ]; then
+        cp -p "$PROJECT_DIR/$name" "$ROTATE_ENV_FILE"
+        if [ -f "$PROJECT_DIR/.env.bak-rotate-$row-$ts" ]; then cp -p "$PROJECT_DIR/.env.bak-rotate-$row-$ts" "$PROJECT_DIR/.env"; fi
+    fi
+    if [ "$mode" = file ]; then
+        for k in $keys; do target="$(rotate_file_target "$k")"
+            if [ -f "$target.bak-rotate-$ts" ]; then cp -p "$target.bak-rotate-$ts" "$target"; fi; done
     fi
     # shellcheck disable=SC2086
     rotate_recreate "rotate-rollback $row" $svc || exit 1
     assert_database_unchanged "rotate-rollback $row" "$before" || exit 1
+    mv "$PROJECT_DIR/$name" "$PROJECT_DIR/$name.rolled-back"
     echo "$(date -u +%Y%m%dT%H%M%SZ) ROLLBACK $row from=$name services=[$svc]" >> "$PROJECT_DIR/.rotation-ledger"
     log_success "rotate-rollback $row done."
 }
