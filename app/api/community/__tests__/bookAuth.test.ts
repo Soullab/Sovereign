@@ -30,7 +30,7 @@ fs.writeFileSync(
   path.join(PRIVATE, 'elemental-alchemy-kdp-2026-07-03.md'),
   [
     '# Elemental Alchemy', '## The Art of Living a Phenomenal Life', '# Preface', 'Preface text.',
-    '# Chapter 1: The Journey Begins', '## First Steps', 'One.', '### An Infinite Embrace', 'Close.',
+    '# Chapter 1: The Journey Begins', '### First Steps', 'One.', '### An Infinite Embrace', 'Close.',
     '# Chapter 2: The Torus of Change', '## The Torus', SECRET,
     '# Chapter 5: Fire — The Element of Spirit and Energy', '## Flame', 'Fire text.',
   ].join('\n\n'),
@@ -84,6 +84,9 @@ describe('loader', () => {
     expect(data.content.chapters.map((c: { number: number }) => c.number)).toEqual([1, 2, 5]);
     expect(data.content.chapters[2].element).toBe('fire');
     expect(data.content.chapters[1].sections[0].title).toBe('The Torus');
+    // Chapters written with ### sub-headings still get readable sections.
+    expect(data.content.chapters[0].sections.map((s: { title: string }) => s.title)).toEqual(['First Steps', 'An Infinite Embrace']);
+    expect(data.content.chapters[0].sections[1].content).toContain('Close.');
   });
 });
 
@@ -145,5 +148,21 @@ describe('protected exports', () => {
       expect(src).not.toMatch(/public\/exports/);
       expect(src).toMatch(/requireFounder\(\)/);
     }
+  });
+});
+
+describe('image and drafts custody', () => {
+  const root = process.cwd();
+  it('the image build includes no complete manuscript from docs/book-studio', () => {
+    const di = fs.readFileSync(path.join(root, '.dockerignore'), 'utf-8');
+    expect(di).not.toMatch(/^!docs\/book-studio\/\*\.md$/m);
+    const included = di.split('\n').filter((l) => l.startsWith('!docs/book-studio/') && l.endsWith('.md'));
+    expect(included.length).toBeGreaterThan(0);
+    for (const l of included) expect(l).not.toMatch(/MANUSCRIPT|COMPLETE|FULL|PROOF_PASS/);
+  });
+  it('the drafts page checks the founder and refuses path-like slugs itself', () => {
+    const src = fs.readFileSync(path.join(root, 'app/book-studio/drafts/[slug]/page.tsx'), 'utf-8');
+    expect(src).toMatch(/requireFounder\(\)/);
+    expect(src).toMatch(/\^\[a-z0-9\]\[a-z0-9-\]/);
   });
 });

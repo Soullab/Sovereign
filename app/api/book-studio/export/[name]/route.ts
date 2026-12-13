@@ -24,7 +24,7 @@ export async function GET(_req: Request, ctx: { params: Promise<{ name: string }
   if (!founder.ok) return NextResponse.json({ error: founder.error }, { status: founder.status, headers: NO_STORE });
 
   const { name } = await ctx.params;
-  const type = EXPORTS[name];
+  const type = Object.prototype.hasOwnProperty.call(EXPORTS, name) ? EXPORTS[name] : undefined;
   if (!type) return NextResponse.json({ error: 'Not found' }, { status: 404, headers: NO_STORE });
 
   try {

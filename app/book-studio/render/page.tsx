@@ -88,7 +88,7 @@ export default function RenderPage() {
             <li>Source: <code className="text-amber-300/70">private book storage · elemental-alchemy-kdp-2026-07-03.md</code></li>
             <li>Stylesheet: <code className="text-amber-300/70">lib/manuscript/render/print-book.css</code></li>
             <li>Engine: pandoc → Paged.js → Puppeteer (headless Chromium)</li>
-            <li>Output: <code className="text-amber-300/70">public/exports/elemental-alchemy-print.pdf</code></li>
+            <li>Output: <code className="text-amber-300/70">private book storage · exports/elemental-alchemy-print.pdf</code></li>
           </ul>
         </div>
 
@@ -226,7 +226,7 @@ export default function RenderPage() {
               <li>Source: <code className="text-amber-300/70">private book storage · elemental-alchemy-kdp-2026-07-03.md</code></li>
               <li>Stylesheet: <code className="text-amber-300/70">lib/manuscript/render/epub-book.css</code></li>
               <li>Engine: pandoc → EPUB3 (chapter split at H1)</li>
-              <li>Output: <code className="text-amber-300/70">public/exports/elemental-alchemy.epub</code></li>
+              <li>Output: <code className="text-amber-300/70">private book storage · exports/elemental-alchemy.epub</code></li>
             </ul>
           </div>
 

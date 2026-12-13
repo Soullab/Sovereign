@@ -335,6 +335,10 @@ function injectCanonicalPlates(markdown: string, config: PlateConfig): string {
 }
 
 export default async function StudioMarkdown({ file, markdown }: StudioMarkdownProps) {
+  // Only a plain file name inside docs/book-studio — never a path.
+  if (markdown === undefined && (path.basename(file) !== file || !file.endsWith('.md'))) {
+    throw new Error('StudioMarkdown: file must be a plain .md name');
+  }
   const filePath = path.join(process.cwd(), 'docs', 'book-studio', file);
 
   let content: string;

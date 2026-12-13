@@ -9,6 +9,7 @@ surfaces:
   - app/book-studio/book/**
   - app/book-studio/_lib/**
   - app/book-studio/render/**
+  - app/book-studio/drafts/**
 
 change_class: experiential
 

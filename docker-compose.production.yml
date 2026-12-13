@@ -205,7 +205,9 @@ services:
       - ./Community-Commons:/app/Community-Commons:ro
       # BOOK-AUTH-01: protected book files (sale edition, exports). Private host path,
       # never in the repository or image. Must exist on the host before deploy.
-      - ${BOOK_PRIVATE_HOST_DIR:-/home/soullab/maia-private/book}:/app/private-book
+      # Read-only while PDF/EPUB rendering is held at the edge; re-enabling render
+      # needs a writable exports mount (founder-only).
+      - ${BOOK_PRIVATE_HOST_DIR:-/home/soullab/maia-private/book}:/app/private-book:ro
       # Practitioner file vault - persistent storage for uploaded files
       - vault_data:/app/data/vault
       # Security audit trail - must survive container swaps (deploys recreate

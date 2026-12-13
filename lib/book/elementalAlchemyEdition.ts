@@ -76,10 +76,13 @@ export function parseEditionMarkdown(md: string): BookData {
     const m = /^Chapter (\d+):\s*(.*)$/.exec(h.title);
     if (m) {
       const text = body(k);
+      // Sections are the chapter's top sub-heading level: "##" where the chapter has
+      // them, otherwise "###" (most chapters of the sale edition).
+      const marker = /^## /m.test(text) ? '## ' : '### ';
       const sections: BookSection[] = [];
       let cur: BookSection | null = null;
       for (const l of text.split('\n')) {
-        if (/^## /.test(l)) { if (cur) sections.push(cur); cur = { title: l.slice(3).trim(), content: '' }; }
+        if (l.startsWith(marker)) { if (cur) sections.push(cur); cur = { title: l.slice(marker.length).trim(), content: '' }; }
         else if (cur) cur.content += l + '\n';
       }
       if (cur) sections.push(cur);
