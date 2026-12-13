@@ -201,7 +201,14 @@ describe('AUTH-01-D · /api/sovereign/app/maia identity boundary', () => {
     // cognitive_turn_events is keyed by a bare `user_id` string with a namespace-agnostic
     // predicate, and session.id is upserted from the request BODY. Keying a guest read on
     // a bare session.id would be a caller-controlled identity channel by another name.
-    expect(code).toContain('const guestKey = `guest:${session.id}`');
+    // Since c8464e774 (2026-12-11) the guest key is minted on the server per request
+    // (lib/auth/guestIdentity.ts), never derived from session.id or anything the caller sent.
+    expect(code).toContain("import { mintGuestKey } from '@/lib/auth/guestIdentity';");
+    expect(code).toContain('const guestKey = mintGuestKey();');
+    expect(code).not.toMatch(/guestKey\s*=\s*`guest:\$\{session\.id\}`/);
+    const guest = readFileSync(path.join(repoRoot, 'lib/auth/guestIdentity.ts'), 'utf8');
+    expect(guest).toContain("export const GUEST_KEY_PREFIX = 'guest:';");
+    expect(guest).toMatch(/return `\$\{GUEST_KEY_PREFIX\}\$\{randomUUID\(\)\}`/);
     expect(code).toContain('const identityRef: string = memberId ?? guestKey;');
     expect(code).toContain('await getCognitiveProfile(identityRef)');
     // The bare forms must not return.
