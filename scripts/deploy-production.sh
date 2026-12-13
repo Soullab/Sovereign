@@ -909,6 +909,10 @@ cmd_deploy() {
     # build dies at metadata write after minutes and can exit 0 through ssh).
     "$SCRIPT_DIR/pre-deploy-gate.sh" disk
 
+    # Edge drift preflight (EDGE-DRIFT-01) — a deploy must never be the moment an
+    # edge hold disappears unnoticed. Blocks on a missing/altered/unreadable hold.
+    "$SCRIPT_DIR/pre-deploy-gate.sh" edge
+
     # Build image first (never rebuild while down!) — from the immutable snapshot
     # (compose reads MAIA_BUILD_CONTEXT for every build `context:`).
     # Build + swap use the SNAPSHOT's compose file (deploy_ctx_compose) — the
@@ -1003,6 +1007,10 @@ cmd_update() {
     # Disk preflight — refuse BEFORE the storage-expanding build (a full-disk
     # build dies at metadata write after minutes and can exit 0 through ssh).
     "$SCRIPT_DIR/pre-deploy-gate.sh" disk
+
+    # Edge drift preflight (EDGE-DRIFT-01) — a deploy must never be the moment an
+    # edge hold disappears unnoticed. Blocks on a missing/altered/unreadable hold.
+    "$SCRIPT_DIR/pre-deploy-gate.sh" edge
 
     # Build + swap from the immutable snapshot — code AND compose structure
     # (deploy_ctx_compose; 2026-09-03 provenance repair).
