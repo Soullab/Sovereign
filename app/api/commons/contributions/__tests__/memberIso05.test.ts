@@ -17,13 +17,14 @@ jest.mock('@/lib/auth/getMemberFromRequest', () => ({
 }));
 
 let owner = A;
+let level = 5;
 let contributionStatus = 'draft';
 const calls: Array<{ sql: string; params: unknown[] }> = [];
 jest.mock('@/lib/db/postgres', () => ({
   query: jest.fn(async (sql: string, params: unknown[] = []) => {
     calls.push({ sql, params });
     if (/contribution_levels/.test(sql)) {
-      return { rows: [{ level: 5, member_id: params[0], orientation_completed: true, accepted_count: 0 }] };
+      return { rows: [{ level, member_id: params[0], orientation_completed: true, accepted_count: 0 }] };
     }
     if (/FROM members/.test(sql)) return { rows: [{ preferred_name: 'Fictional', name: 'F' }] };
     if (/COUNT\(\*\)/.test(sql)) return { rows: [{ total: '0', count: '0' }] };
@@ -35,7 +36,7 @@ jest.mock('@/lib/db/postgres', () => ({
 }));
 
 beforeEach(() => {
-  verified = null; owner = A; contributionStatus = 'draft'; calls.length = 0;
+  verified = null; owner = A; level = 5; contributionStatus = 'draft'; calls.length = 0;
   jest.spyOn(console, 'error').mockImplementation(() => {});
   jest.spyOn(console, 'log').mockImplementation(() => {});
 });
@@ -107,5 +108,26 @@ describe('single contribution view', () => {
   it('a published contribution is public', async () => {
     contributionStatus = 'published'; owner = B;
     expect((await view()).status).toBe(200);
+  });
+});
+
+describe('curator authority comes from the verified member', () => {
+  it('a verified non-curator is refused the queue and the review action, naming a curator', async () => {
+    verified = A; level = 0;
+    const q = await (await import('../review-queue/route')).GET(req(`/review-queue?curatorId=${B}`));
+    expect(q.status).toBe(403);
+    contributionStatus = 'submitted';
+    const r = await (await import('../[id]/review/route')).POST(
+      req('/c1/review', 'POST', { curatorId: B, action: 'approve' }), params);
+    expect(r.status).toBe(403);
+    expect(wrote()).toBe(false);
+  });
+  it('an approval records the verified curator, never the one named in the body', async () => {
+    verified = A; owner = B; contributionStatus = 'submitted';
+    await (await import('../[id]/review/route')).POST(
+      req('/c1/review', 'POST', { curatorId: B, action: 'approve' }), params);
+    const update = calls.find((c) => /UPDATE commons_contributions/i.test(c.sql));
+    expect(update).toBeDefined();
+    expect(update!.params).toContain(A);
   });
 });
