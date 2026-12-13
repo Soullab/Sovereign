@@ -24,6 +24,7 @@ import {
   loadDeclaration,
   type AdmissionDeclaration,
 } from '../admission';
+import { describeWithPrivateCorpus, testWithPrivateCorpus } from '@/lib/corpus/__tests__/privateCorpus';
 
 const ROOT = '/repo';
 const files = (...names: string[]) => names.map((n) => path.join(ROOT, n));
@@ -439,7 +440,7 @@ describe('ACT 4 §C · corpus admission', () => {
     }
   });
 
-  test('T23 — shipped declaration admits Elemental Alchemy only by governed rights-holder authorization', () => {
+  testWithPrivateCorpus('T23 — shipped declaration admits Elemental Alchemy only by governed rights-holder authorization', () => {
     const repoRoot = path.resolve(__dirname, '../../..');
     const real = loadDeclaration(repoRoot);
     const ea = path.join(repoRoot, 'data/ain/source/Elemental Alchemy_ The Ancient Art of Living a Phenomenal Life.md');

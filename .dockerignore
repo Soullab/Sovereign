@@ -117,13 +117,13 @@ books/
 artifacts/
 beta-deployment/
 data/qdrant/
-# Governed production corpus custody: expose no historical AIN directory by default.
-# Re-include only the declaration and the one currently admitted exact subject.
+# Governed production corpus custody: expose no historical AIN directory.
+# Only the declaration enters the image. No corpus text is ever built in: the one
+# admitted source is mounted read-only from private server storage at runtime
+# (docker-compose.production.yml, PRIVATE-CORPUS-01).
 data/ain/*
 !data/ain/corpus-admission.json
-!data/ain/source/
-data/ain/source/*
-!data/ain/source/Elemental Alchemy_ The Ancient Art of Living a Phenomenal Life.md
+data/ain/source/
 tmp/
 .DS_Store
 

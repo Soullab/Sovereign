@@ -13,6 +13,7 @@ import {
   type DatabaseChunkRow,
 } from '../eaIngestContract';
 import type { KnowledgeChunk } from '../../ain/knowledge/ChunkingService';
+import { describeWithPrivateCorpus, testWithPrivateCorpus } from '@/lib/corpus/__tests__/privateCorpus';
 
 const sampleChunk = (overrides: Partial<KnowledgeChunk> = {}): KnowledgeChunk => ({
   sourceFile: EA_INGEST_CONTRACT.sourceFile,
@@ -36,7 +37,7 @@ const rowFor = (chunk: KnowledgeChunk): DatabaseChunkRow => ({
 });
 
 describe('CORPUS-INGEST-EA-01 contract', () => {
-  test('the canonical repository still produces the frozen EA build', async () => {
+  testWithPrivateCorpus('the canonical repository still produces the frozen EA build', async () => {
     const repoRoot = path.resolve(__dirname, '../../..');
     const witness = await witnessEaBuild(repoRoot);
 
@@ -49,7 +50,7 @@ describe('CORPUS-INGEST-EA-01 contract', () => {
     expect(witness.chunkSetSha256).toBe(EA_INGEST_CONTRACT.chunkSetSha256);
   });
 
-  test('a minimal production custody bundle reproduces the same authorized EA chunks', async () => {
+  testWithPrivateCorpus('a minimal production custody bundle reproduces the same authorized EA chunks', async () => {
     const repoRoot = path.resolve(__dirname, '../../..');
     const runtimeRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'ea-runtime-custody-'));
     try {
@@ -75,6 +76,15 @@ describe('CORPUS-INGEST-EA-01 contract', () => {
       expect(witness.chunkSetSha256).toBe(EA_INGEST_CONTRACT.chunkSetSha256);
     } finally {
       fs.rmSync(runtimeRoot, { recursive: true, force: true });
+    }
+  });
+
+  test('without the private source the witness refuses plainly (PRIVATE-CORPUS-01)', async () => {
+    const empty = fs.mkdtempSync(path.join(require('os').tmpdir(), 'no-private-corpus-'));
+    try {
+      await expect(witnessEaBuild(empty)).rejects.toThrow(/not present in private corpus storage/);
+    } finally {
+      fs.rmSync(empty, { recursive: true, force: true });
     }
   });
 

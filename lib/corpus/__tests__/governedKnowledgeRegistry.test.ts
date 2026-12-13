@@ -12,11 +12,12 @@ import {
   getGlobalLibraryAuthorityKeys,
   resetGlobalLibraryAuthorityCacheForTests,
 } from '@/lib/library/globalRetrievalAuthority';
+import { describeWithPrivateCorpus, testWithPrivateCorpus } from '@/lib/corpus/__tests__/privateCorpus';
 
 describe('governed knowledge runtime registry', () => {
   afterEach(() => resetGlobalLibraryAuthorityCacheForTests());
 
-  test('runtime identity is equivalent to the J6 admission-derived authority key', () => {
+  testWithPrivateCorpus('runtime identity is equivalent to the J6 admission-derived authority key', () => {
     const repoRoot = path.resolve(__dirname, '../../..');
     const keys = getGlobalLibraryAuthorityKeys(repoRoot);
 
