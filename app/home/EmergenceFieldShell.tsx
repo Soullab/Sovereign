@@ -18,8 +18,9 @@ const routes = {
 } as const;
 type Slot = keyof typeof routes;
 
-/** A place the server listed for this member: its catalog or Pro-room key, label and href. */
-export type EmergencePlace = { key: string; label: string; href: string };
+/** A place the server listed for this member: its catalog or Pro-room key, label and href.
+ *  `terms` are the catalog's own search words for the place (never member data). */
+export type EmergencePlace = { key: string; label: string; href: string; terms?: readonly string[] };
 /** The member's most recent declared Work, with the server-built Writer's Studio address. */
 export type EmergenceWork = { title: string; href: string };
 /** `skyOpens`: the astrology room admits this member (the same check proxy.ts applies). */
@@ -60,8 +61,8 @@ export function EmergenceFieldShell(props: Props) {
   const fixture = useMemo(() => ({
     firstName: props.firstName,
     work: props.work ? props.work.title : null,
-    // Only keys and labels enter the iframe; hrefs and ids stay in the parent.
-    here: props.here.map(({ key, label }) => ({ key, label })),
+    // Only keys, labels and catalog search words enter the iframe; hrefs and ids stay in the parent.
+    here: props.here.map(({ key, label, terms }) => ({ key, label, terms: terms ? [...terms] : [] })),
     studios: props.studios.map(({ key, label }) => ({ key, label })),
     skyOpens: props.skyOpens,
     nonce: props.nonce,

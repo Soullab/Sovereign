@@ -31,7 +31,8 @@ describe('Soullab home route authority', () => {
 
   it('Continue is offered only to a member Writer\'s Studio admits, and fails closed', () => {
     expect(HOME).toContain("import { writerStudioAdmissionForMember } from '@/lib/writersStudio/admissionServer';");
-    expect(HOME).toContain('const work = await studioAdmits(memberId) ? await continueWork(memberId) : null;');
+    expect(HOME).toContain('const writerAdmitted = await studioAdmits(memberId);');
+    expect(HOME).toContain('const work = writerAdmitted ? await continueWork(memberId) : null;');
     expect(HOME).toMatch(/async function studioAdmits[\s\S]*?catch \{ return false; \}/);
   });
 

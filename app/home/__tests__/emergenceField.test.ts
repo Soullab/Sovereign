@@ -89,8 +89,12 @@ describe('Emergence Home template', () => {
   });
 
   it('holds no routes, forms or network calls; it only posts a slot to the parent', () => {
-    expect(html).not.toMatch(/<a\s|<form|<input|<textarea/);
+    expect(html).not.toMatch(/<a\s|<form|<textarea/);
+    // One field only: the Here · Now search (founder direction 2026-12-13). It is a local filter, never submitted.
+    expect(html.match(/<input/g)).toHaveLength(1);
+    expect(html).toContain('<input type="search" id="hereFind"');
     expect(script).not.toMatch(/fetch\(|XMLHttpRequest|localStorage|sessionStorage|document\.cookie|location\s*=|location\.assign|window\.open/);
+    expect(script.match(/postMessage\(/g)).toHaveLength(1);
     expect(script).toContain("parent.postMessage({schema:'soullab.field.iframe-intent.v1',nonce:F.nonce,slot:b.dataset.slot},'*')");
   });
 
@@ -155,7 +159,7 @@ describe('Emergence Home template', () => {
     // Founder direction 2026-12-13: the row exists to limit overwhelm.
     expect(script).toContain('const HERE_SHOWN=5;');
     expect(script).toContain("$('#hereList').replaceChildren(...places.slice(0,HERE_SHOWN),moreCell(extra))");
-    expect(script).toContain("$('#hereRest').replaceChildren(...places.slice(HERE_SHOWN),cell('explore'");
+    expect(script).toContain("rest.replaceChildren(...F.here.slice(HERE_SHOWN).map(mk),cell('explore'");
     expect(html).toContain('<div class="hereMore" id="hereMore" hidden>');
     // A real disclosure: a button that names what it controls, never a slot or a route.
     expect(script).toContain("b.setAttribute('aria-expanded','false');b.setAttribute('aria-controls','hereMore')");
@@ -164,6 +168,28 @@ describe('Emergence Home template', () => {
     // Labels shrink with their cell instead of spilling past the panel.
     expect(html).toContain('#hereList li{min-width:0}');
     expect(html).toContain('text-overflow:ellipsis');
+  });
+
+  it('searches the member\'s own Here · Now places by name and catalog words, locally', () => {
+    const src = script.slice(script.indexOf('const fold='), script.indexOf('function showRest('));
+    const F = { here: [
+      { key: 'journal', label: 'Journal', terms: ['diary', 'write'] },
+      { key: 'divination', label: 'Divination Studio', terms: ['oracle', 'cards'] },
+      { key: 'co-lab', label: 'Co-Lab', terms: [] },
+      { key: 'relationships', label: 'Relationships', terms: ['people'] },
+    ] };
+    const matches = new Function('F', `${src}; return matches;`)(F) as (q: string) => { key: string }[];
+    const keys = (q: string) => matches(q).map((p) => p.key);
+    expect(keys('jour')).toEqual(['journal']);
+    expect(keys('CARDS')).toEqual(['divination']);
+    expect(keys('divination studio')).toEqual(['divination']);
+    expect(keys('co-lab')).toEqual(['co-lab']);
+    expect(keys('people')).toEqual(['relationships']);
+    expect(keys('nothing like this')).toEqual([]);
+    // Labelled, announced, and Escape clears before it closes.
+    expect(html).toContain('<label class="sr" for="hereFind">Search your places</label>');
+    expect(html).toContain('id="hereCount" role="status" aria-live="polite"');
+    expect(script).toContain("if(t&&t.id==='hereFind'&&t.value){e.preventDefault();t.value='';showRest('');return}");
   });
 
   it('names the Moon\'s sign and phase accurately (checked against astronomy-engine)', () => {
