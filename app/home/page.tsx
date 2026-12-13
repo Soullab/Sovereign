@@ -4,6 +4,7 @@ import { requireMemberId } from '@/lib/auth/session';
 import { query } from '@/lib/db/postgres';
 import { HouseExperience } from '@/app/house/page';
 import { cabinHousePreferences } from '@/app/house/houseData';
+import { placeById } from '@/lib/house/catalog';
 import { readHousePreferences } from '@/lib/house/preferencesStore';
 import { visibleHouseCenter, visibleHouseShortcuts } from '@/lib/house/preferences';
 import { proRoomsForMember } from '@/lib/house/proRooms';
@@ -101,12 +102,18 @@ async function EmergenceHome({ memberId }: { memberId: string }) {
   // Each Pro room admits by its own grant (lib/house/proRooms.ts); a failed check admits no one.
   const proRooms = cabinOffline ? [] : await proRoomsForMember(memberId);
   const chosen = visibleHouseCenter(snapshot.preferences, snapshot.eligibleIds);
-  const { studios } = arrangeMyStudios(chosen, proRooms);
-  // Here · Now is the member's own quick places, exactly as House shows them (HouseQuickAccess).
-  const here = visibleHouseShortcuts(snapshot.preferences, snapshot.eligibleIds);
-  // Continue opens Writer's Studio, so it is offered only to a member the Studio admits (the same
-  // decision proxy.ts makes). Otherwise the door would end on the invitation page. Fails closed.
-  const work = await studioAdmits(memberId) ? await continueWork(memberId) : null;
+  // Writer's Studio admits by its own check (the same decision proxy.ts makes); fails closed.
+  const writerAdmitted = await studioAdmits(memberId);
+  // Founder direction 2026-12-13: a Studio the member opted into or paid for is always present.
+  const writing = placeById('writing');
+  const { studios } = arrangeMyStudios(chosen, proRooms, writerAdmitted && writing ? [writing] : []);
+  // Here · Now is the member's own quick places (HouseQuickAccess), less any Studio My Studios
+  // already shows, so nothing appears twice (founder direction 2026-12-13).
+  const studioKeys = new Set(studios.map(({ key }) => key));
+  const here = visibleHouseShortcuts(snapshot.preferences, snapshot.eligibleIds).filter(({ id }) => !studioKeys.has(id));
+  // Continue opens Writer's Studio, so it is offered only to a member the Studio admits.
+  // Otherwise the door would end on the invitation page.
+  const work = writerAdmitted ? await continueWork(memberId) : null;
   // The sky line links to astrology only when proxy.ts would admit this member there (fails closed).
   const skyOpens = !isTesterGatedAstrologyPage('/astrology') || await memberIsAstrologyTester(memberId);
   const nonce = randomBytes(16).toString('hex');
@@ -114,7 +121,7 @@ async function EmergenceHome({ memberId }: { memberId: string }) {
   return <EmergenceFieldShell
     firstName={fixture.greetingName}
     work={work}
-    here={here.map(({ id, label, href }) => ({ key: id, label, href }))}
+    here={here.map(({ id, label, href, aliases }) => ({ key: id, label, href, terms: aliases }))}
     studios={studios.map(({ key, label, href }) => ({ key, label, href }))}
     skyOpens={skyOpens}
     nonce={nonce}/>;
