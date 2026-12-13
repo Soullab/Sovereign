@@ -6,6 +6,9 @@
  * app request load pages unauthenticated (client-side auth), and this page
  * renders the manuscript on the server. So the verified session is checked here,
  * before the page's content is returned.
+ *
+ * Deliberately .ts: access only, no rendered surface, so it carries no Experience
+ * Contract (scripts/check-design-canon.ts gates rendered .tsx surfaces).
  */
 import type { ReactNode } from 'react';
 import { redirect } from 'next/navigation';

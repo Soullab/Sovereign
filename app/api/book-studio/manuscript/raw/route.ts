@@ -9,7 +9,8 @@
  *   docs/book-studio/ELEMENTAL_ALCHEMY_FROM_ORIGINAL_FULL.md
  */
 
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
+import { getMemberIdFromRequest } from '@/lib/auth/getMemberFromRequest';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
@@ -21,7 +22,16 @@ const MD_PATH = path.join(
   'docs/book-studio/ELEMENTAL_ALCHEMY_FROM_ORIGINAL_FULL.md',
 );
 
-export async function GET() {
+export async function GET(request: NextRequest) {
+  // BOOK-AUTH-01: the complete text is for signed-in members (founder ruling
+  // 2026-12-13). Checked here as well as by the proxy.
+  if (!(await getMemberIdFromRequest(request).catch(() => null))) {
+    return NextResponse.json(
+      { error: 'Please sign in to read the book.' },
+      { status: 401, headers: { 'Cache-Control': 'private, no-store' } }
+    );
+  }
+
   try {
     const content = await fs.readFile(MD_PATH, 'utf-8');
     return new NextResponse(content, {

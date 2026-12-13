@@ -35,3 +35,21 @@ describe.each([['full book', ''], ['one chapter', '?chapter=1'], ['by element', 
     expect((await res.text()).length).toBeGreaterThan(1000);
   });
 });
+
+describe('/api/book-studio/manuscript/raw', () => {
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const { GET: RAW } = require('../../book-studio/manuscript/raw/route');
+  const req = () => new NextRequest('https://soullab.life/api/book-studio/manuscript/raw');
+  it('signed out: 401, no text, not cacheable', async () => {
+    const res = await RAW(req());
+    expect(res.status).toBe(401);
+    noStore(res);
+    expect((await res.text()).length).toBeLessThan(200);
+  });
+  it('signed in: the manuscript', async () => {
+    verified = '00000000-0000-4000-8000-0000000000e1';
+    const res = await RAW(req());
+    expect(res.status).toBe(200);
+    expect((await res.text()).length).toBeGreaterThan(100000);
+  });
+});
