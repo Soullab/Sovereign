@@ -83,6 +83,7 @@ docs/
 # Book Studio surfaces (app/book-studio/*) read these markdown files at runtime.
 # Allow only the specific folder; rest of docs/ stays excluded.
 !docs/book-studio/
+docs/book-studio/*
 # BOOK-AUTH-01: only the files the public studio pages read. Complete manuscripts and
 # drafts are never baked into the image (the sale edition is mounted privately).
 !docs/book-studio/ELEMENTAL_ALCHEMY_PUBLIC_PREVIEW.md

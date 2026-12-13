@@ -153,12 +153,35 @@ describe('protected exports', () => {
 
 describe('image and drafts custody', () => {
   const root = process.cwd();
-  it('the image build includes no complete manuscript from docs/book-studio', () => {
-    const di = fs.readFileSync(path.join(root, '.dockerignore'), 'utf-8');
-    expect(di).not.toMatch(/^!docs\/book-studio\/\*\.md$/m);
-    const included = di.split('\n').filter((l) => l.startsWith('!docs/book-studio/') && l.endsWith('.md'));
-    expect(included.length).toBeGreaterThan(0);
-    for (const l of included) expect(l).not.toMatch(/MANUSCRIPT|COMPLETE|FULL|PROOF_PASS/);
+  // Evaluates .dockerignore the way Docker does: patterns anchored at the context root,
+  // '*' stays within one path segment, '**' crosses segments, a rule matching a parent
+  // directory applies to everything beneath it, and the last matching rule wins.
+  function dockerIgnored(rel: string): boolean {
+    const rules = fs.readFileSync(path.join(root, '.dockerignore'), 'utf-8').split('\n')
+      .map((l) => l.trim()).filter((l) => l && !l.startsWith('#'))
+      .map((l) => {
+        const neg = l.startsWith('!');
+        const pat = (neg ? l.slice(1) : l).replace(/^\//, '').replace(/\/$/, '');
+        const rx = new RegExp('^' + pat.split('**').map((part) =>
+          part.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '[^/]*').replace(/\?/g, '[^/]')).join('.*') + '$');
+        return { neg, rx };
+      });
+    const segs = rel.split('/');
+    const candidates = segs.map((_, i) => segs.slice(0, i + 1).join('/'));
+    let ignored = false;
+    for (const r of rules) if (candidates.some((c) => r.rx.test(c))) ignored = !r.neg;
+    return ignored;
+  }
+  it('the image build context carries no complete manuscript from docs/book-studio', () => {
+    for (const f of ['ELEMENTAL_ALCHEMY_MANUSCRIPT.md', 'ELEMENTAL_ALCHEMY_REBUILT_COMPLETE_DRAFT.md',
+      'ELEMENTAL_ALCHEMY_PROOF_PASS_01.md', 'drafts/any-draft.md', 'canvas-snapshot-elemental-alchemy-2026-05-07.json']) {
+      expect([f, dockerIgnored(`docs/book-studio/${f}`)]).toEqual([f, true]);
+    }
+    for (const f of ['ELEMENTAL_ALCHEMY_PUBLIC_PREVIEW.md', 'PASSAGE_BLOCKS_INDEX.md', 'ILLUSTRATION_LIST_v1.md',
+      'ELEMENTAL_ALCHEMY_DESIGN_SYSTEM_v1.md']) {
+      expect([f, dockerIgnored(`docs/book-studio/${f}`)]).toEqual([f, false]);
+    }
+    expect(dockerIgnored('private-book/elemental-alchemy-kdp-2026-07-03.md')).toBe(true);
   });
   it('the drafts page checks the founder and refuses path-like slugs itself', () => {
     const src = fs.readFileSync(path.join(root, 'app/book-studio/drafts/[slug]/page.tsx'), 'utf-8');
