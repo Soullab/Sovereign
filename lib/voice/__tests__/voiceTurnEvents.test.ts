@@ -60,7 +60,7 @@ describe('voice turn events are content-free (founder direction 2026-12-13)', ()
     const route = read('app/api/telemetry/client/route.ts');
     expect(route).toContain('const signedIn = await getMemberIdIfAuthenticated()');
     expect(route).toContain('memberId: signedIn,');
-    const migration = read('database/migrations/20261213000001_voice_turn_events.sql');
+    const migration = read('database/migrations/20261213000002_voice_turn_events.sql');
     expect(migration).toContain('REFERENCES members(id) ON DELETE CASCADE');
     expect(migration).not.toMatch(/\b(transcript|user_agent|text_content|words)\b\s+text/);
   });
