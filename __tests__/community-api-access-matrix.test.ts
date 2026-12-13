@@ -11,6 +11,7 @@ const MEMBER_SCOPED = [
   '/api/community/commons/post',
   '/api/community/elemental-alchemy/journal',
   '/api/community/elemental-alchemy/ask',
+  '/api/commons/contributions/orientation',
 ];
 
 const PUBLIC_BROWSE = [

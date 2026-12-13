@@ -252,7 +252,6 @@ export const ACCESS_RULES: AccessRule[] = [
   { exact: '/api/community/elemental-alchemy/journal', minTier: 'free', notes: 'Elemental journal — owner-scoped; handler derives the member from the session.' },
   { exact: '/api/community/posts', public: true, notes: 'GET: published posts for the public community hub, explicit columns without the author member id. POST: handler requires a verified session and takes the author from it, never from x-user-id/x-user-name.' },
   { exact: '/api/community/search', public: true, notes: 'Search over published posts (no author fields), the Commons library and the book index.' },
-  { exact: '/api/community/elemental-alchemy/list', public: true, notes: 'Static book chapter list read from disk; no member data.' },
   { exact: '/api/community/territories', public: true, notes: 'Territory list for community browse.' },
   { exact: '/api/community/content', public: true, notes: 'Curated community content.' },
   { exact: '/api/community/channels', public: true, notes: 'Static channel list; POST is a non-persisting stub.' },
