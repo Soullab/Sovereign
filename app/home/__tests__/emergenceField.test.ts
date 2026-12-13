@@ -151,6 +151,21 @@ describe('Emergence Home template', () => {
     expect(script).toContain("cell('explore','explore','Explore',false),cell('arrange','arrange','Arrange',false)");
   });
 
+  it('shows five Here · Now places and keeps the rest behind a closed More disclosure', () => {
+    // Founder direction 2026-12-13: the row exists to limit overwhelm.
+    expect(script).toContain('const HERE_SHOWN=5;');
+    expect(script).toContain("$('#hereList').replaceChildren(...places.slice(0,HERE_SHOWN),moreCell(extra))");
+    expect(script).toContain("$('#hereRest').replaceChildren(...places.slice(HERE_SHOWN),cell('explore'");
+    expect(html).toContain('<div class="hereMore" id="hereMore" hidden>');
+    // A real disclosure: a button that names what it controls, never a slot or a route.
+    expect(script).toContain("b.setAttribute('aria-expanded','false');b.setAttribute('aria-controls','hereMore')");
+    expect(script.slice(script.indexOf('function moreCell('), script.indexOf('function setMore('))).not.toContain('dataset.slot');
+    expect(script).toContain("e.key!=='Escape'");
+    // Labels shrink with their cell instead of spilling past the panel.
+    expect(html).toContain('#hereList li{min-width:0}');
+    expect(html).toContain('text-overflow:ellipsis');
+  });
+
   it('names the Moon\'s sign and phase accurately (checked against astronomy-engine)', () => {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const A = require('astronomy-engine');
