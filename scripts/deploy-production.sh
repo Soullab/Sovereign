@@ -1455,6 +1455,7 @@ else
     ROTATE_AWS_CREDENTIALS_PATH="$HOME/.config/soullab-writer/aws-credentials"
     ROTATE_ENV_FILE="$PROJECT_DIR/.env.production"; ROTATE_DB_CONTAINER="maia-postgres"
 fi
+rotate_pin_db() { DB_CONTAINER="$ROTATE_DB_CONTAINER"; }
 ROTATE_DB_NAME="maia_consciousness"
 ROTATE_COMPOSE_PROJECT="maia-sovereign"
 ROTATE_ALLOWED_SERVICES="maia maia-api maia-embed-worker maia-comms-worker maia-summary-worker maia-media-worker rlm caddy oldhead demo palisades maia-local-inference maia-nostr-relay coturn livekit"
@@ -1522,6 +1523,8 @@ rotate_safe_regular_file() { # $1=path $2=wanted mode → 0 if a plain file, our
     [ "$(stat -c %h "$p" 2>/dev/null || stat -f %l "$p")" = "1" ] || return 1
 }
 
+rotate_token_ok() { local LC_ALL=C; [[ $1 =~ ^[A-Za-z0-9._~+/:@=-]{8,}$ ]]; }
+
 rotate_safe_dir() { # $1=path → 0 if a real dir, ours, mode 700
     local p="$1"
     [ -d "$p" ] && [ ! -L "$p" ] || return 1
@@ -1531,6 +1534,13 @@ rotate_safe_dir() { # $1=path → 0 if a real dir, ours, mode 700
 
 rotate_backup() { # $1=src $2=dst → private copy (600), never wider
     ( umask 077; cp "$1" "$2" ) && chmod 600 "$2"
+}
+
+rotate_restore() { # $1=src $2=live → atomic replace, keeping the live file's mode
+    local mode tmp
+    mode="$(stat -c %a "$2" 2>/dev/null || stat -f %Lp "$2")"
+    tmp="$2.rotate-restore.$$"
+    ( umask 077; cp "$1" "$tmp" ) && chmod "$mode" "$tmp" && mv -f "$tmp" "$2" || { rm -f "$tmp"; return 1; }
 }
 
 # Rewrites keys in an env file in place (atomic, owner and mode preserved, temp
@@ -1664,10 +1674,15 @@ cmd_rotate() {
     fi
     IFS='|' read -r mode keys services <<< "$spec"
     cd "$PROJECT_DIR"
+    rotate_pin_db
     rotate_preflight "rotate $row" || exit 1
     acquire_deploy_lock "deploy-production.sh rotate $row" "secret rotation (no build)"
     # shellcheck disable=SC2086
     if ! svc="$(rotate_running_services $services)"; then exit 1; fi
+    case "$row" in turn|livekit)
+        local need; for need in $services; do case " $svc " in *" $need "*) ;; *)
+            log_error "rotate $row: '$need' is not running; this secret must change in all of [$services] together. Refusing."; exit 1 ;; esac; done ;;
+    esac
     if [ -z "$svc" ] && [ "$mode" != role ] && [ "$mode" != signout ]; then
         log_error "rotate $row: none of [$services] is running; refusing (nothing would pick up the change)."; exit 1
     fi
@@ -1683,8 +1698,9 @@ cmd_rotate() {
                 rotate_safe_regular_file "$f" 600 && [ -s "$f" ] \
                     || { log_error "rotate: $f missing, empty, a link, hard-linked, or not mode 600 / yours. Nothing changed."; exit 1; }
                 if [ "$mode" = inbox ]; then
-                    v="$(LC_ALL=C tr -d '\n' < "$f")"
-                    [ "$(LC_ALL=C wc -l < "$f" | tr -d ' ')" -le 1 ] && [[ $v =~ ^[A-Za-z0-9._~+/:@=-]{8,}$ ]] \
+                    v="$(LC_ALL=C head -n1 "$f" | LC_ALL=C tr -d '\n')"
+                    local size; size="$(LC_ALL=C wc -c < "$f" | tr -d ' ')"
+                    { [ "$size" -eq "${#v}" ] || [ "$size" -eq "$(( ${#v} + 1 ))" ]; } && LC_ALL=C rotate_token_ok "$v" \
                         || { log_error "rotate: $f must be one token of [A-Za-z0-9._~+/:@=-], 8+ chars. Nothing changed."; exit 1; }
                     pairs="$pairs$k=$v"$'\n'
                 else
@@ -1693,7 +1709,10 @@ cmd_rotate() {
                 fi
             done ;;
         db|role) pw="$(openssl rand -hex 32)" ;;
-        remove|none|signout) ;;
+        signout)
+            [ "${ROTATE_CONFIRM_SIGNOUT:-}" = "every-member" ] \
+                || { log_error "rotate signout: signs out EVERY member with no rollback. Re-run with ROTATE_CONFIRM_SIGNOUT=every-member."; exit 1; } ;;
+        remove|none) ;;
     esac
 
     ts="$(date -u +%Y%m%dT%H%M%SZ)"
@@ -1712,26 +1731,28 @@ cmd_rotate() {
 
     case "$mode" in
         generate|inbox)
-            ROTATE_STRICT=1 ROTATE_PAIRS="$pairs" rotate_rewrite_env "$ROTATE_ENV_FILE" set || { cp -p "$envbak" "$ROTATE_ENV_FILE"; log_error "rotate: rewrite failed; env restored."; exit 1; }
+            ROTATE_STRICT=1 ROTATE_PAIRS="$pairs" rotate_rewrite_env "$ROTATE_ENV_FILE" set || { rotate_restore "$envbak" "$ROTATE_ENV_FILE"; log_error "rotate: rewrite failed; env restored."; exit 1; }
             if [ -n "$dotbak" ]; then ROTATE_PAIRS="$pairs" rotate_rewrite_env "$PROJECT_DIR/.env" set >/dev/null || { log_error "rotate: .env rewrite failed. $hint"; exit 1; }; fi ;;
         remove)
-            ROTATE_KEYS="$keys" rotate_rewrite_env "$ROTATE_ENV_FILE" remove || { cp -p "$envbak" "$ROTATE_ENV_FILE"; exit 1; }
+            ROTATE_KEYS="$keys" rotate_rewrite_env "$ROTATE_ENV_FILE" remove || { rotate_restore "$envbak" "$ROTATE_ENV_FILE"; exit 1; }
             if [ -n "$dotbak" ]; then ROTATE_KEYS="$keys" rotate_rewrite_env "$PROJECT_DIR/.env" remove >/dev/null || { log_error "rotate: .env rewrite failed. $hint"; exit 1; }; fi ;;
         db)
-            ROTATE_STRICT=1 ROTATE_DBPASS="$pw" rotate_rewrite_env "$ROTATE_ENV_FILE" dbpass || { cp -p "$envbak" "$ROTATE_ENV_FILE"; log_error "rotate db: env rewrite refused; nothing changed (role untouched)."; exit 1; }
+            ROTATE_STRICT=1 ROTATE_DBPASS="$pw" rotate_rewrite_env "$ROTATE_ENV_FILE" dbpass || { rotate_restore "$envbak" "$ROTATE_ENV_FILE"; log_error "rotate db: env rewrite refused; nothing changed (role untouched)."; exit 1; }
             if ! ROTATE_DBPASS="$pw" rotate_alter_role soullab; then
-                cp -p "$envbak" "$ROTATE_ENV_FILE"; log_error "rotate db: env restored, role unchanged, nothing changed."; exit 1
+                rotate_restore "$envbak" "$ROTATE_ENV_FILE"; log_error "rotate db: env restored, role unchanged, nothing changed."; exit 1
             fi
             log_success "rotate db: role soullab password changed inside the running database"
             log_warn "rotate db: POSTGRES_PASSWORD changed in the env file. Never run a plain 'compose up' for postgres; its config hash now differs and a plain reconcile would recreate the database."
             if [ -n "$dotbak" ]; then ROTATE_DBPASS="$pw" rotate_rewrite_env "$PROJECT_DIR/.env" dbpass >/dev/null || { log_error "rotate db: .env rewrite failed AFTER the role changed. $hint"; exit 1; }; fi ;;
         signout)
             local n
-            if ! n="$(printf '%s\n' "UPDATE auth_sessions SET revoked = TRUE WHERE revoked = FALSE;" \
+            if ! n="$(printf '%s\n' "WITH r AS (UPDATE auth_sessions SET revoked = TRUE, revoked_at = NOW(), revoked_reason = 'security_key_rotation' WHERE revoked = FALSE AND (expires_at IS NULL OR expires_at > NOW()) RETURNING 1) SELECT count(*) FROM r;" \
                     | docker exec -i "$ROTATE_DB_CONTAINER" psql -U soullab -d "$ROTATE_DB_NAME" -v ON_ERROR_STOP=1 -q -X -At 2>&1)"; then
                 log_error "rotate signout: revoke failed: $(printf '%s\n' "$n" | grep -m1 -oE '^(ERROR|FATAL):.{0,80}')"; exit 1
             fi
-            log_success "rotate signout: active member sign-ins revoked (${n:-UPDATE}). Everyone signs in again once." ;;
+            case "$n" in *[!0-9]*|"") log_error "rotate signout: unexpected result; check auth_sessions by hand."; exit 1 ;; esac
+            log_success "rotate signout: $n active member sign-ins revoked (reason security_key_rotation). Everyone signs in again once."
+            svc="revoked=$n" ;;
         role)
             ROTATE_DBPASS="$pw" rotate_alter_role "$keys" || { log_error "rotate: nothing changed."; exit 1; }
             log_success "rotate: role $keys password changed. It is stored nowhere: set a known one by hand if a replica is ever attached." ;;
@@ -1752,7 +1773,7 @@ cmd_rotate() {
     fi
     assert_database_unchanged "rotate $row" "$before" || exit 1
     case "$mode" in inbox|file) for k in $keys; do shred -u "$ROTATE_INBOX/$k" 2>/dev/null || rm -f "$ROTATE_INBOX/$k"; done ;; esac
-    echo "$ts $row $mode keys=[$keys] services=[$svc] backup=${envbak:+$(basename "$envbak")}" >> "$PROJECT_DIR/.rotation-ledger"
+    echo "$ts $row $mode keys=[$keys] services=[$svc] backup=${envbak:+$(basename "$envbak")}" >> "$PROJECT_DIR/.rotation-ledger"; chmod 600 "$PROJECT_DIR/.rotation-ledger"
     log_success "rotate $row done.${envbak:+ Keep $(basename "$envbak") only until the old values are revoked.}"
     log_info "$hint"
 }
@@ -1774,43 +1795,47 @@ cmd_rotate_rollback() {
     esac
     cd "$PROJECT_DIR"
     rotate_safe_regular_file "$PROJECT_DIR/$name" 600 || { log_error "rotate-rollback: $name missing, a link, or not a private file of yours."; exit 1; }
-    newest="$(ls -1a "$PROJECT_DIR" | grep -E '^\.env\.production\.bak-rotate-[a-z-]+-[0-9]{8}T[0-9]{6}Z$' \
-        | sed -E 's/.*-([0-9]{8}T[0-9]{6}Z)$/\1 &/' | sort | tail -n1 | cut -d' ' -f2)"
+    rotate_pin_db
+    rotate_preflight "rotate-rollback $row" || exit 1
+    acquire_deploy_lock "deploy-production.sh rotate-rollback $row" "secret rotation rollback (no build)"
+    newest="$(cd "$PROJECT_DIR" && ls -1at | grep -m1 -E '^\.env\.production\.bak-rotate-[a-z-]+-[0-9]{8}T[0-9]{6}Z$')"
     if [ "$newest" != "$name" ]; then
         log_error "rotate-rollback: $name is not the newest rotation backup ($newest). Restoring it would revert later rows; roll those back first."
         exit 1
     fi
-    rotate_preflight "rotate-rollback $row" || exit 1
-    acquire_deploy_lock "deploy-production.sh rotate-rollback $row" "secret rotation rollback (no build)"
     # shellcheck disable=SC2086
     if ! svc="$(rotate_running_services $services)"; then exit 1; fi
     before="$(database_identity)"
+    local pre="$PROJECT_DIR/.env.production.pre-rollback-$(date -u +%Y%m%dT%H%M%SZ)"
+    rotate_backup "$ROTATE_ENV_FILE" "$pre" || exit 1
+    log_info "rotate-rollback: current env kept as $(basename "$pre")"
+    if [ "$mode" != file ] && [ "$mode" != none ]; then
+        rotate_restore "$PROJECT_DIR/$name" "$ROTATE_ENV_FILE" || { log_error "rotate-rollback: env restore failed; nothing changed."; exit 1; }
+        if [ -f "$PROJECT_DIR/.env.bak-rotate-$row-$ts" ]; then rotate_restore "$PROJECT_DIR/.env.bak-rotate-$row-$ts" "$PROJECT_DIR/.env" || true; fi
+    fi
     if [ "$mode" = db ]; then
         pw="$(python3 -c 'import re,sys,urllib.parse
 for l in open(sys.argv[1]):
     m=re.match(r"^DATABASE_URL=postgres(?:ql)?://soullab:([^@]*)@",l)
     if m: print(urllib.parse.unquote(m.group(1))); break' "$PROJECT_DIR/$name")"
-        [ -n "$pw" ] || { log_error "rotate-rollback: no soullab password in the backup; restore the role by hand."; exit 1; }
-        ROTATE_DBPASS="$pw" rotate_alter_role soullab || exit 1
+        if [ -z "$pw" ] || ! ROTATE_DBPASS="$pw" rotate_alter_role soullab; then
+            pw=""
+            rotate_restore "$pre" "$ROTATE_ENV_FILE" || true
+            log_error "rotate-rollback: role password not restored; env put back as it was. Nothing changed."
+            exit 1
+        fi
         pw=""
         log_success "rotate-rollback: role soullab password restored"
     fi
-    local pre="$PROJECT_DIR/.env.production.pre-rollback-$(date -u +%Y%m%dT%H%M%SZ)"
-    rotate_backup "$ROTATE_ENV_FILE" "$pre" || exit 1
-    log_info "rotate-rollback: current env kept as $(basename "$pre")"
-    if [ "$mode" != file ] && [ "$mode" != none ]; then
-        cp -p "$PROJECT_DIR/$name" "$ROTATE_ENV_FILE"
-        if [ -f "$PROJECT_DIR/.env.bak-rotate-$row-$ts" ]; then cp -p "$PROJECT_DIR/.env.bak-rotate-$row-$ts" "$PROJECT_DIR/.env"; fi
-    fi
     if [ "$mode" = file ]; then
         for k in $keys; do target="$(rotate_file_target "$k")"
-            if [ -f "$target.bak-rotate-$ts" ]; then cp -p "$target.bak-rotate-$ts" "$target"; fi; done
+            if [ -f "$target.bak-rotate-$ts" ]; then rotate_restore "$target.bak-rotate-$ts" "$target" || { log_error "rotate-rollback: restoring $k failed"; exit 1; }; fi; done
     fi
     # shellcheck disable=SC2086
     rotate_recreate "rotate-rollback $row" $svc || exit 1
     assert_database_unchanged "rotate-rollback $row" "$before" || exit 1
     mv "$PROJECT_DIR/$name" "$PROJECT_DIR/$name.rolled-back"
-    echo "$(date -u +%Y%m%dT%H%M%SZ) ROLLBACK $row from=$name services=[$svc]" >> "$PROJECT_DIR/.rotation-ledger"
+    echo "$(date -u +%Y%m%dT%H%M%SZ) ROLLBACK $row from=$name services=[$svc]" >> "$PROJECT_DIR/.rotation-ledger"; chmod 600 "$PROJECT_DIR/.rotation-ledger"
     log_success "rotate-rollback $row done."
 }
 
