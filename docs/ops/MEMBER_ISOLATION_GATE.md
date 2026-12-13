@@ -29,7 +29,6 @@ member by naming that member, their conversation or their content in a request.
 | `app/api/community/__tests__/memberIsolation.test.ts` | Community stats, posts, Commons post gate (real session resolution) |
 | `__tests__/community-api-access-matrix.test.ts` | `/api/community/*` is mapped; member-scoped routes refuse a signed-out caller |
 | `app/api/community/__tests__/bookAuth.test.ts` | Complete book text: signed-in members only, never cacheable |
-| `app/book-studio/__tests__/bookPagesAuth.test.ts` | Complete-book pages: verified session checked server-side (proxy lets iOS app requests through) |
 
 Each test executes the real handler and was checked against the previous code: it must
 fail there. A new test added to this gate carries the same proof.
