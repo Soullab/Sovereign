@@ -282,6 +282,16 @@
             close
         }
     }
+
+    # COMMUNITY-STATS-HOLD · edge hold (2026-12-13). Founder ruling 2026-12-13.
+    # Owner: #1819. Details are held privately by the security lane. Refuses every
+    # method. Same removal contract as above.
+    @community_stats_hold path /api/community/stats /api/community/stats/*
+    handle @community_stats_hold {
+        respond "Endpoint disabled" 403 {
+            close
+        }
+    }
 }
 
 # Local development - no TLS
