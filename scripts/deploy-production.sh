@@ -1731,13 +1731,13 @@ cmd_rotate() {
 
     case "$mode" in
         generate|inbox)
-            ROTATE_STRICT=1 ROTATE_PAIRS="$pairs" rotate_rewrite_env "$ROTATE_ENV_FILE" set || { rotate_restore "$envbak" "$ROTATE_ENV_FILE"; log_error "rotate: rewrite failed; env restored."; exit 1; }
+            ROTATE_STRICT=1 ROTATE_PAIRS="$pairs" rotate_rewrite_env "$ROTATE_ENV_FILE" set || { rotate_restore "$envbak" "$ROTATE_ENV_FILE" || { log_error "env restore FAILED; restore by hand from $(basename "$envbak")"; exit 1; }; log_error "rotate: rewrite failed; env restored."; exit 1; }
             if [ -n "$dotbak" ]; then ROTATE_PAIRS="$pairs" rotate_rewrite_env "$PROJECT_DIR/.env" set >/dev/null || { log_error "rotate: .env rewrite failed. $hint"; exit 1; }; fi ;;
         remove)
-            ROTATE_KEYS="$keys" rotate_rewrite_env "$ROTATE_ENV_FILE" remove || { rotate_restore "$envbak" "$ROTATE_ENV_FILE"; exit 1; }
+            ROTATE_KEYS="$keys" rotate_rewrite_env "$ROTATE_ENV_FILE" remove || { rotate_restore "$envbak" "$ROTATE_ENV_FILE" || { log_error "env restore FAILED; restore by hand from $(basename "$envbak")"; exit 1; }; exit 1; }
             if [ -n "$dotbak" ]; then ROTATE_KEYS="$keys" rotate_rewrite_env "$PROJECT_DIR/.env" remove >/dev/null || { log_error "rotate: .env rewrite failed. $hint"; exit 1; }; fi ;;
         db)
-            ROTATE_STRICT=1 ROTATE_DBPASS="$pw" rotate_rewrite_env "$ROTATE_ENV_FILE" dbpass || { rotate_restore "$envbak" "$ROTATE_ENV_FILE"; log_error "rotate db: env rewrite refused; nothing changed (role untouched)."; exit 1; }
+            ROTATE_STRICT=1 ROTATE_DBPASS="$pw" rotate_rewrite_env "$ROTATE_ENV_FILE" dbpass || { rotate_restore "$envbak" "$ROTATE_ENV_FILE" || { log_error "env restore FAILED; restore by hand from $(basename "$envbak")"; exit 1; }; log_error "rotate db: env rewrite refused; nothing changed (role untouched)."; exit 1; }
             if ! ROTATE_DBPASS="$pw" rotate_alter_role soullab; then
                 rotate_restore "$envbak" "$ROTATE_ENV_FILE"; log_error "rotate db: env restored, role unchanged, nothing changed."; exit 1
             fi
@@ -1808,6 +1808,8 @@ cmd_rotate_rollback() {
     before="$(database_identity)"
     local pre="$PROJECT_DIR/.env.production.pre-rollback-$(date -u +%Y%m%dT%H%M%SZ)"
     rotate_backup "$ROTATE_ENV_FILE" "$pre" || exit 1
+    local predot=""
+    if [ -f "$PROJECT_DIR/.env" ] && [ ! -L "$PROJECT_DIR/.env" ]; then predot="$PROJECT_DIR/.env.pre-rollback-${pre##*-}"; rotate_backup "$PROJECT_DIR/.env" "$predot" || exit 1; fi
     log_info "rotate-rollback: current env kept as $(basename "$pre")"
     if [ "$mode" != file ] && [ "$mode" != none ]; then
         rotate_restore "$PROJECT_DIR/$name" "$ROTATE_ENV_FILE" || { log_error "rotate-rollback: env restore failed; nothing changed."; exit 1; }
@@ -1820,7 +1822,8 @@ for l in open(sys.argv[1]):
     if m: print(urllib.parse.unquote(m.group(1))); break' "$PROJECT_DIR/$name")"
         if [ -z "$pw" ] || ! ROTATE_DBPASS="$pw" rotate_alter_role soullab; then
             pw=""
-            rotate_restore "$pre" "$ROTATE_ENV_FILE" || true
+            rotate_restore "$pre" "$ROTATE_ENV_FILE" || log_error "rotate-rollback: env put-back FAILED; restore by hand from $(basename "$pre")"
+            [ -n "$predot" ] && { rotate_restore "$predot" "$PROJECT_DIR/.env" || log_error "rotate-rollback: .env put-back FAILED; restore by hand from $(basename "$predot")"; }
             log_error "rotate-rollback: role password not restored; env put back as it was. Nothing changed."
             exit 1
         fi
@@ -1832,7 +1835,7 @@ for l in open(sys.argv[1]):
             if [ -f "$target.bak-rotate-$ts" ]; then rotate_restore "$target.bak-rotate-$ts" "$target" || { log_error "rotate-rollback: restoring $k failed"; exit 1; }; fi; done
     fi
     # shellcheck disable=SC2086
-    rotate_recreate "rotate-rollback $row" $svc || exit 1
+    rotate_recreate "rotate-rollback $row" $svc || { log_error "rotate-rollback $row: settings are restored but services were not recreated. Fix compose, then recreate: $svc"; exit 1; }
     assert_database_unchanged "rotate-rollback $row" "$before" || exit 1
     mv "$PROJECT_DIR/$name" "$PROJECT_DIR/$name.rolled-back"
     echo "$(date -u +%Y%m%dT%H%M%SZ) ROLLBACK $row from=$name services=[$svc]" >> "$PROJECT_DIR/.rotation-ledger"; chmod 600 "$PROJECT_DIR/.rotation-ledger"
