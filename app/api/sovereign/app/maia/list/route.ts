@@ -561,11 +561,15 @@ export async function POST(req: NextRequest) {
     // USAGE-LIMITS-01 — per-member usage limits: post-F1 and crisis assessment,
     // pre-O8/F2/cognition, so every bound is decided before any model call.
     // Placement is deliberate: the member's words are already durable (F1), and
-    // a crisis referral, if any, rides on the pause response. Bounds come from
+    // a crisis referral, if any, rides on the pause response. A clear crisis turn
+    // is never held by the daily pause. Known limit: oversized messages are
+    // stored by F1 before the length bound refuses them (cost bounded, storage not). Bounds come from
     // counts and length only — never from content. Command-only turns above
     // spend no model call and are not limited. See lib/limits/maiaTurnAllowance.ts.
     {
-      const usageMode = ((meta as any)?.mode ?? (meta as any)?.maiaMode?.mode) as string | undefined;
+      const usageMode = ((meta as any)?.mode
+        ?? (meta as any)?.maiaMode?.mode
+        ?? (meta as any)?.voiceSettings?.mode) as string | undefined;
       const usageCanonHeaders = () => makeCanonHeaders({
         requestId,
         pipeline: 'direct',
@@ -602,7 +606,8 @@ export async function POST(req: NextRequest) {
         );
 
       if (!maiaMessageWithinLimit(message, usageMode)) {
-        return usageResponse(MAIA_LIMIT_MESSAGES.length, { kind: 'length' }, 413);
+        // 200, not 413: the app renders any other non-OK status as a failure.
+        return usageResponse(MAIA_LIMIT_MESSAGES.length, { kind: 'length' }, 200);
       }
 
       if (isRecognizedUser) {
@@ -610,6 +615,7 @@ export async function POST(req: NextRequest) {
           memberId: userId!,
           surface: 'text',
           currentTurnCounted: memberTurnDurable,
+          clearCrisis: crisisAssessment.tier === 'clear',
         });
         if (!allowance.allowed) {
           console.log(`[MAIA] usage pause kind=${allowance.kind} rid=${requestId}`);

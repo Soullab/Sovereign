@@ -49,6 +49,10 @@ describe('USAGE-LIMITS-01 on the MAIA conversation route', () => {
     expect(block).toContain('maiaMessageWithinLimit(message, usageMode)');
     expect(block).toContain('...(safetyReferral ? { safetyReferral } : {})');
     expect(block).toMatch(/allowance\.retryAfterSeconds \},\s*200,/);
+    expect(block).toMatch(/MAIA_LIMIT_MESSAGES\.length, \{ kind: 'length' \}, 200\)/);
+    expect(block).not.toMatch(/,\s*4\d\d\)/);
+    expect(block).toContain("clearCrisis: crisisAssessment.tier === 'clear'");
+    expect(block).toContain('(meta as any)?.voiceSettings?.mode');
     for (const forbidden of ["role: 'assistant'", 'TurnsStore', 'getMaiaResponse(', 'getMemberTier', 'tier:']) {
       expect(block).not.toContain(forbidden);
     }

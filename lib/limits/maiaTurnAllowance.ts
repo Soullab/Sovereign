@@ -10,11 +10,13 @@
  *      voice share it: every saved member turn is counted once, whichever
  *      surface saved it, and the voice route reads the same count.
  *   2. Short-burst limit — the existing durable rate limiter, keyed by member
- *      id. It sits far above any human conversational pace; it exists so one
- *      account cannot drive the model continuously.
+ *      id, set above a human conversational pace. For saved turns the daily
+ *      allowance usually binds first; the burst limit is the bound for turns
+ *      the daily count does not see (Sanctuary turns, replayed exchange ids)
+ *      and for voice syntheses, which add nothing to the daily count.
  *   3. Length — conversational messages keep the canonical composer limit
  *      (lib/maia/textInputLimits). Transcript modes, which the composer leaves
- *      open, get a ceiling sized to a long recorded session.
+ *      open, get a ceiling of about three to four hours of speech.
  *
  * Privacy: nothing here reads, stores or logs message content. The daily count
  * is the existing `usage_daily.text_turns` integer; the burst limiter keeps a
@@ -50,12 +52,12 @@ export interface MaiaTurnAllowance {
 export const DEFAULT_MAIA_TURN_ALLOWANCE: MaiaTurnAllowance = Object.freeze({
   // Founder-ruled dignity pause (MKT-D5, 2026-11-30) — already in force on /between.
   dailyTurns: DAILY_TURN_PAUSE,
-  // One turn every 7.5 seconds, sustained for 15 minutes. A spoken exchange,
-  // MAIA's reply included, takes several times longer than that.
-  burstTurns: 120,
-  burstVoice: 120,
-  // Roughly a two-to-three-hour recorded session, and inside the model's context.
-  transcriptMaxChars: 500_000,
+  // One turn every 15 seconds, sustained for 15 minutes. A spoken exchange,
+  // MAIA's reply included, usually takes longer than that.
+  burstTurns: 60,
+  burstVoice: 60,
+  // About 150 words a minute at ~6 characters a word: three to four hours of speech.
+  transcriptMaxChars: 200_000,
   // Well above MAIA's longest replies.
   voiceTextMaxChars: 20_000,
 });
@@ -70,9 +72,9 @@ export function resolveMaiaTurnAllowance(_memberId: string): MaiaTurnAllowance {
 
 export const MAIA_LIMIT_MESSAGES = Object.freeze({
   daily: DAILY_TURN_PAUSE_MESSAGE,
-  burst: 'Taking a short pause to stay grounded. You can continue in a few minutes.',
-  length: 'This message is longer than MAIA can read in one turn. Please share it in smaller parts.',
-  voiceLength: 'This reply is longer than MAIA can voice in one go. The full text is here to read.',
+  burst: 'Taking a short pause to stay grounded. You can continue a little later.',
+  length: 'Please share this in smaller parts, so MAIA can take in each one.',
+  voiceLength: 'This reply is best read as text. The full words are here for you.',
 });
 
 export type MaiaLimitKind = 'daily' | 'burst';
@@ -116,12 +118,14 @@ export async function checkMaiaTurnAllowance(params: {
   memberId: string;
   surface: 'text' | 'voice';
   currentTurnCounted?: boolean;
+  /** A clear crisis signal on this turn: the daily pause yields; the burst limit still applies. */
+  clearCrisis?: boolean;
 }): Promise<MaiaAllowanceDecision> {
-  const { memberId, surface, currentTurnCounted = false } = params;
+  const { memberId, surface, currentTurnCounted = false, clearCrisis = false } = params;
   const allowance = resolveMaiaTurnAllowance(memberId);
 
   try {
-    if (!(await LimitsEnforcer.limitsSuspended())) {
+    if (!clearCrisis && !(await LimitsEnforcer.limitsSuspended())) {
       const used = await LimitsEnforcer.dailyTurnsUsed(memberId);
       // Text: the turn being decided must fit. Voice: it voices a reply to a turn
       // that already fit, so it pauses only once the member is past the allowance.
@@ -149,9 +153,10 @@ export async function checkMaiaTurnAllowance(params: {
     }
     return { allowed: true };
   } catch (error) {
-    // Both stores already degrade on their own (the daily count reads 0; the
-    // rate limiter applies its bounded in-process ceiling). Anything else is
-    // unexpected: keep the member's conversation going and say so in the log.
+    // Both stores already degrade on their own: the daily count reads 0, and the
+    // rate limiter applies its in-process ceiling, which is process-wide and
+    // shared with the sign-in endpoints while the durable limiter is down.
+    // Anything else is unexpected: allow this turn and say so in the log.
     console.warn('[MaiaTurnAllowance] allowance check failed; allowing this turn:', (error as Error)?.message);
     return { allowed: true };
   }

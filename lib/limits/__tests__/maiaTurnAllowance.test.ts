@@ -47,7 +47,7 @@ describe('allowance parameters', () => {
 
   it('speaks calmly, with no upgrade or payment language', () => {
     for (const text of Object.values(MAIA_LIMIT_MESSAGES)) {
-      expect(text).not.toMatch(/upgrade|plan|subscri|pay|premium|member\+|buy|limit reached|error/i);
+      expect(text).not.toMatch(/upgrade|plan|subscri|pay|premium|member\+|buy|limit reached|error|minute|hour/i);
     }
   });
 });
@@ -86,6 +86,18 @@ describe('daily allowance (shared text + voice)', () => {
     used = DAILY_TURN_PAUSE * 3;
     expect(await checkMaiaTurnAllowance({ memberId: MEMBER, surface: 'text' })).toEqual({ allowed: true });
     expect(rate).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('crisis safety', () => {
+  it('never holds a clear crisis turn at the daily pause', async () => {
+    used = DAILY_TURN_PAUSE * 2;
+    expect(await checkMaiaTurnAllowance({ memberId: MEMBER, surface: 'text', clearCrisis: true })).toEqual({ allowed: true });
+  });
+
+  it('still applies the burst limit to a clear crisis turn', async () => {
+    rate.mockResolvedValue({ allowed: false, remainingAttempts: 0, blockedUntil: new Date(), retryAfterSeconds: 900 });
+    expect(await checkMaiaTurnAllowance({ memberId: MEMBER, surface: 'text', clearCrisis: true })).toMatchObject({ allowed: false, kind: 'burst' });
   });
 });
 
