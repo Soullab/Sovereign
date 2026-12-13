@@ -194,6 +194,7 @@ import { classifyAssistantTurn } from '@/lib/ai/quality/assistantTurnType';
 // @ts-ignore
 import type { AetherConsciousnessInterface } from '@/lib/consciousness/aether/AetherConsciousnessInterface';
 import { memberRef } from '@/lib/privacy/memberRef';
+import { mintGuestKey } from '@/lib/auth/guestIdentity';
 import { adultGateBody, getAdultStanding, guestAttestedFromRequest, guestStanding } from '@/lib/auth/adultStanding';
 
 // Skip during static export (Capacitor builds)
@@ -374,6 +375,21 @@ export async function POST(req: NextRequest) {
       finalUserId: userId ? memberRef(userId) : 'null',
     });
 
+    // GUEST-ISO-01 · this route serves verified members only. The proxy already refuses
+    // unauthenticated requests to /api/sovereign (config/accessMatrix.ts), so in
+    // production no request reaches the guest branch; refusing here as well means the
+    // handler never relies on that. A guest's only key would be the caller-supplied
+    // sessionId, which reaches shared session rows, safety check-ins and turn counters.
+    // Fail closed before any of that runs.
+    if (!userId) {
+      return jsonWithCors(req, {
+        error: 'Please sign in to continue.',
+        reason: 'auth_required',
+        retryable: false,
+        action: { type: 'reauthenticate', href: '/signin' },
+      }, 401);
+    }
+
     // 🔞 ADULTS-ONLY-01 (founder rulings 2026-11-29; CT PA 26-15 § 6): the single
     // adult check before MAIA cognition. Members: the verified session's row.
     // Guests: the device's own confirmation. Fails closed.
@@ -495,7 +511,10 @@ export async function POST(req: NextRequest) {
     // there is deliberately no cross-turn carry. Never fall back to memberId:
     // that could let one session inherit another session's safety standing.
     // The log line is content-free and suppressed under Sanctuary.
-    const crisisCheckInKey = acceptedSessionId ?? '';
+    // MEMBER-ISO-03: bound to the verified member AND the session. Keyed on the
+    // caller-chosen sessionId alone, one member could consume or clear another
+    // member's pending safety check-in.
+    const crisisCheckInKey = acceptedSessionId ? `${userId}:${acceptedSessionId}` : '';
     const crisisAssessment = assessCrisisWithCheckIn(message, takeSafetyCheckIn(crisisCheckInKey));
     if (crisisAssessment.tier === 'clear' || classifyCheckInAnswer(message) === 'negative') {
       clearSafetyCheckIn(crisisCheckInKey);
@@ -673,8 +692,10 @@ export async function POST(req: NextRequest) {
     const isRecognizedForProfile = typeof userId === 'string' && userId.length > 0 && !userId.startsWith('anon:');
     const [session, cognitiveProfileResult, nameChangeResult] = await Promise.all([
       withTimeoutLabeled('ensureSession', ensureSession(sessionId), 5000, start),
-      (userId || sessionId)
-        ? withTimeoutLabeled('getCognitiveProfile', getCognitiveProfile(userId || sessionId!), 5000, start)
+      // GUEST-ISO-01: only a verified member has a cognitive profile. The caller-supplied
+      // sessionId is not an identity, so a guest gets none (see guestKey below).
+      userId
+        ? withTimeoutLabeled('getCognitiveProfile', getCognitiveProfile(userId), 5000, start)
             .catch(err => { console.warn('⚠️ [Field Safety] Could not fetch cognitive profile:', err); return null; })
         : Promise.resolve(null),
       (isRecognizedForProfile && message)
@@ -741,7 +762,16 @@ export async function POST(req: NextRequest) {
     // 🧠 MEMORY BUNDLE: Build compressed context from multi-bucket retrieval
     const traceId = randomUUID();
 
-    const effectiveUserId = isRecognizedUser ? userId : session.id;
+    // GUEST-ISO-01: a guest is keyed by a fresh, server-minted, per-request key, never by
+    // the caller-supplied sessionId. `session.id` is whatever the request body named
+    // (ensureSession upserts it), so keying a guest on it let anyone who knew or chose
+    // that id read and continue that conversation: the history read in getMaiaResponse
+    // (getSessionContinuityWindow, owner = meta.userId), relationship memory, and the
+    // durable writes below. A sessionId equal to a member's id even reached that member's
+    // relationship memory. The `guest:` prefix cannot collide with a member id, and a
+    // per-request key cannot be joined, so guests carry no server-side continuity at all.
+    const guestKey = mintGuestKey();
+    const effectiveUserId = isRecognizedUser ? userId : guestKey;
     const allowCrossSessionMemory = isRecognizedUser && !isSanctuary;
 
     // 🔍 MEMORY DEBUG: Log identity state for debugging memory issues
@@ -1599,7 +1629,7 @@ ${studioCtx?.clientId ? `Client context ID: ${studioCtx.clientId}` : 'No specifi
     // ═══════════════════════════════════════════════════════════════════════════
     if (process.env.MAIA_CANONICAL_SHADOW !== '0') {
       try {
-        const shadowIdentity = await resolveCanonicalIdentity(req, { guestKey: userId ? undefined : session.id });
+        const shadowIdentity = await resolveCanonicalIdentity(req, { guestKey: userId ? undefined : guestKey });
         const legacyAddenda = {
           memoryInfluenceAddendum,
           forwardReadinessAddendum,
@@ -1997,7 +2027,8 @@ ${studioCtx?.clientId ? `Client context ID: ${studioCtx.clientId}` : 'No specifi
 
     // 💫 ANAMNESIS WRITE (fire-and-forget): Capture relationship essence after each turn.
     // This ensures relationship_essences is updated even when using the sovereign route.
-    if (effectiveUserId && !isSanctuary && orchestratorResult.text) {
+    // GUEST-ISO-01: durable relationship essence is for verified members only.
+    if (isRecognizedUser && effectiveUserId && !isSanctuary && orchestratorResult.text) {
       (async () => {
         try {
           const existingEssence = await loadRelationshipEssence(effectiveUserId);
@@ -2037,7 +2068,8 @@ ${studioCtx?.clientId ? `Client context ID: ${studioCtx.clientId}` : 'No specifi
     // 🧠 MEMORY WRITEBACK (fire-and-forget): Learn durable facts from this conversation turn.
     // Sovereign route is always longterm-capable — mode forced to 'longterm' for writeback only.
     // This does NOT change the route-level memoryMode semantics; it only enables the write pipeline.
-    if (effectiveUserId && !isSanctuary && sovereignText) {
+    // GUEST-ISO-01: durable memory writeback is for verified members only.
+    if (isRecognizedUser && effectiveUserId && !isSanctuary && sovereignText) {
       (async () => {
         try {
           const result = await MemoryWritebackService.writeBack({
@@ -2218,7 +2250,7 @@ ${studioCtx?.clientId ? `Client context ID: ${studioCtx.clientId}` : 'No specifi
         primaryResponse: sovereignText,
         processingProfile: orchestratorResult.processingProfile,
         originRoute: '/api/sovereign/app/maia/list',
-        memberId: effectiveUserId ?? null,
+        memberId: isRecognizedUser ? effectiveUserId : null,
       });
     }
     return response;
