@@ -27,9 +27,12 @@ jest.mock('@/lib/http/apiBase', () => ({
 import P4R1HomeView from '@/app/dev/writers-studio-pc3-live/P4R1HomeView';
 import {
   attachOpeningConversation,
+  holdOpeningConversation,
   openingConversationFor,
   releaseOpeningConversation,
-} from '@/app/dev/writers-studio-pc3-live/openingConversationMemory';
+} from '@/lib/writersStudio/openingConversationMemory';
+
+import { clearLivingBookmarks } from '@/lib/writersStudio/livingBookmark';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -106,11 +109,11 @@ it('many turns, one question at a time, no limit, no automatic Write; ready → 
   await click('New Work');
   await type('#wsio-answer', 'A lighthouse keeper who stops lighting the lamp.');
   await click('Tell MAIA');
-  expect(host.querySelector('[data-maia-reflection]')?.textContent).toContain('Stand-in MAIA 1');
+  // Her first reply opens the conversation itself: no check buttons, no "where to begin" after one question.
+  expect(host.querySelector('[data-inspiration-opening]')?.getAttribute('data-step')).toBe('talk');
+  expect(host.textContent).toContain('Stand-in MAIA 1');
+  expect(host.textContent).not.toContain('Where would you like to begin?');
   nothingOpenedWrite();
-  await click('Yes');
-  await click('Not yet');
-  await click('Keep talking');
   // Twelve more turns: past the route's 20-turn history cap, which used to refuse the 11th.
   for (let i = 0; i < 12; i += 1) {
     await type('#wsio-talk', `Fictional thought ${i}`);
@@ -126,8 +129,10 @@ it('many turns, one question at a time, no limit, no automatic Write; ready → 
 
   await click('I’m ready to begin');
   nothingOpenedWrite();
+  await click('Hold it in my words');
+  nothingOpenedWrite();
   await click('Write the first page');
-  expect(cb.onDoorBegin).toHaveBeenCalledWith('write', null);
+  expect(cb.onDoorBegin).toHaveBeenCalledWith('write', 'A lighthouse keeper who stops lighting the lamp.');
   // The controller ties the held conversation to the new writing place once it exists.
   attachOpeningConversation('fictional-manuscript-new');
   const held = openingConversationFor('fictional-manuscript-new');
@@ -163,4 +168,27 @@ it('Back to Home leaves with nothing created', async () => {
   expect(host.querySelector('[data-inspiration-opening]')).toBeNull();
   expect(button('New Work')).toBeTruthy();
   nothingOpenedWrite();
+});
+
+it('Sanctuary: nothing is held, not even in this tab, and no spark reaches the Work', async () => {
+  localStorage.setItem('maia_settings', JSON.stringify({ sanctuary: true }));
+  await render();
+  await click('New Work');
+  await type('#wsio-answer', 'A fictional secret.');
+  await click('Tell MAIA');
+  expect(host.textContent).toContain('This conversation isn’t kept.');
+  await click('I’m ready to begin');
+  await click('Continue');
+  await click('Write the first page');
+  expect(cb.onDoorBegin).toHaveBeenCalledWith('write', null);
+  attachOpeningConversation('fictional-manuscript-new');
+  expect(openingConversationFor('fictional-manuscript-new')).toBeNull();
+});
+
+it('signing out lets the held conversation go', () => {
+  holdOpeningConversation([{ speaker: 'author', body: 'Fictional words.' }]);
+  attachOpeningConversation('fictional-manuscript-new');
+  expect(openingConversationFor('fictional-manuscript-new')).not.toBeNull();
+  clearLivingBookmarks();
+  expect(openingConversationFor('fictional-manuscript-new')).toBeNull();
 });

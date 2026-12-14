@@ -28,7 +28,7 @@ import { reReadAll, runDeleteWork, runRemoveWork } from '@/lib/writersStudio/del
 import { readCurrentSanctuaryPosture } from '@/lib/sanctuary/currentClientPosture';
 import { CARRY_COPY, shouldShowInspirationDoor } from '@/lib/writersStudio/inspirationOpening';
 import { pathBeginPatch, pathFromParam } from '@/lib/writersStudio/studioPaths';
-import { attachOpeningConversation, openingConversationFor } from './openingConversationMemory';
+import { attachOpeningConversation, openingConversationFor } from '@/lib/writersStudio/openingConversationMemory';
 import { carryImportIntoWork } from '@/lib/writersStudio/importCarry';
 import StudioInspirationOpening from './StudioInspirationOpening';
 import StudioSignedOut from './StudioSignedOut';
@@ -510,7 +510,8 @@ export default function P4R1HomeController() {
     return read.resolved && !read.sanctuary;
   };
   const openingId = params?.get('opening') ?? null;
-  const openingTurns = openingConversationFor(openingId);
+  // Only for writing this signed-in member actually has: a later account in the same tab never meets it.
+  const openingTurns = manuscripts.some((m) => m.id === openingId) ? openingConversationFor(openingId) : null;
   const inspirationDoor = worksPhase === 'ready'
     && (manuscriptPhase === 'ready' || manuscriptPhase === 'none')
     && shouldShowInspirationDoor({ works: works.length, manuscripts: manuscripts.length });

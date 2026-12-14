@@ -27,8 +27,9 @@ import { DeletionNotice, DeletionSharedMaterial, DeletionUnconfirmed, deleteConf
 import P4R1ProducePanel from './P4R1ProducePanel';
 import type { Appearance } from '@/app/writers-studio/full-redesign/types';
 import StudioInspirationOpening from './StudioInspirationOpening';
-import type { OpeningTurn } from './openingConversationMemory';
+import type { OpeningTurn } from '@/lib/writersStudio/openingConversationMemory';
 import { currentStage, studioPathById, type StudioPath } from '@/lib/writersStudio/studioPaths';
+import type { OpeningTurn } from './openingConversationMemory';
 import { INSPIRATION_COPY, LOOK_AROUND_COPY, MAX_SPARK_CHARS, returnGreeting, writtenFact } from '@/lib/writersStudio/inspirationOpening';
 
 function fixedDate(iso: string | null | undefined): string {

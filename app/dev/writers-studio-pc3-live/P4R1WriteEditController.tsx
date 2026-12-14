@@ -19,7 +19,7 @@ import { useLivingWorks } from '@/app/writers-studio/useLivingWorks';
 import { placeWordsOnSection, type KeepWordsResult } from '@/lib/writersStudio/keepWords';
 import { currentWork } from '@/app/writers-studio/workContext';
 import { resolveSituatedWorkContext, studioHomeReturnSearch } from '@/app/writers-studio/situatedWork';
-import { openingConversationFor } from './openingConversationMemory';
+import { openingConversationFor } from '@/lib/writersStudio/openingConversationMemory';
 import { useHouseStudioH1WorkClaim } from '@/app/writers-studio/useHouseStudioH1WorkClaim';
 import { h1AdmissionNeeded, resolveH1Arrival } from '@/app/writers-studio/h1Arrival';
 import {

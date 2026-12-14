@@ -32,7 +32,7 @@ import {
   holdOpeningConversation,
   updateOpeningConversation,
   type OpeningTurn,
-} from './openingConversationMemory';
+} from '@/lib/writersStudio/openingConversationMemory';
 // Styles: inspiration-opening.css, imported by the Studio pages beside the other Studio stylesheets.
 
 export type DoorDestination = 'write' | 'import' | 'look';
@@ -187,7 +187,16 @@ export default function StudioInspirationOpening(props: {
     setHistory([...prior, { speaker: 'author', body: words }, { speaker: 'maia', body: reply }]);
     setUnderstood(null);
     setRevising(false);
-    setStep('reflect');
+    // New Work: MAIA's first reply opens the conversation itself. The writer answers her in words, for as long as they want.
+    setStep(props.holdForReturn ? 'talk' : 'reflect');
+  };
+
+  /* The writer says they are ready. Holding the spark stays its own act, asked once, and only now in New Work. */
+  const ready = () => {
+    if (props.holdForReturn && !unsure && hold === null) {
+      setHoldReached(true);
+      setStep('hold');
+    } else setStep('begin');
   };
 
   const heard = (value: HeardAnswer) => {
@@ -214,7 +223,8 @@ export default function StudioInspirationOpening(props: {
   });
 
   const begin = (destination: DoorDestination) => {
-    if (props.holdForReturn && destination === 'write') holdOpeningConversation(history);
+    // Sanctuary (or an unreadable setting) holds nothing, not even in this tab.
+    if (props.holdForReturn && destination === 'write') holdOpeningConversation(posture === 'ordinary' ? history : []);
     props.onBegin?.(destination, planNow().purpose);
   };
 
@@ -438,10 +448,12 @@ export default function StudioInspirationOpening(props: {
           {resume ? (
             <button type="button" className="fr-home-quiet" onClick={props.onReturnToWriting}>Back to writing</button>
           ) : (
-            <button type="button" className="fr-home-quiet" onClick={() => setStep('begin')}>I’m ready to begin</button>
+            <button type="button" className="fr-home-quiet" onClick={ready}>I’m ready to begin</button>
           )}
         </div>
-        <p className="wsio-note">This conversation isn’t kept.</p>
+        <p className="wsio-note">{(props.holdForReturn || resume) && posture === 'ordinary'
+          ? 'You can come back to this conversation while you write, until you close or reload this page. It isn’t saved.'
+          : 'This conversation isn’t kept.'}</p>
       </>
     );
   }
