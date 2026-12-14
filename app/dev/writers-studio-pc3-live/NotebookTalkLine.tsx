@@ -7,6 +7,7 @@
  */
 
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useSpokenWords } from './useSpokenWords';
 
 export type TalkAbout = 'page' | 'selected' | 'passage';
 
@@ -21,7 +22,7 @@ export function wordsAfterReturn(current: string, returned: string): string {
   return current.trim() ? current : returned;
 }
 
-export default function NotebookTalkLine({ about, docked, busy, status, returned, onSend, onWholeWork, style }: {
+export default function NotebookTalkLine({ about, docked, busy, status, returned, focusRequest, onSend, style }: {
   about: TalkAbout;
   docked: 'page' | 'side';
   busy: boolean;
@@ -29,8 +30,8 @@ export default function NotebookTalkLine({ about, docked, busy, status, returned
   returned?: { n: number; words: string } | null;
   /** False when the words could not be taken; they then stay in the line. */
   onSend: (words: string) => boolean;
-  /** Leave the passage and talk about the whole Work instead. */
-  onWholeWork?: () => void;
+  /** A new number brings the caret to the line (the writer tapped "Ask MAIA"). */
+  focusRequest?: number;
   style?: CSSProperties;
 }) {
   const [words, setWords] = useState('');
@@ -42,6 +43,12 @@ export default function NotebookTalkLine({ about, docked, busy, status, returned
     taken.current = returned.n;
     setWords((current) => wordsAfterReturn(current, returned.words));
   }, [returned]);
+
+  const voice = useSpokenWords((spoken) => {
+    setWords((current) => current.trim() ? `${current.trimEnd()} ${spoken}` : spoken);
+    field.current?.focus({ preventScroll: true });
+  });
+  useEffect(() => { if (focusRequest) field.current?.focus({ preventScroll: true }); }, [focusRequest]);
 
   useLayoutEffect(() => {
     const el = field.current;
@@ -66,20 +73,14 @@ export default function NotebookTalkLine({ about, docked, busy, status, returned
   return (
     <form className="nb-talk" data-notebook-talk data-p4r1-selection-affordance data-docked={docked} data-about={about} style={style}
       onSubmit={(event) => { event.preventDefault(); send(); }}>
-      {status ? <div className="nb-talk-status" role="status">{status}</div> : null}
-      {about === 'passage' && onWholeWork ? (
-        <div className="nb-talk-about">
-          <span>About the words marked on your page</span>
-          <button type="button" onClick={onWholeWork}>Talk about the whole Work</button>
-        </div>
-      ) : null}
+      {status || voice.problem ? <div className="nb-talk-status" role="status">{status || <span>{voice.problem}</span>}</div> : null}
       <div className="nb-talk-field">
         <textarea
           ref={field}
           rows={1}
           value={words}
           aria-label={TALK_PLACEHOLDER[about].replace('…', '')}
-          placeholder={TALK_PLACEHOLDER[about]}
+          placeholder={voice.state === 'listening' ? 'Listening…' : voice.state === 'writing' ? 'Writing down what you said…' : TALK_PLACEHOLDER[about]}
           onChange={(event) => setWords(event.target.value)}
           onKeyDown={(event) => {
             if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return;
@@ -92,6 +93,16 @@ export default function NotebookTalkLine({ about, docked, busy, status, returned
             <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M9 14.5v-11M4.5 8L9 3.5 13.5 8" />
             </svg>
+          </button>
+        ) : null}
+        {!words.trim() || voice.state !== 'idle' ? (
+          <button type="button" className="nb-talk-mic" data-state={voice.state} disabled={voice.state === 'writing'}
+            aria-label={voice.state === 'listening' ? 'Stop and write down what I said' : 'Speak to MAIA'} onClick={voice.toggle}>
+            {voice.state === 'listening' ? <i aria-hidden="true" /> : (
+              <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true">
+                <rect x="6.5" y="2" width="5" height="8.5" rx="2.5" /><path d="M3.8 8.5a5.2 5.2 0 0 0 10.4 0M9 13.7V16" />
+              </svg>
+            )}
           </button>
         ) : null}
       </div>

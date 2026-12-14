@@ -112,3 +112,18 @@
 /* Their doors are in the quiet menu; the panels they open are unchanged. */
 body:has(.fr-shell[data-notebook]) button[aria-label='Report a bug'],
 body:has(.fr-shell[data-notebook]) .p4r1-beta-trigger { display: none !important; }
+
+/* Highlight, tap, talk */
+.fr-root .nb-ask { position: fixed; z-index: 26; min-height: 40px; padding: 0 18px; border: 1px solid var(--fr-action-line, var(--fr-line)); border-radius: 20px; background: var(--fr-panel); color: var(--fr-action); box-shadow: 0 8px 26px rgb(0 0 0 / .16); font: 500 14.5px/1 var(--fr-sans-stack); cursor: pointer; }
+.fr-root .nb-ask:hover { background: var(--fr-panel-soft); }
+.fr-root .nb-talk-field .nb-talk-mic { background: transparent; color: var(--fr-ink2); }
+.fr-root .nb-talk-field .nb-talk-mic:hover { background: var(--fr-panel-soft); color: var(--fr-title); }
+.nb-talk-mic i { width: 14px; height: 14px; border-radius: 3px; background: #c0675b; }
+.nb-selected { margin: 4px 0 22px; padding: 0 0 0 16px; border-left: 2px solid #d9a441; }
+.nb-selected figcaption { display: flex; align-items: center; justify-content: space-between; font: 400 13px/1.4 var(--fr-sans-stack); color: var(--fr-muted); }
+.fr-root .nb-selected figcaption button { width: 32px; height: 32px; border: 0; background: transparent; color: var(--fr-muted); font-size: 18px; cursor: pointer; }
+.nb-selected blockquote { margin: 0; max-height: 7.8em; overflow-y: auto; font: italic 400 15.5px/1.56 var(--fr-serif-stack); color: var(--fr-ink2); white-space: pre-wrap; }
+.nb-invite { margin: 0 0 20px; font: 400 16.5px/1.6 var(--fr-serif-stack); color: var(--fr-ink); }
+.fr-root .nb-companion .p4r1-work-conversation + .nb-selected { margin-top: 34px; }
+.fr-root .fr-shell[data-notebook] .fr-write-editor p { font-family: var(--fr-serif-stack) !important; font-size: inherit !important; }
+@media (max-width: 720px) { .fr-root .fr-shell[data-notebook] .fr-write-editor { font-size: 19px; } }

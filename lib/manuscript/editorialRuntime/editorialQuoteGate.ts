@@ -7,7 +7,7 @@
  * of her claim about it. ⛔ The whole turn is refused, never repaired (this lane's convention): nothing of hers is
  * kept and nothing is written.
  */
-import { checkQuoteFidelity } from '@/lib/manuscript/ask/quoteFidelity';
+import { checkQuoteFidelity, CORRECTION_NOTE } from '@/lib/manuscript/ask/quoteFidelity';
 import type { StructuredRequest } from '@/lib/ai/structured/types';
 
 export interface QuotableOutcome {
@@ -18,8 +18,8 @@ export interface QuotableOutcome {
 }
 
 export const QUOTE_NOT_IN_TEXT_DETAIL =
-  'MAIA quoted wording that is not in the text she was given, so nothing was shown or changed. '
-  + 'Your own words are untouched. Try asking again, or point her to the exact passage.';
+  'MAIA’s answer didn’t match your page closely enough, so it isn’t shown. Your words are just as you left them. '
+  + 'Ask her again, or put it another way.';
 
 /** The same refusal, read on a Work set to "MAIA asks, never rewrites" (live walk 2026-11-15): there, the quote that
  *  was stopped is almost always wording MAIA should not have offered, so the writer is told why, kindly, and what
@@ -27,6 +27,14 @@ export const QUOTE_NOT_IN_TEXT_DETAIL =
 export const QUOTE_HELD_FOR_QUESTIONS_ONLY_DETAIL =
   'MAIA held back wording: this Work keeps every sentence yours, so she won’t write one, not even as an example. '
   + 'Ask her what to notice in the moment, or what a reader might want to know, and the next sentence can come from you.';
+
+/** What she is told before her one second attempt (P0 2026-12-14). The usual miss is a contrast, "you don't write '…'": wording she made up
+ *  to show what the writer did NOT do, which quotation marks turn into a claim about the page. */
+export function quoteCorrection(ungrounded: readonly string[]): string {
+  return CORRECTION_NOTE.replace('QUOTES', () => ungrounded.map((q) => `"${q}"`).join(' ; '))
+    + ' If you want to contrast the line with a phrasing the writer did not use, describe that phrasing without quotation marks. '
+    + 'Do not mention this correction or an earlier draft.';
+}
 
 /** Flatten structured message content to the TEXT it carries, so escaped newlines and quotes cannot make a faithful quote unmatchable. */
 const contentOf = (c: unknown): string => {

@@ -71,6 +71,7 @@ import ObservationManuscriptLayer from './ObservationManuscriptLayer';
 import RevisionManuscriptLayer, { type RevisionEdit } from './RevisionManuscriptLayer';
 import EditorialDancePanel, { type PassageAct } from './EditorialDancePanel';
 import NotebookTalkLine from './NotebookTalkLine';
+import { placeNow, plainRequest, tellable, wordsAt, wordsFromEditor, type PickedWords } from './notebookSelection';
 import IsolatedEditorialRoom from './IsolatedEditorialRoom';
 import P4R1FocusMaterials from './P4R1FocusMaterials';
 import P4R1BlankWritingArrival from './P4R1BlankWritingArrival';
@@ -262,7 +263,14 @@ function markWords(range: Range | null): void {
 }
 
 
-function selectionInPc3Editor(): { sectionId: string; text: string; rect: DOMRect } | null {
+type PageSelection = {
+  sectionId: string;
+  rect: DOMRect;
+  range: Range | null;
+  locate: (body: string) => { start: number; end: number; text: string } | null;
+};
+
+function selectionInPc3Editor(): PageSelection | null {
   if (typeof window === 'undefined') return null;
 
   /* Whole-chapter Edit uses virtualized textareas rather than the legacy
@@ -273,25 +281,39 @@ function selectionInPc3Editor(): { sectionId: string; text: string; rect: DOMRec
   if (active instanceof HTMLTextAreaElement) {
     const shell = active.closest<HTMLElement>('[data-whole-manuscript-section]');
     const sectionId = shell?.dataset.wholeManuscriptSection;
-    const start = active.selectionStart;
-    const end = active.selectionEnd;
-    const text = start !== end ? active.value.slice(Math.min(start, end), Math.max(start, end)) : '';
-    if (sectionId && text.trim()) {
-      return { sectionId, text, rect: active.getBoundingClientRect() };
+    const { selectionStart: start, selectionEnd: end, value } = active;
+    if (sectionId && value.slice(start, end).trim()) {
+      return {
+        sectionId, rect: active.getBoundingClientRect(), range: null,
+        locate: (body) => {
+          if (body === value) return wordsAt(body, start, end);
+          const text = value.slice(start, end).trim();
+          const only = locateUniquePassage(body, text);
+          return only ? { start: only.start, end: only.end, text } : null;
+        },
+      };
     }
   }
 
   const selection = window.getSelection();
   if (!selection || selection.rangeCount === 0 || selection.isCollapsed) return null;
-  const range = selection.getRangeAt(0);
+  const range = selection.getRangeAt(0).cloneRange();
   const start = range.startContainer instanceof Element ? range.startContainer : range.startContainer.parentElement;
   const end = range.endContainer instanceof Element ? range.endContainer : range.endContainer.parentElement;
   const editor = start?.closest<HTMLElement>('[data-write-editor]');
   if (!editor || !end || !editor.contains(end)) return null;
   const sectionId = editor.dataset.sectionId;
-  const text = range.toString();
-  if (!sectionId || !text.trim()) return null;
-  return { sectionId, text, rect: range.getBoundingClientRect() };
+  if (!sectionId || !range.toString().trim()) return null;
+  return { sectionId, range, rect: range.getBoundingClientRect(), locate: (body) => wordsFromEditor(editor, range, body) };
+}
+
+/* "Ask MAIA" stands just below the marked words (a phone's own menu stands above them), always inside the window. */
+function askPlace(rect: DOMRect): { left: number; top: number } | null {
+  if (rect.bottom < 40 || rect.top > window.innerHeight - 40) return null;
+  return {
+    left: Math.round(Math.max(12, Math.min(rect.left + rect.width / 2 - 54, window.innerWidth - 120))),
+    top: Math.round(Math.max(60, Math.min(rect.bottom + 10, window.innerHeight - 140))),
+  };
 }
 
 function cleanProseBlockText(block: WriteBlock): string {
@@ -375,8 +397,10 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
      MAIA offers ("guide": her letter, what she has read, the stage card, the relationship). */
   const [companion, setCompanion] = useState<'passage' | 'work' | 'guide' | null>(null);
   const [outlineOpen, setOutlineOpen] = useState(false);
-  const [picked, setPicked] = useState<{ sectionId: string; text: string } | null>(null);
-  const [talkQueue, setTalkQueue] = useState<{ words: string; on: { sectionId: string; text: string } | 'passage' | 'work' } | null>(null);
+  const [picked, setPicked] = useState<PickedWords | null>(null);
+  const [askAt, setAskAt] = useState<{ left: number; top: number } | null>(null);
+  const [lineFocus, setLineFocus] = useState(0);
+  const [talkQueue, setTalkQueue] = useState<{ words: string; on: PickedWords | 'passage' | 'work' } | null>(null);
   const [talkAsked, setTalkAsked] = useState<{ n: number; words: string; intent?: 'find-a-beginning' } | null>(null);
   const [talkReturned, setTalkReturned] = useState<{ n: number; words: string } | null>(null);
   const [workTalkBusy, setWorkTalkBusy] = useState(false);
@@ -871,25 +895,34 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
       const picked = selectionInPc3Editor();
       if (!picked) {
         setPicked(null);
+        setAskAt(null);
         if (!talkingAboutPassage.current) markWords(null);
         return;
       }
       const section = props.context.sections.find((candidate) => candidate.draftSectionId === picked.sectionId);
       const live = section ? props.writing.bodyOf(section.draftSectionId) : '';
-      const located = locateUniquePassage(live, picked.text);
+      const found = section ? picked.locate(live) : null;
+      const located = found ? tellable(live, found) : null;
       if (!section || !located) {
         setPicked(null);
+        setAskAt(null);
         return;
       }
-      setPicked((was) => was?.sectionId === picked.sectionId && was.text === picked.text ? was : { sectionId: picked.sectionId, text: picked.text });
-      markWords(window.getSelection()?.rangeCount ? window.getSelection()!.getRangeAt(0).cloneRange() : null);
+      setPicked((was) => was?.sectionId === picked.sectionId && was.start === located.start && was.end === located.end && was.text === located.text
+        ? was : { sectionId: picked.sectionId, ...located });
+      setAskAt(askPlace(picked.rect));
+      if (!talkingAboutPassage.current) markWords(picked.range);
       /* While a conversation about other words is open, selecting (to edit, copy or read) leaves it alone. It moves to these
          words only when the writer asks about them. */
-      if (!talkingAboutPassage.current) props.onHoldPassage(section, located.start, located.end, picked.text);
+      if (!talkingAboutPassage.current) props.onHoldPassage(section, located.start, located.end, located.text);
     };
 
     document.addEventListener('selectionchange', inspect);
-    return () => document.removeEventListener('selectionchange', inspect);
+    document.addEventListener('scroll', inspect, true);
+    return () => {
+      document.removeEventListener('selectionchange', inspect);
+      document.removeEventListener('scroll', inspect, true);
+    };
   }, [props.context.sections, props.writing, props.onHoldPassage]);
 
   if (!projection) {
@@ -1175,7 +1208,7 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
     }
     if (on !== 'passage') {
       const section = props.context.sections.find((candidate) => candidate.draftSectionId === on.sectionId);
-      const located = section ? locateUniquePassage(props.writing.bodyOf(on.sectionId), on.text) : null;
+      const located = section ? placeNow(props.writing.bodyOf(on.sectionId), on) : null;
       if (!section || !located) {
         returnTalk(words);
         setPassageNotice('Those words have changed on your page. Select them again and I’m with you.');
@@ -1184,15 +1217,35 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
       props.onHoldPassage(section, located.start, located.end, on.text);
     }
     lastPassageWords.current = words;
+    /* The three old buttons still work, said in the writer's own words: "show me an edit" may be answered with one straight away,
+       "teach me" is answered as teaching. A Work set to "MAIA asks, never rewrites" still refuses wording (here and on the server). */
+    const asked = plainRequest(words);
     setPicked(null);
+    setAskAt(null);
     setCompanion('passage');
     setRequestedPassageAct({
       key: Date.now(),
       label: words.length > 40 ? `${words.slice(0, 40)}…` : words,
       prompt: words,
-      options: pausedSendOptions(spoken, workRevisionsPaused),
+      ...(asked === 'teaching' ? { depth: 'learning' as const } : {}),
+      options: pausedSendOptions(asked === 'teaching' ? { proposalPolicy: 'reply_only', teachingAnchor: 'passage' }
+        : asked === 'wording' ? { ...spoken, proposalPolicy: 'allow', proposalRequested: true } : spoken, workRevisionsPaused),
     });
     props.onOpenWorkspace();
+  };
+  /* HIGHLIGHT, TAP, TALK (founder 2026-12-14). Tapping brings the words into the conversation and sends nothing. */
+  const askMaiaAboutPicked = () => {
+    if (!picked || !requireWork()) return;
+    const section = props.context.sections.find((candidate) => candidate.draftSectionId === picked.sectionId);
+    const located = section ? placeNow(props.writing.bodyOf(picked.sectionId), picked) : null;
+    if (!section || !located) return;
+    markWords(selectionInPc3Editor()?.range ?? null);
+    props.onHoldPassage(section, located.start, located.end, picked.text);
+    setPicked(null);
+    setAskAt(null);
+    setCompanion('passage');
+    props.onOpenWorkspace();
+    setLineFocus((n) => n + 1);
   };
   const talkStatus = passageNotice ? (
     <>
@@ -2266,8 +2319,13 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
   const notebookOn = !craftVisible && !craftScopeChanged;
   const closeCompanion = () => {
     if (companionShown === 'passage') { props.onCloseWorkspace(); markWords(null); }
-    if (companionShown === 'work') { setWorkConversationOpen(false); setWorkConversationStarter(''); }
+    if (companionShown !== 'guide') { setWorkConversationOpen(false); setWorkConversationStarter(''); }
     setCompanion(null);
+  };
+  const setPassageAside = () => {
+    props.onCloseWorkspace();
+    markWords(null);
+    setCompanion(workConversationOpen ? 'work' : null);
   };
   const notebookMaia = (
     <div className="nb-companion" data-companion={companionShown ?? 'none'}>
@@ -2278,8 +2336,21 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
         </button>
       </header>
       <div className="nb-companion-body">
-        {companionShown === 'passage' ? (isolatedEditorial ? null : passagePanel) : null}
-        {companionShown === 'work' ? workConversation : null}
+        {/* One conversation to the writer: what was said about the Work stays above, and the passage joins it below. */}
+        {companionShown === 'passage' || companionShown === 'work' ? workConversation : null}
+        {companionShown === 'passage' && !isolatedEditorial ? (
+          <>
+            <figure className="nb-selected" data-selected-passage>
+              <figcaption>Selected passage
+                <button type="button" aria-label="Set this passage aside" onClick={setPassageAside}>×</button>
+              </figcaption>
+              <blockquote>{passageShown}</blockquote>
+            </figure>
+            {!props.editorialThread?.turns.length && !props.pendingEditorialText && !requestedPassageAct && !props.editorialBusy
+              ? <p className="nb-invite" data-passage-invite>What would you like to explore?</p> : null}
+            {passagePanel}
+          </>
+        ) : null}
         {companionShown === 'guide' ? guideMaia : null}
       </div>
     </div>
@@ -2345,6 +2416,12 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
           } : undefined}
         />
 
+      {mounted && notebookOn && !isolatedEditorial && picked && askAt ? (
+        <button type="button" className="nb-ask" data-ask-maia style={{ ...appearanceVars(props.appearance), ...askAt } as CSSProperties}
+          onPointerDown={(event) => event.preventDefault()} onMouseDown={(event) => event.preventDefault()} onClick={askMaiaAboutPicked}>
+          Ask MAIA
+        </button>
+      ) : null}
       {mounted && notebookOn && !isolatedEditorial && !blankArrivalVisible ? (
         <NotebookTalkLine
           about={picked ? 'selected' : companionShown === 'passage' ? 'passage' : 'page'}
@@ -2353,7 +2430,7 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
           status={talkStatus}
           returned={talkReturned}
           onSend={speakToMaia}
-          onWholeWork={() => openWorkConversation('')}
+          focusRequest={lineFocus}
           style={appearanceVars(props.appearance) as CSSProperties}
         />
       ) : null}
