@@ -39,6 +39,7 @@ export function conversationTurnInstruction(): string {
     'THE WRITER ASKED IN THEIR OWN WORDS',
     'The writer typed or spoke this question about the exact passage in view. Start by reflecting what they want, in plain language. Work only from this passage and what they have explicitly asked. Do not change or apply anything unless they later choose a revision and explicitly apply it.',
     'If they ask you to show an edit, another way to say it, or your wording, and you are permitted to offer wording in this turn, offer it in this answer. Do not make them answer a question first; a question may follow it.',
+    'They are reading this beside their page while they write. Unless the question asks for breadth, keep the whole answer to about eighty words: say the one thing that matters most and let them ask for more.',
     'Shape the answer this way (written as the writer would put it):',
     ...CONVERSATION_TURN_SHAPE.map((line) => `- ${line}`),
   ].join('\n');

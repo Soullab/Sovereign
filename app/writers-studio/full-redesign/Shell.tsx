@@ -70,6 +70,10 @@ export type ShellProps = {
     companionOpen: boolean;
     /** Work-level choices the room itself owns, shown at the top of the quiet menu. */
     menu?: ReactNode;
+    /** Less often needed choices, behind "More". */
+    more?: ReactNode;
+    /** The page already carries the Work's name as its heading, so the bar does not say it again. */
+    workNameOnPage?: boolean;
   };
 };
 
@@ -286,7 +290,7 @@ export function Shell(props: ShellProps) {
         </header>
       ) : notebook ? (
         <header className="fr-bar nb-bar" data-region="topbar" data-notebook-bar="">
-          <span className="nb-work">{props.workTitle ?? ''}</span>
+          <span className="nb-work">{notebook.workNameOnPage ? '' : props.workTitle ?? ''}</span>
           <details className="fr-view-menu nb-menu" ref={viewMenuRef} data-studio-view-menu>
             <summary aria-label="Outline, tools and settings"><span aria-hidden="true">•••</span></summary>
             <div className="fr-view-menu-body nb-menu-body" onClick={(event) => {
@@ -299,11 +303,16 @@ export function Shell(props: ShellProps) {
                 </button>
               ) : null}
               {notebook.menu}
+              <button type="button" className="nb-item" data-mode="home" data-menu-closes
+                disabled={!props.onSelectMode} onClick={() => selectMode('home')}>All my Works</button>
+              <details className="nb-more">
+              <summary className="nb-item">More</summary>
+              {notebook.more}
               <div className="nb-group" role="group" aria-label="Rooms">
-                {PRIMARY_MODES.filter((m) => m.id !== mode).map((m) => (
+                {PRIMARY_MODES.filter((m) => m.id !== mode && m.id !== 'home').map((m) => (
                   <button key={m.id} type="button" className="nb-item" data-mode={m.id} data-menu-closes
                     disabled={!props.onSelectMode} onClick={() => selectMode(m.id)}>
-                    {m.id === 'home' ? 'All my Works' : m.label}
+                    {m.label}
                   </button>
                 ))}
               </div>
@@ -326,6 +335,7 @@ export function Shell(props: ShellProps) {
                 <WriterPreferencesMenu />
                 <a className="nb-item" href={fromCabin ? cabinReturnPath() : '/home'}>{fromCabin ? 'Return to Cabin' : 'Soullab Home'}</a>
               </div>
+              </details>
             </div>
           </details>
         </header>

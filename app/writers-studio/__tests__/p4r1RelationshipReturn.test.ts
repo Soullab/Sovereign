@@ -32,7 +32,7 @@ describe('P4R1 durable return and MAIA relationship carriage', () => {
     expect(view).toContain('Begin relationship with MAIA');
     expect(view).toContain('Leave relationship · nothing is deleted');
 
-    const writeMaiaStart = view.indexOf('const writeMaia =');
+    const writeMaiaStart = view.indexOf('const guideMaia =');
     const writeMaiaEnd = view.indexOf('const blankArrival =', writeMaiaStart);
     const writeMaia = view.slice(writeMaiaStart, writeMaiaEnd);
     expect(writeMaia).toContain('{maiaRelationshipCard}');

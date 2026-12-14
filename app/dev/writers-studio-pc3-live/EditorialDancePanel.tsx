@@ -2,6 +2,8 @@
 
 import type { ExampleOriginRef } from '@/lib/writersStudio/exampleOrigin';
 import { MaiaRelationshipPromise } from './MaiaQuestionsOnlyCopy';
+import { apiFetch, getValidMemberId } from '@/lib/http/apiBase';
+import { resolveSessionSanctuaryForMember } from '@/lib/settings/sessionSanctuaryInit';
 import { relationshipGateCopy } from '@/lib/writersStudio/relationshipGateCopy';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { chooseReplyLength } from '@/lib/writersStudio/replyLengthPreference';
@@ -601,16 +603,30 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
   /* ASKING IS CONSENT (founder 2026-12-14, #1800). A question the writer sent answers the gates that only ask "may we talk?":
      an UNANSWERED privacy choice becomes an ordinary session, the Work's latest relationship with MAIA continues (or begins),
      and the latest conversation about this passage continues. Nothing happens without a question the writer sent.
-     ⛔ Only "not yet answered" is answered here. Settings that could not be read stay closed, and Sanctuary never sends. */
-  const postureUnchosen = !props.sessionPosture.resolved && props.sessionPosture.reason === 'no_live_settings';
+     ⛔ Only "not yet answered" is answered here, and only for a member whose ACCOUNT default is ordinary: "nothing saved on this device"
+     means "use the account default" (studioPosture.ts). A private default, or one that cannot be read, is asked, never assumed.
+     ⛔ Settings that could not be read stay closed, and Sanctuary never sends. */
+  const [accountAsks, setAccountAsks] = useState(false);
+  const postureUnchosen = !props.sessionPosture.resolved && props.sessionPosture.reason === 'no_live_settings' && !accountAsks;
   const askConsents = Boolean(heldAct) && !props.busy && !(props.sessionPosture.resolved && props.sessionPosture.sanctuary);
   const consentAskedRef = useRef<string | null>(null);
+  const latestConsent = useRef({ open: false, choose: props.onChooseSessionPosture });
+  latestConsent.current = { open: askConsents && postureUnchosen, choose: props.onChooseSessionPosture };
+  useEffect(() => () => { latestConsent.current.open = false; }, []);
   useEffect(() => {
     if (!askConsents) { consentAskedRef.current = null; return; }
     const step = postureBlocksEditorial ? (postureUnchosen ? 'posture' : null)
       : relationshipBlocks ? 'relationship' : choiceBlocks ? 'conversation' : null;
     if (!step || consentAskedRef.current === step) return;
-    if (step === 'posture') { consentAskedRef.current = step; props.onChooseSessionPosture(false); return; }
+    if (step === 'posture') {
+      consentAskedRef.current = step;
+      void resolveSessionSanctuaryForMember({ memberId: getValidMemberId(), fetcher: apiFetch }).catch(() => null).then((account) => {
+        const now = latestConsent.current;
+        if (!now.open) return; // the writer answered, withdrew the question or left while this was being read
+        if (account && !account.sanctuary) now.choose(false); else setAccountAsks(true);
+      });
+      return;
+    }
     if (step === 'relationship') {
       const relationship = props.maiaRelationship;
       if (!relationship || relationship.busy) return;
@@ -630,6 +646,13 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
     if (latest) props.onChooseConversation?.(latest.threadId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [props.stage, choiceBlocks, props.pendingQuestion]);
+  /* Choosing private while a question is waiting takes the question back: it must not go later because the setting changed again. */
+  const sanctuaryOn = props.sessionPosture.resolved && props.sessionPosture.sanctuary;
+  const wasSanctuary = useRef(sanctuaryOn);
+  useEffect(() => {
+    if (sanctuaryOn && !wasSanctuary.current) setHeldAct(null);
+    wasSanctuary.current = sanctuaryOn;
+  }, [sanctuaryOn]);
   /* While the question is answering a gate, the gate is not also put to the writer. A refusal shows its message and the gate. */
   const askInFlight = askConsents && !props.maiaRelationship?.message
     && ((postureBlocksEditorial && postureUnchosen) || (!postureBlocksEditorial && (relationshipBlocks || choiceBlocks)));

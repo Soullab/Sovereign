@@ -24,10 +24,11 @@ describe('B0: the page stays in the centre; the conversation lives beside it in 
   it('⭐ MUST FAIL IF the conversation is not rendered in MAIA\'s column', () => {
     /* 'const blankArrival =' (with the space): 'const blankArrival' alone first matches blankArrivalVisible, ABOVE writeMaia, so the
        2026-11-12 version of this pin sliced an empty string and its not.toMatch passed vacuously. */
-    const start = view.indexOf('const writeMaia = props.work ? (');
-    const maia = view.slice(start, view.indexOf('const blankArrival =', start));
+    const start = view.indexOf('const notebookMaia = (');
+    const maia = view.slice(start, view.indexOf('const notebookMore = (', start));
     expect(maia.length).toBeGreaterThan(500);
-    expect(maia).toMatch(/\{workConversationOpen \? \(\s*workConversation\s*\)/);
+    expect(maia).toContain("companionShown === 'passage' || companionShown === 'work' ? workConversation : null");
+    expect(view).toContain('craftVisible ? craftMaia : notebookMaia');
   });
 
   it('⭐ MUST FAIL IF the conversation wrapper carries the fixed floating-card class', () => {

@@ -53,16 +53,10 @@ describe('C2 editorial dance convergence', () => {
   });
 
   it('uses one quiet selection affordance instead of the old multi-button ribbon', () => {
-    // Doors ruling (founder, 2026-11-05): one door — the writer's own words or three choices.
-    expect(host).toContain('Talk with MAIA');
-    expect(host).toContain('p4r1-selection-menu');
-    expect(host).toContain('data-passage-ask');
-    expect(host).toContain('What’s happening here?');
-    expect(host).toContain('Show me an edit');
-    expect(host).toContain('Teach me the craft');
-    // The choices store only their words; the instruction is server-owned.
-    expect(host).toContain("prompt: passageActQuestion('discuss'),");
-    expect(host).toContain("options: { proposalPolicy: 'reply_only', passageAct: 'discuss' }");
+    // Founder 2026-12-14: one "Ask MAIA" beside the words, then talk. It replaces the menu half of the 2026-11-05 doors ruling.
+    expect(host.match(/data-ask-maia/g)).toHaveLength(1);
+    expect(host).toContain('What would you like to explore?');
+    for (const menu of ['p4r1-selection-menu', 'data-passage-ask', 'data-passage-choice']) expect(host).not.toContain(menu);
     for (const retired of ['<b>Focus</b>', '<b>Revise</b>', '<b>Discuss</b>', '<b>Teach me about this</b>', '<b>Go deeper</b>', '<b>{morePassageOptions']) {
       expect(host).not.toContain(retired);
     }
@@ -70,8 +64,9 @@ describe('C2 editorial dance convergence', () => {
   });
 
   it('never lets the full editorial dance float over an exact held passage', () => {
-    expect(host).toContain('props.workspaceOpen && !isolatedEditorial && !props.held');
-    expect(host).toContain('props.workspaceOpen && props.held && !isolatedEditorial');
+    /* The conversation about a passage is drawn in the companion column, and the old floating card is gone. */
+    expect(host).toContain('data-selected-passage');
+    expect(host).not.toContain('props.workspaceOpen && props.held && !isolatedEditorial');
   });
 
   it('keeps the mature RevisionDesk behind the simple adapter instead of replacing it', () => {

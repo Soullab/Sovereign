@@ -112,13 +112,10 @@ describe('every Teach me sends only the button’s words (F1)', () => {
         "teachingQuestion('continue'), 'learning', { proposalPolicy: 'reply_only', teachingAnchor: 'continue' }",
       ]],
       ['app/dev/writers-studio-pc3-live/P4R1Pc3WriteEditView.tsx', [
-        // The passage menu now sends every act through one hold-or-send helper
-        // (2026-11-03 dead-end fix). The law is unchanged: the prompt is exactly the
-        // button's question and the act names its anchor.
-        "prompt: teachingQuestion('passage'),",
-        "options: { proposalPolicy: 'reply_only', teachingAnchor: 'passage' }",
+        // The selection menu is gone (founder 2026-12-14): a plain ask to be taught is read in notebookSelection.ts.
         "{ teachingAnchor: 'change' }",
       ]],
+      ['app/dev/writers-studio-pc3-live/P4R1Pc3WriteEditView.tsx', ["asked === 'teaching' ? { proposalPolicy: 'reply_only', teachingAnchor: 'passage' }"]],
       ['app/dev/writers-studio-pc3-live/MaiaCraftCompanionR1.tsx', ["teachingQuestion('passage')", "teachingAnchor: 'passage'"]],
       ['app/dev/writers-studio-pc3-live/CraftsmansTableR1.tsx', ["teachingQuestion('change', subject)", "teachingAnchor: 'change'"]],
       ['app/dev/writers-studio-pc3-live/ObservationManuscriptLayer.tsx', ["teachingQuestion('observation')", "teachingAnchor: 'observation'"]],

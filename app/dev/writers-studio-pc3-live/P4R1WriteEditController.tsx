@@ -1498,7 +1498,7 @@ export default function FlagshipWriteEditController() {
         ? 'Editorial revision is unavailable in Sanctuary. Nothing was changed.'
         : opened.reason === 'relationship_required' || opened.reason === 'origin_unavailable'
           ? 'Choose and confirm the current MAIA relationship for this Living Work before opening a revision conversation. Nothing was written.'
-        : 'The revision relationship could not be opened just now. Nothing was changed.');
+        : 'MAIA couldn’t open this conversation just now. Your words are just as you left them. Please ask again.');
       return null;
     }
 

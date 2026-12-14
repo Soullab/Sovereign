@@ -17,12 +17,12 @@ export const TALK_PLACEHOLDER: Record<TalkAbout, string> = {
   passage: 'Talk with MAIA…',
 };
 
-/** Words that did not reach MAIA come back to an empty line; they never replace what the writer has typed since. */
+/** Words that did not reach MAIA come back to the line, above anything the writer has typed since. Neither is lost. */
 export function wordsAfterReturn(current: string, returned: string): string {
-  return current.trim() ? current : returned;
+  return current.trim() && current.trim() !== returned.trim() ? `${returned.trimEnd()}\n${current}` : returned;
 }
 
-export default function NotebookTalkLine({ about, docked, busy, status, returned, focusRequest, onSend, style }: {
+export default function NotebookTalkLine({ about, docked, busy, status, returned, focusRequest, quiet, onSend, style }: {
   about: TalkAbout;
   docked: 'page' | 'side';
   busy: boolean;
@@ -32,6 +32,8 @@ export default function NotebookTalkLine({ about, docked, busy, status, returned
   onSend: (words: string) => boolean;
   /** A new number brings the caret to the line (the writer tapped "Ask MAIA"). */
   focusRequest?: number;
+  /** The session is private: no microphone, and a recording under way is thrown away unheard. */
+  quiet?: boolean;
   style?: CSSProperties;
 }) {
   const [words, setWords] = useState('');
@@ -47,7 +49,7 @@ export default function NotebookTalkLine({ about, docked, busy, status, returned
   const voice = useSpokenWords((spoken) => {
     setWords((current) => current.trim() ? `${current.trimEnd()} ${spoken}` : spoken);
     field.current?.focus({ preventScroll: true });
-  });
+  }, Boolean(quiet));
   useEffect(() => { if (focusRequest) field.current?.focus({ preventScroll: true }); }, [focusRequest]);
 
   useLayoutEffect(() => {
@@ -95,7 +97,7 @@ export default function NotebookTalkLine({ about, docked, busy, status, returned
             </svg>
           </button>
         ) : null}
-        {!words.trim() || voice.state !== 'idle' ? (
+        {!quiet && (!words.trim() || voice.state !== 'idle') ? (
           <button type="button" className="nb-talk-mic" data-state={voice.state} disabled={voice.state === 'writing'}
             aria-label={voice.state === 'listening' ? 'Stop and write down what I said' : 'Speak to MAIA'} onClick={voice.toggle}>
             {voice.state === 'listening' ? <i aria-hidden="true" /> : (

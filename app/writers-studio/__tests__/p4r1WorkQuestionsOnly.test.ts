@@ -3,6 +3,8 @@ import fs from 'fs';
 import path from 'path';
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { plainRequest } from '@/app/dev/writers-studio-pc3-live/notebookSelection';
+import { pausedSendOptions } from '@/lib/writersStudio/revisionPause';
 import IsolatedEditorialRoom from '@/app/dev/writers-studio-pc3-live/IsolatedEditorialRoom';
 
 /**
@@ -71,21 +73,21 @@ describe('the live view wires it to the member’s own Work setting', () => {
   });
 });
 
-describe('the selection menu honours the Work-wide setting (live walk finding, 2026-11-13)', () => {
+describe('the one line honours the Work-wide setting (live walk finding, 2026-11-13; the menu it was found in is gone, 2026-12-14)', () => {
   const view = read('app/dev/writers-studio-pc3-live/P4R1Pc3WriteEditView.tsx');
-  it('NEGATIVE: "Show me an edit" is not offered while the Work is questions-only; a plain note is', () => {
-    const menu = view.slice(view.indexOf('or let MAIA offer'), view.indexOf('Teach me the craft'));
-    expect(menu).toMatch(/\{workRevisionsPaused \? \(\s*<p[^>]*data-questions-only-note>MAIA asks, never rewrites: on for this Work<\/p>\s*\) : \(\s*<button[^>]*data-passage-choice="revise"/);
+  it('⭐ MUST FAIL IF anything said about a passage skips the Work pause', () => {
+    const queued = view.slice(view.indexOf('const sendQueuedTalk = '), view.indexOf('const talkStatus = '));
+    expect(queued.length).toBeGreaterThan(400);
+    for (const set of queued.match(/setRequestedPassageAct\(\{[^;]*;/g) ?? ['missing']) {
+      if (set.includes('...act })')) expect(view).toContain('const act: PassageAct = { ...requested, options: pausedSendOptions(requested.options, workRevisionsPaused) };');
+      else expect(set).toContain('pausedSendOptions(');
+    }
   });
-  it('every passage act, sent now or held behind a gate, goes through the Work pause', () => {
-    const run = view.slice(view.indexOf('const runPassageAct = '), view.indexOf('const runPassageAct = ') + 900);
-    expect(run).toMatch(/options: pausedSendOptions\(requested\.options, workRevisionsPaused\)/);
-    expect(run).toMatch(/props\.onSendEditorial\(act\.prompt, act\.options\)/);
-    expect(run).toMatch(/setRequestedPassageAct\(\{ key: Date\.now\(\), \.\.\.act \}\)/);
-  });
-  it('the Work setting is declared before the passage actions that read it', () => {
-    expect(view.indexOf('const [workRevisionsPaused')).toBeLessThan(view.indexOf('const runPassageAct = '));
-    expect(view.indexOf('const [workRevisionsPaused')).toBeLessThan(view.indexOf('const contextualActions = '));
+  it('asking for wording in a questions-only Work loses the permission to offer it', () => {
+    expect(plainRequest('Show me an edit')).toBe('wording');
+    const paused = pausedSendOptions({ proposalPolicy: 'allow', proposalRequested: true }, true) as Record<string, unknown>;
+    expect(paused.proposalPolicy).toBe('reply_only');
+    expect(paused.proposalRequested).not.toBe(true);
   });
 });
 

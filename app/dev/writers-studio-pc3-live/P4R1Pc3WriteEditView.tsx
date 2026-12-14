@@ -307,13 +307,36 @@ function selectionInPc3Editor(): PageSelection | null {
   return { sectionId, range, rect: range.getBoundingClientRect(), locate: (body) => wordsFromEditor(editor, range, body) };
 }
 
-/* "Ask MAIA" stands just below the marked words (a phone's own menu stands above them), always inside the window. */
-function askPlace(rect: DOMRect): { left: number; top: number } | null {
+const pageOf = (range: Range): HTMLElement | null => {
+  const at = range.startContainer instanceof Element ? range.startContainer : range.startContainer.parentElement;
+  return at?.closest<HTMLElement>('.fr-write-scroll') ?? null;
+};
+
+/* "Ask MAIA" stands in the margin beside the marked words, so it covers none of them. Where there is no margin it stands just
+   below them (a phone's own menu stands above). It goes when the words have scrolled off the page. */
+function askPlace(rect: DOMRect, range: Range): { left: number; top: number } | null {
   if (rect.bottom < 40 || rect.top > window.innerHeight - 40) return null;
+  const page = pageOf(range)?.getBoundingClientRect();
+  if (page && page.height > 0 && (rect.bottom < page.top + 8 || rect.bottom > page.bottom - 8)) return null;
+  const at = range.startContainer instanceof Element ? range.startContainer : range.startContainer.parentElement;
+  const text = at?.closest<HTMLElement>('[data-write-editor]')?.getBoundingClientRect();
+  if (text && text.width > 0 && text.right + 148 < (page?.right ?? window.innerWidth)) {
+    return { left: Math.round(text.right + 20), top: Math.round(Math.max(60, Math.min(rect.bottom - 40, window.innerHeight - 140))) };
+  }
   return {
     left: Math.round(Math.max(12, Math.min(rect.left + rect.width / 2 - 54, window.innerWidth - 120))),
     top: Math.round(Math.max(60, Math.min(rect.bottom + 10, window.innerHeight - 140))),
   };
+}
+
+/* The page stays where it is unless the conversation has come up over the very words it is about; then it moves just enough. */
+function keepWordsInView(range: Range | null): void {
+  const page = range ? pageOf(range) : null;
+  if (!range || !page) return;
+  const words = range.getBoundingClientRect();
+  const seen = page.getBoundingClientRect();
+  if (words.height <= 0 || seen.height <= 0) return;
+  if (words.bottom > seen.bottom - 16) page.scrollTop += Math.min(words.bottom - seen.bottom + 24, Math.max(0, words.top - seen.top - 24));
 }
 
 function cleanProseBlockText(block: WriteBlock): string {
@@ -400,7 +423,7 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
   const [picked, setPicked] = useState<PickedWords | null>(null);
   const [askAt, setAskAt] = useState<{ left: number; top: number } | null>(null);
   const [lineFocus, setLineFocus] = useState(0);
-  const [talkQueue, setTalkQueue] = useState<{ words: string; on: PickedWords | 'passage' | 'work' } | null>(null);
+  const [talkQueue, setTalkQueue] = useState<{ words: string; on: PickedWords | 'passage' | 'work'; place: string } | null>(null);
   const [talkAsked, setTalkAsked] = useState<{ n: number; words: string; intent?: 'find-a-beginning' } | null>(null);
   const [talkReturned, setTalkReturned] = useState<{ n: number; words: string } | null>(null);
   const [workTalkBusy, setWorkTalkBusy] = useState(false);
@@ -886,8 +909,20 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
     return () => window.clearInterval(timer);
   }, []);
 
+  /* A selection the Studio puts back on return is the writer's place, not a question: only their own gesture offers MAIA. */
+  const selectedByHand = useRef(false);
+  useEffect(() => {
+    const touched = (event: Event) => {
+      if ((event.target as Element | null)?.closest?.('[data-write-editor]')) selectedByHand.current = true;
+    };
+    const gestures = ['pointerdown', 'mousedown', 'touchstart', 'keydown'] as const;
+    gestures.forEach((name) => document.addEventListener(name, touched, true));
+    return () => gestures.forEach((name) => document.removeEventListener(name, touched, true));
+  }, []);
+
   useEffect(() => {
     const inspect = () => {
+      if (!selectedByHand.current) return;
       // Typing to MAIA in the door moves focus out of the manuscript, which drops the
       // browser's text selection. The passage is already held; the door must stay open.
       if (typeof document !== 'undefined'
@@ -910,7 +945,7 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
       }
       setPicked((was) => was?.sectionId === picked.sectionId && was.start === located.start && was.end === located.end && was.text === located.text
         ? was : { sectionId: picked.sectionId, ...located });
-      setAskAt(askPlace(picked.rect));
+      setAskAt(picked.range ? askPlace(picked.rect, picked.range) : null);
       if (!talkingAboutPassage.current) markWords(picked.range);
       /* While a conversation about other words is open, selecting (to edit, copy or read) leaves it alone. It moves to these
          words only when the writer asks about them. */
@@ -1151,7 +1186,8 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
   // Every passage action needs a Living Work. Without one the MAIA panel (where
   // refusals are normally shown) is not on screen, so an action used to do
   // nothing at all. Say why, here, where the writer just clicked.
-  const NO_WORK_NOTICE = 'I work with you inside a Living Work, and this manuscript isn’t in exactly one yet, so I haven’t read it and I haven’t sent anything. Make it a Work (or choose one, if several include it), and I’m here.';
+  const PRIVATE_PASSAGE_NOTICE = 'This session is private, so nothing about these words was sent. Turn private off in the ••• menu when you’d like to talk about them.';
+const NO_WORK_NOTICE = 'I work with you inside a Living Work, and this manuscript isn’t in exactly one yet, so I haven’t read it and I haven’t sent anything. Make it a Work (or choose one, if several include it), and I’m here.';
   const requireWork = (): boolean => {
     if (props.work) { setPassageNotice(null); return true; }
     setPassageNotice(NO_WORK_NOTICE);
@@ -1190,16 +1226,30 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
      speaks about the Work from where the writer is. The question waits for the writer's latest words to be saved, so MAIA reads
      the page as it stands; it is then sent once. */
   const spoken: PassageAct['options'] = { turnShape: 'conversation' };
+  const privateSession = props.sessionPosture.resolved && props.sessionPosture.sanctuary;
+  /* Where a question was asked. If the writer has moved to another Work or other words while the page was saving, it comes back. */
+  const talkPlace = (on: PickedWords | 'passage' | 'work'): string => [props.work?.id ?? '', props.context.manuscriptId,
+    on === 'passage' && props.held ? `${props.held.draftSectionId}:${props.held.start}:${props.held.end}:${props.held.text}` : ''].join('|');
   const speakToMaia = (words: string): boolean => {
     if (!requireWork()) return false;
     lastPassageWords.current = null;
-    setTalkQueue({ words, on: picked ?? (companionShown === 'passage' ? 'passage' : 'work') });
+    const on = picked ?? (companionShown === 'passage' ? 'passage' : 'work');
+    /* A conversation about a passage is kept, so it never begins in a private session. The words stay in the line. (The Work
+       conversation answers privately and keeps nothing: founder ruling 2026-11-09.) */
+    if (on !== 'work' && privateSession) { setPassageNotice(PRIVATE_PASSAGE_NOTICE); return false; }
+    setTalkQueue({ words, on, place: talkPlace(on) });
     return true;
   };
   sendQueuedTalk.current = () => {
     if (!talkQueue) return;
-    const { words, on } = talkQueue;
+    const { words, on, place } = talkQueue;
     setTalkQueue(null);
+    if (place !== talkPlace(on)) {
+      returnTalk(words);
+      setPassageNotice('You’ve moved to another place since you asked. Your question is back in the line.');
+      return;
+    }
+    if (on !== 'work' && privateSession) { returnTalk(words); setPassageNotice(PRIVATE_PASSAGE_NOTICE); return; }
     if (on === 'work') {
       setCompanion('work');
       setWorkConversationOpen(true);
@@ -1239,13 +1289,15 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
     const section = props.context.sections.find((candidate) => candidate.draftSectionId === picked.sectionId);
     const located = section ? placeNow(props.writing.bodyOf(picked.sectionId), picked) : null;
     if (!section || !located) return;
-    markWords(selectionInPc3Editor()?.range ?? null);
+    const words = selectionInPc3Editor()?.range ?? null;
+    markWords(words);
     props.onHoldPassage(section, located.start, located.end, picked.text);
     setPicked(null);
     setAskAt(null);
     setCompanion('passage');
     props.onOpenWorkspace();
     setLineFocus((n) => n + 1);
+    window.setTimeout(() => keepWordsInView(words), 60);
   };
   const talkStatus = passageNotice ? (
     <>
@@ -2243,6 +2295,37 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
       />
   );
 
+  /* Where these words came from, and the way back, wherever the conversation about them is open. */
+  const focusOrigin = props.carriedInsight ? (
+        <section className="p4r1-focus-origin" data-focus-origin>
+          <div>
+            <span className="p4r1-eyebrow">
+              {props.attentionReturnItemId
+                ? 'From Attention Map'
+                : props.carriedInsightReturnMode === 'review'
+                  ? 'From Review'
+                  : 'From MAIA’s reading'}
+            </span>
+            <b>{props.carriedInsight.observation.phenomenonLabel}</b>
+            <small>{props.carriedInsight.observation.stateLabel}</small>
+          </div>
+          <p>{props.carriedInsight.observation.observation}</p>
+          <footer>
+            <span>{props.carriedInsight.coverage}</span>
+            {props.carriedInsightReturnMode ? (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => navigateMode(props.carriedInsightReturnMode!)}
+              >
+                {props.attentionReturnItemId
+                  ? 'Return to Attention Map'
+                  : `Return to ${props.carriedInsightReturnMode === 'review' ? 'Review' : 'Develop'}`}
+              </button>
+            ) : null}
+          </footer>
+        </section>
+      ) : null;
   const isolatedRoom = props.workspaceOpen && isolatedEditorial && !craftVisible && !craftScopeChanged ? (
     <IsolatedEditorialRoom
       appearance={props.appearance}
@@ -2275,36 +2358,7 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
       workPauseSaving={workPauseSaving}
       workPauseError={workPauseError}
     >
-      {props.carriedInsight ? (
-        <section className="p4r1-focus-origin" data-focus-origin>
-          <div>
-            <span className="p4r1-eyebrow">
-              {props.attentionReturnItemId
-                ? 'From Attention Map'
-                : props.carriedInsightReturnMode === 'review'
-                  ? 'From Review'
-                  : 'From MAIA’s reading'}
-            </span>
-            <b>{props.carriedInsight.observation.phenomenonLabel}</b>
-            <small>{props.carriedInsight.observation.stateLabel}</small>
-          </div>
-          <p>{props.carriedInsight.observation.observation}</p>
-          <footer>
-            <span>{props.carriedInsight.coverage}</span>
-            {props.carriedInsightReturnMode ? (
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => navigateMode(props.carriedInsightReturnMode!)}
-              >
-                {props.attentionReturnItemId
-                  ? 'Return to Attention Map'
-                  : `Return to ${props.carriedInsightReturnMode === 'review' ? 'Review' : 'Develop'}`}
-              </button>
-            ) : null}
-          </footer>
-        </section>
-      ) : null}
+      {focusOrigin}
 
       <P4R1FocusMaterials
         work={props.work}
@@ -2346,6 +2400,7 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
               </figcaption>
               <blockquote>{passageShown}</blockquote>
             </figure>
+            {focusOrigin}
             {!props.editorialThread?.turns.length && !props.pendingEditorialText && !requestedPassageAct && !props.editorialBusy
               ? <p className="nb-invite" data-passage-invite>What would you like to explore?</p> : null}
             {passagePanel}
@@ -2356,6 +2411,27 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
     </div>
   );
   const privateNow = props.sessionPosture.resolved && props.sessionPosture.sanctuary;
+  const notebookMore = (
+    <>
+      {props.work ? (
+        <>
+          <button type="button" className="nb-item" data-menu-closes data-notebook-guide onClick={() => setCompanion('guide')}>MAIA’s letter and guidance</button>
+          {props.held ? (
+            <button type="button" className="nb-item" data-menu-closes data-notebook-editing-room onClick={() => {
+              if (!requestConversationDeparture()) return;
+              props.onOpenWorkspace();
+              setIsolatedEditorial(true);
+            }}>Work closely on these words</button>
+          ) : null}
+        </>
+      ) : null}
+      <div className="nb-group" role="group" aria-label="Tell us">
+        {betaDoors.journey ? <button type="button" className="nb-item" data-menu-closes onClick={() => document.querySelector<HTMLButtonElement>('[data-p4r1-beta-journey] .p4r1-beta-trigger')?.click()}>Beta journey</button> : null}
+        {betaDoors.feedback ? <button type="button" className="nb-item" data-menu-closes onClick={() => document.querySelector<HTMLButtonElement>('[data-p4r1-beta-feedback] .p4r1-beta-trigger')?.click()}>Share feedback</button> : null}
+        <button type="button" className="nb-item" data-menu-closes onClick={() => window.dispatchEvent(new Event('soullab:open-bug-report'))}>Report a bug</button>
+      </div>
+    </>
+  );
   const notebookMenu = (
     <>
       {proseAvailable ? (
@@ -2367,25 +2443,12 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
       {props.work ? (
         <>
           <button type="button" className="nb-item" data-menu-closes onClick={() => openWorkConversation('')}>Our conversation about this Work</button>
-          <button type="button" className="nb-item" data-menu-closes data-notebook-guide onClick={() => setCompanion('guide')}>MAIA’s letter and guidance</button>
-          {props.held ? (
-            <button type="button" className="nb-item" data-menu-closes data-notebook-editing-room onClick={() => {
-              if (!requestConversationDeparture()) return;
-              props.onOpenWorkspace();
-              setIsolatedEditorial(true);
-            }}>Editing room for these words</button>
-          ) : null}
           <button type="button" className="nb-item" role="switch" aria-checked={privateNow} data-notebook-private
             onClick={() => props.onChooseSessionPosture(!privateNow)}>
             Keep this session private <span aria-hidden="true">{privateNow ? 'On' : 'Off'}</span>
           </button>
         </>
       ) : null}
-      <div className="nb-group" role="group" aria-label="Tell us">
-        {betaDoors.journey ? <button type="button" className="nb-item" data-menu-closes onClick={() => document.querySelector<HTMLButtonElement>('[data-p4r1-beta-journey] .p4r1-beta-trigger')?.click()}>Beta journey</button> : null}
-        {betaDoors.feedback ? <button type="button" className="nb-item" data-menu-closes onClick={() => document.querySelector<HTMLButtonElement>('[data-p4r1-beta-feedback] .p4r1-beta-trigger')?.click()}>Share feedback</button> : null}
-        <button type="button" className="nb-item" data-menu-closes onClick={() => window.dispatchEvent(new Event('soullab:open-bug-report'))}>Report a bug</button>
-      </div>
     </>
   );
 
@@ -2413,6 +2476,8 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
             onOutline: setOutlineOpen,
             companionOpen: companionShown !== null && !isolatedEditorial,
             menu: notebookMenu,
+            more: notebookMore,
+            workNameOnPage: projection.data.title === props.work?.title,
           } : undefined}
         />
 
@@ -2431,6 +2496,7 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
           returned={talkReturned}
           onSend={speakToMaia}
           focusRequest={lineFocus}
+          quiet={props.sessionPosture.resolved && props.sessionPosture.sanctuary}
           style={appearanceVars(props.appearance) as CSSProperties}
         />
       ) : null}

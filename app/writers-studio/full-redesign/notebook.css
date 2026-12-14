@@ -126,4 +126,29 @@ body:has(.fr-shell[data-notebook]) .p4r1-beta-trigger { display: none !important
 .nb-invite { margin: 0 0 20px; font: 400 16.5px/1.6 var(--fr-serif-stack); color: var(--fr-ink); }
 .fr-root .nb-companion .p4r1-work-conversation + .nb-selected { margin-top: 34px; }
 .fr-root .fr-shell[data-notebook] .fr-write-editor p { font-family: var(--fr-serif-stack) !important; font-size: inherit !important; }
-@media (max-width: 720px) { .fr-root .fr-shell[data-notebook] .fr-write-editor { font-size: 19px; } }
+
+/* A paragraph is followed by its own blank line in the writer's text, so it needs no margin as well. */
+.fr-root .fr-shell[data-notebook] .fr-write-editor > p { margin: 0 !important; }
+
+/* The quiet menu: five things, and the rest behind one word. */
+.nb-more { border-top: 1px solid var(--fr-line); padding-top: 6px; margin-top: 6px !important; }
+.fr-root .nb-more > summary { list-style: none; color: var(--fr-ink2); }
+.nb-more > summary::-webkit-details-marker { display: none; }
+.fr-root .nb-more > summary::after { content: '›'; color: var(--fr-muted); transform: rotate(90deg); }
+.fr-root .nb-more[open] > summary::after { transform: rotate(-90deg); }
+.nb-more > .nb-group:first-of-type { border-top: 0; }
+.fr-root .nb-item, .fr-root .nb-settings button, .fr-root .nb-settings select { min-height: 44px; }
+.p4r1-root .nb-menu .p4r1-theme-popover, .fr-root .nb-menu .p4r1-theme-popover { position: static; width: 100%; max-width: none; margin-top: 8px; box-shadow: none; }
+
+/* Comfortable to touch, and the writer's text size reaches the conversation. */
+.fr-root .nb-talk-field button, .fr-root .nb-selected figcaption button { width: 44px; height: 44px; }
+.fr-root .nb-ask { min-height: 44px; border-radius: 22px; }
+.fr-root .nb-talk-about button, .fr-root .nb-talk-status button { min-height: 44px; }
+.fr-root .nb-companion .ws-stage-turn.is-maia, .nb-invite { font-size: var(--fr-reading-maia, 17px); }
+.nb-selected blockquote { font-size: calc(var(--fr-reading-maia, 17px) - 1px); }
+@media (max-width: 720px) {
+  .fr-root .fr-shell[data-notebook]:not([data-studio-reading-size='larger']):not([data-studio-reading-size='largest']) .fr-write-editor { font-size: 19px; }
+  .nb-companion-body { padding-left: 22px; padding-right: 22px; }
+  .nb-selected blockquote { max-height: 3.2em; }
+}
+@media (min-width: 721px) and (max-width: 999px) { .nb-companion-head, .nb-companion-body { width: min(var(--nb-measure), calc(100% - 48px)); margin-inline: auto; padding-left: 0; padding-right: 0; } }

@@ -14,8 +14,7 @@ describe('Writer Studio Prose View', () => {
 
   it('makes a continuous chapter the default while retaining exact Edit', () => {
     expect(view).toContain('data-prose-view');
-    expect(view).toContain('>Prose</button>');
-    expect(view).toContain('>Edit</button>');
+    expect(view).toContain("{proseView ? 'Back to writing' : 'Read it through'}</button>");
     expect(view).toContain('chapterSpanFor');
     expect(view).toContain('Edit this section');
   });
