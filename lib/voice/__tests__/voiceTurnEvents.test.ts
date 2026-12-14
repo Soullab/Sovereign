@@ -90,15 +90,9 @@ describe('voice turn events are content-free (founder direction 2026-12-13)', ()
     })).toEqual({ timerDeadlineMs: 1 });
   });
 
-  it('sends nothing from the device while Sanctuary is on, and the route drops a Sanctuary event', () => {
-    const diag = read('lib/voice/voiceDiagnostics.ts');
-    expect(diag).toMatch(/if \(sanctuaryActive\) return;/);
-    expect(read('components/OracleConversation.tsx')).toContain('setVoiceDiagnosticsSanctuary(isSanctuary);');
-    expect(read('components/voice/MaiaWebRTCConversation.tsx')).toContain('setVoiceDiagnosticsSanctuary(isSanctuary);');
-    const route = read('app/api/telemetry/client/route.ts');
-    const drop = route.indexOf("meta.conversationalSpace === 'sanctuary'");
-    expect(drop).toBeGreaterThan(-1);
-    expect(drop).toBeLessThan(route.indexOf("console.log('[client-telemetry]'"));
-    expect(route).not.toMatch(/member_id: memberId,/);
+  // Sanctuary silence is tested by behaviour in voiceDiagnosticsSanctuary.dom.test.ts.
+  it('uses the mount-order-safe Sanctuary gate in the conversation, and never logs a claimed member id', () => {
+    expect(read('components/OracleConversation.tsx')).toContain('useVoiceDiagnosticsSanctuary(isSanctuary);');
+    expect(read('app/api/telemetry/client/route.ts')).not.toMatch(/member_id: memberId,/);
   });
 });

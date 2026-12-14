@@ -3,7 +3,6 @@
 
 import React, { forwardRef, useImperativeHandle, useEffect, useCallback } from 'react';
 import { useMaiaVoice } from '@/lib/hooks/useMaiaVoice';
-import { setVoiceDiagnosticsSanctuary } from '@/lib/voice/voiceDiagnostics';
 import { getMaiaSystemPrompt } from '@/lib/voice/MaiaSystemPrompt';
 
 /**
@@ -122,11 +121,6 @@ export const MaiaWebRTCConversation = forwardRef<MaiaWebRTCConversationRef, Maia
     }));
 
     // Auto-start if enabled (one-shot, safe)
-    // No voice diagnostics leave the device while Sanctuary is on (security review 2026-12-14).
-    useEffect(() => {
-      setVoiceDiagnosticsSanctuary(isSanctuary);
-    }, [isSanctuary]);
-
     useEffect(() => {
       if (!autoStart || hasAutoStartedRef.current) return;
       if (isConnected || isSpeaking || isProcessing) return;

@@ -90,4 +90,4 @@ surface from another. That claim would require an experiential walk this unit
 does not perform and does not need.
 
 
-Revised 2026-12-14 (voice telemetry security review): MaiaWebRTCConversation is listed for one structural change only — while Sanctuary is on, no voice diagnostic leaves the device (`setVoiceDiagnosticsSanctuary`). Nothing a member sees changes.
+Revised 2026-12-14 (voice telemetry security review): MaiaWebRTCConversation is listed because a Sanctuary diagnostics switch was added to it and then removed the same day; its code is as it was. Sanctuary silence is held by `useVoiceDiagnosticsSanctuary` in OracleConversation. Nothing a member sees changes.

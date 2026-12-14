@@ -37,7 +37,8 @@ const ALLOWED_KEYS = new Set([
   'turnSilenceMs', 'willCommit',
 ]);
 
-/** Most rows one member may add in an hour; past it, events are dropped until the hour rolls. */
+/** Most rows one member may add in an hour; past it, events are dropped until the hour
+ *  rolls. A soft ceiling: concurrent requests can overshoot by as many as are in flight. */
 export const VOICE_TURN_EVENTS_HOURLY_CAP = 600;
 const MAX_KEYS = 48;
 

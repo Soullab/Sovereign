@@ -112,8 +112,6 @@ type AllowedEvent = typeof ALLOWED_EVENTS extends Set<infer T> ? T : never;
 interface ClientPayload {
   event: AllowedEvent;
   path?: string;
-  /** Set by a Sanctuary surface: such an event is neither logged nor kept. */
-  sanctuary?: boolean;
   metadata?: Record<string, string | number | boolean | null>;
 }
 
@@ -164,12 +162,8 @@ export async function POST(req: NextRequest) {
       // never throw from telemetry
     }
   } else {
-    // Sanctuary keeps only a timestamp and duration (canon), so a voice event marked as
-    // Sanctuary is neither logged nor kept (security review 2026-12-14).
-    const meta = payload.metadata && typeof payload.metadata === 'object' ? payload.metadata as Record<string, unknown> : {};
-    if (payload.sanctuary === true || meta.sanctuary === true || meta.conversationalSpace === 'sanctuary') {
-      return new NextResponse(null, { status: 204 });
-    }
+    // Sanctuary is enforced on the device and ONLY there: logVoiceEvent sends nothing while it
+    // is on (lib/voice/voiceDiagnostics.ts). The server is never told, so it cannot check.
     const isVoice = payload.event.startsWith('voice_') || payload.event.startsWith('ios_voice_');
     let verifiedMemberId: string | null = null;
     let voiceTurnEvents: typeof import('@/lib/voice/voiceTurnEvents') | null = null;
@@ -190,7 +184,7 @@ export async function POST(req: NextRequest) {
       event: payload.event,
       member_id: isVoice ? verifiedMemberId : null,
       path: typeof payload.path === 'string' ? payload.path.slice(0, 80) : null,
-      metadata: isVoice && voiceTurnEvents ? voiceTurnEvents.contentFreeMetadata(payload.metadata) : safeMetadata,
+      metadata: isVoice ? (voiceTurnEvents?.contentFreeMetadata(payload.metadata) ?? {}) : safeMetadata,
       ts: new Date().toISOString(),
     }));
     // A container swap discards that log, so speak-mode events are also kept, content-free,
