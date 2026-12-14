@@ -19,7 +19,7 @@ import { useLivingWorks } from '@/app/writers-studio/useLivingWorks';
 import { placeWordsOnSection, type KeepWordsResult } from '@/lib/writersStudio/keepWords';
 import { currentWork } from '@/app/writers-studio/workContext';
 import { resolveSituatedWorkContext, studioHomeReturnSearch } from '@/app/writers-studio/situatedWork';
-import { openingConversationFor } from '@/lib/writersStudio/openingConversationMemory';
+import { OPENING_TALK_PARAM, OPENING_TALK_VALUE } from '@/lib/writersStudio/openingConversation';
 import { useHouseStudioH1WorkClaim } from '@/app/writers-studio/useHouseStudioH1WorkClaim';
 import { h1AdmissionNeeded, resolveH1Arrival } from '@/app/writers-studio/h1Arrival';
 import {
@@ -3021,15 +3021,16 @@ export default function FlagshipWriteEditController() {
         writingRef.current = writing;
         return (
           <P4R1Pc3WriteEditView
-            // The New Work conversation this writing began from, while this tab still holds it (memory only, never stored).
-            onBackToOpening={context && openingConversationFor(context.manuscriptId) ? () => {
-              const next = new URLSearchParams(studioHomeReturnSearch(params?.toString() ?? ''));
-              next.set('opening', context.manuscriptId);
-              router.push(`${pathname}?${next.toString()}`);
-            } : undefined}
             onKeepWords={keepWordsOnPage}
             livingWorkId={work?.id ?? null}
             context={context}
+            openingTalk={params?.get(OPENING_TALK_PARAM) === OPENING_TALK_VALUE}
+            onOpeningTalkShown={() => {
+              // Read once: later visits to Write open as the writer left them. Native replaceState keeps the room mounted.
+              const url = new URL(window.location.href);
+              url.searchParams.delete(OPENING_TALK_PARAM);
+              window.history.replaceState(window.history.state, '', url);
+            }}
             writing={writing}
             work={work}
             appearance={appearance}
