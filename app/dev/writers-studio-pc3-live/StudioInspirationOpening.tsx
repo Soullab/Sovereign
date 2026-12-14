@@ -94,6 +94,8 @@ export default function StudioInspirationOpening(props: {
   const [hold, setHold] = useState<HoldChoice | null>(null);
   const [facet, setFacet] = useState<FacetChoice | null>(null);
   const [talkDraft, setTalkDraft] = useState('');
+  /** New Work: what the writer chooses to bring into the writing. Null until they first say they are ready. */
+  const [bringing, setBringing] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
   const [askError, setAskError] = useState<string | null>(null);
   const [posture, setPosture] = useState<Posture>('unknown');
@@ -193,7 +195,10 @@ export default function StudioInspirationOpening(props: {
 
   /* The writer says they are ready. Holding the spark stays its own act, asked once, and only now in New Work. */
   const ready = () => {
-    if (props.holdForReturn && !unsure && hold === null) {
+    if (props.holdForReturn) {
+      // It starts from their first answer (never from the "I don't know yet" button's words) and is theirs to rewrite:
+      // what they discovered in the conversation is kept by their own act, and only as they word it.
+      setBringing((now) => now ?? (unsure ? '' : answer));
       setHoldReached(true);
       setStep('hold');
     } else setStep('begin');
@@ -347,6 +352,21 @@ export default function StudioInspirationOpening(props: {
           <button type="button" className="fr-home-primary" onClick={() => decideHold('not_yet')}>Continue</button>
           <button type="button" className="wsio-link" onClick={() => choosePosture(false)}>{C.switchToOrdinary}</button>
         </div>
+      </>
+    ) : props.holdForReturn ? (
+      <>
+        <p className="wsio-who">MAIA</p>
+        <p className="wsio-maia wsio-small">{C.bringQuestion}</p>
+        <label className="wsio-label" htmlFor="wsio-bring">{C.bringLabel}</label>
+        <textarea id="wsio-bring" className="wsio-input" rows={5} maxLength={MAX_SPARK_CHARS} value={bringing ?? ''} autoFocus
+          onChange={(e) => setBringing(e.target.value)} />
+        <div className="wsio-row">
+          <button type="button" className="fr-home-primary" disabled={!bringing?.trim()}
+            onClick={() => { setAnswer(bringing ?? ''); setUnsure(false); decideHold('own'); }}>{C.bringKeep}</button>
+          <button type="button" className="fr-home-quiet" onClick={() => decideHold('not_yet')}>{C.bringNothing}</button>
+          <button type="button" className="wsio-link" onClick={() => setStep('talk')}>{C.bringBack}</button>
+        </div>
+        <p className="wsio-note">{C.bringScope}</p>
       </>
     ) : (
       <>

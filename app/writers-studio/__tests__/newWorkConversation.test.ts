@@ -129,10 +129,16 @@ it('many turns, one question at a time, no limit, no automatic Write; ready → 
 
   await click('I’m ready to begin');
   nothingOpenedWrite();
-  await click('Hold it in my words');
+  // Deliberate keeping: the box shows exactly what will be kept, and the writer adds what they discovered.
+  expect(host.querySelector<HTMLTextAreaElement>('#wsio-bring')!.value).toBe('A lighthouse keeper who stops lighting the lamp.');
+  await type('#wsio-bring', 'He stops because someone he loved never came home.');
+  await click('Back to the conversation');
+  await click('I’m ready to begin');
+  expect(host.querySelector<HTMLTextAreaElement>('#wsio-bring')!.value).toBe('He stops because someone he loved never came home.');
+  await click('Keep these words');
   nothingOpenedWrite();
   await click('Write the first page');
-  expect(cb.onDoorBegin).toHaveBeenCalledWith('write', 'A lighthouse keeper who stops lighting the lamp.');
+  expect(cb.onDoorBegin).toHaveBeenCalledWith('write', 'He stops because someone he loved never came home.');
   // The controller ties the held conversation to the new writing place once it exists.
   attachOpeningConversation('fictional-manuscript-new');
   const held = openingConversationFor('fictional-manuscript-new');
@@ -191,4 +197,19 @@ it('signing out lets the held conversation go', () => {
   expect(openingConversationFor('fictional-manuscript-new')).not.toBeNull();
   clearLivingBookmarks();
   expect(openingConversationFor('fictional-manuscript-new')).toBeNull();
+});
+
+it.each([[true], [false]])('a writer who began with "I don’t know yet" can keep what they found (%s), and never the button’s words', async (keeps) => {
+  await render();
+  await click('New Work');
+  await click('I don’t know yet');
+  await type('#wsio-talk', 'Maybe it is about my grandmother’s boat.');
+  await click('Send');
+  await click('I’m ready to begin');
+  expect(host.querySelector<HTMLTextAreaElement>('#wsio-bring')!.value).toBe('');
+  expect(button('Keep these words').hasAttribute('disabled')).toBe(true);
+  if (keeps) { await type('#wsio-bring', 'My grandmother’s boat.'); await click('Keep these words'); }
+  else await click('Begin without keeping any');
+  await click('Write the first page');
+  expect(cb.onDoorBegin).toHaveBeenCalledWith('write', keeps ? 'My grandmother’s boat.' : null);
 });
