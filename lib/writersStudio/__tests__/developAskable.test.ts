@@ -25,6 +25,8 @@ const NOT_CONTROLS = new Set([
   'data-develop-pass-confirm', 'data-develop-maia-reading-invitation',
   /* Read-only lines and labels (what she read for an answer, a delivery note, a kept or set-aside notice, a conversation's title): */
   'data-answer-read', 'data-answer-receipt', 'data-maia-delivery-note', 'data-keep-words-done', 'data-keep-words-note',
+  /* Write's companion column (2026-12-14): a hint line, MAIA's resting line, and the group holding data-resume. */
+  'data-composer-hint', 'data-maia-at-rest', 'data-other-conversations',
   'data-example-set-aside', 'data-resume-title', 'data-resume-context', 'data-situated-label',
 ]);
 

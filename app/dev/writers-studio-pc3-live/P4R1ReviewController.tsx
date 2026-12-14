@@ -87,6 +87,15 @@ type ReadyReview = {
   const [selectedFindingId, setSelectedFindingId] = useState<string | null>(requestedFindingId);
   const [discussion, setDiscussion] = useState<ReviewDiscussionState | null>(null);
   const [workTalking, setWorkTalking] = useState(false);
+  /* MAIA's column at rest is her name, one line and one box, as in Write (founder 2026-12-14). */
+  const [maiaMoreOpen, setMaiaMoreOpen] = useState(false);
+  const maiaMoreButton = (
+    <button type="button" className="fr-dots p4r1-maia-more-button" data-maia-more-toggle="true"
+      aria-label={maiaMoreOpen ? 'Close more with MAIA' : 'More with MAIA'} aria-expanded={maiaMoreOpen}
+      onClick={() => setMaiaMoreOpen((open) => !open)}>
+      {maiaMoreOpen ? '✕' : '•••'}
+    </button>
+  );
   /* Design 1B: MAIA offered a Develop place and the writer clicked it. Navigation only. */
   const onStudioPlace = useCallback((place: StudioPlace) => {
     router.push(studioPlaceHref(pathname, params?.toString() ?? '', place));
@@ -743,41 +752,29 @@ type ReadyReview = {
           </div>
         }
         maia={
-          work && workTalking ? (
-            <div className="fr-maia-inner p4r1-work-conversation" data-review-work-conversation>
-              <div className="fr-maia-head fr-maia-head-lg">
-                <div className="fr-orb fr-orb-lg" aria-hidden="true" />
-                <div className="fr-maia-name"><h2>MAIA</h2><span>In relation to your Work</span></div>
-              </div>
-              <div className="fr-mbody">
-                <WorkConversation
-                  work={work}
-                  manuscriptId={context.manuscriptId}
-                  sectionId={availableRootId}
-                  onClose={() => setWorkTalking(false)}
-                  onStudioPlace={onStudioPlace}
-                />
-              </div>
+          <div className="fr-maia-inner p4r1-work-conversation" data-review-work-conversation>
+            <div className="fr-maia-head fr-maia-head-lg">
+              <div className="fr-orb fr-orb-lg" aria-hidden="true" />
+              <div className="fr-maia-name"><h2>MAIA</h2></div>
+              {work ? maiaMoreButton : null}
             </div>
-          ) : (
-            <div className="fr-maia-inner">
-              <div className="fr-maia-head fr-maia-head-lg">
-                <div className="fr-orb fr-orb-lg" aria-hidden="true" />
-                <div className="fr-maia-name"><h2>MAIA</h2><span>In relation to Review</span></div>
-              </div>
-              <div className="fr-mbody">
-                <div className="fr-say fr-say-rev">
-                  <p>I’ll stay with what has already been read here. Opening Review does not commission a new reading.</p>
+            <div className="fr-mbody">
+              {work ? (
+                <div data-write-conversation-beside="true">
+                  <WorkConversation
+                    key={work.id}
+                    work={work}
+                    manuscriptId={context.manuscriptId}
+                    sectionId={availableRootId}
+                    companion
+                    more={maiaMoreOpen}
+                    onClose={() => setWorkTalking(false)}
+                    onStudioPlace={onStudioPlace}
+                  />
                 </div>
-                {work ? (
-                  <button type="button" className="fr-open" data-action="talk-work" onClick={() => setWorkTalking(true)}>
-                    Talk about the larger Work
-                  </button>
-                ) : null}
-              </div>
-              <div className="fr-foot">Review is a return to what was noticed, not an automatic reread.</div>
+              ) : null}
             </div>
-          )
+          </div>
         }
       />
     );

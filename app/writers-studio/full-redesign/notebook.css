@@ -158,3 +158,9 @@ body:has(.fr-shell[data-notebook]) .p4r1-beta-trigger { display: none !important
   .fr-root .fr-shell[data-notebook] { height: calc(100dvh - var(--nb-keys, 0px)); }
   .nb-talk { bottom: calc(max(14px, env(safe-area-inset-bottom)) + var(--nb-keys, 0px)); }
 }
+
+/* Something MAIA can show beside the talk, when asked for. The conversation stays below it. */
+.nb-beside { margin: 0 0 24px; padding: 4px 0 18px; border-bottom: 1px solid var(--fr-line); }
+.nb-beside > header { display: flex; align-items: center; justify-content: space-between; }
+.nb-beside h3 { margin: 0; font: 400 17px/1.4 var(--fr-serif-stack); color: var(--fr-title); }
+.fr-root .nb-companion [data-maia-at-rest] { font: 400 var(--fr-reading-maia, 17px)/1.6 var(--fr-serif-stack); color: var(--fr-ink); }

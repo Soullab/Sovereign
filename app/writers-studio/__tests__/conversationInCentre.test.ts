@@ -45,9 +45,15 @@ describe('B0: the page stays in the centre; the conversation lives beside it in 
     expect(open).not.toMatch(/setProseView|navigateMode|onMode/);
   });
 
-  it('⭐ the letter stays in view on the right while the writer talks', () => {
-    expect(view).not.toMatch(/<div hidden=\{workConversationOpen\} data-write-letter="true"/);
-    expect(view).toMatch(/<div data-write-letter="true"/);
+  it('⭐ MUST FAIL IF opening MAIA can show anything but the one conversation (founder 2026-12-14)', () => {
+    const start = view.indexOf('const notebookMaia = (');
+    const maia = view.slice(start, view.indexOf('const notebookMore = (', start));
+    expect(view).toMatch(/useState<'passage' \| 'work' \| null>\(null\)/);
+    expect(view).not.toMatch(/guideMaia|WHAT_NEXT|In relation to this writing place|More ways to work here/);
+    /* her letter, the stage and what she keeps come in only when the writer opened them from ••• */
+    expect(maia).toContain('{besideCard}');
+    expect(view).toMatch(/const besideCard = beside && props\.work \?/);
+    expect(view).toMatch(/const openBeside = [^;]*openWorkConversation\(''\); setBeside\(what\)/);
   });
 
   it('"Talk about it" arrives as Focus (the desk opens on the passage) and never as a revision request', () => {
@@ -55,18 +61,6 @@ describe('B0: the page stays in the centre; the conversation lives beside it in 
     expect(talk).toMatch(/next\.set\('insightAction', 'focus'\)/);
     expect(talk).not.toMatch(/try-revision/);
     expect(controller).toMatch(/onTalkPassIssue=\{onTalkPassIssue\}/);
-  });
-});
-
-describe('relationship visibility on return (WS-LIVE-WALK-01 W5)', () => {
-  it('the whole-Work door and "What do I do next?" use the same label', () => {
-    expect(view).toMatch(/talkWholeLabel: priorConversationLabel\(priorConversation,/);
-    expect(view).toMatch(/const door = priorConversationLabel\(priorConversation,/);
-  });
-  it('discovery only reads: it never opens, adopts or sends', () => {
-    const eff = view.slice(view.indexOf('const [priorConversation'), view.indexOf('const [proseView'));
-    expect(eff).toMatch(/threadsOn\(|threadsOnLivingWorkAsk\(/);
-    expect(eff).not.toMatch(/\bask\(|askLivingWork\(|adopt\(|method: 'POST'/);
   });
 });
 
@@ -78,14 +72,8 @@ describe('conversation space contract (founder direction 2026-11-19)', () => {
     expect(contract).toMatch(/\.fr-mbody > :not\(\[data-write-conversation-beside='true'\]\)\{flex:0 0 auto\}/);
     expect(contract).toMatch(/\.fr-mbody > \[data-write-conversation-beside='true'\]\{flex:1 1 auto;min-height:0;height:auto\}/);
   });
-  it('the letter yields while talking: one line, on demand, still mounted', () => {
-    expect(view).toMatch(/data-letter-yields=\{workConversationOpen && !letterShownWhileTalking \? 'true' : 'false'\}/);
-    expect(contract).toMatch(/\[data-letter-yields='true'\] > :not\(\[data-write-letter-toggle\]\)\{display:none\}/);
-    expect(view).toMatch(/if \(!workConversationOpen\) setLetterShownWhileTalking\(false\)/);
-  });
-  it('the footer and the relationship note step aside at every width while a conversation is open', () => {
+  it('the footer steps aside at every width while a conversation is open', () => {
     expect(contract).toMatch(/:has\(\[data-write-conversation-beside='true'\]\) \.fr-foot\{display:none\}/);
-    expect(contract).toMatch(/:has\(\[data-write-conversation-beside='true'\]\) \[data-p4r1-maia-relationship\]\{display:none\}/);
     expect(contract).not.toMatch(/max-width:1279px/);
   });
 });

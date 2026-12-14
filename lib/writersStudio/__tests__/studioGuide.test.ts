@@ -23,7 +23,6 @@ const UI_FILES = [
   'lib/writersStudio/presentationRequests.ts',
   'lib/writersStudio/workingStyle.ts',
   'lib/writersStudio/betaFeedback.ts',
-  'lib/writersStudio/priorConversation.ts',
 ];
 
 function uiSource(): string {
@@ -143,7 +142,7 @@ describe('what MAIA is told', () => {
   });
 
   it('describes current behaviour honestly where it is surprising', () => {
-    expect(text).toContain('Quiet and Balanced look the same');
+    expect(text).toContain('Quiet is where everyone starts');
     expect(text).toContain('"Turns" counts every message');
     expect(text).toContain('does not open a page yet');
   });

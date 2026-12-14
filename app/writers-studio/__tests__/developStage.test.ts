@@ -110,7 +110,7 @@ test('no chapters read yet: no excerpt section; the work is still the centre', (
 
 test('beside the conversation, what she read stays visible (L8), and says so honestly before the first answer', () => {
   const convo = React.createElement('div', { 'data-fake-convo': true }, 'convo');
-  act(() => root.render(React.createElement(DevelopCompanion, { conversation: convo, lastRead: null } as any)));
+  act(() => root.render(React.createElement(DevelopCompanion, { conversation: convo, lastRead: null, more: true } as any)));
   expect(q('[data-develop-conversation] [data-fake-convo]')).not.toBeNull();
   expect(q('[data-develop-she-read]')!.textContent).toContain('After her next answer');
   expect(q('[data-develop-she-read]')!.textContent).not.toMatch(/Nothing read/);   // a reloaded conversation must not be told she read nothing
@@ -234,7 +234,7 @@ test('founder (2026-11-09): the chapter control shows the confirmed structure, i
 describe('density View on the stage (spec §10-§11, B3)', () => {
   test('the View control shows the writer’s current view by name and changes only presentation', () => {
     const onView = jest.fn();
-    const p = mount({ closed: true, view: 'focused', onView });
+    const p = mount({ view: 'focused', onView }); // behind More in Quiet (founder 2026-12-14)
     const sel = q('[data-develop-view] select') as HTMLSelectElement;
     expect([...sel.options].map((o) => o.textContent)).toEqual(['Quiet', 'Balanced', 'All tools']);
     expect(sel.getAttribute('aria-label')).toContain('View: Quiet');
@@ -248,6 +248,11 @@ describe('density View on the stage (spec §10-§11, B3)', () => {
     expect(q('[data-develop-chapter="s1"]')!.hidden).toBe(false);
     expect(q('[data-develop-plan]')).toBeNull();
     expect(q('[data-develop-more]')).not.toBeNull();
+    /* Founder 2026-12-14: Quiet is really quiet. The chapter picker and one More; nothing else to operate. */
+    expect(q('[data-develop-view]')).toBeNull();
+    expect(q('[data-develop-ways]')).toBeNull();
+    expect(q('[data-develop-edit-in-write]')).toBeNull();
+    expect(host.querySelectorAll('button').length).toBe(1);
   });
 
   test('All tools: the plan and starters are open beside the chapter, not instead of it (falsifier a)', () => {

@@ -8,8 +8,8 @@ const dialogue = readFileSync(join(root, 'app/writers-studio/develop/Observation
 const reader = readFileSync(join(root, 'lib/manuscript/ask/developmentalAskReader.ts'), 'utf8');
 
 describe('Semantic Field R1A · writer-paced intelligence', () => {
-  it('defaults to intimate pacing and guided explanation', () => {
-    expect(DEFAULT_WORKING_STYLE).toEqual({ pace: 'intimate', explanation: 'guided' });
+  it('defaults to intimate pacing and everyday language (founder 2026-12-14)', () => {
+    expect(DEFAULT_WORKING_STYLE).toEqual({ pace: 'intimate', explanation: 'plain' });
   });
 
   it('reframes theme candidates as provisional noticings', () => {

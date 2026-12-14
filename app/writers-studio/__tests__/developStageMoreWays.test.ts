@@ -46,8 +46,8 @@ describe('Develop stage: "More ways to explore" leads somewhere', () => {
   });
 
   it('the stage\'s More control sets the leave flag, and the map offers a way back to the reading', () => {
-    expect(SRC).toMatch(/onMoreWays=\{\(\) => \{ setLeftStage\(true\); chooseDevelopView\('full'\); \}\}/);
-    expect(SRC).toMatch(/data-develop-back-to-stage="true" onClick=\{\(\) => setLeftStage\(false\)\}/);
+    expect(SRC).toMatch(/onMoreWays=\{\(\) => \{ setLeftStage\(true\); setDevelopView\('full'\); \}\}/);
+    expect(SRC).toMatch(/data-develop-back-to-stage="true" onClick=\{\(\) => \{ setLeftStage\(false\);/);
   });
 
   it('with the stage flag off, nothing changes (the stage never shows)', () => {

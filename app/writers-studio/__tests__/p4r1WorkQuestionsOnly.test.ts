@@ -160,7 +160,7 @@ describe('each Studio program speaks in its own words (founder 2026-11-15)', () 
   it('NEGATIVE: an unknown or missing program falls back to the ordinary Studio words', () => {
     expect(studioPathById('not-a-path')).toBeNull();
     expect(studioPathById(null)).toBeNull();
-    expect(view).toMatch(/workStudioCopy \? workStudioCopy\.whole : 'Talk about the whole Work'/);
+    expect(view).toMatch(/const programCopy = stageProgram\?\.studioCopy \?\? null;/);
   });
   it('the breadcrumb yields to the save state', () => {
     const css = read('app/dev/writers-studio-full-redesign-review/full-redesign-review.css');

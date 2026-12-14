@@ -13,7 +13,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { apiFetch } from '@/lib/http/apiBase';
 import { readCurrentSanctuaryPosture } from '@/lib/sanctuary/currentClientPosture';
 import { applySessionSanctuary } from '@/lib/settings/sessionSanctuaryInit';
-import { writeWorkingStyle } from '@/lib/writersStudio/workingStyle';
+import { readWorkingStyle, writeWorkingStyle } from '@/lib/writersStudio/workingStyle';
 import {
   CARRY_COPY,
   FACET_COPY,
@@ -209,7 +209,7 @@ export default function StudioInspirationOpening(props: {
   const chooseFacet = (choice: FacetChoice) => {
     setFacet(choice);
     const style = facetWorkingStyle(choice);
-    if (style) writeWorkingStyle(style);
+    if (style) writeWorkingStyle({ ...readWorkingStyle(), explanation: style.explanation });
   };
 
   const sendTalk = async () => {

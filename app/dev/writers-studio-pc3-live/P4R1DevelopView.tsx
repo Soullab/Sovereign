@@ -54,7 +54,6 @@ import { startersFor, type WorkKind } from '@/lib/writersStudio/workKindShared';
 import { getWorkKindClient } from '@/lib/writersStudio/workKindClient';
 import { fetchPlan, makePlanClient, editPlanClient, type PlanView, deletePlanClient } from '@/lib/writersStudio/planClient';
 import { readCurrentSanctuaryPosture } from '@/lib/sanctuary/currentClientPosture';
-import { whatNextInDevelop, WHAT_NEXT_LABEL, WHAT_NEXT_ASK_LABEL, WHAT_NEXT_CLOSE_LABEL } from '@/lib/writersStudio/whatNext';
 import type { Appearance } from '@/app/writers-studio/full-redesign/types';
 import {
   DEFAULT_WORKING_STYLE,
@@ -2105,7 +2104,9 @@ function revealStudioPlace(target: string): () => void {
 }
 
 export default function P4R1DevelopView(props: P4R1DevelopViewProps) {
-  const [whatNextOpen, setWhatNextOpen] = useState(false);
+  /* MAIA's column at rest is her name, one line and one box, as in Write (founder 2026-12-14). The rest is behind •••, per Work. */
+  const [maiaMoreWorkId, setMaiaMoreWorkId] = useState<string | null>(null);
+  const maiaMoreOpen = maiaMoreWorkId !== null && maiaMoreWorkId === (props.work?.id ?? null);
   const livePathname = usePathname() ?? '/dev/writers-studio-p4r1';
   const liveSearchParams = useSearchParams();
   const liveSearch = liveSearchParams?.toString() ?? '';
@@ -2322,6 +2323,7 @@ export default function P4R1DevelopView(props: P4R1DevelopViewProps) {
     }, 600);
     return () => { cancelled = true; window.clearTimeout(t); };
   }, [stageOn, autoReadKey, props.manuscriptId, props.chapterReview, props.chapterReviewBusy, props.chapterReviewError, onReadChapter]);
+  /* Moving through Develop opens more for now and saves nothing; only the View control is a choice (founder 2026-12-14). */
   const chooseDevelopView = (next: StudioDepth) => {
     setDevelopView(next);
     writeStudioPresentation({ depth: next });
@@ -2415,7 +2417,7 @@ export default function P4R1DevelopView(props: P4R1DevelopViewProps) {
 
   const beginWholeConversation = (prompt: string) => {
     if (props.preparing) return;
-    if (workTalking && prompt !== attentionConversationDraft && !requestConversationDeparture()) return;
+    if (prompt !== attentionConversationDraft && !requestConversationDeparture()) return;
     setAttentionConversationDraft(prompt);
     setTalking(false);
     setWorkTalking(true);
@@ -2543,7 +2545,7 @@ export default function P4R1DevelopView(props: P4R1DevelopViewProps) {
   const center = (
     <div className="fr-dev">
       {leftStage && process.env.NEXT_PUBLIC_WS_DEVELOP_STAGE === '1' ? (
-        <button type="button" className="p4r1-develop-back" data-develop-back-to-stage="true" onClick={() => setLeftStage(false)}>
+        <button type="button" className="p4r1-develop-back" data-develop-back-to-stage="true" onClick={() => { setLeftStage(false); setDevelopView(readStudioPresentation({ workId: densityWorkId }).depth); }}>
           ← Back to the reading
         </button>
       ) : null}
@@ -2678,7 +2680,7 @@ export default function P4R1DevelopView(props: P4R1DevelopViewProps) {
               </details>
             ) : null}
             <button type="button" className="p4r1-develop-secondary"
-              onClick={() => chooseDevelopView(developView === 'focused' ? 'guided' : 'full')}>
+              onClick={() => setDevelopView(developView === 'focused' ? 'guided' : 'full')}>
               {developView === 'focused' ? 'Show more ways to explore' : 'Show the whole Develop map'}
             </button>
             <p className="p4r1-develop-trust">Nothing is read or changed until you choose it.</p>
@@ -3250,15 +3252,15 @@ export default function P4R1DevelopView(props: P4R1DevelopViewProps) {
         <div className="fr-orb" aria-hidden="true" />
         <div className="fr-maia-name">
           <h2>MAIA</h2>
-          <span>
-            {selectedObservation
-              ? 'With this observation'
-              : hasExplicitPlace
-                ? `With ${contextLabel}`
-                : 'In relation to your Work'}
-          </span>
+          {selectedObservation ? <span>With this observation</span> : null}
         </div>
-        <span className="fr-dots" aria-hidden="true">•••</span>
+        {props.work && !selectedObservation ? (
+        <button type="button" className="fr-dots p4r1-maia-more-button" data-maia-more-toggle="true"
+          aria-label={maiaMoreOpen ? 'Close more with MAIA' : 'More with MAIA'} aria-expanded={maiaMoreOpen}
+          onClick={() => setMaiaMoreWorkId(maiaMoreOpen ? null : props.work?.id ?? null)}>
+          {maiaMoreOpen ? '✕' : '•••'}
+        </button>
+        ) : null}
       </div>
       <div className="fr-mbody p4r1-develop-maia">
         {needsWork && !focusedAttachShown ? (
@@ -3274,13 +3276,6 @@ export default function P4R1DevelopView(props: P4R1DevelopViewProps) {
           <section className="p4r1-develop-maia-quiet" role="status" aria-live="polite">
             <h3>Preparing your writing for Develop…</h3>
             <p>You can begin another conversation when preparation finishes.</p>
-          </section>
-        ) : props.field === 'overview' && developView !== 'full' && !selectedObservation && !workTalking ? (
-          <section className="p4r1-develop-maia-quiet" data-develop-maia-context>
-            <span className="p4r1-eyebrow">Here with you</span>
-            <h3>{contextLabel}</h3>
-            <p>Tell me what you notice or wonder about. We can talk before choosing an editorial method.</p>
-            <p className="fr-also">Use the invitation beside your Work whenever you're ready. Nothing new is read or edited automatically.</p>
           </section>
         ) : !workTalking && selectedObservation && props.reading && talking ? (
           <>
@@ -3338,18 +3333,17 @@ export default function P4R1DevelopView(props: P4R1DevelopViewProps) {
               }}>Teach me what is happening</button>
             </div>
           </div>
-        ) : props.work && workTalking ? (
-          <div className="p4r1-work-conversation">
-            <p className="p4r1-work-conversation-intro">
-              Start with your question in your own words. This conversation stays with this Work.
-              A new developmental reading still requires an explicit Read action.
-            </p>
+        ) : props.work ? (
+          <div className="p4r1-work-conversation" data-write-conversation-beside="true">
             <WorkConversation
-              key={attentionConversationDraft || 'ordinary-work-conversation'}
+              /* Always on screen, so the key carries the Work: unsent words and starters never reach another Work. */
+              key={`${props.work.id}:${workTalking ? attentionConversationDraft : ''}`}
               work={props.work}
               manuscriptId={props.manuscriptId}
               sectionId={props.currentSectionId}
-              initialDraft={attentionConversationDraft}
+              initialDraft={workTalking ? attentionConversationDraft : ''}
+              companion
+              more={maiaMoreOpen}
               onStudioPlace={onStudioPlace}
               onClose={() => {
                 setAttentionConversationDraft('');
@@ -3357,55 +3351,8 @@ export default function P4R1DevelopView(props: P4R1DevelopViewProps) {
               }}
             />
           </div>
-        ) : railSelectionId && selectedRailSection ? (
-          <div className="p4r1-locus-support" data-develop-locus-support={selectedRailSection.draftSectionId}>
-            <span className="p4r1-eyebrow">
-              {props.scope.kind === 'chapter' ? 'Chapter selected' : 'Section selected'}
-            </span>
-            <h3>{selectedRailLabel}</h3>
-            <p>
-              I’m with you in this {props.scope.kind === 'chapter' ? 'chapter' : 'section'} now.
-              We can talk before analyzing anything, or you can choose the kind of attention you want from me.
-            </p>
-            <div className="p4r1-locus-actions p4r1-locus-actions--relational">
-              <button
-                type="button"
-                className="p4r1-talk"
-                onClick={() => beginWholeConversation(placeStarter(selectedRailLabel))}
-              >
-                Talk with MAIA
-              </button>
-              <button type="button" onClick={() => props.onField('structure')}>See how it is shaped</button>
-              <button type="button" onClick={() => props.onField('arc')}>Follow its movement</button>
-              <button type="button" onClick={() => props.onField('themes')}>Notice what returns</button>
-              <button type="button" onClick={() => props.onField('continuity')}>See what carries through</button>
-              <button type="button" onClick={() => props.onField('reader')}>Meet it as a reader</button>
-              <button type="button" onClick={() => navigateMode('write')}>Open the text</button>
-            </div>
-            <p className="fr-also">I do not read anything new until you ask me to.</p>
-          </div>
-        ) : (
-          <>
-            <div className="fr-say">
-              <p>
-                {props.field === 'overview'
-                  ? (railSelectionId && selectedRailSection) || props.scope.kind === 'section' || props.scope.kind === 'chapter'
-                    // A place is already chosen; don't ask the writer to choose one.
-                    ? `We can stay with ${contextLabel}, or you can tell me what you are trying to understand about the whole Work.`
-                    : 'Select a chapter or section at left and I’ll orient to it immediately, or tell me what you are trying to understand about the whole Work.'
-                  : `We can stay with your question about ${LABEL[props.field].toLowerCase()} and use what I have already read before asking for anything new.`}
-              </p>
-            </div>
-            {props.work ? (
-              <button type="button" className="p4r1-talk" onClick={() => setWorkTalking(true)}>
-                Talk this through with MAIA
-              </button>
-            ) : null}
-            <p className="fr-also">Nothing is read automatically.</p>
-          </>
-        )}
+        ) : null}
       </div>
-      <div className="fr-foot">MAIA reads with you, not ahead of you.</div>
     </div>
   );
 
@@ -3459,7 +3406,7 @@ export default function P4R1DevelopView(props: P4R1DevelopViewProps) {
       starters={stageStarters}
       onStarter={placeInStageConversation}
       onOpenWrite={() => navigateMode('write')}
-      onMoreWays={() => { setLeftStage(true); chooseDevelopView('full'); }}
+      onMoreWays={() => { setLeftStage(true); setDevelopView('full'); }}
       lastRead={lastRead}
       plan={planView}
       planBusy={planBusy}
@@ -3508,66 +3455,40 @@ export default function P4R1DevelopView(props: P4R1DevelopViewProps) {
     <div className="fr-maia-inner">
       <div className="fr-maia-head">
         <div className="fr-orb" aria-hidden="true" />
-        <div className="fr-maia-name"><h2>MAIA</h2><span>Editorial companion</span></div>
+        <div className="fr-maia-name"><h2>MAIA</h2></div>
+        <button type="button" className="fr-dots p4r1-maia-more-button" data-maia-more-toggle="true"
+          aria-label={maiaMoreOpen ? 'Close more with MAIA' : 'More with MAIA'} aria-expanded={maiaMoreOpen}
+          onClick={() => setMaiaMoreWorkId(maiaMoreOpen ? null : props.work?.id ?? null)}>
+          {maiaMoreOpen ? '✕' : '•••'}
+        </button>
       </div>
       <div className="fr-mbody" style={{ display: 'flex', flexDirection: 'column', minHeight: 0 }}>
-        {/* "What do I do next?" (persona walk 2026-11-19): asked by the writer, answered from what is on screen. Posture is read at
-            the moment of asking and fails closed. Nothing is read, sent or kept; "Ask MAIA more" only places a question, unsent. */}
-        <div data-develop-what-next="true" style={{ flex: '0 0 auto', marginBottom: 10 }}>
-          <button type="button" className="p4r1-talk" aria-expanded={whatNextOpen} data-develop-what-next-button="true"
-            onClick={() => setWhatNextOpen((open) => !open)} style={{ width: '100%', fontSize: 15, fontWeight: 600 }}>
-            {WHAT_NEXT_LABEL}
-          </button>
-          {whatNextOpen ? (() => {
-            const posture = readCurrentSanctuaryPosture();
-            const answer = whatNextInDevelop({
-              chapterLabel: stageChapterLabel || null,
-              reading: stageReading.status,
-              noticed: stageReading.items.length,
-              pass: stagePass.status,
-              posture: !posture.resolved ? 'unresolved' : posture.sanctuary ? 'sanctuary' : 'ordinary',
-            });
-            return (
-              <div role="status" data-develop-what-next-answer="true" style={{ marginTop: 10, fontSize: 15, lineHeight: 1.5 }}>
-                {answer.say.map((line) => <p key={line} style={{ margin: '0 0 8px' }}>{line}</p>)}
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                  <button type="button" className="p4r1-talk" data-develop-what-next-ask="true"
-                    onClick={() => { setWhatNextOpen(false); placeInStageConversation(answer.ask); }}>
-                    {WHAT_NEXT_ASK_LABEL}
-                  </button>
-                  <button type="button" className="p4r1-talk" data-develop-what-next-close="true" onClick={() => setWhatNextOpen(false)}>
-                    {WHAT_NEXT_CLOSE_LABEL}
-                  </button>
-                </div>
-              </div>
-            );
-          })() : null}
-        </div>
         <DevelopCompanion
           lastRead={lastRead}
           brief={stageTalking}
+          more={maiaMoreOpen}
           coverage={<CoverageLine manuscriptId={props.manuscriptId}
             refreshKey={`${props.chapterReview?.commissionedAt ?? ''}:${props.attentionMap?.commissionedAt ?? ''}`}
             labelOf={(id) => { const sec = props.sections.find((x) => x.draftSectionId === id); return sec ? (sec.heading?.trim() || `Section ${sec.position + 1}`) : 'a section'; }} />}
           reading={stageReading.status === 'ready' ? (
             <StageReadingCard key={stageReading.chapterLabel} reading={stageReading}
               onWorkTowardRevision={() => makePlan(`Help me work toward a revision of ${stageChapterLabel}, starting from what you noticed when you read it.`)} />
-          ) : (
+          ) : stageReading.status === 'idle' && !maiaMoreOpen ? null : (
             <StageReadingInvitation key={`${stageReading.status}:${stageReading.chapterLabel}`} reading={stageReading}
               needsCheckpoint={props.chapterNeedsCheckpoint} brief={stageTalking}
               onRead={props.onReadChapter} onCheckpointAndRead={props.onCheckpointAndReadChapter} />
           )}
           conversation={(
             <WorkConversation
-              key="develop-stage-conversation"
+              key={`develop-stage-conversation:${props.work.id}`}
               placeDraft={stagePlaced}
               work={props.work}
               manuscriptId={props.manuscriptId}
               sectionId={props.currentSectionId}
               initialDraft={attentionConversationDraft}
               onStudioPlace={onStudioPlace}
-              hideHoldings
-              quiet
+              companion
+              more={maiaMoreOpen}
               onRead={setLastRead}
               onHasTurns={setStageTalking}
               onReadChapter={props.onCommissionChapterReading}

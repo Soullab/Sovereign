@@ -198,6 +198,8 @@ export function DevelopStage(props: {
 }) {
   const { sections } = props;
   const allTools = props.view === 'full';
+  /* Quiet is the writing and MAIA (founder 2026-12-14): the chapter picker and one More. Everything else is behind More. */
+  const atRest = props.view === 'focused';
   const [openExcerpt, setOpenExcerpt] = useState<string | null>(null);
   const [focusAnchor, setFocusAnchor] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
@@ -273,7 +275,7 @@ export function DevelopStage(props: {
           </select>
         ) : null}
         <span style={{ flex: 1 }} />
-        {props.view && props.onView ? (
+        {props.view && props.onView && (!atRest || more) ? (
           <label data-develop-view="true" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, whiteSpace: 'nowrap' }}>
             View
             <select aria-label={`View: ${STUDIO_DEPTH_LABEL[props.view]}. How much of Develop to show`} value={props.view}
@@ -283,13 +285,13 @@ export function DevelopStage(props: {
             </select>
           </label>
         ) : null}
-        {props.reading && props.onReadChapter && (props.reading.status === 'idle' || props.reading.status === 'error') ? (
+        {(!atRest || more) && props.reading && props.onReadChapter && (props.reading.status === 'idle' || props.reading.status === 'error') ? (
           <button type="button" data-develop-read-chapter="true" onClick={props.onReadChapter}
             style={{ font: 'inherit', fontSize: 13, cursor: 'pointer', color: 'inherit', background: 'color-mix(in srgb, currentColor 10%, transparent)', border: hair, borderRadius: 999, padding: '4px 14px', whiteSpace: 'nowrap' }}>
             Read this chapter with MAIA
           </button>
         ) : null}
-        <button type="button" data-develop-edit-in-write="true" onClick={props.onOpenWrite} style={quiet}>Edit in Write</button>
+        {!atRest || more ? <button type="button" data-develop-edit-in-write="true" onClick={props.onOpenWrite} style={quiet}>Edit in Write</button> : null}
         {allTools ? null : (
           <button type="button" data-develop-more="true" aria-expanded={more} onClick={() => setMore((v) => !v)}
             style={{ font: 'inherit', fontSize: 12, cursor: 'pointer', color: 'inherit', background: more ? 'color-mix(in srgb, currentColor 10%, transparent)' : 'none', border: hair, borderRadius: 999, padding: '3px 12px' }}>
@@ -298,8 +300,8 @@ export function DevelopStage(props: {
         )}
       </header>
 
-      {/* the ways to explore: always in view, never behind a menu */}
-      {props.ways && props.ways.length > 0 && !more ? (
+      {/* the ways to explore: in view in Balanced and All tools; behind More in Quiet */}
+      {props.ways && props.ways.length > 0 && (atRest ? more : !more) ? (
         <nav aria-label="Ways to explore your Work" data-develop-ways="true" style={{ display: 'flex', flexWrap: 'wrap', gap: 6, flex: '0 0 auto' }}>
           {props.ways.map((w) => (
             <button key={w.key} type="button" data-develop-way={w.key} onClick={() => props.onWay?.(w.key)}
@@ -549,12 +551,12 @@ export const DEVELOP_CONVERSATION_FLOOR = 'min(340px, 55%)';
 
 /** `brief` (founder go-ahead 2026-12-03: MAIA's answer was squeezed into a strip): true once the conversation has turns. The notices
  *  above it then take one line each so her words have the room. The she-read line stays on the face of the column either way (L8). */
-export function DevelopCompanion(props: { conversation: ReactNode; lastRead: readonly { sectionId: string; label: string | null }[] | null; reading?: ReactNode; coverage?: ReactNode; brief?: boolean }) {
+export function DevelopCompanion(props: { conversation: ReactNode; lastRead: readonly { sectionId: string; label: string | null }[] | null; reading?: ReactNode; coverage?: ReactNode; brief?: boolean; /** ••• is open: her reading record is shown. Closed, only what she read for an answer is (founder 2026-12-14). */ more?: boolean }) {
   /* At the top, not the bottom: the floating "Report a bug" control covered it there (founder screenshot 2026-11-09). */
   return (
     <div data-develop-companion="true" style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0, gap: 8, ...ink }}>
-      {props.coverage ?? null}
-      <p data-develop-she-read="true" aria-live="polite" style={{ flex: '0 0 auto', margin: 0, fontSize: 11, opacity: .75, borderBottom: hair, paddingBottom: 6 }}>
+      {props.more ? props.coverage ?? null : null}
+      {props.lastRead !== null || props.more ? <p data-develop-she-read="true" aria-live="polite" style={{ flex: '0 0 auto', margin: 0, fontSize: 11, opacity: .75, borderBottom: hair, paddingBottom: 6 }}>
         {props.lastRead === null
           /* Before an answer in this visit we do not know what she was handed earlier, so we do not claim "nothing". */
           ? (props.brief
@@ -563,7 +565,7 @@ export function DevelopCompanion(props: { conversation: ReactNode; lastRead: rea
           : props.lastRead.length === 0
             ? 'Read for her last answer: only the chapter you were on.'
             : `Read for her last answer: ${props.lastRead.map((r) => r.label ?? 'a section').join(' · ')}`}
-      </p>
+      </p> : null}
       {props.reading ?? null}
       <section aria-label="Talk with MAIA about this chapter" data-develop-conversation="true" style={{ flex: '1 1 auto', display: 'flex', flexDirection: 'column', minHeight: DEVELOP_CONVERSATION_FLOOR }}>
         {props.conversation}

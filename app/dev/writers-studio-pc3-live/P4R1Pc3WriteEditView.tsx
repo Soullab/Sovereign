@@ -14,7 +14,7 @@ import { WriteManuscriptRail, WriteRoom, isWriteRoomReadbackCurrent, type WriteB
 import { WRITE_COPY } from '@/app/writers-studio/full-redesign/fixtures';
 import { WRITE_GEOMETRY, appearanceVars } from '@/app/writers-studio/full-redesign/tokens';
 import { EditorialLetterPanel, type PassIssueTarget } from './EditorialLetterPanel';
-import { CoverageLine, sessionReadFor, type PageReadReceipt, type SessionRead } from './CoverageLine';
+import { CoverageLine } from './CoverageLine';
 import { CONTINUING_THREAD_EXPLAINER, CONTINUING_THREAD_HEADLINE } from '@/lib/writersStudio/continuingThreadCopy';
 
 export const UNDO_RESTORED_MESSAGES = {
@@ -56,7 +56,6 @@ import WorkConversation from '@/app/writers-studio/canvas/WorkConversation';
 import { BEGINNING_WORDS } from '@/lib/writersStudio/beginningTurn';
 import type { KeepWordsResult } from '@/lib/writersStudio/keepWords';
 import { threadsOn, threadsOnLivingWorkAsk } from '@/lib/writersStudio/askClient';
-import { priorConversationLabel, priorConversationOffer, type PriorConversationOffer } from '@/lib/writersStudio/priorConversation';
 import { WholeManuscriptSurface, type WholeManuscriptSurfaceHandle } from '@/app/writers-studio/canvas/WholeManuscriptSurface';
 import { requestConversationDeparture } from '@/lib/writersStudio/conversationDeparture';
 import RevisionDesk, { type CarryChooserPresentation, type MemberRevisionDraft } from '@/app/writers-studio/insight/RevisionDesk';
@@ -75,9 +74,7 @@ import { placeNow, plainRequest, tellable, wordsAt, wordsFromEditor, type Picked
 import IsolatedEditorialRoom from './IsolatedEditorialRoom';
 import P4R1FocusMaterials from './P4R1FocusMaterials';
 import P4R1BlankWritingArrival from './P4R1BlankWritingArrival';
-import StudioFirstPageMaia from './StudioFirstPageMaia';
-import { firstPageEligible, letterOfferVisible } from '@/lib/writersStudio/inspirationOpening';
-import { whatNextInWrite, WHAT_NEXT_LABEL, WHAT_NEXT_ASK_LABEL, WHAT_NEXT_CLOSE_LABEL } from '@/lib/writersStudio/whatNext';
+import { letterOfferVisible } from '@/lib/writersStudio/inspirationOpening';
 import CraftsmansTableR1 from './CraftsmansTableR1';
 import CraftFocusToolsR1 from './CraftFocusToolsR1';
 import MaiaCraftCompanionR1, { type MaiaCraftComposerPort, type MaiaCraftComposerSnapshot } from './MaiaCraftCompanionR1';
@@ -418,10 +415,11 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
   const [blankArrivalDismissed, setBlankArrivalDismissed] = useState(false);
   const [selectedRevisionEdits, setSelectedRevisionEdits] = useState<ReadonlySet<number>>(new Set());
   /* THE NOTEBOOK (founder 2026-12-14). The page opens as the Work, the chapter and the words. One thing at a time may stand beside
-     it, and only when the writer asks: the conversation about some words, the conversation about the Work, or everything else
-     MAIA offers ("guide": her letter, what she has read, the stage card, the relationship). */
-  const [companion, setCompanion] = useState<'passage' | 'work' | 'guide' | null>(null);
+     it, and only when the writer asks: the conversation about some words, or the conversation about the Work. */
+  const [companion, setCompanion] = useState<'passage' | 'work' | null>(null);
   const [outlineOpen, setOutlineOpen] = useState(false);
+  const [talkToolsOpen, setTalkToolsOpen] = useState(false);
+  const [beside, setBeside] = useState<'letter' | 'stage' | 'thread' | null>(null);
   const [picked, setPicked] = useState<PickedWords | null>(null);
   const [askAt, setAskAt] = useState<{ left: number; top: number } | null>(null);
   const [lineFocus, setLineFocus] = useState(0);
@@ -460,27 +458,6 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
   const pendingCraftDeparture = useRef<{ action: () => void; proof: string; label: string } | null>(null);
   const [craftDiscardOffer, setCraftDiscardOffer] = useState<string | null>(null);
   const [railSelectionId, setRailSelectionId] = useState<string | null>(null);
-  const [whatNextOpen, setWhatNextOpen] = useState(false);
-  /* Relationship visibility (live walk WS-LIVE-WALK-01 W5): a returning writer is told a conversation exists, in MAIA's column,
-     instead of being greeted as on day one. Discovery only READS which threads exist (the same GET WorkConversation makes); it opens,
-     adopts and sends nothing. An unavailable answer offers nothing, never "no conversations". Re-read when a conversation closes. */
-  const [priorConversation, setPriorConversation] = useState<PriorConversationOffer>({ kind: 'none' });
-  /* Conversation space contract: the letter is on demand while a conversation is open; closing the conversation resets it. */
-  const [letterShownWhileTalking, setLetterShownWhileTalking] = useState(false);
-  useEffect(() => { if (!workConversationOpen) setLetterShownWhileTalking(false); }, [workConversationOpen]);
-  const priorWorkId = props.work?.id ?? null;
-  const priorManuscriptId = props.context.manuscriptId ?? null;
-  useEffect(() => {
-    if (!priorWorkId || workConversationOpen) return;
-    let cancelled = false;
-    void (async () => {
-      const discovery = priorManuscriptId
-        ? await threadsOn(priorManuscriptId, { on: 'work' })
-        : await threadsOnLivingWorkAsk(priorWorkId);
-      if (!cancelled) setPriorConversation(priorConversationOffer(discovery));
-    })();
-    return () => { cancelled = true; };
-  }, [priorWorkId, priorManuscriptId, workConversationOpen]);
   const [proseView, setProseView] = useState(false);
   const wholeEditRef = useRef<WholeManuscriptSurfaceHandle | null>(null);
   const [mounted, setMounted] = useState(false);
@@ -1450,8 +1427,8 @@ const NO_WORK_NOTICE = 'I work with you inside a Living Work, and this manuscrip
         manuscriptId={props.context.manuscriptId}
         sectionId={props.focusId}
         /* Newcomer walk 2026-11-23: "Help me find a beginning" opens with a closed intent, never instruction prose in the box. */
-        quiet
-        hideHoldings
+        companion
+        more={talkToolsOpen}
         asked={talkAsked}
         onAskedReturned={returnTalk}
         onBusy={setWorkTalkBusy}
@@ -1700,64 +1677,44 @@ const NO_WORK_NOTICE = 'I work with you inside a Living Work, and this manuscrip
     </div>
   ) : null;
 
-  const railSection = props.context.sections.find(
-    (section) => section.draftSectionId === (railSelectionId ?? props.focusId),
-  ) ?? null;
-  const railLabel = railSection
-    ? railSection.heading?.trim() || placeName(railSection.position)
-    : 'this section';
-
   const [coverageEpoch, setCoverageEpoch] = useState(0);
-  /* What MAIA read with the writer in this visit (first page). Bound to this manuscript and page: a different Work or page says
-     nothing, and an edit since makes it 'changed'. Set only by a successful authorized reading. */
-  const [pageReadWithMaia, setPageReadWithMaia] = useState<PageReadReceipt | null>(null);
-  /* The receipt names the exact section MAIA was shown: the page sent is the FOCUSED section's body (currentBody), so the
-     receipt is keyed to props.focusId, never to the editor's active section, which can differ or be unset (review 2026-11-16). */
-  /* …and to the Work: two Works may share one manuscript (#2298), and a change of Work never inherits the other's receipt. */
-  const sessionRead: SessionRead = sessionReadFor(pageReadWithMaia, {
-    workId: props.work?.id ?? null,
-    manuscriptId: props.context.manuscriptId,
-    focusId: props.focusId,
-    bodyOf: props.writing.bodyOf,
+  /* Founder 2026-12-14: opening MAIA always opens the one conversation. What used to stand in her column as instruction cards is
+     gone. Four things are still only a word away in the ••• menu, and come in above the conversation, never instead of it:
+     what she has read with her letter, a program Work's stage, and what she keeps for this Work (where the writer can leave it). */
+  const letterOffered = letterOfferVisible({
+    sections: props.context.sections.length,
+    bodies: props.context.sections.map((section) => props.writing.bodyOf(section.draftSectionId)),
   });
-  // Recomputed every render, so the answer always describes the screen as it is now.
-  const whatNext = whatNextInWrite({
-    pageEmpty: currentBody.trim().length === 0,
-    firstPage: firstPageEligible({ sections: props.context.sections.length, body: currentBody }),
-    chosenPlace: railSelectionId && railSection ? railLabel : null,
-    proseSwitchShown: proseAvailable && !canvas,
-    proseView,
-    isBook: letterOfferVisible({
-      sections: props.context.sections.length,
-      bodies: props.context.sections.map((section) => props.writing.bodyOf(section.draftSectionId)),
-    }),
-    /* The label exactly as the door renders it (priorConversationLabel: it changes when a conversation already exists). */
-    talkWholeLabel: priorConversationLabel(priorConversation, workStudioCopy ? workStudioCopy.whole : 'Talk about the whole Work').label,
-    pageRead: sessionRead,
-  });
-  const guideMaia = props.work ? (
-    <div className="fr-maia-inner p4r1-write-maia">
-      <div className="fr-maia-head">
-        <div className="fr-orb" aria-hidden="true" />
-        <div className="fr-maia-name">
-          <h2>MAIA</h2>
-          <span>{railSelectionId ? `In relation to ${railLabel}` : 'In relation to this writing place'}</span>
-        </div>
-        <span className="fr-dots" aria-hidden="true">•••</span>
-      </div>
-      <div className="fr-mbody">
-        {/* What she has read of this draft, always first, never a guess (WS-RELATIONAL-ARCHITECTURE step 1). */}
-        <div data-write-coverage="true" style={{ marginBottom: 10 }}>
+  const besideTitle = beside === 'letter' ? 'What MAIA has read' : beside === 'stage' ? 'Where this piece is' : 'What MAIA keeps for this Work';
+  const besideCard = beside && props.work ? (
+    <section className="nb-beside" data-notebook-beside={beside} aria-label={besideTitle}>
+      <header>
+        <h3>{besideTitle}</h3>
+        <button type="button" className="nb-close" aria-label={`Close ${besideTitle.toLowerCase()}`} onClick={() => setBeside(null)}><span aria-hidden="true">×</span></button>
+      </header>
+      {beside === 'letter' ? (
+        <>
           <CoverageLine
             manuscriptId={props.context.manuscriptId}
-            sessionRead={sessionRead}
             refreshKey={`${props.context.draftRevision ?? 'x'}:${coverageEpoch}`}
             labelOf={(id) => { const sec = props.context.sections.find((x) => x.draftSectionId === id); return sec ? (sec.heading?.trim() || placeName(sec.position)) : 'a section'; }}
           />
-        </div>
-        {/* A program Work's stage, its own words and the writer's private notes (founder 2026-11-16). Coaching beside the
-            page, never in it; notes reach MAIA only when the writer shows her. */}
-        {stageProgram && props.work ? (
+          {letterOffered ? (
+            <EditorialLetterPanel
+              revisionsPaused={workRevisionsPaused}
+              manuscriptId={props.context.manuscriptId}
+              sections={props.context.sections}
+              draftRevision={props.context.draftRevision ?? null}
+              onShowSection={go}
+              onEditOptions={(target) => props.onOpenPassIssue?.(target)}
+              onShowPassage={props.onShowPassIssue ? (target) => props.onShowPassIssue!(target) : undefined}
+              onTalk={(words) => openWorkConversation(words)}
+              onTalkPassage={props.onTalkPassIssue ? (target) => props.onTalkPassIssue!(target) : undefined}
+              onRead={() => setCoverageEpoch((n) => n + 1)}
+            />
+          ) : null}
+        </>
+      ) : beside === 'stage' && stageProgram ? (
           <StudioStageCard
             key={props.work.id}
             workId={props.work.id}
@@ -1771,94 +1728,10 @@ const NO_WORK_NOTICE = 'I work with you inside a Living Work, and this manuscrip
             currentText={props.context.sections.filter((section) => section.editable)
               .map((section) => props.writing.bodyOf(section.draftSectionId)).join('\n\n')}
           />
-        ) : null}
-        {/* MAIA's letter and the walk: beside the manuscript, never instead of it. It stays mounted while the writer talks with
-            MAIA, so the place they were on in the walk is still theirs when they come back. */}
-        {/* S5 (F16): no "Read my book" when there is no book yet; on a first page, B's "Show MAIA this page" is the offer.
-            Not mounted at all then, so reading by herself (when switched on) cannot start on an empty Work or a first page. */}
-        {letterOfferVisible({
-          sections: props.context.sections.length,
-          bodies: props.context.sections.map((section) => props.writing.bodyOf(section.draftSectionId)),
-        }) ? (
-          <div data-write-letter="true" data-letter-yields={workConversationOpen && !letterShownWhileTalking ? 'true' : 'false'} style={{ marginBottom: 12 }}>
-            {/* Conversation space contract (founder direction 2026-11-19): while a conversation is open the letter yields to it and
-                is one line away, on demand. It stays mounted (nothing it holds is lost) and returns in full when the conversation
-                closes. */}
-            {workConversationOpen ? (
-              <button type="button" className="p4r1-talk" data-write-letter-toggle="true" aria-expanded={letterShownWhileTalking}
-                onClick={() => setLetterShownWhileTalking((v) => !v)} style={{ fontSize: 12, padding: '2px 10px', marginBottom: 6 }}>
-                {letterShownWhileTalking ? 'Hide MAIA’s letter' : 'MAIA’s letter'}
-              </button>
-            ) : null}
-            <EditorialLetterPanel
-              revisionsPaused={workRevisionsPaused}
-              manuscriptId={props.context.manuscriptId}
-              sections={props.context.sections}
-              draftRevision={props.context.draftRevision ?? null}
-              onShowSection={go}
-              onEditOptions={(target) => props.onOpenPassIssue?.(target)}
-              onShowPassage={props.onShowPassIssue ? (target) => props.onShowPassIssue!(target) : undefined}
-              onTalk={(words) => openWorkConversation(words)}
-              onTalkPassage={props.onTalkPassIssue ? (target) => props.onTalkPassIssue!(target) : undefined}
-              onRead={() => setCoverageEpoch((n) => n + 1)}
-            />
-          </div>
-        ) : null}
-        {/* B0 (founder ruling 2026-11-19) supersedes the 2026-11-12 "conversation in the centre": the page stays in the centre and
-            the conversation happens here, in MAIA's column, beside the writing. Focus widens this column; the page stays usable. */}
-        {workConversationOpen ? (
-          workConversation
-        ) : railSelectionId && railSection ? (
-          <div className="p4r1-locus-support" data-write-locus-support={railSection.draftSectionId}>
-            <span className="p4r1-eyebrow">You selected</span>
-            <h3>{railLabel}</h3>
-            <p>
-              I’m with this exact place now. You do not need to hunt through another panel
-              before we can work with it.
-            </p>
-              <button
-                type="button"
-                className="p4r1-talk"
-                /* WS-STEP4 B (founder decision B, 2026-11-20): the door opens the conversation EMPTY. The chapter travels as
-                   context (the "You selected" panel and the conversation's sectionId); no app-written words are placed in the
-                   writer's composer, where they could be sent under her name (Benchmark 01, S4/S6). */
-                onClick={() => openWorkConversation('')}
-              >
-                Talk about this place
-              </button>
-            <details className="p4r1-locus-more">
-              <summary>More ways to work here</summary>
-              <div>
-                <button type="button" onClick={() => navigateMode('develop')}>Develop this place</button>
-                <button type="button" onClick={() => navigateMode('review')}>Review this place</button>
-              </div>
-            </details>
-            <p className="fr-also">Select exact words in the manuscript for passage-level revision.</p>
-          </div>
-        ) : (
-          <>
-            {/* B · The First Page: on a Work's first page, MAIA waits to be shown it (S3). */}
-            {props.work?.id && firstPageEligible({ sections: props.context.sections.length, body: currentBody }) ? (
-              <StudioFirstPageMaia
-                page={currentBody}
-                workId={props.work.id}
-                sanctuary={!props.sessionPosture.resolved || props.sessionPosture.sanctuary}
-                onAnswer={(starter) => openWorkConversation(starter)}
-                onRead={(page) => {
-                  // The section whose body was sent (currentBody = bodyOf(focusId)). No focused section: no receipt.
-                  if (shownSectionId) setPageReadWithMaia({ workId: props.work?.id ?? null, manuscriptId: props.context.manuscriptId, sectionId: shownSectionId, page });
-                }}
-              />
-            ) : null}
-            <div className="fr-say">
-              <p>
-                {workStudioCopy
-                  ? workStudioCopy.orient
-                  : 'Choose a chapter or section at left and I’ll orient to that place immediately. Or select exact words in the manuscript for passage-level work.'}
-              </p>
-            </div>
-            {/* Unit 2 (founder 2026-12-06): the conversation is kept apart from Undo. Offered here; never opened for the writer. */}
-            {props.returnOffer && props.onReopenEarlierConversation ? (
+      ) : beside === 'thread' ? maiaRelationshipCard : null}
+    </section>
+  ) : null;
+  const returnOfferCard = props.returnOffer && props.onReopenEarlierConversation ? (
               <div className="p4r1-return-offer" data-return-offer={props.returnOffer.threadId}>
                 <b>{RETURN_OFFER_HEADING}</b>
                 <span className="p4r1-return-offer-passage">“{props.returnOffer.excerpt}”</span>
@@ -1872,52 +1745,7 @@ const NO_WORK_NOTICE = 'I work with you inside a Living Work, and this manuscrip
                   {RETURN_OFFER_OPEN}
                 </button>
               </div>
-            ) : null}
-            {/* Named for what it opens (the conversation about the whole Work), so it is never confused with the passage door's
-                "Talk with MAIA" now that this column is always beside the manuscript. */}
-            {(() => {
-              const door = priorConversationLabel(priorConversation, workStudioCopy ? workStudioCopy.whole : 'Talk about the whole Work');
-              return (
-                <>
-                  {door.note ? <p className="fr-say" data-write-prior-conversation={priorConversation.kind} style={{ margin: '0 0 6px' }}>{door.note}</p> : null}
-                  <button type="button" className="p4r1-talk" data-write-talk-book="true" onClick={() => openWorkConversation('')}>
-                    {door.label}
-                  </button>
-                </>
-              );
-            })()}
-          </>
-        )}
-        {/* "What do I do next?" (persona walk 2026-11-19): MAIA's answer from what is on screen, at full size. It reads no
-            manuscript text and sends nothing; "Ask MAIA more" only places a question for the writer to send. */}
-        {!workConversationOpen ? (
-          <div data-write-what-next="true" style={{ marginTop: 12 }}>
-            <button type="button" className="p4r1-talk" aria-expanded={whatNextOpen} data-write-what-next-button="true"
-              onClick={() => setWhatNextOpen((open) => !open)}
-              style={{ width: '100%', fontSize: 15, fontWeight: 600 }}>
-              {WHAT_NEXT_LABEL}
-            </button>
-            {whatNextOpen ? (
-              <div role="status" data-write-what-next-answer="true" style={{ marginTop: 10, fontSize: 15, lineHeight: 1.5 }}>
-                {whatNext.say.map((line) => <p key={line} style={{ margin: '0 0 8px' }}>{line}</p>)}
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                  <button type="button" className="p4r1-talk" data-write-what-next-ask="true"
-                    onClick={() => { setWhatNextOpen(false); openWorkConversation(whatNext.ask); }}>
-                    {WHAT_NEXT_ASK_LABEL}
-                  </button>
-                  <button type="button" className="p4r1-talk" data-write-what-next-close="true" onClick={() => setWhatNextOpen(false)}>
-                    {WHAT_NEXT_CLOSE_LABEL}
-                  </button>
-                </div>
-              </div>
-            ) : null}
-          </div>
-        ) : null}
-        {maiaRelationshipCard}
-      </div>
-      <div className="fr-foot">{programCopy ? programCopy.foot : 'The manuscript stays primary; support follows your attention.'}</div>
-    </div>
-  ) : undefined;
+  ) : null;
 
   const blankArrival = blankArrivalVisible && props.work ? (
     <P4R1BlankWritingArrival
@@ -2376,7 +2204,10 @@ const NO_WORK_NOTICE = 'I work with you inside a Living Work, and this manuscrip
   const notebookOn = !craftVisible && !craftScopeChanged;
   const closeCompanion = () => {
     if (companionShown === 'passage') { props.onCloseWorkspace(); markWords(null); }
-    if (companionShown !== 'guide') { setWorkConversationOpen(false); setWorkConversationStarter(''); }
+    setWorkConversationOpen(false);
+    setWorkConversationStarter('');
+    setBeside(null);
+    setTalkToolsOpen(false);
     setCompanion(null);
   };
   const setPassageAside = () => {
@@ -2393,6 +2224,7 @@ const NO_WORK_NOTICE = 'I work with you inside a Living Work, and this manuscrip
         </button>
       </header>
       <div className="nb-companion-body">
+        {besideCard}
         {/* One conversation to the writer: what was said about the Work stays above, and the passage joins it below. */}
         {companionShown === 'passage' || companionShown === 'work' ? workConversation : null}
         {companionShown === 'passage' && !isolatedEditorial ? (
@@ -2409,16 +2241,20 @@ const NO_WORK_NOTICE = 'I work with you inside a Living Work, and this manuscrip
             {passagePanel}
           </>
         ) : null}
-        {companionShown === 'guide' ? guideMaia : null}
+        {companionShown === 'work' ? returnOfferCard : null}
       </div>
     </div>
   );
   const privateNow = props.sessionPosture.resolved && props.sessionPosture.sanctuary;
+  const openBeside = (what: 'letter' | 'stage' | 'thread') => { openWorkConversation(''); setBeside(what); };
   const notebookMore = (
     <>
       {props.work ? (
         <>
-          <button type="button" className="nb-item" data-menu-closes data-notebook-guide onClick={() => setCompanion('guide')}>MAIA’s letter and guidance</button>
+          <button type="button" className="nb-item" data-menu-closes data-notebook-letter onClick={() => openBeside('letter')}>What MAIA has read</button>
+          {stageProgram ? <button type="button" className="nb-item" data-menu-closes data-notebook-stage onClick={() => openBeside('stage')}>Where this piece is</button> : null}
+          <button type="button" className="nb-item" data-menu-closes data-notebook-talk-tools onClick={() => { const open = !talkToolsOpen; if (open) openWorkConversation(''); setTalkToolsOpen(open); }}>{talkToolsOpen ? 'Hide conversation options' : 'Conversation options'}</button>
+          <button type="button" className="nb-item" data-menu-closes data-notebook-thread onClick={() => openBeside('thread')}>What MAIA keeps for this Work</button>
           {props.held ? (
             <button type="button" className="nb-item" data-menu-closes data-notebook-editing-room onClick={() => {
               if (!requestConversationDeparture()) return;

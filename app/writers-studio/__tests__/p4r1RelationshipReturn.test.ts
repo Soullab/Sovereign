@@ -32,11 +32,12 @@ describe('P4R1 durable return and MAIA relationship carriage', () => {
     expect(view).toContain('Begin relationship with MAIA');
     expect(view).toContain('Leave relationship · nothing is deleted');
 
-    const writeMaiaStart = view.indexOf('const guideMaia =');
-    const writeMaiaEnd = view.indexOf('const blankArrival =', writeMaiaStart);
-    const writeMaia = view.slice(writeMaiaStart, writeMaiaEnd);
-    expect(writeMaia).toContain('{maiaRelationshipCard}');
-    expect(view.slice(writeMaiaEnd)).not.toContain('{maiaRelationshipCard}');
+    /* Founder 2026-12-14: no standing card in MAIA's column. It opens from ••• above the conversation, and nowhere else. */
+    const start = view.indexOf('const besideCard =');
+    const beside = view.slice(start, view.indexOf('const returnOfferCard =', start));
+    expect(beside).toContain("beside === 'thread' ? maiaRelationshipCard : null");
+    expect(view).toContain("openBeside('thread')");
+    expect(view).not.toContain('guideMaia');
   });
 
   it('carries the same selected relationship into Review discussion', () => {

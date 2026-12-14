@@ -43,7 +43,7 @@ describe('a lens opens beside the chapter', () => {
 describe('the stage conversation is one conversation', () => {
   it('⭐ MUST FAIL IF using a starter re-creates the conversation: its key no longer depends on the draft', () => {
     expect(VIEW).not.toMatch(/key=\{attentionConversationDraft \|\| 'develop-stage-conversation'\}/);
-    expect(VIEW).toMatch(/key="develop-stage-conversation"\s+placeDraft=\{stagePlaced\}/);
+    expect(VIEW).toMatch(/key=\{`develop-stage-conversation:\$\{props\.work\.id\}`\}\s+placeDraft=\{stagePlaced\}/);
     expect(VIEW).toMatch(/onStarter=\{placeInStageConversation\}/);
     expect(VIEW).toMatch(/onAskAbout=\{\(words\) => placeInStageConversation\(/);
   });
