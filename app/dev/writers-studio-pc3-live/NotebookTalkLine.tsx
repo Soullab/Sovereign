@@ -52,6 +52,25 @@ export default function NotebookTalkLine({ about, docked, busy, status, returned
   }, Boolean(quiet));
   useEffect(() => { if (focusRequest) field.current?.focus({ preventScroll: true }); }, [focusRequest]);
 
+  /* How much of the window a phone's keyboard is covering, so the line and the words above it stay in sight. */
+  useEffect(() => {
+    const seen = window.visualViewport;
+    if (!seen) return;
+    const root = document.documentElement;
+    const measure = () => {
+      const covered = seen.scale > 1.01 ? 0 : Math.round(window.innerHeight - seen.height - seen.offsetTop);
+      if (covered > 80) root.style.setProperty('--nb-keys', `${covered}px`); else root.style.removeProperty('--nb-keys');
+    };
+    seen.addEventListener('resize', measure);
+    seen.addEventListener('scroll', measure);
+    measure();
+    return () => {
+      seen.removeEventListener('resize', measure);
+      seen.removeEventListener('scroll', measure);
+      root.style.removeProperty('--nb-keys');
+    };
+  }, []);
+
   useLayoutEffect(() => {
     const el = field.current;
     if (!el) return;

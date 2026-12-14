@@ -307,6 +307,8 @@ function selectionInPc3Editor(): PageSelection | null {
   return { sectionId, range, rect: range.getBoundingClientRect(), locate: (body) => wordsFromEditor(editor, range, body) };
 }
 
+const PRIVATE_PASSAGE_NOTICE = 'This session is private, so nothing about these words was sent. Turn private off in the ••• menu when you’d like to talk about them.';
+
 const pageOf = (range: Range): HTMLElement | null => {
   const at = range.startContainer instanceof Element ? range.startContainer : range.startContainer.parentElement;
   return at?.closest<HTMLElement>('.fr-write-scroll') ?? null;
@@ -909,6 +911,9 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
     return () => window.clearInterval(timer);
   }, []);
 
+  const privateSession = props.sessionPosture.resolved && props.sessionPosture.sanctuary;
+  useEffect(() => { if (!privateSession) setPassageNotice((was) => was === PRIVATE_PASSAGE_NOTICE ? null : was); }, [privateSession]);
+
   /* A selection the Studio puts back on return is the writer's place, not a question: only their own gesture offers MAIA. */
   const selectedByHand = useRef(false);
   useEffect(() => {
@@ -1186,7 +1191,6 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
   // Every passage action needs a Living Work. Without one the MAIA panel (where
   // refusals are normally shown) is not on screen, so an action used to do
   // nothing at all. Say why, here, where the writer just clicked.
-  const PRIVATE_PASSAGE_NOTICE = 'This session is private, so nothing about these words was sent. Turn private off in the ••• menu when you’d like to talk about them.';
 const NO_WORK_NOTICE = 'I work with you inside a Living Work, and this manuscript isn’t in exactly one yet, so I haven’t read it and I haven’t sent anything. Make it a Work (or choose one, if several include it), and I’m here.';
   const requireWork = (): boolean => {
     if (props.work) { setPassageNotice(null); return true; }
@@ -1226,7 +1230,6 @@ const NO_WORK_NOTICE = 'I work with you inside a Living Work, and this manuscrip
      speaks about the Work from where the writer is. The question waits for the writer's latest words to be saved, so MAIA reads
      the page as it stands; it is then sent once. */
   const spoken: PassageAct['options'] = { turnShape: 'conversation' };
-  const privateSession = props.sessionPosture.resolved && props.sessionPosture.sanctuary;
   /* Where a question was asked. If the writer has moved to another Work or other words while the page was saving, it comes back. */
   const talkPlace = (on: PickedWords | 'passage' | 'work'): string => [props.work?.id ?? '', props.context.manuscriptId,
     on === 'passage' && props.held ? `${props.held.draftSectionId}:${props.held.start}:${props.held.end}:${props.held.text}` : ''].join('|');
