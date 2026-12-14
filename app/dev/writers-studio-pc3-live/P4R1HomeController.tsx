@@ -28,6 +28,7 @@ import { reReadAll, runDeleteWork, runRemoveWork } from '@/lib/writersStudio/del
 import { readCurrentSanctuaryPosture } from '@/lib/sanctuary/currentClientPosture';
 import { CARRY_COPY, shouldShowInspirationDoor } from '@/lib/writersStudio/inspirationOpening';
 import { pathBeginPatch, pathFromParam } from '@/lib/writersStudio/studioPaths';
+import { attachOpeningConversation, openingConversationFor } from './openingConversationMemory';
 import { carryImportIntoWork } from '@/lib/writersStudio/importCarry';
 import StudioInspirationOpening from './StudioInspirationOpening';
 import StudioSignedOut from './StudioSignedOut';
@@ -124,6 +125,7 @@ export default function P4R1HomeController() {
     next.set('m', manuscriptId);
     // A program door (`?path=`) is a threshold: once a Work opens, Home must not reopen the door.
     next.delete('path');
+    next.delete('opening');
     next.delete('publish');
     // Import is a threshold, not durable room state. Once a manuscript opens,
     // Home must mean Studio Home rather than reopening the completed threshold.
@@ -247,7 +249,7 @@ export default function P4R1HomeController() {
     navigateMode(mode, manuscriptId);
   }, [navigateMode]);
 
-  const onBegin = useCallback(async (title: string, spark: string | null = null) => {
+  const onBegin = useCallback(async (title: string, spark: string | null = null, fromConversation = false) => {
     if (busy) return;
     setBusy(true);
     setError(null);
@@ -260,6 +262,8 @@ export default function P4R1HomeController() {
       if (spark !== null) await setPurpose(workId, spark);
       const manuscriptId = await startWritingInWork(workId);
       createdWorkForGesture.current.delete(gesture);
+      // New Work's conversation (held in memory by the door) now belongs to this writing, so Write can return to it.
+      if (fromConversation) attachOpeningConversation(manuscriptId);
       await refresh();
       open(manuscriptId);
     } catch (e) {
@@ -505,6 +509,8 @@ export default function P4R1HomeController() {
     const read = readCurrentSanctuaryPosture();
     return read.resolved && !read.sanctuary;
   };
+  const openingId = params?.get('opening') ?? null;
+  const openingTurns = openingConversationFor(openingId);
   const inspirationDoor = worksPhase === 'ready'
     && (manuscriptPhase === 'ready' || manuscriptPhase === 'none')
     && shouldShowInspirationDoor({ works: works.length, manuscripts: manuscripts.length });
@@ -573,7 +579,7 @@ export default function P4R1HomeController() {
       onImport={openImport}
       inspirationDoor={inspirationDoor}
       onDoorBegin={(destination, purpose) => {
-        if (destination === 'write') { void onBegin('', purpose); return; }
+        if (destination === 'write') { void onBegin('', purpose, true); return; }
         pendingSpark.current = purpose;
         openImport();
       }}
@@ -594,6 +600,8 @@ export default function P4R1HomeController() {
       // Q3: the one-line spark on a later new Work is kept only in a readable Ordinary session, never in Sanctuary.
       onBeginWithSpark={(title, spark) => void onBegin(title, ordinaryNow() ? spark : null)}
       onSources={() => router.push('/writers-studio/sources')}
+      openingResume={openingId && openingTurns ? { manuscriptId: openingId, turns: openingTurns } : null}
+      onReturnToWriting={(manuscriptId) => open(manuscriptId)}
     />
   );
 }

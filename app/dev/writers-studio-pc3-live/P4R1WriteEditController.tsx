@@ -19,6 +19,7 @@ import { useLivingWorks } from '@/app/writers-studio/useLivingWorks';
 import { placeWordsOnSection, type KeepWordsResult } from '@/lib/writersStudio/keepWords';
 import { currentWork } from '@/app/writers-studio/workContext';
 import { resolveSituatedWorkContext, studioHomeReturnSearch } from '@/app/writers-studio/situatedWork';
+import { openingConversationFor } from './openingConversationMemory';
 import { useHouseStudioH1WorkClaim } from '@/app/writers-studio/useHouseStudioH1WorkClaim';
 import { h1AdmissionNeeded, resolveH1Arrival } from '@/app/writers-studio/h1Arrival';
 import {
@@ -3020,6 +3021,12 @@ export default function FlagshipWriteEditController() {
         writingRef.current = writing;
         return (
           <P4R1Pc3WriteEditView
+            // The New Work conversation this writing began from, while this tab still holds it (memory only, never stored).
+            onBackToOpening={context && openingConversationFor(context.manuscriptId) ? () => {
+              const next = new URLSearchParams(studioHomeReturnSearch(params?.toString() ?? ''));
+              next.set('opening', context.manuscriptId);
+              router.push(`${pathname}?${next.toString()}`);
+            } : undefined}
             onKeepWords={keepWordsOnPage}
             livingWorkId={work?.id ?? null}
             context={context}

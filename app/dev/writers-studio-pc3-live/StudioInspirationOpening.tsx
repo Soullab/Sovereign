@@ -27,6 +27,12 @@ import {
   type HoldChoice,
 } from '@/lib/writersStudio/inspirationOpening';
 import { builtStages, type StudioPath } from '@/lib/writersStudio/studioPaths';
+import {
+  arrivalHistoryWindow,
+  holdOpeningConversation,
+  updateOpeningConversation,
+  type OpeningTurn,
+} from './openingConversationMemory';
 // Styles: inspiration-opening.css, imported by the Studio pages beside the other Studio stylesheets.
 
 export type DoorDestination = 'write' | 'import' | 'look';
@@ -61,16 +67,27 @@ export default function StudioInspirationOpening(props: {
    */
   studioPath?: StudioPath | null;
   onPathBegin?: (choice: { title: string; revisionsPausedConfirmed: boolean; purpose: string | null }) => void;
+  /**
+   * New Work from Home (a writer who already has Works): the same conversation, and when the writer goes to Write it is
+   * held in this tab's memory so Write can bring them back to it. Never stored (founder Q1).
+   */
+  holdForReturn?: boolean;
+  /** New Work only: the writer leaves the conversation without beginning anything. */
+  onLeave?: () => void;
+  /** Back from Write: the conversation this writing began from, open where it was left. */
+  resume?: { manuscriptId: string; turns: readonly OpeningTurn[] } | null;
+  onReturnToWriting?: () => void;
 }) {
+  const resume = props.resume ?? null;
   const carry = props.variant === 'carry';
   const studioPath = carry ? null : props.studioPath ?? null;
   const [pathTitle, setPathTitle] = useState(studioPath?.suggestedTitle ?? '');
   const [pathRevisionsPaused, setPathRevisionsPaused] = useState(studioPath?.recommended.maiaRevisionsPaused === true);
-  const [step, setStep] = useState<Step>('door');
+  const [step, setStep] = useState<Step>(resume ? 'talk' : 'door');
   const [answer, setAnswer] = useState('');
   const [unsure, setUnsure] = useState(false);
   const [reflection, setReflection] = useState<string | null>(null);
-  const [history, setHistory] = useState<Turn[]>([]);
+  const [history, setHistory] = useState<Turn[]>(resume ? [...resume.turns] : []);
   const [understood, setUnderstood] = useState<HeardAnswer | null>(null);
   const [revising, setRevising] = useState(false);
   const [holdReached, setHoldReached] = useState(false);
@@ -144,7 +161,8 @@ export default function StudioInspirationOpening(props: {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
-          answer: words, history: prior, sanctuary: posture === 'sanctuary',
+          // No question limit: a long conversation sends its opening exchange and its latest turns (route cap: 20).
+          answer: words, history: arrivalHistoryWindow(prior), sanctuary: posture === 'sanctuary',
           // The path's id only; MAIA's frame for it is looked up on the server (F20).
           ...(studioPath ? { path: studioPath.id } : {}),
         }),
@@ -196,6 +214,7 @@ export default function StudioInspirationOpening(props: {
   });
 
   const begin = (destination: DoorDestination) => {
+    if (props.holdForReturn && destination === 'write') holdOpeningConversation(history);
     props.onBegin?.(destination, planNow().purpose);
   };
 
@@ -217,7 +236,9 @@ export default function StudioInspirationOpening(props: {
     if (!words) return;
     const reply = await ask(words, history);
     if (reply === null) return;
-    setHistory([...history, { speaker: 'author', body: words }, { speaker: 'maia', body: reply }]);
+    const next: Turn[] = [...history, { speaker: 'author', body: words }, { speaker: 'maia', body: reply }];
+    setHistory(next);
+    if (resume) updateOpeningConversation(resume.manuscriptId, next);
     setTalkDraft('');
   };
 
@@ -266,6 +287,7 @@ export default function StudioInspirationOpening(props: {
             <button type="button" className="wsio-link" disabled={props.busy}
               onClick={studioPath ? () => setStep('begin') : props.onJustWrite}>{C.justWrite}</button>
             <button type="button" className="wsio-link" onClick={props.onHavePages}>{C.havePages}</button>
+            {props.onLeave ? <button type="button" className="wsio-link" onClick={props.onLeave}>Back to Home</button> : null}
           </div>
         )}
         {posture === 'sanctuary' ? <p className="wsio-note wsio-sanctuary">Sanctuary is on. This session won’t be remembered. Speak freely.</p> : null}
@@ -413,7 +435,11 @@ export default function StudioInspirationOpening(props: {
           <button type="button" className="fr-home-primary" disabled={asking || !talkDraft.trim()} onClick={() => void sendTalk()}>
             {asking ? 'MAIA is listening…' : 'Send'}
           </button>
-          <button type="button" className="fr-home-quiet" onClick={() => setStep('begin')}>I’m ready to begin</button>
+          {resume ? (
+            <button type="button" className="fr-home-quiet" onClick={props.onReturnToWriting}>Back to writing</button>
+          ) : (
+            <button type="button" className="fr-home-quiet" onClick={() => setStep('begin')}>I’m ready to begin</button>
+          )}
         </div>
         <p className="wsio-note">This conversation isn’t kept.</p>
       </>
