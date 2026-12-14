@@ -262,6 +262,7 @@ import {
 import { calculateAge, getUserData, type UserData } from '@/lib/safety/teenProfileUtils';
 // 🌱 YOUTH DEVELOPMENTAL TIER - age-based constraints and session limits
 import { computeTierFromAge, getTierConfig, isYouthTier, type DevelopmentalTier } from '@/lib/youth/ageTierEngine';
+import { setVoiceDiagnosticsSanctuary } from '@/lib/voice/voiceDiagnostics';
 
 // 🆘 SAFETY-CRISIS-01: render the server's deterministic crisis referral. The
 // server attaches `safetyReferral` only on a CLEAR signal, on success AND error
@@ -1129,6 +1130,8 @@ export const OracleConversation: React.FC<OracleConversationProps> = ({
   // that preceded it, synchronously.
   useEffect(() => {
     try { getContinuityBuffer().setEnabled(!isSanctuary); } catch { /* best-effort */ }
+    // No voice diagnostics leave the device while Sanctuary is on (security review 2026-12-14).
+    setVoiceDiagnosticsSanctuary(isSanctuary);
   }, [isSanctuary]);
 
   // On mount, hand back any utterance that was spoken but never sent — the

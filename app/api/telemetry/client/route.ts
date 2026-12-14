@@ -112,6 +112,8 @@ type AllowedEvent = typeof ALLOWED_EVENTS extends Set<infer T> ? T : never;
 interface ClientPayload {
   event: AllowedEvent;
   path?: string;
+  /** Set by a Sanctuary surface: such an event is neither logged nor kept. */
+  sanctuary?: boolean;
   metadata?: Record<string, string | number | boolean | null>;
 }
 
@@ -162,25 +164,43 @@ export async function POST(req: NextRequest) {
       // never throw from telemetry
     }
   } else {
-    // Voice diagnostics: server-side log (visible via `docker logs maia-sovereign`).
+    // Sanctuary keeps only a timestamp and duration (canon), so a voice event marked as
+    // Sanctuary is neither logged nor kept (security review 2026-12-14).
+    const meta = payload.metadata && typeof payload.metadata === 'object' ? payload.metadata as Record<string, unknown> : {};
+    if (payload.sanctuary === true || meta.sanctuary === true || meta.conversationalSpace === 'sanctuary') {
+      return new NextResponse(null, { status: 204 });
+    }
+    const isVoice = payload.event.startsWith('voice_') || payload.event.startsWith('ios_voice_');
+    let verifiedMemberId: string | null = null;
+    let voiceTurnEvents: typeof import('@/lib/voice/voiceTurnEvents') | null = null;
+    if (isVoice) {
+      try {
+        const [{ getMemberIdIfAuthenticated }, voiceModule] = await Promise.all([
+          import('@/lib/auth/session'), import('@/lib/voice/voiceTurnEvents'),
+        ]);
+        voiceTurnEvents = voiceModule;
+        verifiedMemberId = await getMemberIdIfAuthenticated().catch(() => null);
+      } catch {
+        // never throw from telemetry
+      }
+    }
+    // Server-side log (visible via `docker logs maia-sovereign`): the verified member or none,
+    // never the caller's claim; voice metadata is logged content-free, as it is kept.
     console.log('[client-telemetry]', JSON.stringify({
       event: payload.event,
-      member_id: memberId,
+      member_id: isVoice ? verifiedMemberId : null,
       path: typeof payload.path === 'string' ? payload.path.slice(0, 80) : null,
-      metadata: safeMetadata,
+      metadata: isVoice && voiceTurnEvents ? voiceTurnEvents.contentFreeMetadata(payload.metadata) : safeMetadata,
       ts: new Date().toISOString(),
     }));
     // A container swap discards that log, so speak-mode events are also kept, content-free,
-    // keyed only to the session-authenticated member (never the client's cookie claim).
-    if (payload.event.startsWith('voice_') || payload.event.startsWith('ios_voice_')) {
+    // for a session-verified member only (recordVoiceTurnEvent skips a null member).
+    if (isVoice && voiceTurnEvents && verifiedMemberId) {
       try {
-        const [{ getMemberIdIfAuthenticated }, { query }, { recordVoiceTurnEvent }] = await Promise.all([
-          import('@/lib/auth/session'), import('@/lib/db/postgres'), import('@/lib/voice/voiceTurnEvents'),
-        ]);
-        const signedIn = await getMemberIdIfAuthenticated().catch(() => null);
-        await recordVoiceTurnEvent(query, {
+        const { query } = await import('@/lib/db/postgres');
+        await voiceTurnEvents.recordVoiceTurnEvent(query, {
           event: payload.event,
-          memberId: signedIn,
+          memberId: verifiedMemberId,
           userAgent: req.headers.get('user-agent'),
           metadata: payload.metadata,
         });

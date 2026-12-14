@@ -170,8 +170,18 @@ export function resetVoiceSession(): void {
   sessionToken = null;
 }
 
+/**
+ * Sanctuary (security review 2026-12-14): canon keeps only a timestamp and duration in a
+ * Sanctuary session, so while it is on no voice event leaves this device at all.
+ */
+let sanctuaryActive = false;
+export function setVoiceDiagnosticsSanctuary(on: boolean): void {
+  sanctuaryActive = on === true;
+}
+
 export function logVoiceEvent(event: VoiceDiagEvent, metadata: Meta = {}): void {
   if (typeof window === 'undefined') return;
+  if (sanctuaryActive) return;
 
   const payload = {
     event,
