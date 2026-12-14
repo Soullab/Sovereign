@@ -427,7 +427,6 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
   const [talkAsked, setTalkAsked] = useState<{ n: number; words: string; intent?: 'find-a-beginning' } | null>(null);
   const [talkReturned, setTalkReturned] = useState<{ n: number; words: string } | null>(null);
   const [workTalkBusy, setWorkTalkBusy] = useState(false);
-  const [betaDoors, setBetaDoors] = useState<{ journey: boolean; feedback: boolean }>({ journey: false, feedback: false });
   const talkCount = useRef(0);
   const lastPassageWords = useRef<string | null>(null);
   const [passageNotice, setPassageNotice] = useState<string | null>(null);
@@ -875,18 +874,6 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
   /* A passage opened from elsewhere (Develop, Review, a returned conversation) also opens beside the page. */
   const passageOpen = props.workspaceOpen && Boolean(props.held);
   useEffect(() => { if (passageOpen) setCompanion('passage'); else markWords(null); }, [passageOpen]);
-  useEffect(() => {
-    const look = () => setBetaDoors((was) => {
-      const now = {
-        journey: Boolean(document.querySelector('[data-p4r1-beta-journey]')),
-        feedback: Boolean(document.querySelector('[data-p4r1-beta-feedback]')),
-      };
-      return was.journey === now.journey && was.feedback === now.feedback ? was : now;
-    });
-    const timer = window.setInterval(look, 2000);
-    look();
-    return () => window.clearInterval(timer);
-  }, []);
 
   const privateSession = props.sessionPosture.resolved && props.sessionPosture.sanctuary;
   useEffect(() => { if (!privateSession) setPassageNotice((was) => was === PRIVATE_PASSAGE_NOTICE ? null : was); }, [privateSession]);
@@ -2241,7 +2228,7 @@ const NO_WORK_NOTICE = 'I work with you inside a Living Work, and this manuscrip
             {passagePanel}
           </>
         ) : null}
-        {companionShown === 'work' ? returnOfferCard : null}
+        {companionShown === 'work' && talkToolsOpen ? returnOfferCard : null}
       </div>
     </div>
   );
@@ -2264,11 +2251,6 @@ const NO_WORK_NOTICE = 'I work with you inside a Living Work, and this manuscrip
           ) : null}
         </>
       ) : null}
-      <div className="nb-group" role="group" aria-label="Tell us">
-        {betaDoors.journey ? <button type="button" className="nb-item" data-menu-closes onClick={() => document.querySelector<HTMLButtonElement>('[data-p4r1-beta-journey] .p4r1-beta-trigger')?.click()}>Beta journey</button> : null}
-        {betaDoors.feedback ? <button type="button" className="nb-item" data-menu-closes onClick={() => document.querySelector<HTMLButtonElement>('[data-p4r1-beta-feedback] .p4r1-beta-trigger')?.click()}>Share feedback</button> : null}
-        <button type="button" className="nb-item" data-menu-closes onClick={() => window.dispatchEvent(new Event('soullab:open-bug-report'))}>Report a bug</button>
-      </div>
     </>
   );
   const notebookMenu = (

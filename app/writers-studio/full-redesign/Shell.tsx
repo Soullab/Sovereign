@@ -87,7 +87,10 @@ const CENTRE_MIN = 340;
    (full-redesign-review.css). Founder 2026-11-24: "the column needs to be movable! Too tight on right side" — so MAIA's
    divider shows in this band too, and once the writer has set a width it is kept instead of the 340px default cap. */
 const BESIDE_BAND = '(min-width: 721px) and (max-width: 1023px)';
-const PANEL_STORAGE_KEY = (mode: StudioMode) => 'soullab.studio.panel-layout.v1.' + mode;
+const PANEL_STORAGE_KEY = (mode: StudioMode) => 'soullab.studio.panel-layout.v2.' + mode;
+/** v1 was saved by simply opening a room, so an open or closed panel there is nobody's choice and is not read. A width that is
+ *  not the factory one can only have been dragged, so it is kept. */
+const LEGACY_PANEL_STORAGE_KEY = (mode: StudioMode) => 'soullab.studio.panel-layout.v1.' + mode;
 
 /**
  * Presentation-only layout state. Regions never get unmounted by these controls:
@@ -113,7 +116,12 @@ export function Shell(props: ShellProps) {
   // Initial address supplies a default only; an explicitly saved collapse wins.
   const revealedRequest = useRef<string | null>(props.maiaInitialRevealRequest ?? props.maiaRevealRequest ?? null);
   const observedEditorialRequest = useRef(false);
-  const [leftExpanded, setLeftExpanded] = useState(true);
+  /* Quiet by default (founder 2026-12-14): the outline waits until it is asked for, in every room. */
+  const [leftExpanded, setLeftExpanded] = useState(false);
+  /* Panel choices are saved only once the writer has moved something themselves. */
+  const chosen = useRef(false);
+  const chooseLeft = (open: boolean) => { chosen.current = true; setLeftExpanded(open); };
+  const chooseRight = (open: boolean) => { chosen.current = true; setRightExpanded(open); };
   const rightInitiallyExpanded = props.maiaInitialRevealRequest || props.maiaRevealRequest
     ? true : props.maiaInitiallyExpanded ?? true;
   const [rightExpanded, setRightExpanded] = useState(rightInitiallyExpanded);
@@ -143,8 +151,13 @@ export function Shell(props: ShellProps) {
     try {
       const raw = window.localStorage.getItem(PANEL_STORAGE_KEY(mode));
       if (raw) parsed = JSON.parse(raw) as Record<string, unknown>;
+      else {
+        const old = JSON.parse(window.localStorage.getItem(LEGACY_PANEL_STORAGE_KEY(mode)) ?? 'null') as Record<string, unknown> | null;
+        if (old) parsed = { leftWidth: old.leftWidth, rightWidth: old.rightWidth };
+      }
     } catch { /* Private browsing may disable storage; controls still function. */ }
-    setLeftExpanded(typeof parsed?.leftExpanded === 'boolean' ? parsed.leftExpanded : true);
+    setLeftExpanded(typeof parsed?.leftExpanded === 'boolean' ? parsed.leftExpanded : false);
+    chosen.current = false;
     setRightExpanded(typeof parsed?.rightExpanded === 'boolean' ? parsed.rightExpanded : rightInitiallyExpanded);
     const valid = (v: unknown, side: Side): v is number =>
       typeof v === 'number' && Number.isFinite(v) && v >= PANEL_MIN[side] && v <= PANEL_MAX[side];
@@ -155,7 +168,7 @@ export function Shell(props: ShellProps) {
   }, [mode, geometry.manuscriptWidth, geometry.maiaWidth, rightInitiallyExpanded, hydrationKey]);
 
   useEffect(() => {
-    if (restoredKey !== hydrationKey || oneRoom) return;
+    if (restoredKey !== hydrationKey || oneRoom || !chosen.current) return;
     try {
       window.localStorage.setItem(PANEL_STORAGE_KEY(mode), JSON.stringify({
         leftExpanded, rightExpanded, leftWidth, rightWidth,
@@ -202,6 +215,7 @@ export function Shell(props: ShellProps) {
 
   const movePanel = (side: Side, next: number) => {
     const width = constrain(side, next);
+    chosen.current = true;
     if (side === 'left') setLeftWidth(width);
     else { setRightWidth(width); setRightChosen(true); }
   };
@@ -241,6 +255,27 @@ export function Shell(props: ShellProps) {
     '--fr-ms-w': leftVisible ? `${constrain('left', leftWidth)}px` : '0px',
     '--fr-maia-w': rightVisible ? `${constrain('right', rightWidth)}px` : '0px',
   } as React.CSSProperties;
+
+  const [betaDoors, setBetaDoors] = useState<{ journey: boolean; feedback: boolean }>({ journey: false, feedback: false });
+  useEffect(() => {
+    const look = () => setBetaDoors((was) => {
+      const now = {
+        journey: Boolean(document.querySelector('[data-p4r1-beta-journey]')),
+        feedback: Boolean(document.querySelector('[data-p4r1-beta-feedback]')),
+      };
+      return was.journey === now.journey && was.feedback === now.feedback ? was : now;
+    });
+    const timer = window.setInterval(look, 2000);
+    look();
+    return () => window.clearInterval(timer);
+  }, []);
+  const tellUs = (
+    <div className="nb-group" role="group" aria-label="Tell us">
+      {betaDoors.journey ? <button type="button" className="nb-item" data-menu-closes onClick={() => document.querySelector<HTMLButtonElement>('[data-p4r1-beta-journey] .p4r1-beta-trigger')?.click()}>Beta journey</button> : null}
+      {betaDoors.feedback ? <button type="button" className="nb-item" data-menu-closes onClick={() => document.querySelector<HTMLButtonElement>('[data-p4r1-beta-feedback] .p4r1-beta-trigger')?.click()}>Share feedback</button> : null}
+      <button type="button" className="nb-item" data-menu-closes onClick={() => window.dispatchEvent(new Event('soullab:open-bug-report'))}>Report a bug</button>
+    </div>
+  );
 
   // The "View" menu keeps the top bar calm: appearance, text size, panel
   // toggles and Reset widths live behind one button. Presentation only.
@@ -308,6 +343,7 @@ export function Shell(props: ShellProps) {
               <details className="nb-more">
               <summary className="nb-item">More</summary>
               {notebook.more}
+              {tellUs}
               <div className="nb-group" role="group" aria-label="Rooms">
                 {PRIMARY_MODES.filter((m) => m.id !== mode && m.id !== 'home').map((m) => (
                   <button key={m.id} type="button" className="nb-item" data-mode={m.id} data-menu-closes
@@ -340,89 +376,50 @@ export function Shell(props: ShellProps) {
           </details>
         </header>
       ) : (
-        <header className="fr-bar" data-region="topbar">
-          {/* The mark is the door back to Soullab Home, as in every other Studio
-              shell. The "Home" tab below is the Studio's own home room. */}
-          <a className="fr-brand" href="/home" aria-label="Return to Soullab Home" title="Soullab Home">
-            <SoullabMark />
-            <span>Soullab</span>
-          </a>
-          <nav className="fr-nav" aria-label="Studio">
-            {fromCabin ? (
-              <a href={cabinReturnPath()} className="fr-nav-item" aria-label="Return to Cabin">
-                ← Cabin
-              </a>
-            ) : null}
-            {PRIMARY_MODES.map((m) => (
-              <button
-                key={m.id}
-                type="button"
-                className="fr-nav-item"
-                aria-current={m.id === mode ? 'page' : undefined}
-                data-mode={m.id}
-                onClick={() => selectMode(m.id)}
-              >
-                {m.label}
-              </button>
-            ))}
-            {/* One entry per room. Publish and Listen are rooms in PRIMARY_MODES;
-                the Home publishing panel stays reachable from the Home card. */}
-          </nav>
-          {/* All six rooms remain explicitly reachable at narrow widths. An
-              invisible scroll rail had previously hidden Listen/Publish. */}
-          <label className="fr-room-switcher" data-writer-room-switcher>
-            <span>Room</span>
-            <select aria-label="Studio room" value={mode}
-              onChange={event => selectMode(event.target.value as StudioMode)}>
-              {PRIMARY_MODES.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
-            </select>
-          </label>
-          {/* Presentation preferences are visible across the six real rooms.
-              They never grant source, MAIA or editorial authorization. */}
-          <WriterPreferencesMenu />
-          <details className="fr-view-menu" ref={viewMenuRef} data-studio-view-menu>
-            <summary aria-label="Layout: text size and which panels show">Layout</summary>
-            <div className="fr-view-menu-body">
-          {/* Preserve existing writer-owned topbar download/actions. */}
-          <div className="fr-bar-accessories" data-studio-topbar-accessories />
-          {currentPathname === '/writers-studio' ? (
-            <label className="fr-reading-choice" data-studio-reading-control>
-              <span aria-hidden="true">Aa</span>
-              <select aria-label="Studio reading size" value={readingSize}
-                onChange={(event) => {
-                  const next = event.currentTarget.value;
-                  if (!isStudioReadingSize(next)) return;
-                  setReadingSize(next);
-                  setStudioReadingSize(next);
-                }}>
-                <option value="large">Large</option>
-                <option value="larger">Larger</option>
-                <option value="largest">Largest</option>
-              </select>
-            </label>
-          ) : null}
+        /* Founder 2026-12-14: the quiet, intimate room is the default everywhere, not only in Write. The same bar in every room: the
+           Work's name and one ••• with the rooms, the panels and the settings. Home keeps the mark, its door back to Soullab. */
+        <header className="fr-bar nb-bar" data-region="topbar" data-quiet-bar="">
+          {mode === 'home' ? (
+            <a className="fr-brand" href="/home" aria-label="Return to Soullab Home" title="Soullab Home">
+              <SoullabMark />
+              <span>Soullab</span>
+            </a>
+          ) : <span className="nb-work">{props.workTitle ?? ''}</span>}
+          <details className="fr-view-menu nb-menu" ref={viewMenuRef} data-studio-view-menu>
+            <summary aria-label="Rooms, tools and settings"><span aria-hidden="true">•••</span></summary>
+            <div className="fr-view-menu-body nb-menu-body" onClick={(event) => {
+              if ((event.target as HTMLElement).closest('[data-menu-closes]') && viewMenuRef.current) viewMenuRef.current.open = false;
+            }}>
+              <nav className="nb-group nb-rooms" aria-label="Studio">
+                {PRIMARY_MODES.map((m) => (
+                  <button key={m.id} type="button" className="nb-item" data-mode={m.id} data-menu-closes
+                    aria-current={m.id === mode ? 'page' : undefined} onClick={() => selectMode(m.id)}>
+                    {m.id === 'home' ? 'All my Works' : m.label}
+                  </button>
+                ))}
+              </nav>
           {!oneRoom && !canvas ? (
-            <div className="fr-panel-controls" aria-label="Studio panels">
+            <div className="fr-panel-controls nb-group" aria-label="Studio panels">
               {props.manuscript !== undefined ? (
-                <button type="button" className="fr-panel-toggle" aria-label={leftExpanded ? 'Hide manuscript panel' : 'Show manuscript panel'}
-                  aria-pressed={leftExpanded} onClick={() => setLeftExpanded((v) => !v)}>
-                  <span aria-hidden="true">{leftExpanded ? '‹' : '›'}</span> Manuscript
+                <button type="button" className="nb-item" data-menu-closes aria-label={leftExpanded ? 'Hide manuscript panel' : 'Show manuscript panel'}
+                  aria-pressed={leftExpanded} onClick={() => chooseLeft(!leftExpanded)}>
+                  {leftExpanded ? 'Close the outline' : 'Outline'}
                 </button>
               ) : null}
               {props.maia !== undefined ? (
-                <button type="button" className="fr-panel-toggle" aria-label={rightExpanded ? 'Hide MAIA panel' : 'Show MAIA panel'}
-                  aria-pressed={rightExpanded} onClick={() => setRightExpanded((v) => !v)}>
-                  MAIA <span aria-hidden="true">{rightExpanded ? '›' : '‹'}</span>
+                <button type="button" className="nb-item" data-menu-closes aria-label={rightExpanded ? 'Hide MAIA panel' : 'Show MAIA panel'}
+                  aria-pressed={rightExpanded} onClick={() => chooseRight(!rightExpanded)}>
+                  {rightExpanded ? 'Close MAIA' : 'Open MAIA'}
                 </button>
               ) : props.onOpenMaia ? (
-                <button type="button" className="fr-panel-toggle" aria-label="Open MAIA panel" onClick={props.onOpenMaia}>
-                  Open MAIA <span aria-hidden="true">›</span>
+                <button type="button" className="nb-item" data-menu-closes aria-label="Open MAIA panel" onClick={props.onOpenMaia}>
+                  Open MAIA
                 </button>
               ) : null}
               {props.manuscript !== undefined && props.maia !== undefined ? (
                 <button
                   type="button"
-                  className="fr-panel-toggle fr-panel-reset"
+                  className="nb-item fr-panel-reset"
                   data-r41-reset-column-widths
                   aria-label="Reset manuscript and MAIA column widths"
                   title="Return both panels to their original widths"
@@ -430,6 +427,7 @@ export function Shell(props: ShellProps) {
                     // Restore geometry only. The manuscript and MAIA remain
                     // mounted; the existing persistence effect stores widths.
                     drag.current = null;
+                    chosen.current = true;
                     setLeftWidth(geometry.manuscriptWidth);
                     setRightWidth(geometry.maiaWidth);
                     setRightChosen(false);
@@ -440,19 +438,31 @@ export function Shell(props: ShellProps) {
               ) : null}
             </div>
           ) : null}
+              <details className="nb-more">
+                <summary className="nb-item">More</summary>
+                {tellUs}
+                <div className="nb-group nb-settings" role="group" aria-label="Settings">
+                  <label className="fr-reading-choice" data-studio-reading-control>
+                    <span>Text size</span>
+                    <select aria-label="Studio reading size" value={readingSize}
+                      onChange={(event) => {
+                        const next = event.currentTarget.value;
+                        if (!isStudioReadingSize(next)) return;
+                        setReadingSize(next);
+                        setStudioReadingSize(next);
+                      }}>
+                      <option value="large">Large</option>
+                      <option value="larger">Larger</option>
+                      <option value="largest">Largest</option>
+                    </select>
+                  </label>
+                  <div className="fr-bar-accessories" data-studio-topbar-accessories />
+                  <WriterPreferencesMenu />
+                  <a className="nb-item" href={fromCabin ? cabinReturnPath() : '/home'}>{fromCabin ? 'Return to Cabin' : 'Soullab Home'}</a>
+                </div>
+              </details>
             </div>
           </details>
-          {props.workTitle !== undefined ? (
-            <button type="button" className="fr-workpick" aria-label="Choose another Work"
-              title="Choose another Work from Studio Home" disabled={!props.onSelectMode}
-              onClick={() => selectMode('home')}>
-              <DocIcon />
-              <span>{props.workTitle}</span>
-              <ChevronDown />
-            </button>
-          ) : (
-            <span className="fr-bar-spacer" aria-hidden="true" />
-          )}
         </header>
       )}
 
@@ -468,7 +478,7 @@ export function Shell(props: ShellProps) {
             ) : null}
             {!notebook && hasLeft && leftVisible ? (
               <button type="button" className="fr-collapse fr-collapse-left" data-column-collapse="manuscript"
-                aria-label="Hide manuscript panel" title="Hide the manuscript list" onClick={() => setLeftExpanded(false)}>
+                aria-label="Hide manuscript panel" title="Hide the manuscript list" onClick={() => chooseLeft(false)}>
                 <span aria-hidden="true">‹</span>
               </button>
             ) : null}
@@ -482,7 +492,7 @@ export function Shell(props: ShellProps) {
           <aside className="fr-region fr-panel fr-maia" data-region="maia" aria-label="MAIA" aria-hidden={!rightVisible}>
             {!notebook && hasRight && rightVisible ? (
               <button type="button" className="fr-collapse fr-collapse-right" data-column-collapse="maia"
-                aria-label="Hide MAIA panel" title="Hide MAIA's column" onClick={() => setRightExpanded(false)}>
+                aria-label="Hide MAIA panel" title="Hide MAIA's column" onClick={() => chooseRight(false)}>
                 <span aria-hidden="true">›</span>
               </button>
             ) : null}
@@ -493,13 +503,13 @@ export function Shell(props: ShellProps) {
         {/* WS-COLUMNS: a hidden column leaves a visible way back at its edge. */}
         {!notebook && !oneRoom && !canvas && hasLeft && !leftVisible ? (
           <button type="button" className="fr-reopen fr-reopen-left" data-column-reopen="manuscript"
-            aria-label="Show manuscript panel" onClick={() => setLeftExpanded(true)}>
+            aria-label="Show manuscript panel" onClick={() => chooseLeft(true)}>
             <span aria-hidden="true">›</span> Manuscript
           </button>
         ) : null}
         {!notebook && !oneRoom && hasRight && !rightVisible ? (
           <button type="button" className="fr-reopen fr-reopen-right" data-column-reopen="maia"
-            aria-label="Show MAIA panel" onClick={() => setRightExpanded(true)}>
+            aria-label="Show MAIA panel" onClick={() => chooseRight(true)}>
             MAIA <span aria-hidden="true">‹</span>
           </button>
         ) : null}
@@ -511,7 +521,7 @@ export function Shell(props: ShellProps) {
             onPointerDown={(e) => pointerDown('left', e)} onPointerMove={pointerMove}
             onPointerUp={pointerStop} onPointerCancel={pointerStop}
             onKeyDown={(e) => keyboardResize('left', e)}
-            onDoubleClick={() => setLeftWidth(geometry.manuscriptWidth)}
+            onDoubleClick={() => { chosen.current = true; setLeftWidth(geometry.manuscriptWidth); }}
           />
         ) : null}
         {!notebook && hasRight && rightVisible ? (
@@ -522,7 +532,7 @@ export function Shell(props: ShellProps) {
             onPointerDown={(e) => pointerDown('right', e)} onPointerMove={pointerMove}
             onPointerUp={pointerStop} onPointerCancel={pointerStop}
             onKeyDown={(e) => keyboardResize('right', e)}
-            onDoubleClick={() => { setRightWidth(geometry.maiaWidth); setRightChosen(false); }}
+            onDoubleClick={() => { chosen.current = true; setRightWidth(geometry.maiaWidth); setRightChosen(false); }}
           />
         ) : null}
       </div>

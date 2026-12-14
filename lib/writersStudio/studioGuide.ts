@@ -78,17 +78,17 @@ export const LENS_LABELS = ['Development', 'Structure', 'Arc', 'Themes', 'Voice'
 export const POSTURE_COPY = 'Ordinary can be remembered; Sanctuary is never saved.';
 
 export const STUDIO_CONTROLS: readonly StudioControl[] = [
-  /* ── Everywhere: the top bar and the floating buttons ───────────────────────────────── */
-  { room: 'everywhere', label: 'Preferences', where: 'the top bar, in every room', does: 'opens "How would you like to work?": the writer can describe in their own words how they want the Studio to look, or fine-tune it directly' },
+  /* ── Everywhere: the ••• menu ───────────────────────────────── */
+  { room: 'everywhere', label: 'Preferences', where: 'the ••• menu at the top right, under More, in every room', does: 'opens "How would you like to work?": the writer can describe in their own words how they want the Studio to look, or fine-tune it directly' },
   { room: 'everywhere', label: 'Tell the Studio in your own words', where: 'inside Preferences', does: 'the writer writes a display wish (for example "MAIA, show me fewer choices"), presses Review, and then Apply to my Studio or Not now; nothing changes until they apply it' },
   { room: 'everywhere', label: 'Fine-tune directly', where: 'inside Preferences', does: 'direct settings: How much to show (Quiet, Balanced, All tools), Working pace (Intimate, Guided, Mapped), Explanation (Plain, Guided, Craft, Deep: how much MAIA explains) and Reading size (Large, Larger, Largest)' },
   { room: 'everywhere', label: 'About Studio access', where: 'at the bottom of Preferences', does: 'a short note that Free and Pro belong to the same Studio. The link under it, "See the planned Free and Pro experience", does not open a page yet, so do not send the writer there. There is no plan switch anywhere on screen' },
-  { room: 'everywhere', label: 'Layout', where: 'the top bar, just right of Preferences (it used to be called View)', does: 'text size and which panels show: the Studio theme (colours only), Aa reading size, hide or show the Manuscript panel on the left and the MAIA panel on the right, and Reset widths' },
-  { room: 'everywhere', label: 'Studio theme', where: 'inside Layout, under Theme', does: 'changes the Studio\'s colours only (Day, Evening, Atelier, Night Study, Forest, Cloud, Midnight)' },
-  { room: 'everywhere', label: 'Reset widths', where: 'inside Layout, when both side panels are showing', does: 'puts both side panels back to their original widths; the dividers between panels can also be dragged, and double-clicked to reset' },
-  { room: 'everywhere', label: 'Choose another Work', where: 'the Work\'s title with a small arrow, at the right end of the top bar', does: 'goes to Studio Home to pick another Work' },
-  { room: 'everywhere', label: 'Report a bug', where: 'the floating button at the bottom right of every page', does: 'sends a bug report to the Soullab team' },
-  { room: 'everywhere', label: 'Beta journey', where: 'the floating button at the bottom left, for writers in the beta only', does: 'the Soullab team\'s questions for beta writers; answers can be withdrawn, or shared to the Beta Co-Lab' },
+  { room: 'everywhere', label: 'Text size', where: 'the ••• menu at the top right, under More, in every room', does: 'makes the words Large, Larger or Largest' },
+  { room: 'everywhere', label: 'Studio theme', where: 'the ••• menu at the top right, under More, as Theme', does: 'changes the Studio\'s colours only (Day, Evening, Atelier, Night Study, Forest, Cloud, Midnight)' },
+  { room: 'everywhere', label: 'Reset widths', where: 'the ••• menu at the top right, in Develop and Review', does: 'puts both side panels back to their original widths; the dividers between panels can also be dragged, and double-clicked to reset' },
+  { room: 'everywhere', label: 'All my Works', where: 'the ••• menu at the top right, in every room', does: 'goes to Studio Home to pick another Work' },
+  { room: 'everywhere', label: 'Report a bug', where: 'the ••• menu at the top right, under More', does: 'sends a bug report to the Soullab team' },
+  { room: 'everywhere', label: 'Beta journey', where: 'the ••• menu at the top right, under More, for writers in the beta only', does: 'the Soullab team\'s questions for beta writers; answers can be withdrawn, or shared to the Beta Co-Lab' },
   { room: 'everywhere', label: 'Keep beta note', where: 'from the Beta note button at the bottom left, for beta writers only', does: 'records a short note about "What happened?" in this moment for the Soullab team' },
   { room: 'everywhere', label: 'Ordinary', where: `asked in place before the first exchange when the Studio does not yet know how the session is held ("${POSTURE_COPY}"): in Passage Focus, in the Craftsman's Table, and in Develop's More panel`, does: 'this session\'s exchanges are held normally and can be remembered' },
   { room: 'everywhere', label: 'Sanctuary', where: 'beside Ordinary', does: 'this session is never saved: MAIA does not read the writer\'s saved work, cannot make a plan, and nothing is kept' },
@@ -229,7 +229,7 @@ export type StudioWorkflow = {
   readonly stageOnly?: true;
 };
 export const STUDIO_WORKFLOWS: readonly StudioWorkflow[] = [
-  { name: 'Begin with a manuscript', steps: 'On Home, "New Work" (name it now or later) or "Import writing" to bring an existing file; then "Return to this work" opens it in Write. A writer who already has Works picks one under Your Works, or with "Choose another Work" from the top bar.' },
+  { name: 'Begin with a manuscript', steps: 'On Home, "New Work" (name it now or later) or "Import writing" to bring an existing file; then "Return to this work" opens it in Write. A writer who already has Works picks one under Your Works, or with "All my Works" in the ••• menu.' },
   { name: 'Come back to where you were', steps: '"Return to this work" on Home opens the manuscript where the writer left off; in Write, opening MAIA continues the latest conversation about this Work, and "Conversation options" lists any others; in Develop, the list of "conversations about this Work" reopens an earlier conversation.' },
   { name: 'Work on a passage in Write', steps: 'In Write, select the words on the page and press "Ask MAIA". The words appear in the conversation beside the page, and the writer says or types what they want in the line at the foot of the page. If MAIA offers wording, one press puts it in the manuscript, the writer can change it or keep their own, and "Undo" takes a used edit back. Only the writer applies anything.' },
   { name: 'Develop a chapter', stageOnly: true, inSanctuary: false, steps: 'In Develop, pick the chapter from "Chapter", then "Read this chapter with MAIA". Her reading appears beside the conversation; go through what she noticed, talk about one passage, or work toward a revision. "Ways to explore your Work" opens a lens (Arc, Structure, Voice …) beside the chapter. "Edit in Write" takes the writer to the text.' },
@@ -243,7 +243,7 @@ export const STUDIO_WORKFLOWS: readonly StudioWorkflow[] = [
 ];
 
 const ROOM_TITLE: Record<StudioRoom, string> = {
-  everywhere: 'EVERYWHERE (top bar and floating buttons)', home: 'HOME', write: 'WRITE (and Passage Focus)',
+  everywhere: 'EVERYWHERE (the ••• menu)', home: 'HOME', write: 'WRITE (and Passage Focus)',
   develop: 'DEVELOP (the stage, its More panel, and the Work conversation)', review: 'REVIEW', publish: 'PUBLISH', listen: 'LISTEN',
 };
 
@@ -294,7 +294,7 @@ export function studioGuideInstruction(opts: { sanctuary?: boolean; runtime?: St
     : !sanctuary ? ' In particular, when reading more of the manuscript would help, point them to the Studio\'s own reading rather than asking them to paste text that is already in the Studio.' : '';
   return [
     'THE STUDIO YOU ARE IN',
-    `The writer is working in the Writer's Studio. Its rooms are ${rooms}, switched from the tabs in the top bar. When the writer asks how to do something here, where something is, or what a control does, or when a Studio tool would serve them better than a workaround, name the real control and say where it is, using the list below.${pointToReading}`,
+    `The writer is working in the Writer's Studio. Its rooms are ${rooms}, opened from the ••• menu at the top right. When the writer asks how to do something here, where something is, or what a control does, or when a Studio tool would serve them better than a workaround, name the real control and say where it is, using the list below.${pointToReading}`,
     'Only name controls from this list. If what they want is not here, say plainly that you do not know of a control for it; do not invent one or guess at a location. You cannot press any control for them; they choose and do it themselves.',
     `Not in the Studio yet (say so plainly if asked; never describe these as available): ${notYetInStudio().join(', ')}.`,
     ...(sanctuary ? ['This is a Sanctuary session: nothing is kept. Tools that read, keep or plan from the writer\'s work are left out of this list on purpose. If the writer asks about one, say it is not offered in a Sanctuary session; do not explain how to use it here.'] : []),

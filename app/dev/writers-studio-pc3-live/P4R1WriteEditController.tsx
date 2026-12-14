@@ -2922,6 +2922,8 @@ export default function FlagshipWriteEditController() {
     const live = typeof window !== 'undefined' ? window.location.search : (params?.toString() ?? '');
     const next = new URLSearchParams(live);
     next.set('mode', mode);
+    /* Write can open a writer's only manuscript without being told which; the next room cannot. Carry the one that is open. */
+    if (!next.get('m') && context?.manuscriptId) next.set('m', context.manuscriptId);
     next.delete('insightReading');
     next.delete('insightObservation');
     next.delete('insightAction');
@@ -2936,7 +2938,7 @@ export default function FlagshipWriteEditController() {
     }
     const query = next.toString();
     router.push(`${pathname}${query ? `?${query}` : ''}`);
-  }, [params, pathname, router]);
+  }, [params, pathname, router, context?.manuscriptId]);
 
   /* Design 1B: MAIA offered a Develop place and the writer clicked it. This only
      navigates: Develop → Overview for the same Work, scrolled to the control.

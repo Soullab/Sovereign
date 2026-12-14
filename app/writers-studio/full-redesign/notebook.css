@@ -4,7 +4,7 @@
 .fr-root { --nb-side: 400px; --nb-measure: 660px; --nb-bar: 52px; }
 
 .fr-root .fr-shell[data-notebook] { position: relative; background: var(--fr-field, var(--fr-ground)); }
-.fr-root .fr-shell[data-notebook] .fr-bar.nb-bar {
+.fr-root .fr-shell .fr-bar.nb-bar {
   height: var(--nb-bar); padding: 0 20px; justify-content: center; position: relative; z-index: 30;
   background: transparent; border: 0; box-shadow: none;
 }
@@ -15,7 +15,7 @@
   background: transparent; color: var(--fr-muted); font-size: 11px; letter-spacing: 2px; cursor: pointer; list-style: none; }
 .fr-root .fr-bar .nb-menu > summary::after { content: none; }
 .fr-root .fr-bar .nb-menu > summary:hover, .fr-root .fr-bar .nb-menu[open] > summary { color: var(--fr-title); background: var(--fr-panel-soft); }
-.fr-root .fr-shell[data-notebook] .fr-view-menu-body.nb-menu-body { position: absolute; left: auto; right: 0; top: 48px; width: 288px; max-width: calc(100vw - 32px);
+.fr-root .fr-shell .fr-view-menu-body.nb-menu-body { position: absolute; left: auto; right: 0; top: 48px; width: 288px; max-width: calc(100vw - 32px);
   max-height: calc(100dvh - 76px); overflow-y: auto; display: flex; flex-direction: column; gap: 0; padding: 8px; border-radius: 14px; }
 .nb-group { display: flex; flex-direction: column; padding-top: 6px; border-top: 1px solid var(--fr-line); }
 .fr-root .fr-view-menu-body > .nb-group { margin-top: 6px !important; }
@@ -110,8 +110,8 @@
 @media (prefers-reduced-motion: reduce) { .fr-root .fr-shell[data-notebook] .fr-work { transition: none; } }
 
 /* Their doors are in the quiet menu; the panels they open are unchanged. */
-body:has(.fr-shell[data-notebook]) button[aria-label='Report a bug'],
-body:has(.fr-shell[data-notebook]) .p4r1-beta-trigger { display: none !important; }
+body:has(.fr-shell .nb-bar) button[aria-label='Report a bug'],
+body:has(.fr-shell .nb-bar) .p4r1-beta-trigger { display: none !important; }
 
 /* Highlight, tap, talk */
 .fr-root .nb-ask { position: fixed; z-index: 26; min-height: 40px; padding: 0 18px; border: 1px solid var(--fr-action-line, var(--fr-line)); border-radius: 20px; background: var(--fr-panel); color: var(--fr-action); box-shadow: 0 8px 26px rgb(0 0 0 / .16); font: 500 14.5px/1 var(--fr-sans-stack); cursor: pointer; }
@@ -164,3 +164,9 @@ body:has(.fr-shell[data-notebook]) .p4r1-beta-trigger { display: none !important
 .nb-beside > header { display: flex; align-items: center; justify-content: space-between; }
 .nb-beside h3 { margin: 0; font: 400 17px/1.4 var(--fr-serif-stack); color: var(--fr-title); }
 .fr-root .nb-companion [data-maia-at-rest] { font: 400 var(--fr-reading-maia, 17px)/1.6 var(--fr-serif-stack); color: var(--fr-ink); }
+
+/* Every other room wears the same quiet bar. */
+.fr-root .fr-bar.nb-bar .fr-brand { position: absolute; left: 20px; top: 50%; transform: translateY(-50%); }
+.nb-rooms { border-top: 0; padding-top: 0; }
+.fr-root .nb-rooms .nb-item[aria-current='page'] { color: var(--fr-title); font-weight: 500; }
+.fr-root .nb-menu-body .fr-panel-controls { display: flex; flex-direction: column; align-items: stretch; gap: 0; }

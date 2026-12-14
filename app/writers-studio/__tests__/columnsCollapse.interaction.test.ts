@@ -32,16 +32,20 @@ function mount(extra: Record<string, unknown> = {}) {
     ...extra,
   } as any)));
 }
+/** The outline waits until it is asked for, so a test about an open outline opens it first. */
+const openOutline = () => act(() => q('[data-column-reopen="manuscript"]')!.click());
 
 describe('WS-COLUMNS · each column can be collapsed and expanded from the column itself', () => {
   it('⭐ MUST FAIL IF an open column has no visible control of its own', () => {
     mount();
+    openOutline();
     expect(q('.fr-manuscript [data-column-collapse="manuscript"]')?.getAttribute('aria-label')).toBe('Hide manuscript panel');
     expect(q('.fr-maia [data-column-collapse="maia"]')?.getAttribute('aria-label')).toBe('Hide MAIA panel');
     expect(q('[data-column-reopen]')).toBeNull();
   });
   it('⭐ MUST FAIL IF hiding a column leaves no way back on screen', () => {
     mount();
+    openOutline();
     act(() => q('[data-column-collapse="manuscript"]')!.click());
     expect(shell().getAttribute('data-left-open')).toBe('false');
     expect(q('[data-column-collapse="manuscript"]')).toBeNull();
@@ -65,6 +69,31 @@ describe('WS-COLUMNS · each column can be collapsed and expanded from the colum
     mount({ canvas: true });
     expect(q('[data-column-collapse]')).toBeNull();
     expect(q('[data-column-reopen]')).toBeNull();
+  });
+});
+
+describe('quiet by default, and only the writer saves a layout (founder 2026-12-14)', () => {
+  const V1 = 'soullab.studio.panel-layout.v1.write', V2 = 'soullab.studio.panel-layout.v2.write';
+  it('⭐ MUST FAIL IF simply opening a room opens the outline or saves a layout', () => {
+    mount();
+    expect(shell().getAttribute('data-left-open')).toBe('false');
+    expect(localStorage.getItem(V2)).toBeNull();
+  });
+  it('⭐ MUST FAIL IF a layout the Studio saved by itself is treated as a choice', () => {
+    localStorage.setItem(V1, JSON.stringify({ leftExpanded: true, rightExpanded: false, leftWidth: 300, rightWidth: 400 }));
+    mount();
+    expect(shell().getAttribute('data-left-open')).toBe('false');
+    expect(shell().getAttribute('data-right-open')).toBe('true');
+    expect(localStorage.getItem(V2)).toBeNull();
+    expect(localStorage.getItem(V1)).not.toBeNull();
+  });
+  it('a panel the writer opens stays open when they come back', () => {
+    mount();
+    openOutline();
+    expect(JSON.parse(localStorage.getItem(V2)!)).toMatchObject({ leftExpanded: true });
+    act(() => root.unmount()); root = createRoot(host);
+    mount();
+    expect(shell().getAttribute('data-left-open')).toBe('true');
   });
 });
 
