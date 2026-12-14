@@ -271,8 +271,7 @@ export function LiveMaiaReview({
     <div className="fr-maia-inner" data-live-review-maia="">
       <div className="fr-maia-head fr-maia-head-lg">
         <div className="fr-orb fr-orb-lg" aria-hidden="true" />
-        <div className="fr-maia-name"><h2>MAIA</h2><span>Your thinking partner</span></div>
-        <span className="fr-dots" aria-hidden="true">•••</span>
+        <div className="fr-maia-name"><h2>MAIA</h2></div>
       </div>
       <div className="fr-mbody">
         <div className="fr-say fr-say-rev" data-landmark="maia-card">
@@ -324,7 +323,6 @@ export function LiveMaiaReview({
           </button>
         </form>
       ) : null}
-      <div className="fr-foot">MAIA discusses the finding as she read it. Your Work does not change.</div>
     </div>
   );
 }

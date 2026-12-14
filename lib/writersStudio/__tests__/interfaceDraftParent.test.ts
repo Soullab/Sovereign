@@ -125,7 +125,8 @@ describe('Develop gestures preserve an unsent Work draft until departure is acce
     expect(departure).toHaveBeenCalledTimes(1);
     expect(props.onSection).toHaveBeenCalledTimes(1);
     expect(props.onSection).toHaveBeenCalledWith('section-2');
-    expect(draft()).toBeNull();
+    /* 2026-12-14: MAIA's box is always there; the departed words are not. */
+    expect(draft()?.value).toBe('');
   });
 
   it('a cancelled focused-intent choice leaves the draft and intent unchanged', async () => {
@@ -192,7 +193,7 @@ describe('Develop gestures preserve an unsent Work draft until departure is acce
     await click('Review and confirm', true);
     expect(departure).toHaveBeenCalledTimes(1);
     expect(props.onPrepare).toHaveBeenCalledTimes(1);
-    expect(draft()).toBeNull();
+    expect(draft()?.value).toBe('');
     props = { ...props, field: 'overview', preparing: true };
     await render();
     expect(host.querySelector('[role="status"]')?.textContent).toContain('Preparing your writing for Develop');
@@ -210,10 +211,11 @@ describe('Develop gestures preserve an unsent Work draft until departure is acce
       scope: { kind: 'section', sectionId: 'section-1', label: 'A new opening' },
     };
     await render();
-    expect(draft()).toBeNull();
+    expect(draft()?.value).toBe('');
     // Recording every render catches an effect-only reset that briefly passes
     // the first Work's starter/draft to the second Work's composer.
-    expect(mockConversationRenders.filter(row => row.workId === 'second-fictional-work')).toEqual([]);
+    expect(mockConversationRenders.filter(row => row.workId === 'second-fictional-work')
+      .every(row => row.initialDraft === '' && row.draft === '')).toBe(true);
     await click('Talk with MAIA about this', true);
     expect(draft()?.value).toContain('A new opening');
     expect(draft()?.value).not.toContain(draftText);

@@ -71,9 +71,10 @@ describe('1 · essay language', () => {
     expect(unheadedPlaceName(null, 0, 1)).toBe('Section 1');
   });
 
-  test('the Write column speaks the program’s footer only on a program Work', () => {
+  test('the Write column carries no footer line at all (founder 2026-12-14)', () => {
     const view = read('app/dev/writers-studio-pc3-live/P4R1Pc3WriteEditView.tsx');
-    expect(view).toContain("{programCopy ? programCopy.foot : 'The manuscript stays primary; support follows your attention.'}");
+    expect(view).not.toContain('support follows your attention');
+    expect(view).not.toContain('programCopy.foot');
     expect(essay.foot).not.toMatch(/manuscript|book|chapter/i);
   });
 });

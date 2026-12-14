@@ -5398,7 +5398,7 @@
 /* Contract, item 3 (composer stays usable without eating the conversation): in MAIA's column the composer's hint line steps aside
    (the box's placeholder and Send already say it), and on short windows the box starts at two lines and grows as the writer types. */
 @media(min-width:721px){
-  .p4r1-root .fr-maia [data-maia-composer='true'] > div:first-child{display:none!important}
+  .p4r1-root .fr-maia [data-maia-composer='true'] > [data-composer-hint]{display:none!important}
 }
 @media(min-width:721px) and (max-height:760px){
   .p4r1-root .fr-maia [data-maia-focus='false'] [data-maia-composer='true'] textarea{min-height:52px!important}
@@ -5411,7 +5411,6 @@
    4./5. permission status and settled decisions are the D3 follow-on's (compact line; decisions overlay, never compress);
    6. the guide, letter and footer yield: the relationship note and footer step aside, the letter is one line, on demand.
    One rule set for every width above a phone; phones (<=720px) keep their stacked order, page first. */
-.p4r1-root .fr-maia:has([data-write-conversation-beside='true']) [data-p4r1-maia-relationship]{display:none}
 .p4r1-root .fr-maia:has([data-write-conversation-beside='true']) .fr-foot{display:none}
 /* While a conversation sits beside the page, the MAIA footer line is hidden, and with it the room it kept clear of the
    site's floating "Report a bug" button (full-redesign-review.css, `.fr-foot`). The composer then ran to the bottom of
@@ -5419,8 +5418,6 @@
    855-887, the button 1301-1424 x 850-884). Keep room clear here: 52px, because 46px left Send's foot touching the
    button's top by a pixel. */
 .p4r1-root .fr-maia:has([data-write-conversation-beside='true']) .fr-mbody{padding-bottom:52px}
-.p4r1-root .fr-maia [data-write-letter='true'][data-letter-yields='true'] > :not([data-write-letter-toggle]){display:none}
-.p4r1-root .fr-maia [data-write-letter='true'][data-letter-yields='false'] > [data-write-letter-toggle] ~ *{max-height:40vh;overflow:auto}
 @media(min-width:721px){
   .p4r1-root .fr-maia:has([data-write-conversation-beside='true']) .fr-mbody{display:flex;flex-direction:column;overflow:hidden}
   .p4r1-root .fr-maia:has([data-write-conversation-beside='true']) .fr-mbody > :not([data-write-conversation-beside='true']){flex:0 0 auto}
@@ -5432,6 +5429,16 @@
   .p4r1-root .fr-maia:has([data-write-conversation-beside='true']) .fr-maia-head{height:44px}
   .p4r1-root .fr-maia:has([data-write-conversation-beside='true']) .fr-maia-name span{display:none}
   .p4r1-root .fr-maia:has([data-write-conversation-beside='true']) .fr-mbody{padding-top:10px}
+}
+
+/* MAIA's column at rest (founder 2026-12-14): her name, one line, one box. Everything else is behind •••, which opens above the
+   conversation, scrolls on its own, and never squeezes the box out of the column. */
+.p4r1-root .p4r1-maia-more-button{background:none;border:0;cursor:pointer;min-width:44px;min-height:44px;margin-right:-12px;color:var(--fr-muted)}
+.p4r1-root .p4r1-maia-more-button:hover{color:var(--fr-ink)}
+.p4r1-root .p4r1-maia-more-button:focus-visible{outline:2px solid var(--fr-gold);outline-offset:-4px;border-radius:8px}
+.p4r1-root .p4r1-maia-more{padding-bottom:12px;margin-bottom:12px;border-bottom:1px solid color-mix(in srgb,currentColor 14%,transparent)}
+@media(min-width:721px){
+  .p4r1-root .fr-maia .fr-mbody > .p4r1-maia-more{max-height:45%;overflow-y:auto}
 }
 
 /* The continuing-thread card's heading is a sentence, not a title: it wraps. On one line it was cut off with an ellipsis

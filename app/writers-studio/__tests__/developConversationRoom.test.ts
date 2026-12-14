@@ -106,11 +106,13 @@ describe('MAIA’s column in Develop', () => {
     expect(q('[data-develop-she-read]')!.textContent).toBe('Read for her last answer: only the chapter you were on.');
   });
 
-  test('before her first answer of the visit: the long explanation with no conversation, one line with one, and never a claim of "nothing"', () => {
+  test('at rest the column says nothing about reading; behind ••• it explains, and never claims "nothing"', () => {
     companion({});
+    expect(q('[data-develop-she-read]')).toBeNull();
+    companion({ more: true });
     const full = q('[data-develop-she-read]')!.textContent!;
     expect(full).toContain('only if you have let her read your saved work');
-    companion({ brief: true });
+    companion({ brief: true, more: true });
     const one = q('[data-develop-she-read]')!.textContent!;
     expect(one).toBe('After her next answer, this line shows exactly what she read for it.');
     expect(one.length).toBeLessThan(full.length / 2);

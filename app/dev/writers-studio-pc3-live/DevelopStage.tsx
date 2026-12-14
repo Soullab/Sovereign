@@ -549,12 +549,12 @@ export const DEVELOP_CONVERSATION_FLOOR = 'min(340px, 55%)';
 
 /** `brief` (founder go-ahead 2026-12-03: MAIA's answer was squeezed into a strip): true once the conversation has turns. The notices
  *  above it then take one line each so her words have the room. The she-read line stays on the face of the column either way (L8). */
-export function DevelopCompanion(props: { conversation: ReactNode; lastRead: readonly { sectionId: string; label: string | null }[] | null; reading?: ReactNode; coverage?: ReactNode; brief?: boolean }) {
+export function DevelopCompanion(props: { conversation: ReactNode; lastRead: readonly { sectionId: string; label: string | null }[] | null; reading?: ReactNode; coverage?: ReactNode; brief?: boolean; /** ••• is open: her reading record is shown. Closed, only what she read for an answer is (founder 2026-12-14). */ more?: boolean }) {
   /* At the top, not the bottom: the floating "Report a bug" control covered it there (founder screenshot 2026-11-09). */
   return (
     <div data-develop-companion="true" style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0, gap: 8, ...ink }}>
-      {props.coverage ?? null}
-      <p data-develop-she-read="true" aria-live="polite" style={{ flex: '0 0 auto', margin: 0, fontSize: 11, opacity: .75, borderBottom: hair, paddingBottom: 6 }}>
+      {props.more ? props.coverage ?? null : null}
+      {props.lastRead !== null || props.more ? <p data-develop-she-read="true" aria-live="polite" style={{ flex: '0 0 auto', margin: 0, fontSize: 11, opacity: .75, borderBottom: hair, paddingBottom: 6 }}>
         {props.lastRead === null
           /* Before an answer in this visit we do not know what she was handed earlier, so we do not claim "nothing". */
           ? (props.brief
@@ -563,7 +563,7 @@ export function DevelopCompanion(props: { conversation: ReactNode; lastRead: rea
           : props.lastRead.length === 0
             ? 'Read for her last answer: only the chapter you were on.'
             : `Read for her last answer: ${props.lastRead.map((r) => r.label ?? 'a section').join(' · ')}`}
-      </p>
+      </p> : null}
       {props.reading ?? null}
       <section aria-label="Talk with MAIA about this chapter" data-develop-conversation="true" style={{ flex: '1 1 auto', display: 'flex', flexDirection: 'column', minHeight: DEVELOP_CONVERSATION_FLOOR }}>
         {props.conversation}

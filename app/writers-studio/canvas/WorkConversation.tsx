@@ -25,7 +25,7 @@ import {
 import { deliveryAfterDrop } from '@/lib/writersStudio/deliveryAfterDrop';
 import { receiptSentence } from '@/lib/manuscript/ask/readingReceipt';
 import {
-  resumeDecision, sendMode, threadChoiceTitle, threadChoiceContext,
+  companionDecision, resumeDecision, type ThreadSummary, sendMode, threadChoiceTitle, threadChoiceContext,
   type ResumeDecision, type ThreadDiscovery,
 } from '@/lib/writersStudio/observationDialogueResume';
 import type { LivingWork } from '../useLivingWorks';
@@ -138,6 +138,9 @@ import { studioPathById } from '@/lib/writersStudio/studioPaths';
  */
 
 export const WORK_CONVERSATION_PLACEHOLDER = 'Ask MAIA about this work…';
+/** MAIA's column at rest (founder 2026-12-14): her name, this line, and one box. Everything else waits until it is wanted. */
+export const COMPANION_GREETING = 'I’m here when you need me.';
+export const COMPANION_PLACEHOLDER = 'Talk with MAIA…';
 
 /** Offer-only: phrasings that suggest the writer may mean the whole book. It NEVER sets the scope (D1); it only shows the offer. */
 export const WHOLE_BOOK_OFFER = /\b(whole|entire|this)\s+(book|manuscript)\b|\bthroughout\b|\boverall\b|\bfundamentally\b|\bfrom (the )?(start|beginning) to (the )?end\b/i;
@@ -231,6 +234,9 @@ export interface WorkConversationProps {
   hideHoldings?: boolean;
   /** Develop stage: the secondary controls (Where are we?, new conversation, Focus, close, Keeps, Open in MAIA) sit behind one quiet “More”. */
   quiet?: boolean;
+  /** Write: this conversation IS MAIA's column. At rest it is one line and one box; the host's ••• (`more`) shows everything else. */
+  companion?: boolean;
+  more?: boolean;
   /** Which saved sections MAIA was handed for the answer just received (ids + headings only). */
   onRead?: (read: readonly { sectionId: string; label: string | null }[]) => void;
   /** Whether this conversation has any turn on screen (a count's truth only, never content). The Develop stage uses it to give the
@@ -287,17 +293,21 @@ export default function WorkConversation(props: WorkConversationProps) {
 }
 
 function ScopedWorkConversation({
-  work, manuscriptId, sectionId, initialDraft = '', startIntent, placeDraft, onClose, onStudioPlace, hideHoldings = false, quiet = false, onRead, onHasTurns, onReadChapter, onStudioAct, chapterLabel, identity, startFresh: freshForNewTopic = false, onKeepWords, onTryExampleOnPage,
+  work, manuscriptId, sectionId, initialDraft = '', startIntent, placeDraft, onClose, onStudioPlace, hideHoldings = false, quiet: quietProp = false, companion = false, more = false, onRead, onHasTurns, onReadChapter, onStudioAct, chapterLabel, identity, startFresh: freshForNewTopic = false, onKeepWords, onTryExampleOnPage,
 }: WorkConversationProps & { identity: ReturnType<typeof useMemberIdentity> }) {
   /* A program Work (e.g. a college essay) names its whole-Work scope in its own words; an ordinary Work keeps "the whole book". */
   const wholeScope = studioPathById(work.studioPath ?? null)?.studioCopy.wholeScope ?? 'the whole book';
   const { keeps } = useManuscriptKeeps(manuscriptId);
   const [showKeeps, setShowKeeps] = useState(false);
-  const [moreOpen, setMoreOpen] = useState(false);
+  const [moreOpenHere, setMoreOpen] = useState(false);
+  const quiet = quietProp || companion;
+  const moreOpen = companion ? more : moreOpenHere;
   const showSecondary = !quiet || moreOpen;
   const [focusMode, setFocusMode] = useState(false);
 
   const [decision, setDecision] = useState<ResumeDecision | null>(null);
+  /** Companion only: every conversation about this Work, when there is more than one. Listed behind •••, never a question. */
+  const [otherThreads, setOtherThreads] = useState<readonly ThreadSummary[]>([]);
   const [threadId, setThreadId] = useState<string | null>(null);
   const [thread, setThread] = useState<AskThreadView | null>(null);
   /* Sanctuary exchanges: shown for this moment only, held in this component's memory, never stored anywhere. */
@@ -448,8 +458,11 @@ function ScopedWorkConversation({
   }, [draft, correctionDraft, pending]);
 
   useEffect(() => {
-    endRef.current?.scrollIntoView({ block: 'end' });
-  }, [thread, pending]);
+    /* The column is always on screen beside the page, so following the conversation must never scroll the page itself. */
+    const scroller = companion ? endRef.current?.parentElement : null;
+    if (scroller) scroller.scrollTop = scroller.scrollHeight;
+    else endRef.current?.scrollIntoView({ block: 'end' });
+  }, [thread, pending, companion]);
 
   const adopt = useCallback(async (id: string) => {
     // A not-kept Sanctuary exchange belongs to the moment it happened in, never to another conversation — cleared BEFORE loading.
@@ -496,14 +509,15 @@ function ScopedWorkConversation({
         ? await threadsOn(manuscriptId, WORK_ANCHOR)
         : await threadsOnLivingWorkAsk(work.id);
       if (cancelled) return;
-      const d = resumeDecision(discovery);
+      const d = companion && !freshForNewTopic ? companionDecision(discovery) : resumeDecision(discovery);
+      setOtherThreads(companion && discovery.kind === 'threads' && discovery.threads.length > 1 ? discovery.threads : []);
       // A new topic brought by the writer (startFresh) begins its own conversation rather than waiting on a choice.
       setDecision(freshForNewTopic && d.kind === 'choose' ? { kind: 'fresh' } : d);
       /* ⭐ One relationship is not a choice. Adopting it writes nothing. */
       if (d.kind === 'resume') await adopt(d.threadId);
     })();
     return () => { cancelled = true; };
-  }, [manuscriptId, work.id, adopt, freshForNewTopic]);
+  }, [manuscriptId, work.id, adopt, freshForNewTopic, companion]);
 
   const mode = sendMode(decision, threadId);
   // Only a deliberately phrased request is recognized. There is NO model
@@ -683,7 +697,7 @@ function ScopedWorkConversation({
   };
 
   if (identity.phase === 'loading') {
-    return <StudioText role="metadata">opening…</StudioText>;
+    return companion ? null : <StudioText role="metadata">opening…</StudioText>;
   }
   if (identity.phase === 'unauthorized') {
     return (
@@ -733,10 +747,11 @@ function ScopedWorkConversation({
       {/* Founder ruling 2026-11-19 (WS B0 + D3 laptop experience): elsewhere the permission is one persistent status line (Change,
           and Stop always visible when active), not a choice put to the writer before they have said anything. The choice is offered
           when they turn to the whole book, where a reading permission could serve the question. */}
-      {manuscriptId ? (hideHoldings
+      {/* Companion: at rest nothing about permissions is said. Once they are talking, an ACTIVE permission is one line with its Stop. */}
+      {manuscriptId && !(companion && !more && !hasTurns) ? (hideHoldings || (companion && !more)
         ? <ReadScopeControl manuscriptId={manuscriptId} compact brief={hasTurns} />
         : <ReadScopeControl manuscriptId={manuscriptId} status offerNow={carryScope === 'whole_book'} />) : null}
-      {!hideHoldings ? <SettledDecisions workId={work.id} /> : null}
+      {!hideHoldings && (!companion || more) ? <SettledDecisions workId={work.id} /> : null}
       {/* ── The Work this exchange is in, where the member can see it. ── */}
       {showSecondary && <div
         data-studio-conversation="situated"
@@ -797,7 +812,7 @@ function ScopedWorkConversation({
         >
           <StudioText role="metadata" as="span">{focusMode ? 'Close focus' : 'Focus'}</StudioText>
         </button>
-        <button
+        {companion ? null : <button
           type="button"
           onClick={() => { if (requestConversationDeparture()) onClose(); }}
           aria-label="Close the conversation and return to writing"
@@ -808,12 +823,30 @@ function ScopedWorkConversation({
           }}
         >
           <StudioText role="metadata" as="span">✕</StudioText>
-        </button>
+        </button>}
       </div>}
 
+      {companion && more && otherThreads.some((t) => t.id !== threadId) ? (
+        <div data-other-conversations="true" style={{ display: 'flex', flexDirection: 'column', gap: SPACE.tight, marginBottom: SPACE.base, maxHeight: 180, overflowY: 'auto', flex: 'none' }}>
+          <StudioText role="metadata" tone="quiet">Other conversations about this Work</StudioText>
+          {otherThreads.filter((t) => t.id !== threadId).map((t) => (
+            <button key={t.id} type="button" data-resume={t.id} disabled={pending !== null || correctionBusy || correctionDraft.length > 0}
+              onClick={() => { setRefusal(null); setCorrectingTurn(null); setDecision({ kind: 'resume', threadId: t.id }); void adopt(t.id); }}
+              style={{ textAlign: 'left', background: 'none', border: `1px solid ${RULE.soft}`, borderRadius: RADIUS.sm, padding: `${SPACE.tight}px ${SPACE.snug}px`, color: INK.primary, cursor: 'pointer' }}>
+              {threadChoiceTitle(t) ? <span style={{ display: 'block' }}>{threadChoiceTitle(t)}</span> : null}
+              <span style={{ display: 'block', fontSize: 12, color: INK.muted }}>{threadChoiceContext(t, when)}</span>
+            </button>
+          ))}
+        </div>
+      ) : null}
+
       {/* ── The exchange, as the server holds it ── */}
-      <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', paddingRight: SPACE.tight }}>
-        {decision === null && (
+      {/* Companion at rest: the box sits right under her line, where the writer is looking, until there is something to read. */}
+      <div style={{ flex: companion && !hasTurns && pending === null ? '0 1 auto' : 1, minHeight: 0, overflowY: 'auto', paddingRight: SPACE.tight }}>
+        {companion && !hasTurns && pending === null && decision?.kind !== 'unavailable' && decision?.kind !== 'choose' ? (
+          <StudioText role="maiaReading" data-maia-at-rest="true">{COMPANION_GREETING}</StudioText>
+        ) : null}
+        {decision === null && !companion && (
           <StudioText role="metadata" style={{ opacity: 0.7 }} data-discovery="pending">
             Looking for your conversation about this Work…
           </StudioText>
@@ -864,7 +897,7 @@ function ScopedWorkConversation({
           </div>
         )}
 
-        {decision?.kind === 'fresh' && turns.length === 0 && pending === null && (
+        {!companion && decision?.kind === 'fresh' && turns.length === 0 && pending === null && (
           <StudioText role="metadata" style={{ opacity: 0.7, maxWidth: '34ch' }} data-discovery="fresh">
             {/* L8 — the same facts the prompt gives her (askReader workSays). */}
             {sectionId
@@ -1315,15 +1348,16 @@ function ScopedWorkConversation({
       <div
         data-maia-composer="true"
         style={{
-          borderTop: `1px solid ${RULE.soft}`, paddingTop: SPACE.base,
-          marginTop: SPACE.snug, background: GROUND.raised,
+          borderTop: companion && !hasTurns ? 'none' : `1px solid ${RULE.soft}`, paddingTop: SPACE.base,
+          marginTop: SPACE.snug, background: companion ? 'transparent' : GROUND.raised,
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'baseline', gap: SPACE.snug, marginBottom: SPACE.tight }}>
+        {companion ? null : <div data-composer-hint="true" style={{ display: 'flex', alignItems: 'baseline', gap: SPACE.snug, marginBottom: SPACE.tight }}>
           <StudioText role="panelLabel" as="span">Ask MAIA</StudioText>
           <StudioText role="metadata" tone="quiet" as="span">Write naturally · Enter sends · Shift+Enter adds a line</StudioText>
-        </div>
-        {manuscriptId ? (
+        </div>}
+        {/* Companion: she is about where the writer is. The choice appears when their words reach for the whole, or behind •••. */}
+        {manuscriptId && (!companion || more || carryScope === 'whole_book' || offerWholeBook) ? (
           <div role="group" aria-label="What this question is about" data-carry-scope={carryScope}
             style={{ display: 'flex', alignItems: 'center', gap: SPACE.tight, flexWrap: 'wrap', marginBottom: SPACE.tight }}>
             <StudioText role="metadata" tone="quiet" as="span">About:</StudioText>
@@ -1399,14 +1433,14 @@ function ScopedWorkConversation({
               void send();
             }
           }}
-          placeholder={WORK_CONVERSATION_PLACEHOLDER}
-          rows={3}
+          placeholder={companion ? COMPANION_PLACEHOLDER : WORK_CONVERSATION_PLACEHOLDER}
+          rows={companion ? 1 : 3}
           aria-label="Message MAIA"
           data-maia-composer-input="true"
           data-send-mode={mode.kind === 'blocked' ? `blocked:${mode.why}` : mode.kind}
           style={{
             ...typeStyle('maiaReading'), width: '100%', resize: 'vertical',
-            minHeight: focusMode ? 190 : 132, maxHeight: focusMode ? 360 : 260,
+            minHeight: focusMode ? 190 : companion ? (draft ? 96 : 52) : 132, maxHeight: focusMode ? 360 : 260,
             background: GROUND.base, color: INK.primary,
             border: `1px solid ${RULE.soft}`, borderRadius: RADIUS.sm,
             padding: SPACE.snug, outline: 'none',
@@ -1486,14 +1520,14 @@ function ScopedWorkConversation({
               <StudioText role="metadata" as="span">Start a new conversation</StudioText>
             </button>
           ) : null}
-          {quiet ? (
+          {quiet && !companion ? (
             <button type="button" data-conversation-more="true" aria-expanded={moreOpen} onClick={() => setMoreOpen((v) => !v)}
               style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: INK.secondary, padding: 0 }}>
               <StudioText role="metadata" as="span">{moreOpen ? 'Fewer options' : 'More'}</StudioText>
             </button>
           ) : null}
           <span style={{ flex: 1 }} />
-          <button
+          {companion && !draft.trim() ? null : <button
             type="button"
             onClick={() => void send()}
             disabled={pending !== null || !displayRequestMaySubmit}
@@ -1506,7 +1540,7 @@ function ScopedWorkConversation({
             }}
           >
             <StudioText role="metadata" as="span">{localPresentationRequest ? 'Review change' : 'Send'}</StudioText>
-          </button>
+          </button>}
         </div>
       </div>
     </div>
