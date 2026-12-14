@@ -12,7 +12,7 @@ Stop boundary: founder walk of S1 on the local harness. No PR merge, migration, 
 ## Authority (precedence per JARVIS_INSTRUCTIONAL_MANUAL_v1)
 
 1. Founder: picked A + B/C; ruled Q1 (the arrival conversation is never kept), Q2 (add a spark history table,
-   as its own slice), Q3 (one-line question on later new Works), Q4 (Fire only at the door).
+   as its own slice), Q3 (one-line question on later new Works; **superseded 2026-12-14**, build design §6.1), Q4 (Fire only at the door).
 2. Ratified law: Sanctuary invariants; MAIA Oath; Sovereignty Invariants; Deep-Intelligence principle
    (one mind across surfaces).
 3. Design law (candidates, applied as the founder's chosen design): ELEMENTAL-ARRIVAL-01 §IV–VII, §XII-b, tests 1–15;
@@ -49,7 +49,7 @@ keep nothing, and MAIA's reply must come from the same mind as the rest of the S
 with a new opt-in `arrival` context kind. The spark is applied to `living_works.purpose` only through the existing
 member-act PATCH, and only when the writer chose to hold it and a Work is being created by their choice of where to begin.
 The facet choice writes the existing working style. The room bar is hidden on the door. The one-line question on later
-new Works (Q3) is added to the New Work form.
+new Works (Q3) is added to the New Work form. *(Superseded 2026-12-14: build design §6.1.)*
 
 **Out of scope.** "Help me say it" and "Still discovering" both need provenance or a declared-open state, which `purpose`
 cannot carry, so they wait for S2. B, C and the Home honesty fixes wait for S3–S5.

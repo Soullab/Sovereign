@@ -792,7 +792,7 @@ export default function P4R1HomeView(props: P4R1HomeViewProps) {
     );
   }
 
-  /* Founder acceptance 2026-12-14: New Work is a creative encounter with MAIA, not a one-line form. A writer who already
+  /* Founder ruling 2026-12-14 (supersedes Q3 of 2026-11-11; build design §6.1): New Work is a creative encounter with MAIA, not a one-line form. A writer who already
      has Works meets the same conversation as the first-visit door (StudioInspirationOpening): one question at a time, no
      question limit, and nothing opens Write until the writer chooses to. "Just let me write" stays the skip. Going to
      Write holds the conversation in this tab's memory so Write can bring the writer back to it (never stored, Q1).

@@ -46,6 +46,7 @@ no empty field asks to be filled (ELEMENTAL test 15).
 
 **Each later new Work.** "New Work" asks the same question in one line, *"What's calling this one?"*,
 with **Skip** beside it. The full opening happens once per writer.
+> **Superseded 2026-12-14 (founder, §6.1):** New Work always opens the full conversation with MAIA.
 
 ### B · The First Page (continuation)
 
@@ -180,6 +181,18 @@ The questions as asked:
 3. **Later new Works:** the one-line *"What's calling this one?"* with Skip? Recommended: **yes.**
 4. **Fire only at the door:** Water, Air, Earth and Aether come later, only in conversation, only if the
    writer wants them? Recommended: **yes.**
+
+### 6.1 · Q3 superseded — RULED 2026-12-14
+
+Kelly was asked in session: *"Should New Work always open the full conversation, replacing the 11 November
+one-line ruling?"* and answered **"Yes, replace it."**
+
+- New Work always opens the full conversation, for every writer, not only on a first visit. It continues until
+  the writer says they are ready. It has no question limit and never opens Write by itself.
+- *Just let me write* stays as the skip, and Write offers the way back to the conversation.
+- **Q1, Q2 and Q4 are unchanged.** The conversation is never stored: it is held in the open tab's memory only,
+  is let go on reload or sign-out, and is never held in Sanctuary.
+- This settles the design question. It does not authorize a push, merge or deploy, and does not lift #1938.
 
 Already settled by existing code, so not asked: the default way of working is the existing
 `intimate · guided`. It is identical for every writer, visible and changeable, which satisfies finding 3's constraint.
