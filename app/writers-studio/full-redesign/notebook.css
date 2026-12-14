@@ -1,0 +1,114 @@
+/* THE NOTEBOOK (founder 2026-12-14): "Design for the writer who wants nothing between themselves and their words."
+   The Work, the chapter, the words, the caret, and one line to MAIA. Everything else arrives when it is asked for. */
+
+.fr-root { --nb-side: 400px; --nb-measure: 660px; --nb-bar: 52px; }
+
+.fr-root .fr-shell[data-notebook] { position: relative; background: var(--fr-field, var(--fr-ground)); }
+.fr-root .fr-shell[data-notebook] .fr-bar.nb-bar {
+  height: var(--nb-bar); padding: 0 20px; justify-content: center; position: relative; z-index: 30;
+  background: transparent; border: 0; box-shadow: none;
+}
+.nb-work { max-width: calc(100% - 120px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font: 400 15px/1.4 var(--fr-serif-stack); font-style: italic; color: var(--fr-ink2); }
+.fr-root .fr-bar .nb-menu { position: absolute; right: 16px; top: 4px; margin: 0; }
+.fr-root .fr-bar .nb-menu > summary { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%;
+  background: transparent; color: var(--fr-muted); font-size: 11px; letter-spacing: 2px; cursor: pointer; list-style: none; }
+.fr-root .fr-bar .nb-menu > summary::after { content: none; }
+.fr-root .fr-bar .nb-menu > summary:hover, .fr-root .fr-bar .nb-menu[open] > summary { color: var(--fr-title); background: var(--fr-panel-soft); }
+.fr-root .fr-shell[data-notebook] .fr-view-menu-body.nb-menu-body { position: absolute; left: auto; right: 0; top: 48px; width: 288px; max-width: calc(100vw - 32px);
+  max-height: calc(100dvh - 76px); overflow-y: auto; display: flex; flex-direction: column; gap: 0; padding: 8px; border-radius: 14px; }
+.nb-group { display: flex; flex-direction: column; padding-top: 6px; border-top: 1px solid var(--fr-line); }
+.fr-root .fr-view-menu-body > .nb-group { margin-top: 6px !important; }
+.fr-root .nb-item { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%; min-height: 42px; padding: 9px 12px; border: 0; border-radius: 8px;
+  background: transparent; color: var(--fr-ink); font: 400 14.5px/1.35 var(--fr-sans-stack); text-align: left; text-decoration: none; cursor: pointer; }
+.fr-root .nb-item:hover { background: var(--fr-panel-soft); color: var(--fr-title); }
+.fr-root .nb-item > span { color: var(--fr-muted); font-size: 13px; }
+.nb-settings { gap: 8px; }
+.nb-settings > .fr-reading-choice, .nb-settings > .fr-bar-accessories { padding: 2px 12px; font: 400 14.5px/1.35 var(--fr-sans-stack); }
+.fr-root .nb-settings .fr-writer-preferences { margin: 0 12px; }
+
+/* The page */
+.fr-root .fr-shell[data-notebook] .fr-room { display: block; position: relative; padding: 0; flex: 1; min-height: 0; overflow: hidden; }
+.fr-root .fr-shell[data-notebook] .fr-work { position: absolute; inset: 0; margin: 0; border: 0; border-radius: 0; box-shadow: none; background: transparent;
+  transition: right .28s cubic-bezier(.2, .7, .2, 1); }
+.fr-root .fr-shell[data-notebook] .fr-write { height: 100%; }
+.fr-root .fr-shell[data-notebook] .fr-write-scroll { overflow-y: auto; overscroll-behavior: contain; }
+.fr-root .fr-shell[data-notebook] .fr-write-page { width: min(var(--nb-measure), calc(100% - 48px)); margin: 0 auto; padding: clamp(28px, 8vh, 88px) 0 190px; }
+.fr-root .fr-shell[data-notebook] .fr-write-title { margin: 0 0 clamp(26px, 4vh, 44px); font-size: clamp(30px, 3.4vw, 42px); font-weight: 400; letter-spacing: -.014em; }
+.fr-root .fr-shell[data-notebook] .fr-write-editor { min-height: 42vh; }
+.fr-root .fr-shell[data-notebook] .fr-write-foot { height: auto; margin-top: 64px; padding: 0; opacity: .75; }
+.fr-root .fr-shell[data-notebook] .fr-write-foot:hover, .fr-root .fr-shell[data-notebook] .fr-write-foot:focus-within { opacity: 1; }
+.fr-root .fr-shell[data-notebook] .fr-write-move button { min-height: 44px; font-size: 14px; }
+::highlight(maia-words) { background-color: color-mix(in srgb, #d9a441 30%, transparent); }
+
+/* The outline, on request */
+.fr-root .fr-shell[data-notebook] .fr-manuscript { display: none; }
+.fr-root .fr-shell[data-notebook][data-left-open='true'] .fr-manuscript { display: block; position: absolute; left: 0; top: 0; bottom: 0; width: min(300px, 86vw); max-height: none; z-index: 25;
+  border: 0; border-right: 1px solid var(--fr-line); border-radius: 0; background: var(--fr-panel); box-shadow: 18px 0 40px rgb(0 0 0 / .12); }
+
+/* MAIA beside the page */
+.fr-root .fr-shell[data-notebook] .fr-maia { display: none; }
+.fr-root .fr-shell[data-notebook][data-right-open='true'] .fr-maia { display: block; position: absolute; right: 0; top: 0; bottom: 0; width: var(--nb-side); max-width: none; z-index: 20;
+  border: 0; border-left: 1px solid var(--fr-line); border-radius: 0; box-shadow: none; background: var(--fr-panel); overflow: hidden; }
+.nb-companion { height: 100%; display: flex; flex-direction: column; min-height: 0; }
+.nb-companion-head { flex: none; display: flex; align-items: center; justify-content: space-between; padding: 8px 12px 4px 24px; }
+.nb-companion-head h2 { margin: 0; font: 400 19px/1.3 var(--fr-serif-stack); color: var(--fr-title); }
+.fr-root .nb-close { display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 50%; background: transparent; color: var(--fr-muted); font-size: 22px; cursor: pointer; }
+.fr-root .nb-close:hover { color: var(--fr-title); background: var(--fr-panel-soft); }
+.fr-manuscript > .nb-close { position: absolute; right: 8px; top: 14px; }
+.nb-companion-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 8px 24px 168px; }
+.nb-companion[data-companion='guide'] .nb-companion-body { padding: 0 0 24px; }
+.nb-companion[data-companion='guide'] .fr-maia-head, .nb-companion[data-companion='guide'] .fr-foot { display: none; }
+
+/* One line to MAIA, so the conversation carries no second input, no repeated passage and no prompt cards. */
+.fr-root .nb-companion .ws-stage-passage, .fr-root .nb-companion .ws-stage-composer, .fr-root .nb-companion [data-stage-opening],
+.fr-root .nb-companion [data-maia-composer] { display: none; }
+.fr-root .nb-companion .p4r1-work-conversation { position: static; width: auto; height: auto; max-height: none; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+.fr-root .nb-companion [data-maia-work-conversation] { height: auto !important; }
+.fr-root .nb-companion .ws-stage { gap: 14px; }
+.fr-root .nb-companion .ws-stage-thread { gap: 22px; }
+.fr-root .nb-companion .ws-stage-turn { max-width: 100%; }
+.fr-root .nb-companion .ws-stage-turn.is-maia { padding: 0; border: 0; background: transparent; font: 400 16.5px/1.68 var(--fr-serif-stack); color: var(--fr-ink); }
+.fr-root .nb-companion .ws-stage-turn.is-maia::before { content: none; }
+.fr-root .nb-companion .ws-stage-turn.is-writer { align-self: flex-end; max-width: 88%; padding: 9px 14px; border: 0; border-radius: 14px; background: var(--fr-panel-soft); font: 400 15px/1.55 var(--fr-sans-stack); color: var(--fr-title); }
+
+.nb-talk { position: fixed; z-index: 24; bottom: max(22px, env(safe-area-inset-bottom)); left: 50%; width: min(var(--nb-measure), calc(100vw - 40px)); transform: translateX(-50%); font-family: var(--fr-sans-stack); }
+.nb-talk[data-docked='side'] { left: auto; right: 18px; transform: none; width: calc(var(--nb-side) - 36px); }
+.nb-talk-field { display: flex; align-items: flex-end; gap: 6px; padding: 5px 6px 5px 20px; border: 1px solid var(--fr-line); border-radius: 26px; background: var(--fr-panel); box-shadow: 0 8px 30px rgb(0 0 0 / .08); transition: border-color .16s, box-shadow .16s; }
+.nb-talk[data-about='selected'] .nb-talk-field, .nb-talk-field:focus-within { border-color: var(--fr-action-line, var(--fr-action)); }
+.fr-root .nb-talk textarea, .fr-root .nb-talk textarea:focus { flex: 1; min-width: 0; min-height: 40px; max-height: 168px; margin: 0; padding: 8px 0; border: 0; outline: 0; box-shadow: none; resize: none; background: transparent; color: var(--fr-title); font: 400 16px/24px var(--fr-sans-stack); }
+.nb-talk textarea::placeholder { color: var(--fr-muted); opacity: 1; }
+.fr-root .nb-talk-field button { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: 50%; background: var(--fr-action); color: var(--fr-panel); cursor: pointer; }
+.fr-root .nb-talk-field button:disabled { opacity: .4; cursor: default; }
+.nb-talk-about, .nb-talk-status { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 0 8px 7px; font-size: 12.5px; line-height: 1.5; color: var(--fr-ink2); }
+.nb-talk-status { margin-bottom: 8px; padding: 10px 16px; border: 1px solid var(--fr-line); border-radius: 12px; background: var(--fr-panel); font-size: 14px; }
+.fr-root .nb-talk-about button, .fr-root .nb-talk-status button { min-height: 28px; padding: 0; border: 0; background: transparent; color: var(--fr-action); font: inherit; cursor: pointer; }
+.fr-root .nb-talk-about button:hover, .fr-root .nb-talk-status button:hover { text-decoration: underline; }
+
+/* Where the window is too narrow to leave the page centred, it slides aside at the same width, so no line breaks differently. */
+@media (min-width: 1000px) and (max-width: 1499px) {
+  .fr-root .fr-shell[data-notebook][data-right-open='true'] .fr-work { right: var(--nb-side); }
+}
+@media (min-width: 1000px) and (max-width: 1120px) { .fr-root { --nb-side: 340px; --nb-measure: 600px; } .nb-companion-body { padding-left: 20px; padding-right: 20px; } }
+
+/* iPad upright and phones: MAIA rises from the foot of the page, and the words stay above her. */
+@media (max-width: 999px) {
+  .fr-root .fr-shell[data-notebook][data-right-open='true'] .fr-maia { left: 0; right: 0; top: auto; width: 100%; height: 54%; border-left: 0; border-top: 1px solid var(--fr-line); border-radius: 18px 18px 0 0; box-shadow: 0 -14px 44px rgb(0 0 0 / .14); }
+  .fr-root .fr-shell[data-notebook][data-right-open='true'] .fr-work { bottom: 54%; }
+  .fr-root .fr-shell[data-notebook][data-right-open='true'] .fr-write-page { padding-bottom: 60px; }
+  .nb-companion-body { padding-bottom: 130px; }
+  .nb-talk[data-docked='side'] { left: 50%; right: auto; width: min(var(--nb-measure), calc(100vw - 28px)); transform: translateX(-50%); }
+  .nb-talk { bottom: max(14px, env(safe-area-inset-bottom)); }
+}
+@media (max-width: 720px) {
+  .fr-root { --nb-bar: 48px; }
+  .fr-root .fr-shell[data-notebook] { height: 100dvh; }
+  .fr-root .fr-shell[data-notebook] .fr-write-scroll { overflow-y: auto; }
+  .fr-root .fr-shell[data-notebook] .fr-write-page { width: calc(100% - 44px); padding-top: 18px; padding-bottom: 150px; }
+  .fr-root .fr-bar .nb-menu { right: 6px; top: 2px; }
+}
+@media (prefers-reduced-motion: reduce) { .fr-root .fr-shell[data-notebook] .fr-work { transition: none; } }
+
+/* Their doors are in the quiet menu; the panels they open are unchanged. */
+body:has(.fr-shell[data-notebook]) button[aria-label='Report a bug'],
+body:has(.fr-shell[data-notebook]) .p4r1-beta-trigger { display: none !important; }

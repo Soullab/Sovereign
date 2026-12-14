@@ -598,6 +598,41 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
     setHeldAct(null);
     runAct(act);
   };
+  /* ASKING IS CONSENT (founder 2026-12-14, #1800). A question the writer sent answers the gates that only ask "may we talk?":
+     an UNANSWERED privacy choice becomes an ordinary session, the Work's latest relationship with MAIA continues (or begins),
+     and the latest conversation about this passage continues. Nothing happens without a question the writer sent.
+     ⛔ Only "not yet answered" is answered here. Settings that could not be read stay closed, and Sanctuary never sends. */
+  const postureUnchosen = !props.sessionPosture.resolved && props.sessionPosture.reason === 'no_live_settings';
+  const askConsents = Boolean(heldAct) && !props.busy && !(props.sessionPosture.resolved && props.sessionPosture.sanctuary);
+  const consentAskedRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!askConsents) { consentAskedRef.current = null; return; }
+    const step = postureBlocksEditorial ? (postureUnchosen ? 'posture' : null)
+      : relationshipBlocks ? 'relationship' : choiceBlocks ? 'conversation' : null;
+    if (!step || consentAskedRef.current === step) return;
+    if (step === 'posture') { consentAskedRef.current = step; props.onChooseSessionPosture(false); return; }
+    if (step === 'relationship') {
+      const relationship = props.maiaRelationship;
+      if (!relationship || relationship.busy) return;
+      consentAskedRef.current = step;
+      const latest = [...relationship.choices].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))[0];
+      if (latest) relationship.onChoose(latest.id); else relationship.onBegin();
+      return;
+    }
+    const latest = props.conversationChoices?.[0];
+    if (latest && props.onChooseConversation) { consentAskedRef.current = step; props.onChooseConversation(latest.threadId); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [askConsents, postureBlocksEditorial, postureUnchosen, relationshipBlocks, choiceBlocks, props.maiaRelationship?.busy]);
+  /* The controller asks "which conversation?" in the middle of sending. The question already sent answers it: the latest one. */
+  useEffect(() => {
+    if (!props.stage || !choiceBlocks || !props.pendingQuestion) return;
+    const latest = props.conversationChoices?.[0];
+    if (latest) props.onChooseConversation?.(latest.threadId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [props.stage, choiceBlocks, props.pendingQuestion]);
+  /* While the question is answering a gate, the gate is not also put to the writer. A refusal shows its message and the gate. */
+  const askInFlight = askConsents && !props.maiaRelationship?.message
+    && ((postureBlocksEditorial && postureUnchosen) || (!postureBlocksEditorial && (relationshipBlocks || choiceBlocks)));
   useEffect(() => {
     if (!heldAct || postureBlocksEditorial || relationshipBlocks || choiceBlocks || props.busy) return;
     const act = heldAct;
@@ -653,7 +688,7 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
       <button type="button" data-held-while-busy-cancel onClick={() => setHeldAct(null)}>Don’t continue</button>
     </p>
   ) : null;
-  const heldNotice = heldWhileBusy ?? (heldAct ? (
+  const heldNotice = heldWhileBusy ?? (heldAct && !askInFlight ? (
     <p className="p4r1-dance-held" role="status" data-held-act>
       When you’ve answered, I’ll continue with “{heldAct.label}”.{' '}
       <button type="button" onClick={() => setHeldAct(null)}>Don’t continue</button>
@@ -663,7 +698,7 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
     <button type="button" data-gate-keep-writing onClick={() => { setHeldAct(null); props.onBackToPage?.(); }}>Just keep writing</button>
   ) : null;
   const gateCopy = relationshipGateCopy(props.maiaRelationship?.choices ?? []);
-  const relationshipGate = relationshipBlocks && !postureBlocksEditorial && props.maiaRelationship ? (
+  const relationshipGate = !askInFlight && relationshipBlocks && !postureBlocksEditorial && props.maiaRelationship ? (
     <div
       ref={relationshipRef}
       className={relationshipNudge ? 'p4r1-dance-posture p4r1-dance-posture--nudge' : 'p4r1-dance-posture'}
@@ -718,7 +753,7 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
     const line = first.replace(/\s+/g, ' ').trim();
     return line.length > 70 ? line.slice(0, 70).trimEnd() + '…' : line;
   };
-  const conversationGate = choiceBlocks && !postureBlocksEditorial && !relationshipBlocks ? (
+  const conversationGate = !askInFlight && choiceBlocks && !postureBlocksEditorial && !relationshipBlocks ? (
     <div className="p4r1-dance-posture ws-stage-choose" role="group" aria-label="Which conversation to continue" data-conversation-chooser>
       <div><b>We’ve talked about this passage before.</b>
         <span>Shall we continue our latest conversation, or an earlier one?</span></div>
@@ -736,7 +771,7 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
       </div>
     </div>
   ) : null;
-  const postureGate = postureBlocksEditorial ? (
+  const postureGate = postureBlocksEditorial && !askInFlight ? (
     <div
       ref={postureRef}
       className={postureNudge ? 'p4r1-dance-posture p4r1-dance-posture--nudge' : 'p4r1-dance-posture'}

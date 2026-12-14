@@ -170,6 +170,8 @@ export type WriteRoomProps = {
    * WS-LIVE-WALK-01 W11: the idea was kept but appeared nowhere inside the Work). Display only; never sent or edited here.
    */
   spark?: string | null;
+  /** The notebook (founder 2026-12-14): chapter heading and words only. Saving and moving on wait quietly at the end of the page. */
+  quiet?: boolean;
 };
 
 /** A saved selection, as live DOM positions inside the editor. */
@@ -180,7 +182,7 @@ function countWords(text: string): number {
   return t ? t.split(/\s+/).length : 0;
 }
 
-export function WriteRoom({ fixture, copy, canvas, onCanvasChange, onAct, live, spark }: WriteRoomProps) {
+export function WriteRoom({ fixture, copy, canvas, onCanvasChange, onAct, live, spark, quiet = false }: WriteRoomProps) {
   const editorRef = useRef<HTMLDivElement>(null);
   const held = useRef<Held | null>(null);
   const liveRef = useRef<WriteRoomLivePorts | undefined>(live);
@@ -272,78 +274,15 @@ export function WriteRoom({ fixture, copy, canvas, onCanvasChange, onAct, live, 
   // Keep the editor's focus when a control is pressed with the pointer.
   const keepFocus = (e: React.MouseEvent) => e.preventDefault();
 
-  return (
-    <div className="fr-write" data-write-room="" data-canvas={canvas ? 'full' : 'resting'}>
-      <div className="fr-write-top">
-        <div className="fr-write-lead">
-          {canvas ? (
-            <button type="button" className="fr-write-return" data-return="" aria-label={copy.returnLabel} onMouseDown={keepFocus} onClick={leave}>
-              <Arrow dir="left" />
-              {copy.ret}
-            </button>
-          ) : null}
-        </div>
-        <nav className="fr-write-crumb" aria-label="Place in the Work">
-          <span>{fixture.work}</span>
-          <Chevron />
-          <span aria-current="location">{fixture.place}</span>
-        </nav>
-        <div className="fr-write-right">
-          <div className="fr-write-state" data-write-state="" role="status" aria-live="polite">
-            <span className="fr-write-saved" data-save-state="">
-              <i aria-hidden="true" data-dirty={saveState === 'Saved' ? undefined : ''} />
-              {saveState}
-            </span>
-            {fixture.version ? (
-              <span className="fr-write-version" data-version="">
-                {fixture.version}
-              </span>
-            ) : null}
-          </div>
-          <div className="fr-write-trail">
-            {canvas ? null : (
-              <button type="button" className="fr-write-fc" data-full-canvas="" aria-label={copy.fullCanvasLabel} onMouseDown={keepFocus} onClick={enter}>
-                {copy.fullCanvas}
-                <ExpandIcon />
-              </button>
-            )}
-          </div>
-        </div>
-      </div>
-
-      <div className="fr-write-scroll">
-        <div className="fr-write-page">
-          {spark?.trim() ? (
-            <p className="fr-write-spark" data-write-spark="true"
-              style={{ margin: '0 0 6px', fontStyle: 'italic', opacity: 0.72, fontSize: '0.95em' }}>
-              What’s calling this one: “{spark.trim()}”
-            </p>
-          ) : null}
-          <h1 className="fr-write-title">{fixture.title}</h1>
-          {fixture.activeStatus === 'conflict' ? (
-            <p className="fr-write-ch-title" data-conflict-marker-section role="note">
-              Needs attention — this section was changed elsewhere. What you wrote here is kept on this page and has not been saved.
-            </p>
-          ) : null}
-          <Editor
-            key={fixture.currentChapterId}
-            editorRef={editorRef}
-            sectionId={fixture.currentChapterId}
-            paragraphs={fixture.paragraphs}
-            blocks={fixture.blocks}
-            heldParagraph={fixture.heldParagraph}
-            label={copy.editorLabel}
-            canonicalBody={live?.canonicalBody}
-            onEdited={onEdited}
-            onReadback={onReadback}
-          />
-        </div>
-      </div>
-
+  const foot = (
       <div className="fr-write-foot">
-        <span className="fr-write-words" data-word-count="">
-          {words} words
-        </span>
+        {quiet ? (
+          <span className="fr-write-words" data-save-state="" role="status" aria-live="polite">{saveState}</span>
+        ) : (
+          <span className="fr-write-words" data-word-count="">
+            {words} words
+          </span>
+        )}
         {canvas ? null : (
           <nav className="fr-write-move" aria-label="Move through the manuscript">
             <button
@@ -382,6 +321,78 @@ export function WriteRoom({ fixture, copy, canvas, onCanvasChange, onAct, live, 
           {moveEdge ? WRITE_MOVE_EDGE_COPY[moveEdge] : ''}
         </span>
       </div>
+  );
+
+  return (
+    <div className="fr-write" data-quiet={quiet ? 'true' : undefined} data-write-room="" data-canvas={canvas ? 'full' : 'resting'}>
+      {quiet ? null : <div className="fr-write-top">
+        <div className="fr-write-lead">
+          {canvas ? (
+            <button type="button" className="fr-write-return" data-return="" aria-label={copy.returnLabel} onMouseDown={keepFocus} onClick={leave}>
+              <Arrow dir="left" />
+              {copy.ret}
+            </button>
+          ) : null}
+        </div>
+        <nav className="fr-write-crumb" aria-label="Place in the Work">
+          <span>{fixture.work}</span>
+          <Chevron />
+          <span aria-current="location">{fixture.place}</span>
+        </nav>
+        <div className="fr-write-right">
+          <div className="fr-write-state" data-write-state="" role="status" aria-live="polite">
+            <span className="fr-write-saved" data-save-state="">
+              <i aria-hidden="true" data-dirty={saveState === 'Saved' ? undefined : ''} />
+              {saveState}
+            </span>
+            {fixture.version ? (
+              <span className="fr-write-version" data-version="">
+                {fixture.version}
+              </span>
+            ) : null}
+          </div>
+          <div className="fr-write-trail">
+            {canvas ? null : (
+              <button type="button" className="fr-write-fc" data-full-canvas="" aria-label={copy.fullCanvasLabel} onMouseDown={keepFocus} onClick={enter}>
+                {copy.fullCanvas}
+                <ExpandIcon />
+              </button>
+            )}
+          </div>
+        </div>
+      </div>}
+
+      <div className="fr-write-scroll">
+        <div className="fr-write-page">
+          {spark?.trim() ? (
+            <p className="fr-write-spark" data-write-spark="true"
+              style={{ margin: '0 0 6px', fontStyle: 'italic', opacity: 0.72, fontSize: '0.95em' }}>
+              What’s calling this one: “{spark.trim()}”
+            </p>
+          ) : null}
+          <h1 className="fr-write-title">{fixture.title}</h1>
+          {fixture.activeStatus === 'conflict' ? (
+            <p className="fr-write-ch-title" data-conflict-marker-section role="note">
+              Needs attention — this section was changed elsewhere. What you wrote here is kept on this page and has not been saved.
+            </p>
+          ) : null}
+          <Editor
+            key={fixture.currentChapterId}
+            editorRef={editorRef}
+            sectionId={fixture.currentChapterId}
+            paragraphs={fixture.paragraphs}
+            blocks={fixture.blocks}
+            heldParagraph={fixture.heldParagraph}
+            label={copy.editorLabel}
+            canonicalBody={live?.canonicalBody}
+            onEdited={onEdited}
+            onReadback={onReadback}
+          />
+          {quiet ? foot : null}
+        </div>
+      </div>
+
+      {quiet ? null : foot}
     </div>
   );
 }

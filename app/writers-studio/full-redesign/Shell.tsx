@@ -60,6 +60,17 @@ export type ShellProps = {
    * sight until the writer's first act: only the Soullab mark remains. Omitted everywhere else, so nothing else changes.
    */
   threshold?: boolean;
+  /**
+   * Founder 2026-12-14: the writing page opens as a notebook. Work name, chapter, words. Nothing beside the page until the
+   * writer asks: the outline, the conversation and every other room stay one quiet menu away. Omitted everywhere else.
+   */
+  notebook?: {
+    outlineOpen: boolean;
+    onOutline: (open: boolean) => void;
+    companionOpen: boolean;
+    /** Work-level choices the room itself owns, shown at the top of the quiet menu. */
+    menu?: ReactNode;
+  };
 };
 
 type Side = 'left' | 'right';
@@ -114,8 +125,9 @@ export function Shell(props: ShellProps) {
   const [restoredKey, setRestoredKey] = useState<string | null>(null);
   const hasLeft = !oneRoom && !canvas && props.manuscript !== undefined;
   const hasRight = !oneRoom && !canvas && props.maia !== undefined;
-  const leftVisible = hasLeft && leftExpanded;
-  const rightVisible = hasRight && rightExpanded;
+  const notebook = props.notebook;
+  const leftVisible = hasLeft && (notebook ? notebook.outlineOpen : leftExpanded);
+  const rightVisible = hasRight && (notebook ? notebook.companionOpen : rightExpanded);
 
   useEffect(() => {
     setReadingSize(readStudioReadingSize());
@@ -261,6 +273,7 @@ export function Shell(props: ShellProps) {
       data-maia-presence={scene.maia}
       data-studio-reading-size={readingSize}
       data-work-panel={geometry.workPanel ? 'framed' : 'ground'}
+      data-notebook={notebook ? 'true' : undefined}
       data-canvas={props.canvas === undefined ? undefined : canvas ? 'full' : 'resting'}
       style={style}
     >
@@ -270,6 +283,51 @@ export function Shell(props: ShellProps) {
             <SoullabMark />
             <span>Soullab</span>
           </a>
+        </header>
+      ) : notebook ? (
+        <header className="fr-bar nb-bar" data-region="topbar" data-notebook-bar="">
+          <span className="nb-work">{props.workTitle ?? ''}</span>
+          <details className="fr-view-menu nb-menu" ref={viewMenuRef} data-studio-view-menu>
+            <summary aria-label="Outline, tools and settings"><span aria-hidden="true">•••</span></summary>
+            <div className="fr-view-menu-body nb-menu-body" onClick={(event) => {
+              if ((event.target as HTMLElement).closest('[data-menu-closes]') && viewMenuRef.current) viewMenuRef.current.open = false;
+            }}>
+              {props.manuscript !== undefined ? (
+                <button type="button" className="nb-item" data-menu-closes data-notebook-outline
+                  onClick={() => notebook.onOutline(!notebook.outlineOpen)}>
+                  {notebook.outlineOpen ? 'Close the outline' : 'Outline'}
+                </button>
+              ) : null}
+              {notebook.menu}
+              <div className="nb-group" role="group" aria-label="Rooms">
+                {PRIMARY_MODES.filter((m) => m.id !== mode).map((m) => (
+                  <button key={m.id} type="button" className="nb-item" data-mode={m.id} data-menu-closes
+                    disabled={!props.onSelectMode} onClick={() => selectMode(m.id)}>
+                    {m.id === 'home' ? 'All my Works' : m.label}
+                  </button>
+                ))}
+              </div>
+              <div className="nb-group nb-settings" role="group" aria-label="Settings">
+                <label className="fr-reading-choice" data-studio-reading-control>
+                  <span>Text size</span>
+                  <select aria-label="Studio reading size" value={readingSize}
+                    onChange={(event) => {
+                      const next = event.currentTarget.value;
+                      if (!isStudioReadingSize(next)) return;
+                      setReadingSize(next);
+                      setStudioReadingSize(next);
+                    }}>
+                    <option value="large">Large</option>
+                    <option value="larger">Larger</option>
+                    <option value="largest">Largest</option>
+                  </select>
+                </label>
+                <div className="fr-bar-accessories" data-studio-topbar-accessories />
+                <WriterPreferencesMenu />
+                <a className="nb-item" href={fromCabin ? cabinReturnPath() : '/home'}>{fromCabin ? 'Return to Cabin' : 'Soullab Home'}</a>
+              </div>
+            </div>
+          </details>
         </header>
       ) : (
         <header className="fr-bar" data-region="topbar">
@@ -393,7 +451,12 @@ export function Shell(props: ShellProps) {
           <aside className="fr-region fr-panel fr-manuscript" data-region="manuscript" aria-label="Manuscript" aria-hidden={!leftVisible}>
             {/* WS-COLUMNS (founder, 2026-11-21: "They should be expandable/collapsible!"): the column itself carries its control.
                 Same state as Layout's "‹ Manuscript"; nothing new is stored. */}
-            {hasLeft && leftVisible ? (
+            {notebook && leftVisible ? (
+              <button type="button" className="nb-close" aria-label="Close the outline" onClick={() => notebook.onOutline(false)}>
+                <span aria-hidden="true">×</span>
+              </button>
+            ) : null}
+            {!notebook && hasLeft && leftVisible ? (
               <button type="button" className="fr-collapse fr-collapse-left" data-column-collapse="manuscript"
                 aria-label="Hide manuscript panel" title="Hide the manuscript list" onClick={() => setLeftExpanded(false)}>
                 <span aria-hidden="true">‹</span>
@@ -407,7 +470,7 @@ export function Shell(props: ShellProps) {
         </main>
         {oneRoom || props.maia === undefined ? null : (
           <aside className="fr-region fr-panel fr-maia" data-region="maia" aria-label="MAIA" aria-hidden={!rightVisible}>
-            {hasRight && rightVisible ? (
+            {!notebook && hasRight && rightVisible ? (
               <button type="button" className="fr-collapse fr-collapse-right" data-column-collapse="maia"
                 aria-label="Hide MAIA panel" title="Hide MAIA's column" onClick={() => setRightExpanded(false)}>
                 <span aria-hidden="true">›</span>
@@ -418,19 +481,19 @@ export function Shell(props: ShellProps) {
           </aside>
         )}
         {/* WS-COLUMNS: a hidden column leaves a visible way back at its edge. */}
-        {!oneRoom && !canvas && hasLeft && !leftVisible ? (
+        {!notebook && !oneRoom && !canvas && hasLeft && !leftVisible ? (
           <button type="button" className="fr-reopen fr-reopen-left" data-column-reopen="manuscript"
             aria-label="Show manuscript panel" onClick={() => setLeftExpanded(true)}>
             <span aria-hidden="true">›</span> Manuscript
           </button>
         ) : null}
-        {!oneRoom && hasRight && !rightVisible ? (
+        {!notebook && !oneRoom && hasRight && !rightVisible ? (
           <button type="button" className="fr-reopen fr-reopen-right" data-column-reopen="maia"
             aria-label="Show MAIA panel" onClick={() => setRightExpanded(true)}>
             MAIA <span aria-hidden="true">‹</span>
           </button>
         ) : null}
-        {hasLeft && leftVisible ? (
+        {!notebook && hasLeft && leftVisible ? (
           <div className="fr-panel-splitter fr-panel-splitter-left" role="separator" tabIndex={0}
             aria-orientation="vertical" aria-label="Resize manuscript panel" aria-valuemin={PANEL_MIN.left}
             aria-valuemax={PANEL_MAX.left} aria-valuenow={Math.round(leftWidth)}
@@ -441,7 +504,7 @@ export function Shell(props: ShellProps) {
             onDoubleClick={() => setLeftWidth(geometry.manuscriptWidth)}
           />
         ) : null}
-        {hasRight && rightVisible ? (
+        {!notebook && hasRight && rightVisible ? (
           <div className="fr-panel-splitter fr-panel-splitter-right" role="separator" tabIndex={0}
             aria-orientation="vertical" aria-label="Resize MAIA panel" aria-valuemin={PANEL_MIN.right}
             aria-valuemax={PANEL_MAX.right} aria-valuenow={Math.round(rightWidth)}

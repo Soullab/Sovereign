@@ -216,6 +216,14 @@ export interface WorkConversationProps {
    */
   startIntent?: StudioIntent;
   /**
+   * Words the writer has already sent from the page's own "Talk with MAIA" line (founder 2026-12-14). Asking is the consent: they
+   * are sent as soon as the conversation is found. With more than one earlier conversation, the most recent one continues.
+   * A new `n` is a new question. Words that could not be answered are handed back, never lost.
+   */
+  asked?: { n: number; words: string; intent?: StudioIntent } | null;
+  onAskedReturned?: (words: string) => void;
+  onBusy?: (busy: boolean) => void;
+  /**
    * The draft opens a NEW topic the writer brought from elsewhere (e.g. "Show MAIA this note" from a College Essay stage). When the
    * Work has several conversations, begin a new one instead of asking which to continue, so Send never silently waits (live walk
    * 2026-11-16). One existing conversation is still continued, exactly as before. Never sends anything by itself.
@@ -287,7 +295,7 @@ export default function WorkConversation(props: WorkConversationProps) {
 }
 
 function ScopedWorkConversation({
-  work, manuscriptId, sectionId, initialDraft = '', startIntent, placeDraft, onClose, onStudioPlace, hideHoldings = false, quiet = false, onRead, onHasTurns, onReadChapter, onStudioAct, chapterLabel, identity, startFresh: freshForNewTopic = false, onKeepWords, onTryExampleOnPage,
+  work, manuscriptId, sectionId, initialDraft = '', startIntent, placeDraft, onClose, onStudioPlace, hideHoldings = false, quiet = false, onRead, onHasTurns, onReadChapter, onStudioAct, chapterLabel, identity, startFresh: freshForNewTopic = false, onKeepWords, onTryExampleOnPage, asked, onAskedReturned, onBusy,
 }: WorkConversationProps & { identity: ReturnType<typeof useMemberIdentity> }) {
   /* A program Work (e.g. a college essay) names its whole-Work scope in its own words; an ordinary Work keeps "the whole book". */
   const wholeScope = studioPathById(work.studioPath ?? null)?.studioCopy.wholeScope ?? 'the whole book';
@@ -568,11 +576,11 @@ function ScopedWorkConversation({
 
   /* G-3: `teach` is a pressed Teach me (the writer's click on MAIA's offer). Its words are the button's own; the writer's draft is
      neither sent nor cleared. */
-  const send = async (teach?: TeachingAnchor, intent?: StudioIntent, example?: { words: string; latitude: EditorialLatitude }) => {
+  const send = async (teach?: TeachingAnchor, intent?: StudioIntent, example?: { words: string; latitude: EditorialLatitude }, spoken?: string) => {
     /* A pressed button (Teach me, Help me find a beginning, Lighter / Deeper) sends only its own words; the draft is neither sent nor cleared. */
-    const pressed = Boolean(teach || intent || example);
-    const question = teach ? teachingQuestion(teach) : intent ? BEGINNING_WORDS : example ? example.words : draft.trim();
-    const pressedNotAnswered = teach ? TEACH_NOT_ANSWERED : example ? EXAMPLE_NOT_ANSWERED : BEGINNING_NOT_ANSWERED;
+    const pressed = Boolean(teach || intent || example || spoken);
+    const question = teach ? teachingQuestion(teach) : intent ? BEGINNING_WORDS : example ? example.words : spoken ? spoken : draft.trim();
+    const pressedNotAnswered = spoken ? REFUSAL_SAYS.not_answered : teach ? TEACH_NOT_ANSWERED : example ? EXAMPLE_NOT_ANSWERED : BEGINNING_NOT_ANSWERED;
     /* Founder 2026-11-24: every turn says how much an example may change the writer's words, as they selected it. */
     const latitudeForTurn: EditorialLatitude = example ? example.latitude : exampleLatitude;
     // Synchronous guard: two send events can fire before pending state renders.
@@ -681,6 +689,37 @@ function ScopedWorkConversation({
       setPending(null);
     }
   };
+
+  /* The page's own line has spoken. Each question is sent once, when the conversation can lawfully receive it. */
+  const askedTaken = useRef(0);
+  const askedWaiting = useRef<string | null>(null);
+  useEffect(() => {
+    if (!asked || asked.n === askedTaken.current || pending !== null || inFlightRef.current) return;
+    if (!identity.memberId) return;
+    if (decision?.kind === 'choose') {
+      const latest = [...decision.threads].sort((a, b) => Date.parse(b.lastAt ?? b.openedAt) - Date.parse(a.lastAt ?? a.openedAt))[0];
+      if (latest) { setDecision({ kind: 'resume', threadId: latest.id }); void adopt(latest.id); }
+      return;
+    }
+    if (mode.kind === 'blocked') {
+      if (mode.why !== 'unavailable') return;
+      askedTaken.current = asked.n;
+      onAskedReturned?.(asked.words);
+      return;
+    }
+    askedTaken.current = asked.n;
+    askedWaiting.current = asked.words;
+    if (asked.intent) void send(undefined, asked.intent);
+    else void send(undefined, undefined, undefined, asked.words);
+    // `send` reads current state; a question is identified by its number and goes once.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [asked, decision, mode.kind, pending, identity.memberId]);
+  useEffect(() => {
+    if (pending !== null || askedWaiting.current === null) return;
+    if (refusal) onAskedReturned?.(askedWaiting.current);
+    if (refusal || thread || sanctuaryTurns.length > 0) askedWaiting.current = null;
+  }, [pending, refusal, thread, sanctuaryTurns.length, onAskedReturned]);
+  useEffect(() => { onBusy?.(pending !== null); }, [pending, onBusy]);
 
   if (identity.phase === 'loading') {
     return <StudioText role="metadata">opening…</StudioText>;
