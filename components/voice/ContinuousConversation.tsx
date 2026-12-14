@@ -4574,7 +4574,8 @@ export const ContinuousConversation = forwardRef<ContinuousConversationRef, Cont
     onInterruptionEnd: () => handleInterruptionEnd(),
     isListening,
     isRecording,
-    isHandsFree: handsFreeActiveRef.current,
+    // Live, not a snapshot: the parent restores hands-free and reads it back in the same tick.
+    get isHandsFree() { return handsFreeActiveRef.current; },
     micState: micStateRef.current,
     listeningMode: listeningModeRef.current,
   }), [isListening, isRecording, handleInterruptionStart, handleInterruptionEnd, commitTurn]);

@@ -23,19 +23,44 @@ describe('non-streaming hands-free resume after MAIA speech', () => {
     const end = source.indexOf('}, cooldownMs); // Wait for echo suppression cooldown', start);
     const block = source.slice(start, end);
 
-    expect(block).toContain('if (lastSendWasVoiceRef.current)');
-    expect(block).toContain('setIsHandsFreeMode(true)');
-    expect(block).toContain('voiceMicRef.current?.setHandsFree(true)');
+    expect(block).toContain('resumeHandsFreeAfterVoiceTurn()');
     expect(block).toContain('isProcessingRef.current = false');
     expect(block).toContain('isRespondingRef.current = false');
     expect(block).toContain('isAudioPlayingRef.current = false');
     expect(block).toContain('isMicrophonePausedRef.current = false');
     expect(block).toContain("voiceSession.methods.startListening('non_stream_restart_attempt')");
 
-    const restore = block.indexOf('voiceMicRef.current?.setHandsFree(true)');
+    const restore = block.indexOf('resumeHandsFreeAfterVoiceTurn()');
     const release = block.indexOf('setIsMicrophonePaused(false)');
     expect(restore).toBeGreaterThan(-1);
     expect(release).toBeGreaterThan(restore);
+  });
+});
+
+describe('one hands-free rule for every way a reply can end', () => {
+  const rule = source.slice(source.indexOf('const resumeHandsFreeAfterVoiceTurn = () => {')).split('\n  };')[0];
+
+  it('restores hands-free only when the member was speaking and has not left voice', () => {
+    expect(rule).toMatch(/if \(!lastSendWasVoiceRef\.current\) return;[\s\S]*setIsHandsFreeMode\(true\);[\s\S]*setHandsFree\(true\)/);
+  });
+
+  it.each([
+    ['streaming voice', 'const restartMicWithRetry = () => {'],
+    ['streamed reply', '// Resume mic after cooldown — single clean attempt, no retry loop'],
+    ['non-streamed reply', "console.log('✅ [NON-STREAM] Cooldown complete - NOW releasing mic')"],
+    ['silent reply', "commitOracleTurn('voice_no_tts');"],
+  ])('%s restores hands-free before the mic is released', (_name, anchor) => {
+    const start = source.indexOf(anchor);
+    expect(start).toBeGreaterThan(-1);
+    const block = source.slice(start, start + 1500);
+    const restore = block.indexOf('resumeHandsFreeAfterVoiceTurn()');
+    expect(restore).toBeGreaterThan(-1);
+    expect(block.indexOf('setIsMicrophonePaused(false)')).toBeGreaterThan(restore);
+  });
+
+  it('reads hands-free live from the microphone component, never from a stale snapshot', () => {
+    const child = fs.readFileSync(path.join(process.cwd(), 'components/voice/ContinuousConversation.tsx'), 'utf8');
+    expect(child).toContain('get isHandsFree() { return handsFreeActiveRef.current; }');
   });
 });
 

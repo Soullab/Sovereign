@@ -1670,6 +1670,17 @@ export const OracleConversation: React.FC<OracleConversationProps> = ({
     console.log('🎙️ [HandsFree] synced capture policy:', isHandsFreeMode ? 'ON' : 'OFF');
   }, [isHandsFreeMode, voiceEnabled, showChatInterface, enableVoiceInput]);
 
+  // ONE rule for every way a reply can end (streamed, streaming-voice, non-streamed, silent):
+  // a completed VOICE turn carries durable hands-free intent unless the member explicitly
+  // exited voice. Capture recovery is not allowed to silently downgrade that intent to
+  // PUSH_TO_TALK, or one mic stumble leaves every later turn waiting for a tap.
+  // Call BEFORE unpausing, so the speaking->idle restart sees it.
+  const resumeHandsFreeAfterVoiceTurn = () => {
+    if (!lastSendWasVoiceRef.current) return;
+    setIsHandsFreeMode(true);
+    voiceMicRef.current?.setHandsFree(true);
+  };
+
   const textInputRef = useRef<HTMLTextAreaElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
@@ -2983,6 +2994,7 @@ export const OracleConversation: React.FC<OracleConversationProps> = ({
       console.log('🎤 [StreamingVoice] Audio finished - clearing speaking state');
       setIsResponding(false);
       setIsAudioPlaying(false);
+      resumeHandsFreeAfterVoiceTurn();
       setIsMicrophonePaused(false);
       setStreamingResponseComplete(false);
 
@@ -6088,6 +6100,7 @@ I'm not sure what I'm feeling yet.`;
               // OracleConversation just clears the blocking state and lets CC decide
               console.log(`⏳ [STREAM] Cooldown ${streamingCooldownMs}ms (mic paused)...`);
               setTimeout(() => {
+                resumeHandsFreeAfterVoiceTurn();
                 setIsMicrophonePaused(false);
                 isMicrophonePausedRef.current = false;
                 console.log('🎤 [STREAM] Microphone unpaused - ready for next input');
@@ -6904,13 +6917,7 @@ I'm not sure what I'm feeling yet.`;
           setTimeout(() => {
             console.log('✅ [NON-STREAM] Cooldown complete - NOW releasing mic');
 
-            // A completed VOICE turn carries durable hands-free intent unless
-            // the member explicitly exited voice. Child capture recovery is not
-            // allowed to silently downgrade that intent to PUSH_TO_TALK.
-            if (lastSendWasVoiceRef.current) {
-              setIsHandsFreeMode(true);
-              voiceMicRef.current?.setHandsFree(true);
-            }
+            resumeHandsFreeAfterVoiceTurn();
 
             // NOW unpause mic - this allows ContinuousConversation to restart.
             // Hands-free authority is restored synchronously ABOVE before the
@@ -6969,6 +6976,7 @@ I'm not sure what I'm feeling yet.`;
           setIsProcessing(false);
           setIsResponding(false);
           setIsAudioPlaying(false);
+          resumeHandsFreeAfterVoiceTurn();
           setIsMicrophonePaused(false);
           isProcessingRef.current = false;
           isRespondingRef.current = false;
