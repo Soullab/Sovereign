@@ -199,6 +199,15 @@ Already settled by existing code, so not asked: the default way of working is th
 
 ---
 
+### 6.2 Founder ruling 2026-12-14: in Ordinary, the New Work conversation stays with the Work (supersedes Q1 for New Work)
+
+Asked in the New Work session whether New Work should keep the whole conversation with the Work in Ordinary, or only the
+words the writer chooses, Kelly answered: "Yes, keep it all". The same direction is recorded on issue #1800 (2026-12-14T22:27Z).
+Sanctuary, or a setting that cannot be read, keeps nothing. Each exchange follows the setting it was said in. The writer is
+told in one short line that it is kept, and can delete it. A privacy review comes before any deployment.
+
+Standing: ruled. The per-exchange Sanctuary rule is built locally; storing the conversation is not built yet.
+
 ## Standing
 
 Build design, rulings in §6 recorded. **Not authorized:** any code, migration, merge or deploy until the

@@ -192,7 +192,7 @@ it('Sanctuary: nothing is held, not even in this tab, and no spark reaches the W
 });
 
 it('signing out lets the held conversation go', () => {
-  holdOpeningConversation([{ speaker: 'author', body: 'Fictional words.' }]);
+  holdOpeningConversation([{ speaker: 'author', body: 'Fictional words.', ordinary: true }]);
   attachOpeningConversation('fictional-manuscript-new');
   expect(openingConversationFor('fictional-manuscript-new')).not.toBeNull();
   clearLivingBookmarks();
@@ -212,4 +212,45 @@ it.each([[true], [false]])('a writer who began with "I don’t know yet" can kee
   else await click('Begin without keeping any');
   await click('Write the first page');
   expect(cb.onDoorBegin).toHaveBeenCalledWith('write', keeps ? 'My grandmother’s boat.' : null);
+});
+
+it('words said in Sanctuary stay in Sanctuary after a switch to Ordinary: not sent on, not held, not offered for keeping', async () => {
+  await render();
+  await click('New Work');
+  await click('Sanctuary');
+  await type('#wsio-answer', 'A fictional secret.');
+  await click('Tell MAIA');
+  await click('Ordinary');
+  await type('#wsio-talk', 'A fictional lighthouse.');
+  await click('Send');
+  expect(JSON.stringify(sent[sent.length - 1])).not.toContain('secret');
+  expect(sent[sent.length - 1].history).toEqual([]);
+  await type('#wsio-talk', 'A fictional lamp.');
+  await click('Send');
+  expect(sent[sent.length - 1].history.map((t) => t.body)).toEqual(['A fictional lighthouse.', 'Stand-in MAIA 2: what is it about that?']);
+  await click('I’m ready to begin');
+  expect(host.querySelector<HTMLTextAreaElement>('#wsio-bring')!.value).toBe('');
+  await click('Begin without keeping any');
+  await click('Write the first page');
+  attachOpeningConversation('fictional-manuscript-2');
+  const held = openingConversationFor('fictional-manuscript-2')!;
+  expect(held.map((t) => t.body)).toEqual(['A fictional lighthouse.', 'Stand-in MAIA 2: what is it about that?', 'A fictional lamp.', 'Stand-in MAIA 3: what is it about that?']);
+});
+
+it('a switch to Sanctuary while MAIA is answering: that exchange is not held either', async () => {
+  await render();
+  await click('New Work');
+  await type('#wsio-answer', 'A fictional half-said thing.');
+  const { apiFetch } = jest.requireMock('@/lib/http/apiBase') as { apiFetch: jest.Mock };
+  let answer: (v: unknown) => void = () => {};
+  apiFetch.mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));
+  await click('Tell MAIA');
+  await click('Sanctuary');
+  await act(async () => { answer({ ok: true, status: 200, json: async () => ({ reply: 'Stand-in late reply.' }) }); });
+  await click('Ordinary');
+  await click('I’m ready to begin');
+  await click('Begin without keeping any');
+  await click('Write the first page');
+  attachOpeningConversation('fictional-manuscript-3');
+  expect(openingConversationFor('fictional-manuscript-3')).toBeNull();
 });

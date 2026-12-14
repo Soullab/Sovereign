@@ -37,7 +37,8 @@ import {
 
 export type DoorDestination = 'write' | 'import' | 'look';
 
-type Turn = { speaker: 'author' | 'maia'; body: string };
+/** `ordinary`: this was said, and answered, in a readable Ordinary session. Only such turns may ever leave this view. */
+type Turn = { speaker: 'author' | 'maia'; body: string; ordinary: boolean };
 type Step = 'door' | 'reflect' | 'hold' | 'begin' | 'talk';
 type Posture = 'ordinary' | 'sanctuary' | 'unknown';
 
@@ -87,7 +88,7 @@ export default function StudioInspirationOpening(props: {
   const [answer, setAnswer] = useState('');
   const [unsure, setUnsure] = useState(false);
   const [reflection, setReflection] = useState<string | null>(null);
-  const [history, setHistory] = useState<Turn[]>(resume ? [...resume.turns] : []);
+  const [history, setHistory] = useState<Turn[]>(resume ? resume.turns.map((t) => ({ ...t })) : []);
   const [understood, setUnderstood] = useState<HeardAnswer | null>(null);
   const [revising, setRevising] = useState(false);
   const [holdReached, setHoldReached] = useState(false);
@@ -155,7 +156,10 @@ export default function StudioInspirationOpening(props: {
     setPosture(readPosture());
   };
 
-  const ask = useCallback(async (words: string, prior: Turn[]): Promise<string | null> => {
+  /* Each exchange carries the posture it was said in. A switch while MAIA is answering counts as not Ordinary. */
+  const ask = useCallback(async (words: string, prior: Turn[]): Promise<{ reply: string; ordinary: boolean } | null> => {
+    // In Ordinary, MAIA is not handed what was said in Sanctuary: her answer may be kept, and could repeat it.
+    const given = posture === 'ordinary' ? prior.filter((t) => t.ordinary) : prior;
     setAsking(true);
     setAskError(null);
     try {
@@ -164,14 +168,14 @@ export default function StudioInspirationOpening(props: {
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
           // No question limit: a long conversation sends its opening exchange and its latest turns (route cap: 20).
-          answer: words, history: arrivalHistoryWindow(prior), sanctuary: posture === 'sanctuary',
+          answer: words, history: arrivalHistoryWindow(given.map(({ speaker, body }) => ({ speaker, body }))), sanctuary: posture === 'sanctuary',
           // The path's id only; MAIA's frame for it is looked up on the server (F20).
           ...(studioPath ? { path: studioPath.id } : {}),
         }),
       });
       const body = await response.json().catch(() => null) as { reply?: unknown } | null;
       if (!response.ok || typeof body?.reply !== 'string') throw new Error(String(response.status));
-      return body.reply;
+      return { reply: body.reply, ordinary: posture === 'ordinary' && readPosture() === 'ordinary' };
     } catch {
       setAskError(C.unreachable);
       return null;
@@ -181,12 +185,13 @@ export default function StudioInspirationOpening(props: {
   }, [posture]);
 
   const tell = async (words: string, isUnsure: boolean, prior: Turn[]) => {
-    const reply = await ask(words, prior);
-    if (reply === null) return;
+    const said = await ask(words, prior);
+    if (said === null) return;
+    const { reply, ordinary } = said;
     setAnswer(words);
     setUnsure(isUnsure);
     setReflection(reply);
-    setHistory([...prior, { speaker: 'author', body: words }, { speaker: 'maia', body: reply }]);
+    setHistory([...prior, { speaker: 'author', body: words, ordinary }, { speaker: 'maia', body: reply, ordinary }]);
     setUnderstood(null);
     setRevising(false);
     // New Work: MAIA's first reply opens the conversation itself. The writer answers her in words, for as long as they want.
@@ -198,7 +203,8 @@ export default function StudioInspirationOpening(props: {
     if (props.holdForReturn) {
       // It starts from their first answer (never from the "I don't know yet" button's words) and is theirs to rewrite:
       // what they discovered in the conversation is kept by their own act, and only as they word it.
-      setBringing((now) => now ?? (unsure ? '' : answer));
+      // A first answer given in Sanctuary is never offered for keeping.
+      setBringing((now) => now ?? (unsure || !history[0]?.ordinary ? '' : answer));
       setHoldReached(true);
       setStep('hold');
     } else setStep('begin');
@@ -249,9 +255,10 @@ export default function StudioInspirationOpening(props: {
   const sendTalk = async () => {
     const words = talkDraft.trim() ? talkDraft : '';
     if (!words) return;
-    const reply = await ask(words, history);
-    if (reply === null) return;
-    const next: Turn[] = [...history, { speaker: 'author', body: words }, { speaker: 'maia', body: reply }];
+    const said = await ask(words, history);
+    if (said === null) return;
+    const { reply, ordinary } = said;
+    const next: Turn[] = [...history, { speaker: 'author', body: words, ordinary }, { speaker: 'maia', body: reply, ordinary }];
     setHistory(next);
     if (resume) updateOpeningConversation(resume.manuscriptId, next);
     setTalkDraft('');

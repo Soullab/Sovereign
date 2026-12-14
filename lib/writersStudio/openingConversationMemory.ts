@@ -4,7 +4,10 @@
  * the server, localStorage or sessionStorage; a reload or a closed tab lets it go. One conversation at a time: the
  * newest New Work replaces the one before it.
  */
-export type OpeningTurn = { speaker: 'author' | 'maia'; body: string };
+export type OpeningTurn = { speaker: 'author' | 'maia'; body: string; ordinary: boolean };
+
+/** Sanctuary (or an unreadable setting) leaves nothing behind, whatever the setting is by the time the writer leaves. */
+const ordinaryOnly = (turns: readonly OpeningTurn[]) => turns.filter((t) => t.ordinary === true);
 
 type Held = { turns: OpeningTurn[]; manuscriptId: string | null };
 
@@ -12,7 +15,8 @@ let held: Held | null = null;
 
 /** The writer is leaving the conversation for Write. Not yet tied to a page: the Work is being created. */
 export function holdOpeningConversation(turns: readonly OpeningTurn[]): void {
-  held = turns.length > 0 ? { turns: [...turns], manuscriptId: null } : null;
+  const kept = ordinaryOnly(turns);
+  held = kept.length > 0 ? { turns: kept, manuscriptId: null } : null;
 }
 
 /** The Work's first writing place now exists: the held conversation belongs to it. */
@@ -28,7 +32,7 @@ export function openingConversationFor(manuscriptId: string | null | undefined):
 
 /** The conversation as it now stands, after the writer came back and said more. */
 export function updateOpeningConversation(manuscriptId: string, turns: readonly OpeningTurn[]): void {
-  if (held && held.manuscriptId === manuscriptId) held = { turns: [...turns], manuscriptId };
+  if (held && held.manuscriptId === manuscriptId) held = { turns: ordinaryOnly(turns), manuscriptId };
 }
 
 export function releaseOpeningConversation(): void {
