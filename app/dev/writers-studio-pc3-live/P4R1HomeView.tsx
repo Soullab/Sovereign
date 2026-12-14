@@ -14,7 +14,7 @@ import {
   manuscriptsForWork,
   manuscriptsInOrder,
 } from '@/app/writers-studio/homeState';
-import type { OpeningTurn } from '@/lib/writersStudio/openingConversationMemory';
+import type { OpeningToKeep } from '@/lib/writersStudio/openingConversation';
 import type { SectionActivity } from '@/lib/writersStudio/sectionActivity';
 import type { MarkedLine } from '@/app/writers-studio/useMarkedLines';
 import type { StudioAct } from '@/app/writers-studio/studioHistory';
@@ -29,8 +29,6 @@ import P4R1ProducePanel from './P4R1ProducePanel';
 import type { Appearance } from '@/app/writers-studio/full-redesign/types';
 import StudioInspirationOpening from './StudioInspirationOpening';
 import { currentStage, studioPathById, type StudioPath } from '@/lib/writersStudio/studioPaths';
-import type { OpeningTurn } from '@/lib/writersStudio/openingConversationMemory';
-import type { OpeningTurn } from './openingConversationMemory';
 import { INSPIRATION_COPY, LOOK_AROUND_COPY, MAX_SPARK_CHARS, returnGreeting, writtenFact } from '@/lib/writersStudio/inspirationOpening';
 
 function fixedDate(iso: string | null | undefined): string {
@@ -392,9 +390,9 @@ export interface P4R1HomeViewProps {
   onLeavePath?: () => void;
   /** Q3: later new Works carry one optional line, "What's calling this one?". */
   onBeginWithSpark?: (title: string, spark: string) => void;
-  /** Back from Write: the New Work conversation this writing began from, held in this tab's memory only (never stored). */
-  openingResume?: { manuscriptId: string; turns: readonly OpeningTurn[] } | null;
-  onReturnToWriting?: (manuscriptId: string) => void;
+  /** New Work's conversation is done and the writer goes to the page; `null` when there is nothing to keep (Sanctuary). */
+  onBeginFromConversation?: (conversation: OpeningToKeep | null) => void;
+  openingKeepFailed?: boolean;
   onImport: () => void;
   onSources: () => void;
 }
@@ -794,21 +792,9 @@ export default function P4R1HomeView(props: P4R1HomeViewProps) {
 
   /* Founder ruling 2026-12-14 (supersedes Q3 of 2026-11-11; build design §6.1): New Work is a creative encounter with MAIA, not a one-line form. A writer who already
      has Works meets the same conversation as the first-visit door (StudioInspirationOpening): one question at a time, no
-     question limit, and nothing opens Write until the writer chooses to. "Just let me write" stays the skip. Going to
-     Write holds the conversation in this tab's memory so Write can bring the writer back to it (never stored, Q1).
-     Back to Home leaves with nothing created. */
-  if (props.openingResume && props.onReturnToWriting) {
-    const resume = props.openingResume;
-    const onReturnToWriting = props.onReturnToWriting;
-    return (
-      <Shell mode="home" appearance={props.appearance} geometry={HOME_GEOMETRY} memberInitial="" threshold
-        work={
-          <StudioInspirationOpening busy={props.busy} error={props.error} resume={resume}
-            onReturnToWriting={() => onReturnToWriting(resume.manuscriptId)} />
-        }
-      />
-    );
-  }
+     question limit, and nothing opens Write until the writer chooses to. "Just let me write" stays the skip. When they
+     are ready they go straight to the page, and in Ordinary the whole conversation stays with the Work and opens beside it
+     (founder 2026-12-14, build design §6.2). Back to Home leaves with nothing created. */
   if (beginning && props.arrival.kind !== 'begin' && !props.studioPath) {
     return (
       <Shell mode="home" appearance={props.appearance} geometry={HOME_GEOMETRY} memberInitial="" threshold
@@ -817,17 +803,9 @@ export default function P4R1HomeView(props: P4R1HomeViewProps) {
             <StudioInspirationOpening
               busy={props.busy}
               error={props.error}
-              holdForReturn
+              keepFailed={props.openingKeepFailed}
+              onReady={(conversation) => (props.onBeginFromConversation ? props.onBeginFromConversation(conversation) : props.onBegin(''))}
               onLeave={() => setBeginning(false)}
-              onBegin={(destination, purpose) => {
-                if (destination === 'look') {
-                  // A spark the writer chose to hold is never dropped (the same rule as the first-visit door).
-                  if (purpose !== null && props.onDoorLookWithSpark) props.onDoorLookWithSpark(purpose);
-                  setBeginning(false);
-                } else if (props.onDoorBegin) props.onDoorBegin(destination, purpose);
-                else if (destination === 'write') props.onBegin('');
-                else props.onImport();
-              }}
               onJustWrite={() => props.onBegin('')}
               onHavePages={props.onImport}
             />

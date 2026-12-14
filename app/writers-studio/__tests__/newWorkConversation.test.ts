@@ -1,7 +1,8 @@
 /**
  * Founder acceptance 2026-12-14: New Work (a writer who already has Works) is a conversation with MAIA, not a one-line
  * form that opens Write. One question at a time, no question limit, nothing opens Write until the writer chooses to,
- * "Just let me write" still skips, and Write can bring the writer back to the conversation (held in memory only).
+ * "Just let me write" still skips. "I'm ready to begin" goes straight to the page (no closing form), handing over the whole
+ * Ordinary conversation to be kept with the Work (founder ruling "Yes, keep it all"); Sanctuary hands over nothing.
  * Real HomeView and StudioInspirationOpening in jsdom; MAIA's replies are stand-ins. Fictional writer and text.
  * @jest-environment jsdom
  */
@@ -15,24 +16,24 @@ jest.mock('@/app/writers-studio/useWorkVisual', () => ({ useWorkVisual: () => ({
 jest.mock('@/app/dev/writers-studio-pc3-live/P4R1WorkMaterialsSummary', () => ({ __esModule: true, default: () => null }));
 jest.mock('@/app/dev/writers-studio-pc3-live/P4R1ProducePanel', () => ({ __esModule: true, default: () => null }));
 
-const sent: { answer: string; history: { speaker: string; body: string }[] }[] = [];
+type Sent = { answer: string; sanctuary?: boolean; history: { speaker: string; body: string }[]; opening?: { id: string; seq: number; previous: string | null } };
+const sent: Sent[] = [];
+let accountMode: string | null = 'continuity';
+let receipts = true;
+let whileAnswering: (() => void) | null = null;
 jest.mock('@/lib/http/apiBase', () => ({
-  apiFetch: jest.fn(async (_url: string, init?: { body?: string }) => {
-    const body = JSON.parse(init?.body ?? '{}');
+  apiFetch: jest.fn(async (url: string, init?: { body?: string }) => {
+    if (url === '/api/members/settings') return { ok: accountMode !== null, json: async () => ({ maia: { defaultMemoryMode: accountMode } }) };
+    const body = JSON.parse(init?.body ?? '{}') as Sent;
     sent.push(body);
-    return { ok: true, status: 200, json: async () => ({ reply: `Stand-in MAIA ${sent.length}: what is it about that?` }) };
+    whileAnswering?.();
+    // As the server does: a receipt only for a declared Ordinary exchange that gives its place.
+    const receipt = receipts && body.opening && body.sanctuary === false ? { receipt: `receipt-${body.opening.seq}` } : {};
+    return { ok: true, status: 200, json: async () => ({ reply: `Stand-in MAIA ${sent.length}: what is it about that?`, ...receipt }) };
   }),
 }));
 
 import P4R1HomeView from '@/app/dev/writers-studio-pc3-live/P4R1HomeView';
-import {
-  attachOpeningConversation,
-  holdOpeningConversation,
-  openingConversationFor,
-  releaseOpeningConversation,
-} from '@/lib/writersStudio/openingConversationMemory';
-
-import { clearLivingBookmarks } from '@/lib/writersStudio/livingBookmark';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -51,7 +52,7 @@ const orient = { kind: 'orient', resume: null, alsoWritten: [], shelf: [], featu
 const cb = {
   onMode: jest.fn(), onChooseManuscript: jest.fn(), onBegin: jest.fn(), onOpen: jest.fn(), onMakeWork: jest.fn(),
   onAddToWork: jest.fn(), onStartWriting: jest.fn(), onImport: jest.fn(), onSources: jest.fn(),
-  onDoorBegin: jest.fn(), onDoorLookWithSpark: jest.fn(), onBeginWithSpark: jest.fn(), onReturnToWriting: jest.fn(),
+  onDoorBegin: jest.fn(), onDoorLookWithSpark: jest.fn(), onBeginWithSpark: jest.fn(), onBeginFromConversation: jest.fn(),
 };
 const baseProps = {
   appearance: 'night', arrival: orient, works: [work], manuscripts: [manuscript], resumeActivity: null,
@@ -64,7 +65,7 @@ let root: Root;
 beforeEach(() => {
   jest.clearAllMocks();
   sent.length = 0;
-  releaseOpeningConversation();
+  accountMode = 'continuity'; receipts = true; whileAnswering = null;
   localStorage.clear();
   host = document.createElement('div');
   document.body.appendChild(host);
@@ -92,7 +93,20 @@ const nothingOpenedWrite = () => {
   expect(cb.onBegin).not.toHaveBeenCalled();
   expect(cb.onBeginWithSpark).not.toHaveBeenCalled();
   expect(cb.onDoorBegin).not.toHaveBeenCalled();
+  expect(cb.onBeginFromConversation).not.toHaveBeenCalled();
 };
+const setSanctuary = (sanctuary: boolean) => {
+  localStorage.setItem('maia_settings', JSON.stringify({ sanctuary }));
+  window.dispatchEvent(new CustomEvent('maia-settings-changed'));
+};
+const note = () => host.querySelector('[data-opening-kept]')!.textContent;
+async function say(text: string) {
+  const first = host.querySelector('#wsio-answer') !== null;
+  await type(first ? '#wsio-answer' : '#wsio-talk', text);
+  await click(first ? 'Tell MAIA' : 'Send');
+}
+type Handed = { openingId: string; exchanges: { words: string; reply: string; receipt: string }[] } | null;
+const handed = () => cb.onBeginFromConversation.mock.calls[0]![0] as Handed;
 
 it('New Work opens the conversation with MAIA, not the one-line form', async () => {
   await render();
@@ -104,59 +118,52 @@ it('New Work opens the conversation with MAIA, not the one-line form', async () 
   nothingOpenedWrite();
 });
 
-it('many turns, one question at a time, no limit, no automatic Write; ready → Write → back to the conversation', async () => {
+it('many turns, no limit, no automatic Write; "I’m ready to begin" goes straight to the page with the whole conversation', async () => {
   await render();
   await click('New Work');
-  await type('#wsio-answer', 'A lighthouse keeper who stops lighting the lamp.');
-  await click('Tell MAIA');
-  // Her first reply opens the conversation itself: no check buttons, no "where to begin" after one question.
+  await say('A lighthouse keeper who stops lighting the lamp.');
   expect(host.querySelector('[data-inspiration-opening]')?.getAttribute('data-step')).toBe('talk');
   expect(host.textContent).toContain('Stand-in MAIA 1');
+  expect(note()).toBe('This conversation will stay with your Work. You can delete it any time.');
   expect(host.textContent).not.toContain('Where would you like to begin?');
-  nothingOpenedWrite();
-  // Twelve more turns: past the route's 20-turn history cap, which used to refuse the 11th.
-  for (let i = 0; i < 12; i += 1) {
-    await type('#wsio-talk', `Fictional thought ${i}`);
-    await click('Send');
-    nothingOpenedWrite();
-  }
-  expect(host.querySelector('[data-inspiration-opening]')?.getAttribute('data-step')).toBe('talk');
-  expect(host.textContent).toContain('Stand-in MAIA 13');
-  const last = sent[sent.length - 1];
+  // Past the route's 20-turn history cap, which used to refuse the 11th.
+  for (let i = 0; i < 12; i += 1) { await say(`Fictional thought ${i}`); nothingOpenedWrite(); }
+  const last = sent[sent.length - 1]!;
   expect(last.history.length).toBeLessThanOrEqual(20);
-  expect(last.history[0].body).toBe('A lighthouse keeper who stops lighting the lamp.');
-  expect(host.querySelector('[role="alert"]')).toBeNull();
+  expect(last.history[0]!.body).toBe('A lighthouse keeper who stops lighting the lamp.');
+  expect(last.opening).toMatchObject({ seq: 12, previous: 'receipt-11' });
 
   await click('I’m ready to begin');
-  nothingOpenedWrite();
-  // Deliberate keeping: the box shows exactly what will be kept, and the writer adds what they discovered.
-  expect(host.querySelector<HTMLTextAreaElement>('#wsio-bring')!.value).toBe('A lighthouse keeper who stops lighting the lamp.');
-  await type('#wsio-bring', 'He stops because someone he loved never came home.');
-  await click('Back to the conversation');
-  await click('I’m ready to begin');
-  expect(host.querySelector<HTMLTextAreaElement>('#wsio-bring')!.value).toBe('He stops because someone he loved never came home.');
-  await click('Keep these words');
-  nothingOpenedWrite();
-  await click('Write the first page');
-  expect(cb.onDoorBegin).toHaveBeenCalledWith('write', 'He stops because someone he loved never came home.');
-  // The controller ties the held conversation to the new writing place once it exists.
-  attachOpeningConversation('fictional-manuscript-new');
-  const held = openingConversationFor('fictional-manuscript-new');
-  expect(held).not.toBeNull();
-  expect(held!.length).toBe(2 + 24);
-  expect(openingConversationFor('fictional-manuscript-1')).toBeNull();
+  // One press: no form in between, and every word of both sides, in order.
+  expect(cb.onBeginFromConversation).toHaveBeenCalledTimes(1);
+  expect(host.querySelector('#wsio-bring')).toBeNull();
+  expect(handed()!.exchanges).toHaveLength(13);
+  expect(handed()!.exchanges[0]).toEqual({
+    words: 'A lighthouse keeper who stops lighting the lamp.', reply: 'Stand-in MAIA 1: what is it about that?', receipt: 'receipt-0' });
+  expect(handed()!.openingId).toBe(sent[0]!.opening!.id);
+});
 
-  // Back from Write: the conversation is there, open where it was left, and MAIA is still in it.
-  act(() => root.unmount());
-  root = createRoot(host);
-  await render({ openingResume: { manuscriptId: 'fictional-manuscript-new', turns: held! } });
-  expect(host.querySelector('[data-inspiration-opening]')?.getAttribute('data-step')).toBe('talk');
-  expect(host.textContent).toContain('Fictional thought 11');
-  await type('#wsio-talk', 'One more thing about the lamp.');
-  await click('Send');
-  expect(openingConversationFor('fictional-manuscript-new')!.length).toBe(2 + 26);
-  await click('Back to writing');
-  expect(cb.onReturnToWriting).toHaveBeenCalledWith('fictional-manuscript-new');
+it('if it could not be kept, the conversation is still there: try again, or begin without keeping it', async () => {
+  await render();
+  await click('New Work');
+  await say('A lighthouse keeper.');
+  await render({ openingKeepFailed: true, error: 'Your conversation couldn’t be kept just now.' });
+  expect(host.textContent).toContain('Stand-in MAIA 1');
+  expect(host.textContent).toContain('couldn’t be kept just now');
+  await click('Begin without keeping it');
+  expect(cb.onBeginFromConversation).toHaveBeenLastCalledWith(null);
+  await click('I’m ready to begin');
+  expect((cb.onBeginFromConversation.mock.calls[1]![0] as Handed)!.exchanges).toHaveLength(1);
+});
+
+it('if the server gives no receipt, the page never says it will be kept', async () => {
+  receipts = false;
+  await render();
+  await click('New Work');
+  await say('A lighthouse keeper.');
+  expect(note()).toContain('can’t be kept just now');
+  await click('I’m ready to begin');
+  expect(handed()).toBeNull();
 });
 
 it('skip: "Just let me write" still goes straight to writing', async () => {
@@ -164,7 +171,7 @@ it('skip: "Just let me write" still goes straight to writing', async () => {
   await click('New Work');
   await click('Just let me write');
   expect(cb.onBegin).toHaveBeenCalledWith('');
-  expect(openingConversationFor('anything')).toBeNull();
+  expect(cb.onBeginFromConversation).not.toHaveBeenCalled();
 });
 
 it('Back to Home leaves with nothing created', async () => {
@@ -176,81 +183,64 @@ it('Back to Home leaves with nothing created', async () => {
   nothingOpenedWrite();
 });
 
-it('Sanctuary: nothing is held, not even in this tab, and no spark reaches the Work', async () => {
-  localStorage.setItem('maia_settings', JSON.stringify({ sanctuary: true }));
+it('Sanctuary: nothing is kept, and the page says so', async () => {
+  setSanctuary(true);
   await render();
   await click('New Work');
-  await type('#wsio-answer', 'A fictional secret.');
-  await click('Tell MAIA');
-  expect(host.textContent).toContain('This conversation isn’t kept.');
+  await say('A fictional secret.');
+  expect(sent[0]!.opening).toBeUndefined();
+  expect(note()).toBe('This conversation isn’t kept.');
   await click('I’m ready to begin');
-  await click('Continue');
-  await click('Write the first page');
-  expect(cb.onDoorBegin).toHaveBeenCalledWith('write', null);
-  attachOpeningConversation('fictional-manuscript-new');
-  expect(openingConversationFor('fictional-manuscript-new')).toBeNull();
+  expect(handed()).toBeNull();
 });
 
-it('signing out lets the held conversation go', () => {
-  holdOpeningConversation([{ speaker: 'author', body: 'Fictional words.', ordinary: true }]);
-  attachOpeningConversation('fictional-manuscript-new');
-  expect(openingConversationFor('fictional-manuscript-new')).not.toBeNull();
-  clearLivingBookmarks();
-  expect(openingConversationFor('fictional-manuscript-new')).toBeNull();
-});
-
-it.each([[true], [false]])('a writer who began with "I don’t know yet" can keep what they found (%s), and never the button’s words', async (keeps) => {
+it('switching part-way: only the Ordinary exchanges are kept, and MAIA is never handed the Sanctuary ones in Ordinary', async () => {
+  setSanctuary(false);
   await render();
   await click('New Work');
-  await click('I don’t know yet');
-  await type('#wsio-talk', 'Maybe it is about my grandmother’s boat.');
-  await click('Send');
+  await say('Ordinary one.');
+  await act(async () => setSanctuary(true));
+  await say('A fictional secret.');
+  await act(async () => setSanctuary(false));
+  await say('Ordinary two.');
+  expect(JSON.stringify(sent[2])).not.toContain('secret');
+  expect(note()).toBe('What you said in Ordinary will stay with your Work. The rest won’t. You can delete it any time.');
   await click('I’m ready to begin');
-  expect(host.querySelector<HTMLTextAreaElement>('#wsio-bring')!.value).toBe('');
-  expect(button('Keep these words').hasAttribute('disabled')).toBe(true);
-  if (keeps) { await type('#wsio-bring', 'My grandmother’s boat.'); await click('Keep these words'); }
-  else await click('Begin without keeping any');
-  await click('Write the first page');
-  expect(cb.onDoorBegin).toHaveBeenCalledWith('write', keeps ? 'My grandmother’s boat.' : null);
+  expect(handed()!.exchanges.map((x) => x.words)).toEqual(['Ordinary one.', 'Ordinary two.']);
+  expect(JSON.stringify(handed())).not.toContain('secret');
 });
 
-it('words said in Sanctuary stay in Sanctuary after a switch to Ordinary: not sent on, not held, not offered for keeping', async () => {
+it('turning Sanctuary on while MAIA is answering: that exchange is not kept', async () => {
+  setSanctuary(false);
   await render();
   await click('New Work');
-  await click('Sanctuary');
-  await type('#wsio-answer', 'A fictional secret.');
-  await click('Tell MAIA');
-  await click('Ordinary');
-  await type('#wsio-talk', 'A fictional lighthouse.');
-  await click('Send');
-  expect(JSON.stringify(sent[sent.length - 1])).not.toContain('secret');
-  expect(sent[sent.length - 1].history).toEqual([]);
-  await type('#wsio-talk', 'A fictional lamp.');
-  await click('Send');
-  expect(sent[sent.length - 1].history.map((t) => t.body)).toEqual(['A fictional lighthouse.', 'Stand-in MAIA 2: what is it about that?']);
+  await say('Ordinary one.');
+  whileAnswering = () => setSanctuary(true);
+  await say('Said as it changed.');
+  whileAnswering = null;
+  await act(async () => setSanctuary(false));
   await click('I’m ready to begin');
-  expect(host.querySelector<HTMLTextAreaElement>('#wsio-bring')!.value).toBe('');
-  await click('Begin without keeping any');
-  await click('Write the first page');
-  attachOpeningConversation('fictional-manuscript-2');
-  const held = openingConversationFor('fictional-manuscript-2')!;
-  expect(held.map((t) => t.body)).toEqual(['A fictional lighthouse.', 'Stand-in MAIA 2: what is it about that?', 'A fictional lamp.', 'Stand-in MAIA 3: what is it about that?']);
+  expect(handed()!.exchanges.map((x) => x.words)).toEqual(['Ordinary one.']);
 });
 
-it('a switch to Sanctuary while MAIA is answering: that exchange is not held either', async () => {
+it('beginning with Sanctuary on keeps nothing, even what was said in Ordinary', async () => {
+  setSanctuary(false);
   await render();
   await click('New Work');
-  await type('#wsio-answer', 'A fictional half-said thing.');
-  const { apiFetch } = jest.requireMock('@/lib/http/apiBase') as { apiFetch: jest.Mock };
-  let answer: (v: unknown) => void = () => {};
-  apiFetch.mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));
-  await click('Tell MAIA');
-  await click('Sanctuary');
-  await act(async () => { answer({ ok: true, status: 200, json: async () => ({ reply: 'Stand-in late reply.' }) }); });
-  await click('Ordinary');
+  await say('Ordinary one.');
+  await act(async () => setSanctuary(true));
+  expect(note()).toBe('This conversation isn’t kept.');
   await click('I’m ready to begin');
-  await click('Begin without keeping any');
-  await click('Write the first page');
-  attachOpeningConversation('fictional-manuscript-3');
-  expect(openingConversationFor('fictional-manuscript-3')).toBeNull();
+  expect(handed()).toBeNull();
 });
+
+it.each([['sanctuary', true], ['continuity', false], [null, undefined]] as const)(
+  'a new device follows the ACCOUNT default (%s), and an account that cannot be read keeps nothing', async (mode, sanctuary) => {
+    accountMode = mode;
+    await render();
+    await click('New Work');
+    await say('A fictional thought.');
+    expect(sent[0]!.sanctuary).toBe(sanctuary);
+    await click('I’m ready to begin');
+    if (mode === 'continuity') expect(handed()!.exchanges).toHaveLength(1); else expect(handed()).toBeNull();
+  });

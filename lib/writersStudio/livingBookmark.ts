@@ -19,8 +19,6 @@
  *
  * Pure apart from the storage it is handed.
  */
-import { releaseOpeningConversation } from './openingConversationMemory';
-
 
 export interface LivingBookmark {
   readonly caretStart: number;
@@ -278,8 +276,6 @@ export function bookmarkRestorePlan(
 
 /** Sign-out: every account's bookmarks leave this device. */
 export function clearLivingBookmarks(storage: BookmarkStorage | null = browserStorage()): void {
-  // The New Work conversation this tab holds in memory goes too: signing out does not always reload the page.
-  releaseOpeningConversation();
   noteIds(storage);
   pause(null);
   clearStored(storage);

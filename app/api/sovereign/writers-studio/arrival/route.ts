@@ -7,10 +7,10 @@ export const dynamic = 'force-dynamic';
  *
  * POST { answer, history?, sanctuary? } → { reply }
  *
- * ⭐ Founder ruling Q1 (2026-11-11): the opening conversation is NEVER kept, in Ordinary or Sanctuary. This route
- * answers in the moment and writes nothing: no thread, no turn, no log of the writer's words. The only thing from the
- * opening that can ever be kept is a spark the writer chooses to hold, and that goes through the existing member-act
- * PATCH on their Work, never through here. Falsifier F7 pins the imports, so a store cannot be added quietly.
+ * ⭐ This route answers in the moment and writes nothing: no thread, no turn, no log of the writer's words. Falsifier F7 pins
+ * the imports, so a store cannot be added quietly. The first-visit door keeps only a spark the writer chooses to hold (Q1,
+ * 2026-11-11), through the member-act PATCH on their Work. New Work (founder 2026-12-14) keeps its Ordinary conversation with the
+ * Work, through manuscripts/[id]/opening-conversation; here an Ordinary exchange is only given the receipt that save requires.
  *
  * ⭐ One mind: the reply comes from askMaia with the opt-in `arrival` context, the same path and provider seam as the
  * Work conversation (F8). Pilot-gated like the rest of the Studio's server surface (F10).
@@ -21,6 +21,8 @@ import { admittedToStudio, writersStudioStanding } from '@/lib/writersStudio/bet
 import { askMaia } from '@/lib/manuscript/ask/askReader';
 import { MAX_FIRST_PAGE_CHARS, quotesVerified } from '@/lib/writersStudio/inspirationOpening';
 import { pathFromParam } from '@/lib/writersStudio/studioPaths';
+import { MAX_OPENING_RECEIPT_CHARS, OPENING_UUID, issueOpeningReceipt, type OpeningPlace } from '@/lib/writersStudio/openingReceipt';
+import { resolveStudioPosture } from '@/lib/sanctuary/studioPosture';
 import { ageAttestationAdmits, latestAgeAttestation } from '@/lib/studios/ageAttestationRead';
 import { ageGateForWork, ageGateRefusal } from '@/lib/studios/workAgeGate';
 
@@ -46,6 +48,14 @@ function historyFrom(value: unknown): Turn[] | null {
   return turns;
 }
 
+function openingPlaceFrom(value: unknown): OpeningPlace | null {
+  const { id, seq, previous } = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
+  if (typeof id !== 'string' || !OPENING_UUID.test(id) || !Number.isSafeInteger(seq) || (seq as number) < 0) return null;
+  if (previous !== null && (typeof previous !== 'string' || previous.length > MAX_OPENING_RECEIPT_CHARS)) return null;
+  if (((seq as number) === 0) !== (previous === null)) return null;
+  return { openingId: id, seq: seq as number, previous: previous as string | null };
+}
+
 export async function POST(req: NextRequest) {
   if (process.env.CAPACITOR_BUILD) {
     return NextResponse.json({ error: 'Not available in static build' }, { status: 501 });
@@ -65,7 +75,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ refusal: 'malformed' }, { status: 400, headers: privateHeaders });
   }
   const body = raw as Record<string, unknown>;
-  const allowed = new Set(['answer', 'history', 'sanctuary', 'moment', 'path', 'work']);
+  const allowed = new Set(['answer', 'history', 'sanctuary', 'moment', 'path', 'work', 'opening']);
   if (Object.keys(body).some((key) => !allowed.has(key))) {
     return NextResponse.json({ refusal: 'malformed', detail: 'unknown field' }, { status: 400, headers: privateHeaders });
   }
@@ -109,6 +119,12 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ refusal: 'malformed', detail: 'history' }, { status: 400, headers: privateHeaders });
   }
 
+  // New Work (founder 2026-12-14): where this exchange stands in a conversation that may later be kept with its Work.
+  const opening = 'opening' in body ? openingPlaceFrom(body.opening) : null;
+  if ('opening' in body && (!opening || body.moment !== undefined || studioPath)) {
+    return NextResponse.json({ refusal: 'malformed', detail: 'opening' }, { status: 400, headers: privateHeaders });
+  }
+
   const outcome = await askMaia(
     firstPage
       ? { kind: 'arrival', sanctuary: body.sanctuary === true, moment: 'first_page' }
@@ -125,5 +141,9 @@ export async function POST(req: NextRequest) {
   if (firstPage && !quotesVerified(outcome.answer, body.answer)) {
     return NextResponse.json({ refusal: 'quote_unverified' }, { status: 502, headers: privateHeaders });
   }
-  return NextResponse.json({ reply: outcome.answer }, { status: 200, headers: privateHeaders });
+  // Still stores nothing. An exchange DECLARED Ordinary gets a receipt, without which it can never be kept; Sanctuary gets none.
+  const receipt = opening && (await resolveStudioPosture(memberId, body)).keep
+    ? issueOpeningReceipt({ ...opening, memberId, words: body.answer, reply: outcome.answer, provenance: outcome.provenance })
+    : null;
+  return NextResponse.json({ reply: outcome.answer, ...(receipt ? { receipt } : {}) }, { status: 200, headers: privateHeaders });
 }

@@ -11,12 +11,13 @@
  */
 import { loadSectionHeads } from '@/lib/manuscript/ask/frozenReading';
 import { loadSuppliedSections } from '@/lib/disclosure/workReadScopeRead';
+import { isOpeningThread } from '@/lib/writersStudio/openingThreadMark';
 import { receiptOf, sectionIdsIn, type ReadingReceipt, type SectionsNow } from '@/lib/manuscript/ask/readingReceipt';
 
 interface TurnIn { readonly speaker: 'author' | 'maia'; readonly answerProvenance?: unknown }
 type Without<Tn> = Omit<Tn, 'answerProvenance'>;
 export type ClientThread<T extends { turns: readonly TurnIn[] }> =
-  Omit<T, 'turns'> & { turns: (Without<T['turns'][number]> & { receipt?: ReadingReceipt })[] };
+  Omit<T, 'turns'> & { opening?: true; turns: (Without<T['turns'][number]> & { receipt?: ReadingReceipt })[] };
 
 /** Remove raw provenance from every turn. Used where no receipt is shown (developmental threads, Living Work conversations). */
 export function withoutProvenance<T extends { turns: readonly TurnIn[] }>(thread: T): ClientThread<T> {
@@ -42,6 +43,8 @@ export async function withReceipts<T extends { turns: readonly TurnIn[] }>(
   }
   return {
     ...thread,
+    // Only a yes: the writer is shown that this is the conversation their Work began from, and can delete it.
+    ...(isOpeningThread(thread) ? { opening: true as const } : {}),
     turns: thread.turns.map(({ answerProvenance, ...rest }) =>
       rest.speaker === 'maia' ? { ...rest, receipt: receiptOf(answerProvenance, now) } : rest),
   } as ClientThread<T>;

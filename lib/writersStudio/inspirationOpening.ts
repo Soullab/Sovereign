@@ -34,13 +34,6 @@ export const INSPIRATION_COPY = {
   holdScope: 'Holding saves your words to this Work, and nothing else. Our conversation here isn’t kept either way.',
   sanctuaryHold: 'You’re in Sanctuary, so I won’t keep this: not the spark, and not our conversation. It was still worth saying.',
   switchToOrdinary: 'Switch to Ordinary so I can keep it',
-  /* New Work (founder 2026-12-14): the writer chooses, in their own words, what the conversation gave them to keep. */
-  bringQuestion: 'What would you like to bring with you into the writing?',
-  bringLabel: 'Your words. Add or change anything you discovered.',
-  bringKeep: 'Keep these words',
-  bringNothing: 'Begin without keeping any',
-  bringBack: 'Back to the conversation',
-  bringScope: 'These words stay with your Work, and I’ll have them when we talk about it. The rest of this conversation isn’t saved.',
   beginQuestion: 'Where would you like to begin?',
   facetQuestion: 'How would you like me to work with you?',
   facetNote: 'You can change this anytime. It doesn’t change your Work.',

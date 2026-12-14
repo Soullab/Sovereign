@@ -1,5 +1,6 @@
 'use client';
 
+import { deleteOpeningConversation } from '@/lib/writersStudio/openingConversation';
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import ReadScopeControl from './ReadScopeControl';
 import SettledDecisions from './SettledDecisions';
@@ -508,6 +509,27 @@ function ScopedWorkConversation({
     setCorrectionStatus(null);
   };
 
+  /* The conversation this Work began from (founder 2026-12-14): kept, said so in one line, and the writer's to delete. */
+  const [deletingOpening, setDeletingOpening] = useState<'ask' | 'busy' | 'failed' | null>(null);
+  const deleteOpening = async () => {
+    if (!manuscriptId || !threadId || pending !== null || inFlightRef.current) return;
+    setDeletingOpening('busy');
+    const gen = conversationGenRef.current;
+    const gone = await deleteOpeningConversation(manuscriptId, threadId);
+    if (gen !== conversationGenRef.current) return;
+    setDeletingOpening(gone ? null : 'failed');
+    if (!gone) return;
+    nextConversation();
+    setThreadId(null);
+    setThread(null);
+    setDecision({ kind: 'fresh' });
+    setSanctuaryTurns([]);
+    setChapterReading(null);
+    setRefusal(null);
+    setCorrectingTurn(null);
+    setCorrectionStatus(null);
+  };
+
   /* ⛔ `sectionId` IS NOT A DEPENDENCY. Discovery is about the Work. */
   useEffect(() => {
     let cancelled = false;
@@ -950,6 +972,26 @@ function ScopedWorkConversation({
           </StudioText>
         )}
 
+        {thread?.opening && manuscriptId ? (
+          <div data-opening-kept-line style={{ marginBottom: SPACE.base }}>
+            <StudioText role="metadata" as="span" tone="quiet">
+              {deletingOpening === null ? 'This conversation is kept with your Work. '
+                : deletingOpening === 'failed' ? 'It couldn’t be deleted just now. '
+                : 'Delete this whole conversation? This can’t be undone. Your writing stays. '}
+            </StudioText>
+            {deletingOpening === null ? (
+              <button type="button" className="wsio-link" data-delete-opening onClick={() => setDeletingOpening('ask')}>Delete it</button>
+            ) : (
+              <>
+                <button type="button" className="wsio-link" data-delete-opening-confirm
+                  disabled={deletingOpening === 'busy' || pending !== null} onClick={() => void deleteOpening()}>
+                  {deletingOpening === 'busy' ? 'Deleting…' : deletingOpening === 'failed' ? 'Try again' : 'Delete conversation'}
+                </button>{' '}
+                <button type="button" className="wsio-link" disabled={deletingOpening === 'busy'} onClick={() => setDeletingOpening(null)}>Keep it</button>
+              </>
+            )}
+          </div>
+        ) : null}
         {turns.length > 0 ? sanctuaryAt((after) => after === 0) : null}
         {turns.map((t, position) => (
           <Fragment key={t.index}>

@@ -40,6 +40,8 @@ export interface AskThreadView {
   id: string;
   anchor: AskAnchor;
   openedAt: string;
+  /** The conversation this Work began from (New Work). The writer is told it is kept, and can delete it. */
+  opening?: true;
   turns: AskTurnView[];
 }
 

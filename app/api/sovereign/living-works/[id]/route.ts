@@ -58,6 +58,7 @@ import { query, transaction } from '@/lib/db/postgres';
 import { sweepVaultErasureQueue } from '@/lib/manuscript/source/eraseManuscript';
 import { takeRecoveryCaptureLock, writeWorkDeletionRecord } from '@/lib/manuscript/source/workDeletionRecord';
 import { getMemberIdFromRequest } from '@/lib/auth/getMemberFromRequest';
+import { deleteOpeningConversationsOfWork } from '@/lib/writersStudio/openingConversationStore';
 import { refuseTitle } from '@/lib/livingWork/domain';
 import { cabinStore, cabinMemberFromRequest, setCabinSessionCookie } from '@/lib/cabin/request';
 
@@ -427,6 +428,8 @@ export async function DELETE(request: NextRequest, ctx: { params: Promise<{ id: 
         `SELECT storage_path FROM living_work_visuals WHERE living_work_id = $1 AND member_id = $2 FOR UPDATE`,
         [id, memberId],
       );
+      /* The conversation this Work began from hangs from the writing, which stays; it goes with the Work (founder 2026-12-14). */
+      await deleteOpeningConversationsOfWork(tx, owned.rows[0].id, memberId);
       const gone = await tx.query<{ id: string }>(
         `DELETE FROM living_works WHERE id = $1 AND member_id = $2 RETURNING id`,
         [id, memberId],
