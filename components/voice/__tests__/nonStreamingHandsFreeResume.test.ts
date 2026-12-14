@@ -78,6 +78,19 @@ describe('explicit voice exit revokes durable auto-listen intent', () => {
   });
 });
 
+describe('every deliberate exit keeps the microphone closed after MAIA finishes', () => {
+  it.each([
+    ['installed app stop', 'pwaVoice.userWantsToStop();'],
+    ['emergency stop', '// Mute the microphone - user emergency stop'],
+    ['switch to text', 'title="Switch to text'],
+    ['voice bar stop', '          onStop={() => {'],
+  ])('%s clears voice intent', (_name, anchor) => {
+    const at = source.indexOf(anchor);
+    expect(at).toBeGreaterThan(-1);
+    expect(source.slice(Math.max(0, at - 500), at + 260)).toContain('lastSendWasVoiceRef.current = false');
+  });
+});
+
 describe('desktop Safari playback completion authority', () => {
   it('does not depend only on HTMLAudioElement.onended', () => {
     const start = source.indexOf("const resolvePlayback = (reason: 'ended' | 'timeupdate' | 'probe' | 'pause')");

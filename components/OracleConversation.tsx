@@ -7937,6 +7937,7 @@ I'm not sure what I'm feeling yet.`;
 
     // Mute the microphone - user emergency stop
     setIsMuted(true);
+    lastSendWasVoiceRef.current = false;
     voiceSession.methods.stopListening(); // 🔥 FIX: User-initiated emergency stop
 
     // Reset all states
@@ -8843,6 +8844,7 @@ I'm not sure what I'm feeling yet.`;
                   await pwaVoice.userWantsToStart();
                 } else {
                   // User wants to stop
+                  lastSendWasVoiceRef.current = false;
                   pwaVoice.userWantsToStop();
                   setIsMuted(true);
                   setIsListening(false);
@@ -10754,7 +10756,10 @@ I'm not sure what I'm feeling yet.`;
           style={{ bottom: 'calc(5rem + env(safe-area-inset-bottom, 0px))' }}
         >
           <button
-            onClick={() => setShowChatInterface(true)}
+            onClick={() => {
+              lastSendWasVoiceRef.current = false;
+              setShowChatInterface(true);
+            }}
             className="pointer-events-auto flex min-h-[44px] items-center gap-1.5 rounded-full px-4 text-xs font-medium text-white/40 transition-colors hover:text-white/70"
             title="Switch to text — type to MAIA instead of speaking"
             aria-label="Switch to text mode"
@@ -10791,6 +10796,7 @@ I'm not sure what I'm feeling yet.`;
           voiceState={voiceInteractionState}
           interimTranscript={interimTranscript}
           onStop={() => {
+            lastSendWasVoiceRef.current = false;
             streamVoice.stop();
             voiceSession.methods.stopListening();
             setIsListening(false);
