@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
-import { HOUSE_GROUPS, HOUSE_PLACES, placeById, type HousePlaceId } from '@/lib/house/catalog';
+import { HOUSE_GROUPS, HOUSE_PLACES, placeById, type HousePlace, type HousePlaceId } from '@/lib/house/catalog';
 import { defaultHousePreferences, parseHouseSnapshot, sameHouseOwner, visibleHouseCenter, visibleHouseShortcuts,
   type HousePreferences, type HousePreferenceSnapshot } from '@/lib/house/preferences';
 import { PassingThrough } from './PassingThrough';
@@ -332,12 +332,12 @@ export function HouseArrangeButton() {
  *  their own grant and passed in; then the member's chosen Studios. The member's chosen Living
  *  Spaces follow in their own row, so nothing they picked is displaced. Phones show five rows,
  *  then "Show all". Choosing still happens in Arrange my House, at most five places. */
-export function HouseCenter({ proRooms = [] }: { proRooms?: readonly ProRoomDoor[] } = {}) {
+export function HouseCenter({ proRooms = [], granted = [] }: { proRooms?: readonly ProRoomDoor[]; granted?: readonly HousePlace[] } = {}) {
   const { active, open } = useHousePreferences();
   const [showAll, setShowAll] = useState(false);
   if (!active) return null;
   const chosen = visibleHouseCenter(active.preferences, active.eligibleIds);
-  const { studios, livingSpaces } = arrangeMyStudios(chosen, proRooms);
+  const { studios, livingSpaces } = arrangeMyStudios(chosen, proRooms, granted);
   const folded = studios.length > 5 && !showAll;
   return <>
     <section className={house.worlds} aria-label="My Studios" data-folded={folded ? 'true' : undefined}>
@@ -423,9 +423,11 @@ export function HouseDirectory({ variant = 'full' }: { variant?: 'full' | 'list'
   const { active, open } = useHousePreferences();
   const [query, setQuery] = useState('');
   const q = query.trim().toLowerCase();
-  const eligible = new Set(active?.eligibleIds ?? []);
-  const matches = useMemo(() => HOUSE_PLACES.filter(place => !q || [place.label, place.purpose, ...place.aliases]
-    .some(value => value.toLowerCase().includes(q))), [q]);
+  const eligible = useMemo(() => new Set(active?.eligibleIds ?? []), [active]);
+  // Places the member cannot enter are left out rather than shown as a closed
+  // door (#1875 Phase 0): Basic Astrology is tester-only.
+  const matches = useMemo(() => HOUSE_PLACES.filter(place => (!active || eligible.has(place.id))
+    && (!q || [place.label, place.purpose, ...place.aliases].some(value => value.toLowerCase().includes(q)))), [q, active, eligible]);
   return <section className={styles.directory} aria-label="All places">
     <div className={styles.directoryHead}>
       <div><p className={styles.marker}>EXPLORE SOULLAB</p>{variant === 'list' ? <h1>Find what you came for.</h1> : <h3>Find what you came for.</h3>}

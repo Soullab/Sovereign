@@ -15,6 +15,8 @@ import { houseWritingHref } from '@/app/writers-studio/h1Arrival';
 import { houseWriterStudioHref } from '@/lib/house/houseCabinContext';
 import { CurrentTransitsField } from '@/components/astrology/CurrentTransitsField';
 import { proRoomsForMember } from '@/lib/house/proRooms';
+import { placeById } from '@/lib/house/catalog';
+import { writerStudioAdmissionForMember } from '@/lib/writersStudio/admissionServer';
 
 const GROUNDS = [
   { href: '/relationships', label: 'People', line: 'Return to the relationships you are tending' },
@@ -37,6 +39,12 @@ export async function HouseExperience({ current = 'house' }: { current?: 'home' 
   const passingQuote = selectPassingQuote(PASSING_QUOTES, new Date());
   // Each Pro room admits by its own grant (lib/house/proRooms.ts); a failed check admits no one.
   const proRooms = cabinOffline ? [] : await proRoomsForMember(member.id);
+  // My Studios follows the same rule as Home (#1875 Phase 0): a Studio whose own admission
+  // check admits this member is always present. Writer's Studio today; fails closed.
+  const writerAdmitted = cabinOffline ? false
+    : await writerStudioAdmissionForMember(member.id).then(r => r.allowed === true, () => false);
+  const writing = placeById('writing');
+  const grantedStudios = writerAdmitted && writing ? [writing] : [];
   // Astrology Pro admits by its own grant (lib/astrology/proAccess.ts) via proMemberAllowed.
   const proAstrologyAdmitted = proRooms.some((room) => room.id === 'pro-astrology');
 
@@ -88,7 +96,7 @@ export async function HouseExperience({ current = 'house' }: { current?: 'home' 
         </section>
 
         {/* Founder ruling 2026-11-27 (#1875): held Pro rooms lead My Studios; chosen Living Spaces follow. */}
-        <HouseCenter proRooms={proRooms} />
+        <HouseCenter proRooms={proRooms} granted={grantedStudios} />
         <HouseQuickAccessStacked />
 
         {/* HOUSE-MOBILE-01 (phones and iPads): the sky and what's alive as one line each.
