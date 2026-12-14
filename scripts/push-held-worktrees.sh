@@ -13,6 +13,15 @@
 #   · never deletes anything
 #   · never force-pushes
 #   · never pushes to an existing branch name (everything goes under the prefix)
+#   · never pushes a tree whose unpushed commits look like they carry a secret
+#
+# WHY THE SECRET GATE IS HERE
+#   `git push` does not run pre-commit hooks -- those fire at commit time only.
+#   Any tree where scripts/setup-githooks.sh was never run holds commits that
+#   were never scanned. Without this gate, --apply would publish them all at
+#   once. There is deliberately NO flag to bypass it: a finding is reported by
+#   tree, commit and file, never by value, and the tree is left unpushed for a
+#   human to judge.
 #
 # Uncommitted changes are left exactly where they are. Pushing committed
 # history does not read or alter them. A tree with both unpushed commits AND
@@ -60,6 +69,31 @@ $HOME/worktrees
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
+# ── secret gate ─────────────────────────────────────────────────────────────
+# Scans the ADDED lines of a tree's unpushed commits. Prints "<file>\t<what>"
+# per finding and never the matched text. Perl rather than awk because macOS
+# awk cannot be relied on for interval expressions like {16,}.
+scan_unpushed() {
+    local t="$1" sha
+    for sha in $(git -C "$t" rev-list HEAD --not --remotes 2>/dev/null); do
+        git -C "$t" show --no-color --format= "$sha" 2>/dev/null | perl -ne '
+            if (m{^\+\+\+ b/(.+)$}) { $f = $1; next }
+            next unless /^\+/ && !/^\+\+\+/;
+            my @h;
+            push @h, "private key block"    if /-----BEGIN [A-Z ]*PRIVATE KEY-----/;
+            push @h, "AWS access key id"    if /\bAKIA[0-9A-Z]{16}/;
+            push @h, "Anthropic API key"    if /\bsk-ant-[A-Za-z0-9_-]{20,}/;
+            push @h, "OpenAI-style API key" if /\bsk-[A-Za-z0-9]{32,}/;
+            push @h, "GitHub token"         if /\bgh[pousr]_[A-Za-z0-9]{36,}/;
+            push @h, "Slack token"          if /\bxox[baprs]-[A-Za-z0-9-]{10,}/;
+            push @h, "JWT"                  if /\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}/;
+            push @h, "DB URL with password" if m{\b(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?)://[^:/\s]+:[^\@\s]+\@};
+            push @h, "assigned credential"  if /(?:pass(?:word|wd)|secret|api[_-]?key|access[_-]?token|auth[_-]?token|client[_-]?secret)\s*[:=]\s*["\x27]?[A-Za-z0-9\/+_.-]{16,}/i;
+            print "$f\t$_\n" for @h;
+        ' | sed "s|^|$sha\t|"
+    done | sort -u
+}
+
 # ── discover ────────────────────────────────────────────────────────────────
 # .git is a directory in a clone and a file in a linked worktree; both match.
 while IFS= read -r root; do
@@ -102,7 +136,7 @@ printf '\n'
 printf '%s\n' "----------------------------------------------------------------"
 
 # ── classify and push ───────────────────────────────────────────────────────
-n_push=0 n_upstream=0 n_noremote=0 n_local=0 n_fail=0 c_total=0 d_total=0
+n_push=0 n_upstream=0 n_noremote=0 n_local=0 n_fail=0 n_secret=0 c_total=0 d_total=0
 
 while IFS= read -r -d '' t; do
     name="$(basename "$t")"
@@ -132,6 +166,18 @@ while IFS= read -r -d '' t; do
 
     if [ "${ahead:-0}" -eq 0 ]; then
         n_upstream=$((n_upstream + 1))
+        continue
+    fi
+
+    # Secret gate, before any push decision.
+    scan_unpushed "$t" > "$TMP/scan" 2>/dev/null || : > "$TMP/scan"
+    if [ -s "$TMP/scan" ]; then
+        n_secret=$((n_secret + 1))
+        printf '  SECRET-RISK   %-4s commit(s) NOT pushed → %s\n' "$ahead" "$t"
+        while IFS="$(printf '\t')" read -r sha file what; do
+            printf '                %s  %s  [%s]\n' "${sha:0:9}" "$file" "$what"
+        done < "$TMP/scan"
+        printf '                review these before pushing; there is no bypass flag\n'
         continue
     fi
 
@@ -165,8 +211,8 @@ if [ "$APPLY" -eq 1 ]; then
 else
     printf 'would push %d tree(s), %d commit(s) — re-run with --apply\n' "$n_push" "$c_total"
 fi
-printf 'already upstream: %d · no origin: %d · local-only origin: %d\n' \
-    "$n_upstream" "$n_noremote" "$n_local"
+printf 'already upstream: %d · no origin: %d · local-only origin: %d · held by secret gate: %d\n' \
+    "$n_upstream" "$n_noremote" "$n_local" "$n_secret"
 [ "$d_total" -gt 0 ] && printf '\n⚠ %d uncommitted file(s) across those trees are NOT protected by this.\n  Pushing cannot move them. They need committing first.\n' "$d_total"
 if [ -f "$TMP/unfetched" ]; then
     printf '\nrepositories that could not be fetched (counts below may be stale):\n'
