@@ -72,7 +72,7 @@ Checkout `~/dev-builds/sovereign`, cloned from `~/MAIA-SOVEREIGN`, built in
 | Install wall time | ~4 min (detached container) |
 | Build at `--memory=10g` | **OOM-killed** during page-data collection |
 | — peak before kill | 9.962 GiB / 10 GiB (99.6%), CPU 97% (GC thrash) |
-| Build at `--memory=14g` | **completed, `exit=0`, `oom=false`** |
+| Build at `--memory=14g` | **completed, `exit=0`, `oom=false`** (twice) |
 | — peak observed | ~9.3 GiB, CPU ~340% |
 | Static page generation | 1,004 pages · 15 workers · **5.1 s** |
 | Next.js | 16.4.6, webpack, `tsconfig.core.json` |
@@ -200,7 +200,9 @@ isolation — it has demonstrated luck.
 ## 8 · What is true today
 
 - A development build completes on minisforum: `exit=0`, `oom=false`,
-  1,004 pages, under a 14 GiB ceiling.
+  1,004 pages, under a 14 GiB ceiling. Verified twice -- first on a commit
+  ~900 behind (see below), then on `bcbb0c8fc`, the GitHub tip, writing
+  `.next/BUILD_ID` = `HYOankVdjzCRlhLZg38Bl`.
 - The lane is GitHub-direct: the dev clone fetches
   `git@github.com:SoullabTech/Sovereign.git` rather than the production
   checkout, after an earlier build silently compiled a commit ~900 behind
