@@ -23,10 +23,9 @@ export const dynamic = 'force-dynamic';
 
 import { NextRequest, NextResponse } from 'next/server';
 import { getLLMProvider } from '@/lib/consciousness/LLMProvider';
-import { analyzeSafetyCues } from '@/lib/comms/SafetyService';
 import { ASK_MAIA_MAX_QUESTION, plainAnswer } from '@/lib/astrology/proAskMaia';
 import {
-  PRO_ASK_HISTORY_MAX, PRO_ASK_HISTORY_TURN_MAX, PRO_ASK_SAFETY_REPLY, thirdPersonConcern,
+  PRO_ASK_HISTORY_MAX, PRO_ASK_HISTORY_TURN_MAX, PRO_ASK_SAFETY_REPLY, proAskNeedsSafetyReply, proAskSafetyAddendum,
 } from '@/lib/astrology/proAskMaiaSections';
 import { PRO_HELP_KEYS, PRO_HELP_TURN_KEYS, proHelpEnabled, proHelpSystemPrompt } from '@/lib/astrology/proHelp';
 import { PRO_RESPONSE_HEADERS, proError, proOwnerStillCurrent, resolveProOwner } from '@/lib/astrology/proRouteAccess';
@@ -86,8 +85,7 @@ export async function POST(request: NextRequest) {
   if (!allowed(owner.memberId)) return proError(429, 'slow_down');
 
   // Safety first: MAIA is not asked when a question shows crisis or serious distress.
-  const safety = analyzeSafetyCues(question);
-  if (safety.severity === 'crisis' || safety.severity === 'red' || thirdPersonConcern(question)) {
+  if (proAskNeedsSafetyReply(question)) {
     console.log('[astrology/pro/help] safety reply given');
     return NextResponse.json({ answer: PRO_ASK_SAFETY_REPLY, safety: true }, { headers: PRO_RESPONSE_HEADERS });
   }
@@ -95,7 +93,7 @@ export async function POST(request: NextRequest) {
   try {
     const llm = await getLLMProvider().generateSimple({
       tier: 'core',
-      systemPrompt: proHelpSystemPrompt({ continuing: history.length > 0 }),
+      systemPrompt: [proHelpSystemPrompt({ continuing: history.length > 0 }), proAskSafetyAddendum(question)].filter(Boolean).join('\n\n'),
       messages: [
         ...history.flatMap((turn) => [{ role: 'user' as const, content: turn.q }, { role: 'assistant' as const, content: turn.a }]),
         { role: 'user', content: question },

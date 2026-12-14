@@ -69,7 +69,7 @@ import { SKY_STAMP_LENGTH, splitSkyStamp, stampSkyMoment } from '@/lib/astrology
 import { timedTransitFacts } from '@/lib/astrology/proTransitTiming';
 import { RETURN_BODIES, findReturn, geocentricLongitude, utcParts, type ReturnBody } from '@/lib/astrology/proDerivedMoments';
 import {
-  LIFE_CONTEXT_MAX, PRO_ASK_SAFETY_REPLY, PRO_DEEP_CONTEXT_NOTE, chartFacts, declinationFacts, isProAskView, mayaFacts, proDeepSystemPrompt, contactFacts, fourPillarsFacts, isProAskSection, mayanFacts, proAskSystemPrompt, vedicFacts, PRO_ASK_HISTORY_MAX, PRO_ASK_HISTORY_TURN_MAX, thirdPersonConcern,
+  LIFE_CONTEXT_MAX, PRO_ASK_SAFETY_REPLY, PRO_DEEP_CONTEXT_NOTE, chartFacts, declinationFacts, isProAskView, mayaFacts, proDeepSystemPrompt, contactFacts, fourPillarsFacts, isProAskSection, mayanFacts, proAskSystemPrompt, vedicFacts, PRO_ASK_HISTORY_MAX, PRO_ASK_HISTORY_TURN_MAX, thirdPersonConcern, proAskNeedsSafetyReply, proAskSafetyAddendum,
 } from '@/lib/astrology/proAskMaiaSections';
 import { PRO_RESPONSE_HEADERS, proError, proOwnerStillCurrent, resolveProOwner } from '@/lib/astrology/proRouteAccess';
 import type { SavedChartBirth } from '@/lib/astrology/proSavedCharts';
@@ -96,6 +96,11 @@ function allowed(memberId: string): boolean {
 
 const KEYS = ['section', 'subject', 'other', 'houseSystem', 'at', 'from', 'dayStart', 'direction', 'question', 'include', 'lifeContext', 'mode', 'view', 'point', 'personal', 'history', 'depth', 'ayanamsa', 'subjectKey', 'threadId', 'keep', 'focus', 'returnBody'];
 const DEEP_PARTS = ['four-pillars', 'maya', 'progressions'];
+
+/** Appends server-authored safety context for this turn, when there is any. */
+function withSafetyContext(prompt: string, addendum: string | undefined): string {
+  return addendum ? `${prompt}\n\n${addendum}` : prompt;
+}
 
 export async function POST(request: NextRequest) {
   const owner = await resolveProOwner(request, true);
@@ -195,8 +200,7 @@ export async function POST(request: NextRequest) {
   if (!allowed(owner.memberId)) return proError(429, 'slow_down');
 
   // Safety first: MAIA is not asked when a question shows crisis or serious distress.
-  const safety = analyzeSafetyCues(question);
-  if (safety.severity === 'crisis' || safety.severity === 'red' || thirdPersonConcern(question)) {
+  if (proAskNeedsSafetyReply(question)) {
     console.log('[astrology/pro/ask] safety reply given');
     return NextResponse.json({ answer: PRO_ASK_SAFETY_REPLY, safety: true }, { headers: PRO_RESPONSE_HEADERS });
   }
@@ -363,7 +367,7 @@ export async function POST(request: NextRequest) {
     const asked = skyMoment ? stampSkyMoment(question, at) : question;
     const llm = await getLLMProvider().generateSimple({
       tier: deep ? 'deep' : 'core',
-      systemPrompt: deep ? proDeepSystemPrompt(facts, lifeContext || null) : proAskSystemPrompt(section, facts, { mode, view, point, focus, canShow, depth, continuing: history.length > 0, skyMoment, personal: personal ? { field, kept } : undefined, ownChart: input.subject === 'own', keeping: Boolean(keep && subjectKey), recalled }),
+      systemPrompt: withSafetyContext(deep ? proDeepSystemPrompt(facts, lifeContext || null) : proAskSystemPrompt(section, facts, { mode, view, point, focus, canShow, depth, continuing: history.length > 0, skyMoment, personal: personal ? { field, kept } : undefined, ownChart: input.subject === 'own', keeping: Boolean(keep && subjectKey), recalled }), proAskSafetyAddendum(question)),
       messages: [
         ...history.flatMap((turn) => [{ role: 'user' as const, content: turn.q }, { role: 'assistant' as const, content: turn.a }]),
         { role: 'user', content: asked },
