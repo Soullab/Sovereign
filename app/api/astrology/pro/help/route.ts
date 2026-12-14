@@ -25,8 +25,9 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getLLMProvider } from '@/lib/consciousness/LLMProvider';
 import { ASK_MAIA_MAX_QUESTION, plainAnswer } from '@/lib/astrology/proAskMaia';
 import {
-  PRO_ASK_HISTORY_MAX, PRO_ASK_HISTORY_TURN_MAX, PRO_ASK_SAFETY_REPLY, proAskNeedsSafetyReply, proAskSafetyAddendum,
+  PRO_ASK_HISTORY_MAX, PRO_ASK_HISTORY_TURN_MAX, PRO_ASK_SAFETY_REPLY,
 } from '@/lib/astrology/proAskMaiaSections';
+import { proAskNeedsSafetyReply, proAskSafetyAddendum } from '@/lib/astrology/proAskSafety';
 import { PRO_HELP_KEYS, PRO_HELP_TURN_KEYS, proHelpEnabled, proHelpSystemPrompt } from '@/lib/astrology/proHelp';
 import { PRO_RESPONSE_HEADERS, proError, proOwnerStillCurrent, resolveProOwner } from '@/lib/astrology/proRouteAccess';
 

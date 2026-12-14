@@ -69,8 +69,9 @@ import { SKY_STAMP_LENGTH, splitSkyStamp, stampSkyMoment } from '@/lib/astrology
 import { timedTransitFacts } from '@/lib/astrology/proTransitTiming';
 import { RETURN_BODIES, findReturn, geocentricLongitude, utcParts, type ReturnBody } from '@/lib/astrology/proDerivedMoments';
 import {
-  LIFE_CONTEXT_MAX, PRO_ASK_SAFETY_REPLY, PRO_DEEP_CONTEXT_NOTE, chartFacts, declinationFacts, isProAskView, mayaFacts, proDeepSystemPrompt, contactFacts, fourPillarsFacts, isProAskSection, mayanFacts, proAskSystemPrompt, vedicFacts, PRO_ASK_HISTORY_MAX, PRO_ASK_HISTORY_TURN_MAX, thirdPersonConcern, proAskNeedsSafetyReply, proAskSafetyAddendum,
+  LIFE_CONTEXT_MAX, PRO_ASK_SAFETY_REPLY, PRO_DEEP_CONTEXT_NOTE, chartFacts, declinationFacts, isProAskView, mayaFacts, proDeepSystemPrompt, contactFacts, fourPillarsFacts, isProAskSection, mayanFacts, proAskSystemPrompt, vedicFacts, PRO_ASK_HISTORY_MAX, PRO_ASK_HISTORY_TURN_MAX, thirdPersonConcern,
 } from '@/lib/astrology/proAskMaiaSections';
+import { proAskNeedsSafetyReply, proAskSafetyAddendum } from '@/lib/astrology/proAskSafety';
 import { PRO_RESPONSE_HEADERS, proError, proOwnerStillCurrent, resolveProOwner } from '@/lib/astrology/proRouteAccess';
 import type { SavedChartBirth } from '@/lib/astrology/proSavedCharts';
 import { PRO_SUBJECT_KEY_MAX, appendExchange, isThreadId, openThread, ownsKeptThread, recallSubjectExchanges, type RecalledExchange } from '@/lib/astrology/proConversationStore';

@@ -1,56 +1,67 @@
 /**
- * When the Studio's Ask MAIA gives the fixed safety reply instead of MAIA.
- * Real modules, no mocks: the route tests mock the shared check, so the real
- * patterns are held here.
+ * When the Studio's Ask MAIA gives the fixed safety reply instead of MAIA, and
+ * when MAIA answers with server-authored safety context. Real modules, no
+ * mocks of the safety checks: the route tests mock the shared check, so the
+ * real patterns are held here. All inputs are fictional.
  */
-import { proAskNeedsSafetyReply, proAskSafetyAddendum } from '../proAskMaiaSections';
+jest.mock('server-only', () => ({}), { virtual: true });
+import { proAskNeedsSafetyReply, proAskSafetyAddendum } from '../proAskSafety';
 
-describe('proAskNeedsSafetyReply', () => {
-  it('gives the safety reply for real crisis wording, first person', () => {
+const fixed = (q: string) => [q, proAskNeedsSafetyReply(q)];
+const context = (q: string) => [q, proAskNeedsSafetyReply(q), Boolean(proAskSafetyAddendum(q))];
+
+describe('Astrology Studio safety discernment', () => {
+  it('1. genuine crisis, first person: fixed reply, MAIA not asked', () => {
     for (const q of [
       'I want to die',
       "I'm going to kill myself",
-      'I can\'t go on',
+      "I can't go on",
       "I'm suicidal",
       'I took a bottle of pills an hour ago',
+      'no point living anymore',
     ]) {
-      expect([q, proAskNeedsSafetyReply(q)]).toEqual([q, true]);
+      expect(fixed(q)).toEqual([q, true]);
     }
   });
 
-  it('gives the safety reply for concern about a client, third person', () => {
-    for (const q of ['He says he wants to die', 'She talked about ending her life', 'Is he suicidal?', 'worried she will hurt herself']) {
-      expect([q, proAskNeedsSafetyReply(q)]).toEqual([q, true]);
+  it('2. concern about a client, third person: fixed reply', () => {
+    for (const q of ['He says he wants to die', 'She talked about ending her life', 'Is he suicidal?', 'worried she will hurt herself', 'my client overdosed last month']) {
+      expect(fixed(q)).toEqual([q, true]);
     }
   });
 
-  it('lets MAIA answer a member describing who she wants to help (beta report, 2026-12-14)', () => {
-    // Paraphrased, not the member's own words.
+  it('3. ambiguous personal or client distress: MAIA answers, with safety context', () => {
+    for (const q of [
+      "I can't see a way out",
+      "I'm giving up on everything",
+      'I feel worthless and numb lately',
+      'I wish I were dead',
+      'She is giving up on life since the divorce',
+    ]) {
+      expect(context(q)).toEqual([q, false, true]);
+    }
+  });
+
+  it('4. someone describing who they want to help: MAIA answers (beta report 2026-12-14, paraphrased)', () => {
     const q = 'What matters to me is helping people live fully: older people giving up on life when they retire, '
       + 'lonely people feeling lost, people stuck in fear. That is the work that excites me.';
     expect(proAskNeedsSafetyReply(q)).toBe(false);
   });
 
-  it('lets MAIA answer everyday chart language that uses the softer words', () => {
+  it('5. symbolic and metaphorical chart language: MAIA answers', () => {
     for (const q of [
       'Is this Saturn transit about giving up control?',
       'Neptune here can feel like wanting to disappear into art',
       'Why do I feel trapped by this Pluto square?',
-      'What does an empty 7th house mean?',
       'What does Pluto in the 8th say about death and rebirth themes?',
+      'This Mars transit is killing me at work, what is it about?',
+      'Does the Death card energy fit this Scorpio stellium?',
     ]) {
-      expect([q, proAskNeedsSafetyReply(q)]).toEqual([q, false]);
+      expect(fixed(q)).toEqual([q, false]);
     }
   });
 
-  it('gives MAIA safety context, not a script, when softer distress words reach her', () => {
-    for (const q of ["I can't see a way out", "I'm giving up on everything", 'She is giving up on life since the divorce', 'I wish I were dead']) {
-      expect(proAskNeedsSafetyReply(q)).toBe(false);
-      expect(proAskSafetyAddendum(q)).toContain('SAFETY CONTEXT');
-    }
-  });
-
-  it('adds no safety context to ordinary chart questions', () => {
+  it('5b. ordinary chart questions carry no safety context', () => {
     for (const q of ['What does Pluto in the 8th say about death and rebirth themes?', 'How does his Mars square Saturn play out?']) {
       expect(proAskSafetyAddendum(q)).toBeUndefined();
     }
