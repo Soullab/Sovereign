@@ -57,16 +57,16 @@ function render(props: Record<string, unknown>) {
   act(() => root.render(React.createElement(P4R1HomeView, { ...base, ...props } as any)));
 }
 
-test('every registered program offers its own start on Home for a member with Works', () => {
-  const callbacks = cb();
-  render({ ...callbacks, studioPath: null });
+// Founder 2026-12-14: "take Start a college essay off of here!" Studio Home offers no program starts; the door stays
+// reachable by the program's own link (next test).
+test('Studio Home offers no program start, even when the host can start one', () => {
+  render({ ...cb(), studioPath: null });
+  expect(host.textContent).toContain('New Work');
   for (const path of STUDIO_PATHS) {
-    const button = host.querySelector<HTMLButtonElement>(`[data-start-path="${path.id}"]`);
-    expect(button?.textContent).toBe(path.startLabel);
-    act(() => button!.click());
-    expect(callbacks.onStartPath).toHaveBeenCalledWith(path.id);
+    expect(host.querySelector(`[data-start-path="${path.id}"]`)).toBeNull();
+    expect(host.textContent).not.toContain(path.startLabel);
   }
-  expect(host.textContent).toContain('Start a college essay');
+  expect(host.textContent).not.toContain('Start a college essay');
 });
 
 test('an existing member on an essay link meets the essay door, not ordinary Home', async () => {

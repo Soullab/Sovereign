@@ -27,7 +27,7 @@ import { DeletionNotice, DeletionSharedMaterial, DeletionUnconfirmed, deleteConf
 import P4R1ProducePanel from './P4R1ProducePanel';
 import type { Appearance } from '@/app/writers-studio/full-redesign/types';
 import StudioInspirationOpening from './StudioInspirationOpening';
-import { STUDIO_PATHS, currentStage, studioPathById, type StudioPath } from '@/lib/writersStudio/studioPaths';
+import { currentStage, studioPathById, type StudioPath } from '@/lib/writersStudio/studioPaths';
 import { INSPIRATION_COPY, LOOK_AROUND_COPY, MAX_SPARK_CHARS, returnGreeting, writtenFact } from '@/lib/writersStudio/inspirationOpening';
 
 function fixedDate(iso: string | null | undefined): string {
@@ -493,10 +493,8 @@ export default function P4R1HomeView(props: P4R1HomeViewProps) {
           <button type="button" className="fr-home-primary" onClick={() => setBeginning(true)}>New Work</button>
           <button type="button" className="fr-home-quiet" onClick={props.onImport}>Import writing</button>
           <button type="button" className="fr-home-quiet" onClick={props.onSources}>Notes &amp; sources</button>
-          {props.onStartPath ? STUDIO_PATHS.map((path) => (
-            <button key={path.id} type="button" className="fr-home-quiet" data-start-path={path.id}
-              onClick={() => props.onStartPath?.(path.id)}>{path.startLabel}</button>
-          )) : null}
+          {/* Founder 2026-12-14: "take Start a college essay off of here!" Programs are not offered on Studio Home;
+              a program is entered through its own link (studioPath), and stays reachable that way. */}
         </div>
       ) : (
         <div className="p4r1-home-begin-form">
