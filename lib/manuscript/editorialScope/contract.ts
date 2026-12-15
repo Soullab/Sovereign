@@ -414,8 +414,8 @@ export function latitudeInstruction(declared: EditorialScopeDeclaration): string
     /* Design pass 2026-11-05: the writer heard "within this latitude". Name the setting the
        way the screen does, in plain words. */
     'If you mention this setting to the writer, say it in plain words — for example "you\'ve '
-      + 'asked me to keep changes small". Never send them to settings to get what they asked for, '
-      + 'and never say "latitude", "band", or a percentage.',
+      + 'asked me to keep changes small". Never send them to settings to get what they asked for. '
+      + 'Never say "latitude", "band", or a percentage.',
     /* ⭐ The vocabulary clause, added when the voice measurement landed. ⛔ Still
        courtesy: `measureVoiceIntrusion` counts what comes back either way. */
     'Write in THEIR vocabulary. Every word you introduce that they have not used nearby is '
