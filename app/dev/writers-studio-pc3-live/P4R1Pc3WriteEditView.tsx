@@ -222,6 +222,8 @@ export type P4R1Pc3WriteEditViewProps = {
   registerUseByWords?: (handler: ((typed: string) => boolean) | null) => void;
   /** Founder 2026-12-15: "See it in the whole" — step back to Develop with the held passage. */
   onStepBack?: () => boolean;
+  /** Founder 2026-12-15 (crossing 3): words to place in the Talk line once (what the writer found in Develop). */
+  seedTalk?: { n: number; words: string } | null;
   onSaveMember: (draft: MemberRevisionDraft) => Promise<boolean>;
   /** Step 3: "Use this" saves MAIA's wording as the writer's version and applies it. */
   onUseVersion?: (draft: MemberRevisionDraft) => Promise<boolean>;
@@ -432,6 +434,14 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
   const [talkQueue, setTalkQueue] = useState<{ words: string; on: PickedWords | 'passage' | 'work'; place: string } | null>(null);
   const [talkAsked, setTalkAsked] = useState<{ n: number; words: string; intent?: 'find-a-beginning' } | null>(null);
   const [talkReturned, setTalkReturned] = useState<{ n: number; words: string } | null>(null);
+  /* Crossing 3: the discovery from Develop lands in the Talk line, above anything typed; the writer sends, changes or clears it. */
+  const seededRef = useRef(0);
+  useEffect(() => {
+    const seed = props.seedTalk;
+    if (!seed || seed.n === seededRef.current || !seed.words.trim()) return;
+    seededRef.current = seed.n;
+    setTalkReturned((prev) => ({ n: (prev?.n ?? 0) + 1, words: seed.words }));
+  }, [props.seedTalk]);
   const [workTalkBusy, setWorkTalkBusy] = useState(false);
   const talkCount = useRef(0);
   const lastPassageWords = useRef<string | null>(null);

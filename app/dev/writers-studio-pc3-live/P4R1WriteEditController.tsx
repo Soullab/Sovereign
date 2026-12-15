@@ -3015,10 +3015,12 @@ export default function FlagshipWriteEditController() {
   }, [context?.manuscriptId]);
   /* Opening the held passage clears the composer, so the discovery is placed only once the passage is held again. */
   const [pendingDiscovery, setPendingDiscovery] = useState<string | null>(null);
+  const [seedTalk, setSeedTalk] = useState<{ n: number; words: string } | null>(null);
   useEffect(() => {
     if (!pendingDiscovery || !selectedPassage) return;
     const timer = window.setTimeout(() => {
       setEditorialDraft((d) => (d.trim() ? d : discoveryDraft(pendingDiscovery)));
+      setSeedTalk((p) => ({ n: (p?.n ?? 0) + 1, words: discoveryDraft(pendingDiscovery) }));
       setPendingDiscovery(null);
     }, 400);
     return () => window.clearTimeout(timer);
@@ -3214,6 +3216,7 @@ export default function FlagshipWriteEditController() {
             onGoBackWords={(typed) => goBackByWordsRef.current?.(typed) ?? false}
             registerUseByWords={registerUseByWords}
             onStepBack={() => stepBackRef.current?.('') ?? false}
+            seedTalk={seedTalk}
             onSaveMember={saveMemberRevision}
             onUseVersion={useVersionNow}
             onSaveWorking={saveWorkingRevision}
