@@ -55,5 +55,6 @@ test('crossing 3: only MAIA\'s latest KEPT reply travels back, as a draft the wr
   expect(w).toMatch(/const latestKeptReply = \(\(\) => \{ const t = thread\?\.turns \?\? \[\];/);
   expect(w).not.toMatch(/onLatestReply\?\.\([^)]*sanctuary/i);
   const c = read('app/dev/writers-studio-pc3-live/P4R1WriteEditController.tsx');
-  expect(c).toMatch(/setEditorialDraft\(\(d\) => \(d\.trim\(\) \? d : discoveryDraft\(back\.discovery\)\)\)/);
+  expect(c).toMatch(/setEditorialDraft\(\(d\) => \(d\.trim\(\) \? d : discoveryDraft\(pendingDiscovery\)\)\)/);
+  expect(c).toMatch(/if \(!pendingDiscovery \|\| !selectedPassage\) return;/);
 });

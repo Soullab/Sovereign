@@ -3011,8 +3011,18 @@ export default function FlagshipWriteEditController() {
     let raw: string | null = null;
     try { raw = window.sessionStorage.getItem(STEP_BACK_RETURN_KEY(mid)); window.sessionStorage.removeItem(STEP_BACK_RETURN_KEY(mid)); } catch { /* none */ }
     const back = decodeStepBackReturn(raw);
-    if (back) setEditorialDraft((d) => (d.trim() ? d : discoveryDraft(back.discovery)));
+    if (back) setPendingDiscovery(back.discovery);
   }, [context?.manuscriptId]);
+  /* Opening the held passage clears the composer, so the discovery is placed only once the passage is held again. */
+  const [pendingDiscovery, setPendingDiscovery] = useState<string | null>(null);
+  useEffect(() => {
+    if (!pendingDiscovery || !selectedPassage) return;
+    const timer = window.setTimeout(() => {
+      setEditorialDraft((d) => (d.trim() ? d : discoveryDraft(pendingDiscovery)));
+      setPendingDiscovery(null);
+    }, 400);
+    return () => window.clearTimeout(timer);
+  }, [pendingDiscovery, selectedPassage]);
 
   /* Design 1B: MAIA offered a Develop place and the writer clicked it. This only
      navigates: Develop → Overview for the same Work, scrolled to the control.
