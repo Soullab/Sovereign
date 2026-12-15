@@ -197,3 +197,19 @@ html body .fr-root .fr-bar .nb-back-to-write { position: absolute; left: 16px; t
 html body .fr-root .fr-bar .nb-back-to-write:hover { color: var(--fr-title); }
 html body .fr-shell[data-mode='develop'][data-right-open='true'][data-left-open='false'] .fr-room > main.fr-work { grid-column: 2; grid-row: 1; }
 html body .fr-shell[data-mode='develop'][data-right-open='true'][data-left-open='false'] .fr-room > .fr-panel-splitter { display: none; }
+/* Develop, founder 2026-12-15 (walk): developmental invitations, a quiet room, and MAIA's literary card. */
+html body .ws-develop-invite { list-style: none; margin: 44px 0 0; padding: 22px 0 0; border-top: 1px solid rgba(243, 237, 228, 0.08); display: flex; flex-direction: column; gap: 4px; }
+html body .ws-develop-invite button { background: none; border: 0; padding: 6px 0; text-align: left; color: inherit; cursor: pointer; font: italic calc(var(--fr-reading-prose, 21px) * 0.86)/1.45 var(--fr-serif, 'Iowan Old Style', Georgia, serif); opacity: 0.72; }
+html body .ws-develop-invite button:hover, html body .ws-develop-invite button:focus-visible { opacity: 1; color: rgba(240, 196, 120, 1); }
+html body .fr-shell[data-mode='develop'] .fr-room > .fr-reopen-left,
+html body .fr-shell[data-mode='develop'] .fr-room > .fr-panel-splitter,
+html body .fr-shell[data-mode='develop'] .fr-room > .fr-manuscript { display: none !important; }
+html body .fr-shell[data-mode='develop'][data-right-open='false'] .fr-room { grid-template-columns: 0px minmax(0, 1fr) auto; }
+html body .fr-shell[data-mode='develop'][data-right-open='false'] .fr-room > main.fr-work { grid-column: 2; grid-row: 1; }
+/* The conversation reads like Write's: literary type, no boxes, a quiet composer. */
+html body .fr-shell[data-mode='develop'] .fr-room > .fr-maia [data-develop-conversation] { font-family: var(--fr-serif, 'Iowan Old Style', Georgia, serif); font-size: 16.5px; line-height: 1.65; }
+html body .fr-shell[data-mode='develop'] .fr-room > .fr-maia textarea {
+  font: 16px/1.5 var(--fr-serif, 'Iowan Old Style', Georgia, serif); resize: none; min-height: 52px;
+  border-radius: 26px; padding: 14px 20px; border: 1px solid rgba(243, 237, 228, 0.14); background: rgba(243, 237, 228, 0.04); color: inherit;
+}
+html body .fr-shell[data-mode='develop'] .fr-room > .fr-maia textarea:focus { outline: none; border-color: rgba(224, 168, 74, 0.55); }

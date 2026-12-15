@@ -113,6 +113,18 @@ const stripHeading = (s: StageSection): string => {
   if (h && body.trimStart().startsWith(h)) body = body.trimStart().slice(h.length);
   return body.trim();
 };
+/* Founder 2026-12-15: "These are developmental conversations, not editorial corrections." Each is the writer's own sentence to send
+   or change; nothing is sent, and nothing about the story is assumed. */
+export const WHOLE_INVITATIONS: readonly string[] = [
+  'What is the deeper significance of this story?',
+  'What themes could unfold through it?',
+  'How might its arc serve that vision?',
+  'How should a reader be changed by the time it ends?',
+];
+export const PASSAGE_INVITATIONS: readonly string[] = [
+  'How does this passage serve the larger vision of my book?',
+  'What is this moment opening in the story?',
+];
 const labelOf = (s: StageSection): string => s.heading?.trim() || `Section ${s.position + 1}`;
 
 /** The sections to show for the open chapter: the whole span when a range is given and contains the current section, in book
@@ -540,12 +552,22 @@ export function DevelopStage(props: {
                 );
               })}
             </ol>
+            <ul className="ws-develop-invite" aria-label="Explore with MAIA" data-develop-invitations="whole">
+              {WHOLE_INVITATIONS.map((q) => (
+                <li key={q}><button type="button" onClick={() => props.onStarter(q)}>{q}</button></li>
+              ))}
+            </ul>
           </div>
         ) : scale === 'passage' ? (
           <div className="ws-develop-whole" data-develop-passage-scale="true">
             <p className="ws-develop-eyebrow">{heldPassage ? 'The passage you stepped back from' : 'The words you selected'}</p>
             <blockquote className="ws-develop-passage">{heldPassage ? heldPassage.text : picked}</blockquote>
             <button type="button" className="ws-develop-tools" onClick={() => setScale('chapter')}>See it in its chapter</button>
+            <ul className="ws-develop-invite" aria-label="Explore with MAIA" data-develop-invitations="passage">
+              {PASSAGE_INVITATIONS.map((q) => (
+                <li key={q}><button type="button" onClick={() => props.onStarter(q)}>{q}</button></li>
+              ))}
+            </ul>
           </div>
         ) : null}
         <div style={{ maxWidth: 'var(--nb-measure, 66ch)', margin: '0 auto', display: scale === 'chapter' ? undefined : 'none' }}>
@@ -576,6 +598,13 @@ export function DevelopStage(props: {
           ))}
           {current && !anyText ? <p style={{ opacity: .75, margin: 0 }}>This chapter has no text yet.</p> : null}
           {!current ? <p style={{ opacity: .75, margin: 0 }}>Choose a chapter above.</p> : null}
+          {atRest && !more && current && props.starters.length > 0 ? (
+            <ul className="ws-develop-invite" aria-label="Explore with MAIA" data-develop-invitations="chapter">
+              {props.starters.map((q) => (
+                <li key={q}><button type="button" onClick={() => props.onStarter(q)}>{q}</button></li>
+              ))}
+            </ul>
+          ) : null}
         </div>
       </article>
 
