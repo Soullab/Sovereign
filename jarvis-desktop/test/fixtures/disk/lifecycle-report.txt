@@ -1,0 +1,25 @@
+checkout lifecycle — report only, active window 2d
+
+/Users/soullab/.cache
+  ORPHAN        5M  cabin-lf01-phase5-lab
+  ORPHAN       84K  cabin-lf01-phase7-lab
+  ORPHAN      260K  cabin-lf01-phase8-ios
+  HELD          0K  cabin-lf10-author-conflict-20261022 — 1 commit(s) on no remote
+  HELD          0K  cabin-lf11-reverse-20261022 — 2 commit(s) on no remote
+  HELD          0K  cabin-lf13-consent-lan-20261022 — 6 uncommitted change(s);21 commit(s) on no remote
+  ORPHAN       72K  cabin-lf10-evidence-check
+
+/Users/soullab/.claude/worktrees
+  ACTIVE      103M  home-arrange
+  ACTIVE      790M  edge-book-pages-custody-20261213
+  RECLAIM     804M  release-2646
+
+
+----------------------------------------------------------------
+trees: 1 reclaimable, 128 held (uncommitted/unpushed), 39 active, 77 orphaned
+space: 70.2G total, 804M reclaimable, 0K in caches of held trees, 69.5G held
+
+ORPHANS are reported, never removed: git cannot vouch for them, so this
+script will not delete them. Inspect by hand, or re-register them.
+
+nothing was changed. re-run with --apply to reclaim.

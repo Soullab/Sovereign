@@ -62,6 +62,10 @@ contextBridge.exposeInMainWorld('jarvis', {
   // MAIN issued, or a brief id MAIN issued. No text can become a URL, a command
   // or an approval; MAIN composes the only outward act (open a brief in Claude
   // Code, where Kelly presses Send). Ratified in desktop-preload-allowlist.mjs.
+  // Disk card (operator-only). One channel, a fixed verb set, nothing else crosses:
+  // no path, command or flag is renderer-supplied; MAIN confirms and owns the one
+  // action. Ratified entry: desktop-preload-allowlist.mjs (jarvis:disk).
+  disk: (verb) => ipcRenderer.invoke('jarvis:disk', { verb: String(verb || '') }),
   talk: (verb, payload = {}) => {
     const p = payload && typeof payload === 'object' ? payload : {};
     const req = { verb: String(verb || '') };

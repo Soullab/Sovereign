@@ -159,6 +159,19 @@ export const RATIFIED_INVOKE_CHANNELS = [
       'routed_not_executed — Desktop does not invoke Claude.',
   },
   {
+    channel: 'jarvis:disk',
+    ratified_in: 'PROPOSED — Kelly asked for a disk card in JARVIS Desktop 2026-12-15 (DISK-FULL-HANDOFF-2026-12-15); awaiting review of this entry',
+    purpose:
+      '(1) Required: the Mac Studio disk reached 100% on 2026-12-15 and the storage owner only wrote logs, so ' +
+      'Kelly was never told. (2) Authorized: Kelly asked for the status and a way to start the safe cleanup from ' +
+      'Desktop; the morning-brief lane owns Desktop work. (3) Minimal: ONE channel, fixed verbs (status, report, ' +
+      'caches, dry-run, cleanup); nothing but the verb crosses. (4) Validated: MAIN owns the script paths, the ' +
+      'native confirmation dialog, the one-at-a-time gate and the only command that changes the disk — exactly ' +
+      '`storage-health-monitor.sh cleanup`, the weekly job, which stays custody-gated by checkout-lifecycle.sh; it ' +
+      'refuses if that gate is missing. (5) Compatible: operator-only; the renderer can neither name a path nor ' +
+      'supply a command, and report-only rows carry no action.',
+  },
+  {
     channel: 'jarvis:talk',
     ratified_in: 'Founder ruling "Yes, start the build" 2026-12-01, #1913 (issuecomment-7313576285); rules V-1/V-2; #1974 gate 3',
     purpose:

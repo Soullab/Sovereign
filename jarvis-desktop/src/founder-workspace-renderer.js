@@ -250,7 +250,7 @@ function setContext(ctx, goWork = true) {
 }
 function clearContext() { state.context = null; saveContext(); resetGraphFocus(); render(); }
 function setView(view) {
-  if (!['today','work','graph','monitor','system'].includes(view)) view = 'today';
+  if (!['today','work','graph','monitor','disk','system'].includes(view)) view = 'today';
   if (view==='graph' && state.view!=='graph') resetGraphFocus();
   state.view = view; saveSession('jfw:b5:view', view); render();
 }
@@ -263,9 +263,10 @@ function render() {
   // Talking with JARVIS does not depend on the workspace read model, so the Talk panel stays available here.
   if (state.error) { $main.innerHTML = `<div class="errorBox"><b>Founder Workspace unavailable</b><p>${esc(state.error)}</p><div class="actions"><button class="btn" data-action="refresh">Try again</button></div></div><div class="wrap"><div id="talkPanel"></div></div>`; if (window.JarvisTalk) window.JarvisTalk.mount(); renderEvidence(); return; }
   if (!state.vm) { $main.innerHTML = '<div class="loading">Reading live governed state…</div>'; renderEvidence(); return; }
-  const views = { today: renderToday, work: renderWork, graph: renderGraph, monitor: renderMonitor, system: renderSystem };
+  const views = { today: renderToday, work: renderWork, graph: renderGraph, monitor: renderMonitor, disk: () => (window.JarvisDisk ? window.JarvisDisk.view() : ''), system: renderSystem };
   $main.innerHTML = `<div class="wrap">${views[state.view]()}</div>`;
   if (window.JarvisTalk) window.JarvisTalk.mount();
+  if (state.view === 'disk' && window.JarvisDisk) window.JarvisDisk.mount();
   renderEvidence();
 }
 
