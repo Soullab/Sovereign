@@ -316,6 +316,7 @@ function selectionInPc3Editor(): PageSelection | null {
   return { sectionId, range, rect: range.getBoundingClientRect(), locate: (body) => wordsFromEditor(editor, range, body) };
 }
 
+const TRY_NEEDS_HOLD_NOTICE = 'Triple-click the sentence you’d like to change, then press Try this on my page again.';
 const PRIVATE_PASSAGE_NOTICE = 'This session is private, so nothing about these words was sent. Turn private off in the ••• menu when you’d like to talk about them.';
 
 const pageOf = (range: Range): HTMLElement | null => {
@@ -1559,10 +1560,14 @@ const NO_WORK_NOTICE = 'I work with you inside a Living Work, and this manuscrip
         onGoBackWords={props.onGoBackWords}
         /* Founder 2026-11-24 ("Yes, via the passage"): an example goes to the page only through the passage path. MAIA proposes
            a real edit there, measured against the writer's level; the writer applies it with "Use this", or not. */
-        onTryExampleOnPage={(exampleOrigin) => runPassageAct({
+        onTryExampleOnPage={(exampleOrigin) => {
+          /* Founder walk 2026-12-15 ("it just scrolled to a section without explanation nor highlight nor suggestions"): with
+             no words held, the whole section became the passage. The example goes to the words the writer holds. */
+          if (!props.held) { setPassageNotice(TRY_NEEDS_HOLD_NOTICE); return; }
+          runPassageAct({
           label: 'Try this on my page', prompt: TRY_EXAMPLE_WORDS,
           options: { proposalPolicy: 'allow', proposalRequested: true, passageAct: 'revise', exampleOrigin },
-        })}
+        }); }}
         onRefineList={startRefine}
         onRefineNext={refine ? nextStop : undefined}
         onClose={() => {

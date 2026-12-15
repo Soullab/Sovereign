@@ -128,4 +128,9 @@ describe('Refine with MAIA security review fixes (2026-12-15)', () => {
     const src = require('fs').readFileSync(require('path').join(process.cwd(), 'lib/manuscript/ask/askReader.ts'), 'utf8');
     expect(src).toMatch(/ctx\.refine === true && ctx\.sanctuary !== true && isChapterOne\(ctx\.facts\.locus\?\.label\) && asksForWalk\(question\)/);
   });
+
+  it('Try this on my page goes only to words the writer holds (founder walk 2026-12-15)', () => {
+    const src = require('fs').readFileSync(require('path').join(process.cwd(), 'app/dev/writers-studio-pc3-live/P4R1Pc3WriteEditView.tsx'), 'utf8');
+    expect(src).toMatch(/if \(!props\.held\) \{ setPassageNotice\(TRY_NEEDS_HOLD_NOTICE\); return; \}/);
+  });
 });
