@@ -195,3 +195,5 @@ body:has(.fr-shell .nb-bar) .p4r1-beta-trigger { display: none !important; }
 /* The page's own scroll bar belongs to the evening, not to a bright window frame. */
 .fr-root .fr-shell[data-appearance='evening'] .fr-write-scroll,
 .fr-root .fr-shell[data-appearance='night'] .fr-write-scroll { color-scheme: dark; }
+.fr-root .fr-shell[data-appearance='evening'] [data-whole-manuscript],
+.fr-root .fr-shell[data-appearance='night'] [data-whole-manuscript] { color-scheme: dark; }

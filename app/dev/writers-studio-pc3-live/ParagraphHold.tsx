@@ -10,42 +10,135 @@ import { useEffect, useRef, useState, type CSSProperties, type MouseEvent } from
  * path takes over from there: the passage is held and "Ask MAIA" appears beside it. Holding sends nothing to MAIA.
  * Typing, clicking into the text and selecting words by hand are untouched: the mark lives in the margin, outside the words.
  *
+ * Two page kinds exist: a single section (contentEditable paragraphs, [data-write-editor] p) and the whole chapter
+ * (one textarea per section inside [data-whole-manuscript-section]). A textarea has no paragraph elements, so its
+ * paragraphs are measured with a hidden mirror of the same width and type.
+ *
  * Pointer only for now (mouse and trackpad). Touch is left to the device's own selection until it has its own design.
  */
+
+type Box = { top: number; bottom: number; left: number; right: number };
+type Spot =
+  | { kind: 'p'; paragraph: HTMLElement; box: Box; textLeft: number }
+  | { kind: 'ta'; area: HTMLTextAreaElement; start: number; end: number; box: Box; textLeft: number };
+
+const MIRRORED = [
+  'boxSizing', 'width', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'borderTopWidth', 'borderRightWidth',
+  'borderBottomWidth', 'borderLeftWidth', 'fontFamily', 'fontSize', 'fontWeight', 'fontStyle', 'fontVariant', 'letterSpacing',
+  'lineHeight', 'textTransform', 'wordSpacing', 'textIndent', 'tabSize', 'wordBreak', 'overflowWrap', 'hyphens',
+] as const;
+
+const cache = new WeakMap<HTMLTextAreaElement, { key: string; spans: Array<{ start: number; end: number; top: number; bottom: number }> }>();
+
+/** Where each run of characters sits inside a textarea, relative to the textarea's own top (unscrolled). */
+function measure(area: HTMLTextAreaElement, runs: Array<{ start: number; end: number }>): Array<{ top: number; bottom: number }> {
+  const style = getComputedStyle(area);
+  const mirror = document.createElement('div');
+  for (const name of MIRRORED) (mirror.style as unknown as Record<string, string>)[name] = style[name as keyof CSSStyleDeclaration] as string;
+  Object.assign(mirror.style, { position: 'absolute', visibility: 'hidden', top: '0', left: '-99999px', whiteSpace: 'pre-wrap', overflow: 'hidden', height: 'auto' });
+  const value = area.value;
+  let at = 0;
+  const marks: HTMLSpanElement[] = [];
+  for (const run of runs) {
+    mirror.appendChild(document.createTextNode(value.slice(at, run.start)));
+    const span = document.createElement('span');
+    span.textContent = value.slice(run.start, run.end) || '​';
+    mirror.appendChild(span);
+    marks.push(span);
+    at = run.end;
+  }
+  mirror.appendChild(document.createTextNode(value.slice(at) + '​'));
+  document.body.appendChild(mirror);
+  const origin = mirror.getBoundingClientRect().top;
+  const out = marks.map((span) => {
+    const rects = span.getClientRects();
+    const first = rects[0];
+    const last = rects[rects.length - 1];
+    return first && last ? { top: first.top - origin, bottom: last.bottom - origin } : { top: 0, bottom: 0 };
+  });
+  mirror.remove();
+  return out;
+}
+
+function paragraphsOf(area: HTMLTextAreaElement) {
+  const key = `${area.clientWidth}|${area.value.length}|${area.value.slice(0, 64)}|${area.value.slice(-64)}`;
+  const kept = cache.get(area);
+  if (kept && kept.key === key) return kept.spans;
+  const runs: Array<{ start: number; end: number }> = [];
+  for (const match of area.value.matchAll(/[^\n]*\S[^\n]*/g)) runs.push({ start: match.index!, end: match.index! + match[0].length });
+  const boxes = measure(area, runs);
+  const spans = runs.map((run, i) => ({ ...run, ...boxes[i]! }));
+  cache.set(area, { key, spans });
+  return spans;
+}
+
+/** The on-screen box of a textarea's current selection, for placing "Ask MAIA" beside it. */
+export function textareaSelectionBox(area: HTMLTextAreaElement): Box | null {
+  const { selectionStart: start, selectionEnd: end } = area;
+  if (end <= start) return null;
+  const [box] = measure(area, [{ start, end }]);
+  if (!box) return null;
+  const frame = area.getBoundingClientRect();
+  return { top: frame.top - area.scrollTop + box.top, bottom: frame.top - area.scrollTop + box.bottom, left: frame.left, right: frame.right };
+}
+
+function spotAt(x: number, y: number, over: Element | null): Spot | null {
+  const inText = over?.closest?.('[data-write-editor] p') as HTMLElement | null;
+  const near = (box: DOMRect) => y >= box.top && y <= box.bottom && x < box.right && x >= box.left - 72;
+  const paragraphSpot = (paragraph: HTMLElement): Spot => {
+    const b = paragraph.getBoundingClientRect();
+    const editor = paragraph.closest<HTMLElement>('[data-write-editor]')!.getBoundingClientRect();
+    return { kind: 'p', paragraph, box: { top: b.top, bottom: b.bottom, left: b.left, right: b.right }, textLeft: editor.left };
+  };
+  if (inText) return paragraphSpot(inText);
+  for (const editor of Array.from(document.querySelectorAll<HTMLElement>('[data-write-editor]'))) {
+    const box = editor.getBoundingClientRect();
+    if (!near(box) || x >= box.left) continue;
+    const found = Array.from(editor.querySelectorAll<HTMLElement>('p')).find((p) => {
+      const b = p.getBoundingClientRect();
+      return y >= b.top - 4 && y <= b.bottom + 4;
+    });
+    return found ? paragraphSpot(found) : null;
+  }
+  const areas = Array.from(document.querySelectorAll<HTMLTextAreaElement>('[data-whole-manuscript-section] textarea'));
+  for (const area of areas) {
+    const frame = area.getBoundingClientRect();
+    if (!near(frame)) continue;
+    const pad = parseFloat(getComputedStyle(area).paddingLeft) || 0;
+    if (over !== area && x >= frame.left + pad) continue;
+    const local = y - frame.top + area.scrollTop;
+    const hit = paragraphsOf(area).find((s) => local >= s.top - 4 && local <= s.bottom + 4);
+    if (!hit) return null;
+    const top = frame.top - area.scrollTop + hit.top;
+    return {
+      kind: 'ta', area, start: hit.start, end: hit.end,
+      box: { top, bottom: top + (hit.bottom - hit.top), left: frame.left, right: frame.right }, textLeft: frame.left + pad,
+    };
+  }
+  return null;
+}
+
 export function ParagraphHold({ onGesture, style }: { onGesture: () => void; style?: CSSProperties }) {
   const [at, setAt] = useState<{ left: number; top: number; height: number } | null>(null);
-  const target = useRef<HTMLElement | null>(null);
-  const anchor = useRef<HTMLElement | null>(null);
+  const target = useRef<Spot | null>(null);
+  const anchor = useRef<Spot | null>(null);
 
   useEffect(() => {
-    const paragraphAt = (x: number, y: number, over: Element | null): HTMLElement | null => {
-      const inText = over?.closest?.('[data-write-editor] p') as HTMLElement | null;
-      if (inText) return inText;
-      for (const editor of Array.from(document.querySelectorAll<HTMLElement>('[data-write-editor]'))) {
-        const box = editor.getBoundingClientRect();
-        if (x >= box.left || x < box.left - 72 || y < box.top || y > box.bottom) continue;
-        return Array.from(editor.querySelectorAll<HTMLElement>('p')).find((p) => {
-          const b = p.getBoundingClientRect();
-          return y >= b.top - 4 && y <= b.bottom + 4;
-        }) ?? null;
-      }
-      return null;
-    };
     const move = (event: PointerEvent) => {
       if (event.pointerType === 'touch') return;
       const over = event.target as Element | null;
       if (over?.closest?.('[data-paragraph-hold]')) return;
-      const paragraph = paragraphAt(event.clientX, event.clientY, over);
-      if (!paragraph || !(paragraph.textContent ?? '').trim()) {
+      const spot = spotAt(event.clientX, event.clientY, over);
+      if (!spot) {
         target.current = null;
         setAt(null);
         return;
       }
-      if (paragraph === target.current) return;
-      target.current = paragraph;
-      const p = paragraph.getBoundingClientRect();
-      const editor = paragraph.closest<HTMLElement>('[data-write-editor]')!.getBoundingClientRect();
-      setAt({ left: Math.round(editor.left - 30), top: Math.round(p.top), height: Math.round(p.height) });
+      const was = target.current;
+      if (was && (spot.kind === 'p' ? was.kind === 'p' && was.paragraph === spot.paragraph
+        : was.kind === 'ta' && was.area === spot.area && was.start === spot.start)) return;
+      target.current = spot;
+      setAt({ left: Math.round(spot.textLeft - 30), top: Math.round(spot.box.top), height: Math.round(spot.box.bottom - spot.box.top) });
     };
     const away = () => { target.current = null; setAt(null); };
     document.addEventListener('pointermove', move, { passive: true });
@@ -57,17 +150,33 @@ export function ParagraphHold({ onGesture, style }: { onGesture: () => void; sty
   }, []);
 
   const hold = (event: MouseEvent) => {
-    const paragraph = target.current;
-    const selection = typeof window !== 'undefined' ? window.getSelection() : null;
-    if (!paragraph || !selection) return;
+    const spot = target.current;
+    if (!spot) return;
+    const prior = anchor.current;
+    onGesture();
+    if (spot.kind === 'ta') {
+      const extend = event.shiftKey && prior?.kind === 'ta' && prior.area === spot.area && prior.area.isConnected;
+      if (!extend) anchor.current = spot;
+      const start = extend ? Math.min(prior.start, spot.start) : spot.start;
+      const end = extend ? Math.max(prior.end, spot.end) : spot.end;
+      const keep = spot.area.closest<HTMLElement>('[data-whole-manuscript]')?.scrollTop;
+      spot.area.focus({ preventScroll: true });
+      spot.area.setSelectionRange(start, end);
+      const scroller = spot.area.closest<HTMLElement>('[data-whole-manuscript]');
+      if (scroller && keep !== undefined) scroller.scrollTop = keep;
+      document.dispatchEvent(new Event('selectionchange'));
+      return;
+    }
+    const selection = window.getSelection();
+    if (!selection) return;
+    const paragraph = spot.paragraph;
     const editor = paragraph.closest('[data-write-editor]');
-    const from = event.shiftKey && anchor.current?.isConnected && anchor.current.closest('[data-write-editor]') === editor
-      ? anchor.current
+    const from = event.shiftKey && prior?.kind === 'p' && prior.paragraph.isConnected && prior.paragraph.closest('[data-write-editor]') === editor
+      ? prior.paragraph
       : paragraph;
-    if (from === paragraph) anchor.current = paragraph;
+    if (from === paragraph) anchor.current = spot;
     const before = from.compareDocumentPosition(paragraph) & Node.DOCUMENT_POSITION_PRECEDING;
     const [first, last] = before ? [paragraph, from] : [from, paragraph];
-    onGesture();
     const range = document.createRange();
     range.setStart(first, 0);
     range.setEnd(last, last.childNodes.length);

@@ -1,6 +1,6 @@
 'use client';
 
-import { ParagraphHold } from './ParagraphHold';
+import { ParagraphHold, textareaSelectionBox } from './ParagraphHold';
 import { conversationIsAbout } from '@/lib/writersStudio/conversationPassage';
 import { TRY_EXAMPLE_WORDS } from '@/lib/writersStudio/exampleOrigin';
 import type { ExampleOriginRef } from '@/lib/writersStudio/exampleOrigin';
@@ -338,6 +338,27 @@ function askPlace(rect: DOMRect, range: Range): { left: number; top: number } | 
   return {
     left: Math.round(Math.max(12, Math.min(seen.left + seen.width / 2 - 54, window.innerWidth - 120))),
     top: Math.round(Math.max(60, Math.min(seen.bottom + 10, window.innerHeight - 140))),
+  };
+}
+
+/* The whole-chapter page holds each section in a textarea, which has no DOM range to stand beside; measure the selection
+   instead (founder walk 2026-12-15: words held there showed no "Ask MAIA"). Same placement rules as askPlace. */
+function askBesideArea(): { left: number; top: number } | null {
+  const area = typeof document !== 'undefined' ? document.activeElement : null;
+  if (!(area instanceof HTMLTextAreaElement) || !area.closest('[data-whole-manuscript-section]')) return null;
+  const box = textareaSelectionBox(area);
+  if (!box) return null;
+  const page = area.closest<HTMLElement>('[data-whole-manuscript]')?.getBoundingClientRect();
+  const seenTop = Math.max(box.top, 40, page && page.height > 0 ? page.top + 8 : 0);
+  const seenBottom = Math.min(box.bottom, window.innerHeight - 40, page && page.height > 0 ? page.bottom - 8 : Infinity);
+  if (seenBottom - seenTop < 4) return null;
+  const frame = area.getBoundingClientRect();
+  if (frame.right + 148 < (page?.right ?? window.innerWidth)) {
+    return { left: Math.round(frame.right + 20), top: Math.round(Math.max(60, Math.min(seenBottom - 40, window.innerHeight - 140))) };
+  }
+  return {
+    left: Math.round(Math.max(12, Math.min(frame.left + frame.width / 2 - 54, window.innerWidth - 120))),
+    top: Math.round(Math.max(60, Math.min(seenBottom + 10, window.innerHeight - 140))),
   };
 }
 
@@ -935,7 +956,7 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
       }
       setPicked((was) => was?.sectionId === picked.sectionId && was.start === located.start && was.end === located.end && was.text === located.text
         ? was : { sectionId: picked.sectionId, ...located });
-      setAskAt(picked.range ? askPlace(picked.rect, picked.range) : null);
+      setAskAt(picked.range ? askPlace(picked.rect, picked.range) : askBesideArea());
       if (!talkingAboutPassage.current) markWords(picked.range);
       /* While a conversation about other words is open, selecting (to edit, copy or read) leaves it alone. It moves to these
          words only when the writer asks about them. */
