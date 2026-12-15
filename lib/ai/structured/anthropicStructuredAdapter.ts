@@ -77,6 +77,23 @@ export function anthropicSystem(system: string, breaks: readonly number[] | unde
   return blocks;
 }
 
+/** Founder ruling 2026-12-15 ("Yes, allow it"): a conversation re-sends its whole history every turn. When a request carries
+    earlier turns, its last message is marked cacheable, so the next turn reads everything up to here from the cache. A
+    single-message request is sent exactly as before. The words are unchanged; only the marker is added. */
+export function anthropicMessages(messages: StructuredRequest['messages']): Array<{ role: string; content: unknown }> {
+  const out: Array<{ role: string; content: unknown }> = messages.map((m) => ({ role: m.role, content: m.content }));
+  if (out.length < 2) return out;
+  const last = out[out.length - 1];
+  if (typeof last.content === 'string') {
+    if (last.content.length > 0) last.content = [{ type: 'text', text: last.content, cache_control: { type: 'ephemeral' } }];
+  } else if (Array.isArray(last.content) && last.content.length > 0) {
+    const blocks = last.content.map((b) => ({ ...(b as Record<string, unknown>) }));
+    blocks[blocks.length - 1] = { ...blocks[blocks.length - 1], cache_control: { type: 'ephemeral' } };
+    last.content = blocks;
+  }
+  return out;
+}
+
 /** Exported for the equivalence tests: the exact params that go up the wire. */
 export function toAnthropicParams(
   req: StructuredRequest,
@@ -85,7 +102,7 @@ export function toAnthropicParams(
     model: req.model,
     max_tokens: req.maxTokens,
     system: anthropicSystem(req.system, req.cacheBreaks),
-    messages: req.messages.map((m) => ({ role: m.role, content: m.content })),
+    messages: anthropicMessages(req.messages),
   };
   if (req.tools !== undefined) {
     params.tools = req.tools.map((t) => ({

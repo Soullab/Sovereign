@@ -181,7 +181,8 @@ describe('Ask MAIA request equivalence', () => {
     expect(params.messages).toEqual([
       { role: 'user', content: 'Why did you put 82 in Water?' },
       { role: 'assistant', content: 'Because the seam reads as a turn.' },
-      { role: 'user', content: 'Could you be wrong?' },
+      /* Founder ruling 2026-12-15 ("Yes, allow it"): with earlier turns, the last message carries the cache marker; its words are unchanged. */
+      { role: 'user', content: [{ type: 'text', text: 'Could you be wrong?', cache_control: { type: 'ephemeral' } }] },
     ]);
   });
 
