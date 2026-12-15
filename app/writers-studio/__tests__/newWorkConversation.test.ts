@@ -294,3 +294,9 @@ it('Bring what I’ve written carries the conversation and the words too; I don�
   await click('I don’t know yet');
   expect(cb.onDoorLookWithSpark).toHaveBeenCalledWith('A fictional orchard.');
 });
+
+it('the Write page shows the Work’s inspiration line (the words New Work keeps as living_works.purpose) above the page', () => {
+  // Without the begin form, the only way the writer's own words reach the page is this prop; a test that fails if it goes.
+  const src = require('fs').readFileSync(require('path').join(process.cwd(), 'app/dev/writers-studio-pc3-live/P4R1Pc3WriteEditView.tsx'), 'utf8');
+  expect(src).toMatch(/<WriteRoom[\s\S]{0,400}spark=\{props\.work\?\.purpose \?\? null\}/);
+});

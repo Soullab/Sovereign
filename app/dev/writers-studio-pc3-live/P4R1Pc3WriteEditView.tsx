@@ -1760,6 +1760,7 @@ const NO_WORK_NOTICE = 'I work with you inside a Living Work, and this manuscrip
       fixture={projection.data}
       copy={{ ...WRITE_COPY, editorLabel: projection.data.title }}
       quiet
+      spark={props.work?.purpose ?? null}
       canvas={canvas}
       onCanvasChange={setCanvas}
       live={{
