@@ -208,4 +208,7 @@ body:has(.fr-shell .nb-bar) .p4r1-beta-trigger { display: none !important; }
 
 /* Founder walk 2026-12-15 ("maybe it is the box also that needs to be flexible"): the writing boxes beside MAIA can be pulled
    taller or shorter from their lower corner. */
-.fr-root [data-develop-companion] textarea { resize: vertical !important; min-height: 56px; max-height: 70vh !important; }
+html body .fr-root .fr-shell[data-mode="develop"] .fr-room > .fr-maia [data-develop-companion] textarea,
+html body .fr-root .p4r1-root .fr-maia [data-develop-companion] [data-maia-composer="true"] textarea {
+  resize: vertical !important; min-height: 56px; max-height: 70vh !important;
+}
