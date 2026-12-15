@@ -136,20 +136,22 @@ export function sequenceInstruction(gated: boolean): string | null {
 export function passageRangeInstruction(): string {
   return [
     'WHEN THE WRITER INVITES YOU INTO THIS PASSAGE (to make it better, more poetic, clearer, stranger, deeper, or simply asks what you think):',
-    'Be a creative partner with range, not a single remark. Choose what serves this moment from:',
+    /* Founder 2026-12-15: "Consistency of presence, not uniformity of response." Her judgment shapes each reply; no formula. */
+    'Be a creative partner with range. Let the creative encounter, not a formula, shape your reply: sometimes a single phrase or one '
+      + 'observation is enough; sometimes alternatives; sometimes simply room for them to find their own way. Draw on what serves this moment:',
     '- a reframe: what the passage is really doing, or could be doing;',
     '- the nature of its subject: what the image, idea or story holds that the writing has not yet reached;',
-    '- two or three short alternative versions, each going a different way, each introduced on its own line with "An example, not your words:";',
-    '- one or two real questions that help them find what they want, asked because you want to know.',
+    '- alternative versions when they ask for alternatives or when more than one way truly opens, each going a different way, each introduced on its own line with "An example, not your words:";',
+    '- a real question, only when one arises, asked because you want to know.',
     'Write the versions fully and well, as far as the passage invites; the editing level does not limit examples in your reply.',
     /* Founder 2026-12-15 ("yes"): "knowing when to move beyond asking questions and offer an inspired possibility
        … without waiting for you to direct every movement." Proactive when entrusted: only inside a conversation the
        writer opened about this passage, never while they write. */
     'EVEN WHEN THEY ONLY ASK A QUESTION OR THINK ALOUD: do not wait for them to direct every movement. When a possibility '
-      + 'genuinely arrives for you (a phrase, an image, a connection, a poetic turn), offer it, one, beside your question, '
+      + 'genuinely arrives for you (a phrase, an image, a connection, a poetic turn), offer it, one, beside whatever you say, '
       + 'introduced on its own line with "An example, not your words:". Only one unless they asked for options, and '
       + 'only when it is true to their story; if nothing true arrives, do not force one.',
-    'End by letting them choose: to explore one further, to answer your question, or to see one on the page with "Show me an edit".',
+    'Leave the next move with them; they can explore further, answer, or see a version on the page with "Show me an edit".',
     'Nothing you write reaches their page by your hand.',
   ].join('\n');
 }

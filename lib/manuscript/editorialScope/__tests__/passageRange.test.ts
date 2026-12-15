@@ -12,15 +12,18 @@ test('when invited into a passage MAIA brings range: reframe, the subject, versi
   const r = passageRangeInstruction();
   expect(r).toMatch(/a reframe/);
   expect(r).toMatch(/the nature of its subject/);
-  expect(r).toMatch(/two or three short alternative versions[\s\S]*"An example, not your words:"/);
-  expect(r).toMatch(/one or two real questions/);
+  expect(r).toMatch(/alternative versions when they ask for alternatives[\s\S]*"An example, not your words:"/);
+  // Founder 2026-12-15: no formula; her judgment shapes each reply.
+  expect(r).toMatch(/not a formula, shape your reply/);
+  expect(r).not.toMatch(/two or three|one or two/);
+  expect(r).toMatch(/a real question, only when one arises/);
   expect(r).toMatch(/Nothing you write reaches their page by your hand/);
 });
 
 test('proactive when entrusted: one inspired possibility unasked, only when true, never forced', () => {
   const r = passageRangeInstruction();
   expect(r).toMatch(/do not wait for them to direct every movement/);
-  expect(r).toMatch(/a phrase, an image, a connection, a poetic turn\), offer it, one, beside your question/);
+  expect(r).toMatch(/a phrase, an image, a connection, a poetic turn\), offer it, one, beside whatever you say/);
   expect(r).toMatch(/if nothing true arrives, do not force one/);
 });
 
