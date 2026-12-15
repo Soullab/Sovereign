@@ -55,7 +55,7 @@ export class MaiaConversationRouter implements ConversationRouter {
     sessionId?: string;
   }): Promise<ProcessingProfileResult> {
 
-    const { message, turnCount, lastDepth, userId, sessionId } = input;
+    const { message, lastDepth, userId, sessionId } = input;
     const text = message.trim().toLowerCase();
     const textLength = message.trim().length;
 
@@ -120,7 +120,8 @@ export class MaiaConversationRouter implements ConversationRouter {
 
       const wantsDeep = explicitDeepPhrases.some((phrase) => text.includes(phrase));
 
-      // Also allow DEEP if: long message AND later in relationship AND user is clearly in process language
+      // A long message in process language is a core-wound disclosure: it is held on CORE at
+      // any point in a conversation. DEEP follows an explicit invitation (D7: no message counts).
       const processLanguageHints = [
         'pattern that keeps repeating',
         'i always end up',
@@ -133,12 +134,16 @@ export class MaiaConversationRouter implements ConversationRouter {
       const looksLikeCoreWound =
         textLength > 700 && processLanguageHints.some((hint) => text.includes(hint));
 
-      const relationshipDeveloped = turnCount >= 5;
-
-      if (wantsDeep || (looksLikeCoreWound && relationshipDeveloped)) {
+      if (wantsDeep) {
         profile = 'DEEP';
-        reasoning = 'Explicit deep work invitation or developed core wound processing';
+        reasoning = 'Explicit deep work invitation';
         estimatedTime = 15000;
+      }
+
+      else if (looksLikeCoreWound) {
+        profile = 'CORE';
+        reasoning = 'Core wound disclosure - held with grounded presence';
+        estimatedTime = 4000;
       }
 
       // --------------------------
@@ -204,17 +209,8 @@ export class MaiaConversationRouter implements ConversationRouter {
             estimatedTime = 4000;
           }
 
-          // ---------------------------------
-          // 4) Early relationship bias → FAST
-          // ---------------------------------
-          else if (turnCount < 3) {
-            profile = 'FAST';
-            reasoning = 'Early conversation - building relationship gradually';
-            estimatedTime = 1500;
-          }
-
           // -------------------
-          // 5) Safe default → CORE
+          // 4) Safe default → CORE
           // -------------------
           else {
             profile = 'CORE';
