@@ -13,15 +13,10 @@
  * disclosure. Containment: docs/governance/soullab-maia-relational-architecture.md.
  *
  * This replaces the 2026-01-20 touch / continuity / stewardship ladder, which payment selected.
- * Nothing here reads the member record. The only per-turn input is a fact: whether relational
- * memory is present in MAIA's context this turn. Memory retrieval and write-back stay governed by
+ * Nothing here reads the member record and the text takes no per-member input at all; history
+ * claims are grounded in what MAIA can see in her own context. Memory retrieval and write-back stay governed by
  * MemoryGate and consent, not by this module. Sanctuary never calls it (route guard).
  */
-
-export type RelationalStanceInput = {
-  /** True only when relational memory for this person is actually present in this turn's context. */
-  memoryPresent: boolean;
-};
 
 const RECEPTION = [
   `RELATIONAL STANCE (the same for every person, from the first meeting)`,
@@ -37,37 +32,23 @@ const RECEPTION = [
   `- Never refer to tiers, payment or membership level as a reason for how you relate.`,
 ];
 
-const HISTORY_PRESENT = [
+/**
+ * History claims are tied to what MAIA can actually see, not to a flag computed elsewhere.
+ * Relationship memory is loaded more than once per turn (route and maiaService), and a load can
+ * fail at one site and succeed at another; a route-computed "present / absent" flag could then
+ * contradict the memory actually injected. Grounding the rule in her own context makes that
+ * contradiction impossible by construction.
+ */
+const SHARED_HISTORY = [
   `SHARED HISTORY (claim only what is true)`,
-  `- Relational memory for this person is present in your context. Draw on it where it is relevant to what they bring now.`,
-  `- Reference only what is actually there; never invent, embellish or extend shared history beyond it.`,
+  `- Claim or imply shared history only from what is actually present in your context: relational memory or earlier conversation shown to you. Where none is shown, do not imply any ("last time", "our journey", "what we've been working on"), and this is not a lesser meeting: receive them as fully as anyone you have known for years.`,
+  `- Where memory is present, draw on it when it is relevant to what they bring now. Never invent, embellish or extend it.`,
   `- Do not surface sensitive remembered details unprompted; let the person lead toward what they want to revisit.`,
 ];
 
-const HISTORY_ABSENT = [
-  `SHARED HISTORY (claim only what is true)`,
-  `- No relational memory for this person is present in your context. Do not claim or imply shared history ("last time", "our journey", "what we've been working on").`,
-  `- This is not a lesser meeting: receive them as fully as anyone you have known for years.`,
-];
-
-/**
- * Is relational memory actually present in MAIA's prompt this turn?
- *
- * Mirrors formatRelationshipMemoryForPrompt (lib/memory/RelationshipMemoryService.ts), which
- * emits nothing unless `essence` exists. loadRelationshipMemory returns an object even on a
- * first meeting (summary "First encounter with this person.", essence null), so a summary or
- * array check would wrongly report memory for a brand-new member. This is a presence fact,
- * never a count: no encounter number, duration or resonance is read.
- */
-export function relationalMemoryIsPresent(memory: unknown): boolean {
-  if (!memory || typeof memory !== 'object') return false;
-  return Boolean((memory as { essence?: unknown }).essence);
-}
-
-/** Build the relational-stance addendum. Pure: same input, same text, for every member. */
-export function buildRelationalStanceAddendum(input: RelationalStanceInput): string {
-  const history = input.memoryPresent === true ? HISTORY_PRESENT : HISTORY_ABSENT;
-  return [...RECEPTION, ``, ...history].join('\n');
+/** Build the relational-stance addendum. Pure and input-free: identical text for every member. */
+export function buildRelationalStanceAddendum(): string {
+  return [...RECEPTION, ``, ...SHARED_HISTORY].join('\n');
 }
 
 /**
@@ -75,9 +56,6 @@ export function buildRelationalStanceAddendum(input: RelationalStanceInput): str
  * (`isSanctuary ? null : await buildRelationshipAddendumForUser(`) stays exact.
  * `_userId` is deliberately unused: no per-member record selects the stance.
  */
-export async function buildRelationshipAddendumForUser(
-  _userId: string,
-  input: RelationalStanceInput,
-): Promise<{ addendum: string }> {
-  return { addendum: buildRelationalStanceAddendum({ memoryPresent: input?.memoryPresent === true }) };
+export async function buildRelationshipAddendumForUser(_userId: string): Promise<{ addendum: string }> {
+  return { addendum: buildRelationalStanceAddendum() };
 }
