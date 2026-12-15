@@ -11,6 +11,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { getStripe, isStripeConfigured } from '@/lib/stripe/config';
+import { isCheckoutPaused, CHECKOUT_PAUSED_MESSAGE } from '@/lib/stripe/checkoutPause';
 import { getMemberIdFromRequest } from '@/lib/auth/getMemberFromRequest';
 import { query } from '@/lib/db/postgres';
 import { bodyIdentityConflicts, recordIntentOrExpire } from '@/lib/stripe/paymentAuthority';
@@ -58,6 +59,13 @@ const MEMBERSHIP_PRICING: Record<MembershipTier, {
 
 export async function POST(request: NextRequest) {
   try {
+    if (isCheckoutPaused()) {
+      return NextResponse.json(
+        { success: false, paused: true, error: CHECKOUT_PAUSED_MESSAGE },
+        { status: 503 }
+      );
+    }
+
     if (!isStripeConfigured()) {
       return NextResponse.json(
         { success: false, error: 'Payment system not configured' },
