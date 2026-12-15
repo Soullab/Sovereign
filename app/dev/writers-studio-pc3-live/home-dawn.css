@@ -11,7 +11,7 @@
 .p4r1-bar-return:hover, .p4r1-bar-return:focus-visible { color: var(--fr-title); }
 @media (max-width: 560px) {
   .fr-root .fr-shell[data-mode="home"] .fr-bar.nb-bar[data-quiet-bar] .fr-brand > span { display: none; }
-  .p4r1-bar-room { letter-spacing: .2em; font-size: 10px; }
+  .p4r1-bar-room { display: none; } /* a phone has room for the mark and the way home; the welcome below names the place */
   .p4r1-bar-return { right: 60px; font-size: 13px; }
 }
 
@@ -29,6 +29,7 @@
 .fr-root .fr-shell:has(.p4r1-home-dawn) .fr-room,
 .fr-root .fr-shell:has(.p4r1-home-dawn) .fr-work { background: transparent; border: 0; box-shadow: none; padding: 0; margin: 0; max-width: none; border-radius: 0; }
 
+.fr-root .fr-home.p4r1-home-dawn { padding: 0; }
 .p4r1-home-dawn .fr-home-field {
   display: block; max-width: none; margin: 0; padding: 0 0 150px; background: transparent; border: 0; box-shadow: none; border-radius: 0;
 }
@@ -52,7 +53,7 @@
 .p4r1-dawn .fr-home-greeting { margin: 0 0 16px; font: 400 clamp(40px, 6.4vw, 68px)/1.04 var(--fr-serif-stack); letter-spacing: -.012em; color: var(--dawn-ink); }
 .p4r1-dawn .p4r1-home-purpose { margin: 0 0 30px; max-width: 32em; padding: 0 0 0 16px; border-left: 2px solid rgba(224, 168, 74, .72);
   font: italic 400 clamp(18px, 2.2vw, 21px)/1.5 var(--fr-serif-stack); color: rgba(243, 237, 228, .9); background: none; }
-.p4r1-dawn .fr-home-place { margin: -14px 0 26px; font: 400 15px/1.5 var(--fr-sans-stack); color: var(--dawn-muted); }
+.p4r1-dawn .fr-home-place { margin: -4px 0 0; font: 400 15px/1.5 var(--fr-sans-stack); color: var(--dawn-muted); }
 .p4r1-dawn .p4r1-dawn-go { margin: 0; }
 .p4r1-dawn .p4r1-dawn-go .fr-home-primary { display: inline-flex; align-items: center; gap: 10px; min-height: 50px; padding: 0 26px; border: 0; border-radius: 3px;
   background: var(--dawn-amber); color: #1b1410; font: 500 15px/1 var(--fr-sans-stack); cursor: pointer; }

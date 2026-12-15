@@ -150,7 +150,7 @@ function WorkAnchor({ work, allWorks, manuscripts, activity, onOpen, onStartWrit
           <p className="p4r1-dawn-meta">
             <span className="fr-home-kind" data-work-kind>{workKind(work)}</span>
             <span className="fr-home-dot"> · </span>
-            <span className="fr-home-facts">{facts.extent} <span className="fr-home-dot">·</span> {facts.written}</span>
+            <span className="fr-home-facts">{facts.extent}</span>
           </p>
           {manuscript ? (
             <>
@@ -788,11 +788,21 @@ export default function P4R1HomeView(props: P4R1HomeViewProps) {
     );
   } else {
     work = (
-      <div className="fr-home fr-home-many">
+      <div className="fr-home fr-home-many p4r1-home-dawn">
         <div className="fr-home-field" data-field="room">
           {deleteNoticeEl}
+          {/* Several Works and none with a place to return to: the same first light, a welcome without choosing for the writer. */}
+          <section className="p4r1-dawn" data-dawn-many>
+            <header className="p4r1-dawn-welcome">
+              <h1 className="fr-home-greeting">Welcome back</h1>
+              <p className="fr-home-place">Choose a Work to continue.</p>
+            </header>
+          </section>
           <section className="fr-home-region">
-            <p className="fr-home-eyebrow">Your Works</p>
+            <div className="p4r1-library-head">
+              <p className="fr-home-eyebrow">Your works</p>
+              {historyLink}
+            </div>
             <div className="fr-home-shelf fr-home-shelf-4">
               {props.works.map((item) => (
                 <WorkShelfCard
@@ -812,7 +822,6 @@ export default function P4R1HomeView(props: P4R1HomeViewProps) {
             </div>
           </section>
           {creationControls}
-          {historySection}
         </div>
       </div>
     );
