@@ -36,7 +36,7 @@ import { readWorkingStyle, writeWorkingStyle } from '@/lib/writersStudio/working
 import { TEACHING_ANCHORS, teachingQuestion, type TeachingAnchor } from '@/lib/writersStudio/teachingTurn';
 import { BEGINNING_WORDS, type StudioIntent } from '@/lib/writersStudio/beginningTurn';
 import { DEEPER_EXAMPLE_WORDS, LIGHTER_EXAMPLE_WORDS, containsExample, stepLatitude } from '@/lib/writersStudio/exampleLevel';
-import { EXAMPLE_REPLY_MAX, type ExampleOriginRef } from '@/lib/writersStudio/exampleOrigin';
+import { EXAMPLE_REPLY_MAX, asksToUseExample, type ExampleOriginRef } from '@/lib/writersStudio/exampleOrigin';
 import { DEFAULT_EDITORIAL_LATITUDE, LATITUDE_BANDS, type EditorialLatitude } from '@/lib/manuscript/editorialScope/contract';
 import { readStoredLatitude, writeStoredLatitude } from '@/lib/writersStudio/editingLatitude';
 import {
@@ -623,6 +623,22 @@ function ScopedWorkConversation({
     const latitudeForTurn: EditorialLatitude = example ? example.latitude : exampleLatitude;
     // Synchronous guard: two send events can fire before pending state renders.
     if (!question || pending !== null || inFlightRef.current) return;
+    /* Co-writing (founder ruling 2026-12-14): the writer's own "use that", right after MAIA's example, takes it to the page as
+       "Try this on my page" does. The page shows the change; the writer still accepts it there. */
+    /* Security review 2026-12-15: never in Sanctuary (the same reading as this conversation's own sends: a writer who never set
+       the toggle has no stored posture and is not in Sanctuary; the page path's own gates refuse Sanctuary again), and only when MAIA's example is the latest turn of all (nothing the
+       writer said since). Otherwise the words go to MAIA as an ordinary message, never silently swallowed. */
+    const useThatPosture = readCurrentSanctuaryPosture();
+    if (!pressed && asksToUseExample(question) && onTryExampleOnPage && manuscriptId && thread?.id && mode.kind !== 'blocked'
+      && !(useThatPosture.resolved && useThatPosture.sanctuary) && sanctuaryTurns.length === 0) {
+      const lastMaia = thread.turns[thread.turns.length - 1]?.speaker === 'maia' ? thread.turns[thread.turns.length - 1] : undefined;
+      if (lastMaia && containsExample(lastMaia.body) && !setAsideExamples.has(lastMaia.index)
+        && lastMaia.body.length <= EXAMPLE_REPLY_MAX) {
+        setDraft('');
+        onTryExampleOnPage({ askThreadId: thread.id, turnIndex: lastMaia.index });
+        return;
+      }
+    }
     const requestedPresentation = pressed ? null : proposePresentationRequest(question, readWorkingStyle());
     if (requestedPresentation) {
       setPresentationConfirmation(requestedPresentation);

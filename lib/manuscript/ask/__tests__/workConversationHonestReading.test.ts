@@ -86,7 +86,10 @@ describe('Work conversation: MAIA is told the truth about what she has', () => {
   it('answers the writer as a reader and keeps the authorship limits', async () => {
     const system = await systemFor(workCtx(true));
     expect(system).toMatch(/answer what they asked/i);
-    expect(system).toMatch(/cannot change anything/i);
+    /* Founder ruling 2026-12-14: MAIA may write with the writer when invited, and the page changes only by the writer's act. */
+    expect(system).not.toMatch(/cannot change anything/i);
+    expect(system).toMatch(/Nothing you write enters their page by your hand/);
+    expect(system).toMatch(/Never say or imply that your wording is already in their Work/);
     expect(system).toMatch(/I would leave this alone/);
   });
 
