@@ -3216,6 +3216,12 @@ export default function FlagshipWriteEditController() {
         return (
           <P4R1Pc3WriteEditView
             onKeepWords={keepWordsOnPage}
+            earlierVersions={{
+              settle: settleWriting,
+              currentRevision: () => writingRef.current?.currentRevisionId() ?? context.version,
+              /* A restore rewrote every section from the chosen version; reopening the Work is the one complete way to show it. */
+              onRestored: () => { if (typeof window !== 'undefined') window.location.reload(); },
+            }}
             livingWorkId={work?.id ?? null}
             context={context}
             writing={writing}

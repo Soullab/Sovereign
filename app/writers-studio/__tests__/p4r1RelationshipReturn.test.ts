@@ -35,7 +35,7 @@ describe('P4R1 durable return and MAIA relationship carriage', () => {
     /* Founder 2026-12-14: no standing card in MAIA's column. It opens from ••• above the conversation, and nowhere else. */
     const start = view.indexOf('const besideCard =');
     const beside = view.slice(start, view.indexOf('const returnOfferCard =', start));
-    expect(beside).toContain("beside === 'thread' ? maiaRelationshipCard : null");
+    expect(beside).toContain("beside === 'thread' ? maiaRelationshipCard");
     expect(view).toContain("openBeside('thread')");
     expect(view).not.toContain('guideMaia');
   });

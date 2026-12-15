@@ -103,6 +103,7 @@ import type { ArrivalOriginRef } from '@/lib/writersStudio/arrivalOrigin';
 import { pausedSendOptions } from '@/lib/writersStudio/revisionPause';
 import type { StudioActionId } from '@/lib/writersStudio/studioActions';
 import StudioStageCard from './StudioStageCard';
+import { EarlierVersions } from './EarlierVersions';
 
 export type Pc3HeldPassage = {
   draftSectionId: string;
@@ -205,6 +206,8 @@ export type P4R1Pc3WriteEditViewProps = {
   onInstruction: (text: string) => void;
   /** Keep my words: put the writer's own message onto the page they are on, through the writing queue. */
   onKeepWords?: (text: string) => Promise<KeepWordsResult> | KeepWordsResult;
+  /** Earlier versions (founder direction 2026-12-15): settle the page, and its current draft revision, for keeping and restoring. */
+  earlierVersions?: { settle: () => Promise<boolean>; currentRevision: () => number; onRestored: () => void };
   onSendEditorial: (text?: string, options?: {
     proposalPolicy?: 'allow' | 'reply_only';
     proposalRequested?: boolean;
@@ -467,7 +470,7 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
   const [companion, setCompanion] = useState<'passage' | 'work' | null>(null);
   const [outlineOpen, setOutlineOpen] = useState(false);
   const [talkToolsOpen, setTalkToolsOpen] = useState(false);
-  const [beside, setBeside] = useState<'letter' | 'stage' | 'thread' | null>(null);
+  const [beside, setBeside] = useState<'letter' | 'stage' | 'thread' | 'versions' | null>(null);
   const [picked, setPicked] = useState<PickedWords | null>(null);
   const [askAt, setAskAt] = useState<{ left: number; top: number } | null>(null);
   const [lineFocus, setLineFocus] = useState(0);
@@ -1772,7 +1775,7 @@ const NO_WORK_NOTICE = 'I work with you inside a Living Work, and this manuscrip
     sections: props.context.sections.length,
     bodies: props.context.sections.map((section) => props.writing.bodyOf(section.draftSectionId)),
   });
-  const besideTitle = beside === 'letter' ? 'What MAIA has read' : beside === 'stage' ? 'Where this piece is' : 'What MAIA keeps for this Work';
+  const besideTitle = beside === 'letter' ? 'What MAIA has read' : beside === 'stage' ? 'Where this piece is' : beside === 'versions' ? 'Earlier versions' : 'What MAIA keeps for this Work';
   const besideCard = beside && props.work ? (
     <section className="nb-beside" data-notebook-beside={beside} aria-label={besideTitle}>
       <header>
@@ -1815,7 +1818,11 @@ const NO_WORK_NOTICE = 'I work with you inside a Living Work, and this manuscrip
             currentText={props.context.sections.filter((section) => section.editable)
               .map((section) => props.writing.bodyOf(section.draftSectionId)).join('\n\n')}
           />
-      ) : beside === 'thread' ? maiaRelationshipCard : null}
+      ) : beside === 'thread' ? maiaRelationshipCard
+        : beside === 'versions' && props.earlierVersions ? (
+          <EarlierVersions manuscriptId={props.context.manuscriptId} settle={props.earlierVersions.settle}
+            currentRevision={props.earlierVersions.currentRevision} onRestored={props.earlierVersions.onRestored} />
+        ) : null}
     </section>
   ) : null;
   const returnOfferCard = props.returnOffer && props.onReopenEarlierConversation ? (
@@ -2361,7 +2368,7 @@ const NO_WORK_NOTICE = 'I work with you inside a Living Work, and this manuscrip
     </div>
   );
   const privateNow = props.sessionPosture.resolved && props.sessionPosture.sanctuary;
-  const openBeside = (what: 'letter' | 'stage' | 'thread') => { openWorkConversation(''); setBeside(what); };
+  const openBeside = (what: 'letter' | 'stage' | 'thread' | 'versions') => { openWorkConversation(''); setBeside(what); };
   const notebookMore = (
     <>
       {props.work ? (
@@ -2370,6 +2377,7 @@ const NO_WORK_NOTICE = 'I work with you inside a Living Work, and this manuscrip
           {stageProgram ? <button type="button" className="nb-item" data-menu-closes data-notebook-stage onClick={() => openBeside('stage')}>Where this piece is</button> : null}
           <button type="button" className="nb-item" data-menu-closes data-notebook-talk-tools onClick={() => { const open = !talkToolsOpen; if (open) openWorkConversation(''); setTalkToolsOpen(open); }}>{talkToolsOpen ? 'Hide conversation options' : 'Conversation options'}</button>
           <button type="button" className="nb-item" data-menu-closes data-notebook-thread onClick={() => openBeside('thread')}>What MAIA keeps for this Work</button>
+          {props.earlierVersions ? <button type="button" className="nb-item" data-menu-closes data-notebook-versions onClick={() => openBeside('versions')}>Earlier versions</button> : null}
           {props.held ? (
             <button type="button" className="nb-item" data-menu-closes data-notebook-editing-room onClick={() => {
               if (!requestConversationDeparture()) return;
