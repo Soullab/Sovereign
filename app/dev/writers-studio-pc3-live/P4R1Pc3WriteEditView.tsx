@@ -1,7 +1,7 @@
 'use client';
 
 import { ParagraphHold, textareaSelectionBox } from './ParagraphHold';
-import { isChapterOne, moveFound, REFINE_CHAPTER_ONE_NOTE, type WalkMove } from '@/lib/writersStudio/refineWithMaia';
+import { findPassageInReply, isChapterOne, moveFound, REFINE_CHAPTER_ONE_NOTE, type WalkMove } from '@/lib/writersStudio/refineWithMaia';
 import { encodePassageHandoff, PASSAGE_HANDOFF_EVENT, PASSAGE_HANDOFF_KEY } from '@/lib/writersStudio/passageHandoff';
 import { conversationIsAbout } from '@/lib/writersStudio/conversationPassage';
 import { TRY_EXAMPLE_WORDS } from '@/lib/writersStudio/exampleOrigin';
@@ -483,9 +483,10 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
     let move = incoming;
     /* Founder ruling 2026-12-15 ("Yes, lock it"): the page moves only to passages in Chapter 1. */
     if (!isChapterOne(props.context.sections.find((x) => x.draftSectionId === move.sectionId)?.heading ?? null)) { setRefineNote(REFINE_CHAPTER_ONE_NOTE); return; }
-    /* Without her marker, the first quotation of hers that stands exactly once here; with none, the page stays quietly. */
-    if (move.quoted) {
-      const found = move.quoted.find((w) => moveFound({ ...move, words: w }, (id) => props.writing.bodyOf(id)));
+    /* Without her marker, the passage her reply names, found in the writer's own text; with none, the page stays quietly. */
+    if (move.reply !== undefined) {
+      const body = props.writing.bodyOf(move.sectionId);
+      const found = body === undefined ? null : findPassageInReply(move.reply, body);
       if (!found) return;
       move = { ...move, words: found };
     } else if (!moveFound(move, (id) => props.writing.bodyOf(id))) { setRefineNote('That passage has changed since MAIA read it, so the page stays where it is.'); return; }

@@ -7,7 +7,7 @@ import { locateAnchor } from '@/lib/writersStudio/developmentPlan';
 /** Founder direction 2026-12-15 ("It doesn't focus me, guide me, direct me… ChatGPT can do it simply one issue at a time"): the
     walk is a conversation. MAIA leads, one passage at a time; the page follows her only when she deliberately moves on, by one
     marker [[studio:walk-at:SECTIONID|N/M|exact words]]. No list, no bar, no Begin, no selecting by hand. */
-export type WalkMove = { sectionId: string; at: number; of: number | null; words: string; quoted?: string[] };
+export type WalkMove = { sectionId: string; at: number; of: number | null; words: string; reply?: string };
 
 const WALK_AT = /\[\[\s*studio\s*:\s*walk-at\s*:\s*([A-Za-z0-9_-]{1,52})\s*\|\s*(\d{1,2})\s*(?:\/\s*(\d{1,2}|\?))?\s*\|\s*([^\]]{8,420}?)\s*\]\]/g;
 
@@ -35,6 +35,64 @@ export function quotedSpans(body: string): string[] {
   const out: string[] = [];
   for (const m of body.matchAll(/[“"]([^“”"\n]{20,360})[”"]/g)) out.push(m[1].trim().replace(/^[\s—–-]+|[\s—–-]+$/g, ''));
   return out;
+}
+
+/** Founder walk 2026-12-15 ("the quote wasn't highlighted"): MAIA names a passage in whatever form she likes (quoted, italic,
+    paraphrased in part, a different capital). The Studio finds it itself: the first run of six words in her reply that occurs
+    exactly once in the chapter, compared without case, quote style or dash style, widened to that line or sentence of the
+    writer's own text. Returns the writer's exact words, or null. */
+export function findPassageInReply(reply: string, body: string): string | null {
+  const fold = (c: string) => c.toLowerCase().replace(/[“”„‟"]/g, '"').replace(/[‘’‚‛']/g, "'").replace(/[—–‐-]/g, '-');
+  const isWord = (c: string) => /[\p{L}\p{N}']/u.test(c);
+  // The chapter as words with their place in the writer's text.
+  const words: { w: string; start: number; end: number }[] = [];
+  for (let i = 0; i < body.length;) {
+    if (!isWord(fold(body[i]))) { i += 1; continue; }
+    const start = i; let w = '';
+    while (i < body.length && isWord(fold(body[i]))) { w += fold(body[i]); i += 1; }
+    words.push({ w: w.replace(/^'+|'+$/g, ''), start, end: i });
+  }
+  const chapter = words.map((x) => x.w);
+  const said = (reply.replace(/\[\[[^\]]*\]\]/g, ' ').match(/[\p{L}\p{N}'’]+/gu) ?? []).map((w) => fold(w).replace(/^'+|'+$/g, ''));
+  const N = 6;
+  const at = new Map<string, number[]>();
+  for (let i = 0; i + N <= chapter.length; i += 1) {
+    const k = chapter.slice(i, i + N).join(' ');
+    const list = at.get(k); if (list) list.push(i); else at.set(k, [i]);
+  }
+  // The passage she is working on is the one she quotes most fully; a few words of another line in passing do not move the page.
+  let best: { from: number; to: number; n: number } | null = null;
+  for (let j = 0; j + N <= said.length; j += 1) {
+    const first = at.get(said.slice(j, j + N).join(' '));
+    if (!first) continue;
+    let hits: number[] = first;
+    let n = N;
+    // Follow her words as far as they keep matching; where the same words stand in more than one place, this settles which.
+    for (;;) {
+      if (j + n >= said.length) break;
+      const next = hits.filter((h) => h + n < chapter.length && chapter[h + n] === said[j + n]);
+      if (next.length === 0) break;
+      hits = next; n += 1;
+    }
+    if (!best || n > best.n) best = { from: words[hits[0]].start, to: words[hits[0] + n - 1].end, n };
+    j += n - N;
+  }
+  if (best) {
+    const { from, to } = best;
+    // Widen to the writer's line, then to the sentence when the line is long.
+    let a = body.lastIndexOf('\n', from - 1) + 1;
+    let b = body.indexOf('\n', to); if (b < 0) b = body.length;
+    if (b - a > 360) {
+      const before = body.slice(0, from);
+      const s = Math.max(before.lastIndexOf('. '), before.lastIndexOf('? '), before.lastIndexOf('! '));
+      a = Math.max(a, s >= 0 ? s + 2 : a);
+      const m = body.slice(to).search(/[.?!](?:\s|$)/);
+      b = Math.min(b, m >= 0 ? to + m + 1 : b);
+    }
+    const span = body.slice(a, b).trim();
+    if (span.length >= 8 && span.length <= 360 && locateAnchor(body, span).ok) return span;
+  }
+  return null;
 }
 
 /** A message the writer sends to MAIA, not words for the manuscript: never offered for placing on the page. */

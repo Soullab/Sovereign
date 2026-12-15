@@ -99,4 +99,16 @@ describe('Refine with MAIA — a conversation the page follows', () => {
   it('Write has Larger / Smaller for MAIA (founder walk 2026-12-15)', () => {
     expect(read('app/dev/writers-studio-pc3-live/P4R1Pc3WriteEditView.tsx')).toMatch(/data-maia-expand-toggle="true"/);
   });
+
+  it('the page finds the passage MAIA works on in her own words, whatever her quoting (founder walk 2026-12-15)', () => {
+    const { findPassageInReply } = require('../refineWithMaia');
+    const chapter = 'In this place, built of love and creative life force, may we come to experience what is here now.\nThe Soul should always stand ajar, ready to welcome the ecstatic experience. — Emily Dickinson\nThe night air was crisp with the scent of pine and the fire was low.';
+    // No marker, no quotation marks, a different capital, a passing echo of another line first.
+    const reply = 'Your invocation speaks of love and creative life force. The epigraph is the one to settle: the soul should always stand ajar, ready to welcome the ecstatic experience — the second half is not in the poem.';
+    expect(findPassageInReply(reply, chapter)).toBe('The Soul should always stand ajar, ready to welcome the ecstatic experience. — Emily Dickinson');
+    expect(findPassageInReply('Nothing from the chapter is quoted here at all.', chapter)).toBeNull();
+    const view = read('app/dev/writers-studio-pc3-live/P4R1Pc3WriteEditView.tsx');
+    expect(view).toMatch(/findPassageInReply\(move\.reply, body\)/);
+    expect(read('app/writers-studio/canvas/WorkConversation.tsx')).toMatch(/else if \(sectionId\) onWalkAt\(\{ sectionId, at: 0, of: null, words: '', reply: t\.body \}\);/);
+  });
 });

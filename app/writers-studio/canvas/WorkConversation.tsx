@@ -3,7 +3,7 @@
 /** A note carried back from Develop (stepBackDraft) holds MAIA's words, so it is never placed on the page as the writer's own. */
 const isCarriedNote = (body: string): boolean => /^\s*Coming back from the whole Work, with this:/.test(body);
 
-import { isRequestToMaia, parseWalkAt, quotedSpans, type WalkMove } from '@/lib/writersStudio/refineWithMaia';
+import { isRequestToMaia, parseWalkAt, type WalkMove } from '@/lib/writersStudio/refineWithMaia';
 import { deleteOpeningConversation } from '@/lib/writersStudio/openingConversation';
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import ReadScopeControl from './ReadScopeControl';
@@ -361,7 +361,7 @@ function ScopedWorkConversation({
       if (t.speaker !== 'maia') continue;
       const move = parseWalkAt(t.body);
       if (move) onWalkAt(move);
-      else { const q = quotedSpans(t.body); if (q.length > 0 && sectionId) onWalkAt({ sectionId, at: 0, of: null, words: q[0], quoted: q }); }
+      else if (sectionId) onWalkAt({ sectionId, at: 0, of: null, words: '', reply: t.body });
     }
   }, [thread, onWalkAt]);
   /* D3: which saved sections the server handed MAIA for her latest answer (ids + headings, never text), tied to the conversation
