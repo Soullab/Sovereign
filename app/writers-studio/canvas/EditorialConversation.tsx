@@ -361,7 +361,7 @@ export default function EditorialConversation({ threadId }: EditorialConversatio
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         /* ⛔ THE FROZEN TARGET, EXACTLY. Never `view.headVersionId`. */
-        body: JSON.stringify({ threadId, versionId: adoptionTarget.versionId }),
+        body: JSON.stringify((() => { const p = readCurrentSanctuaryPosture(); return { threadId, versionId: adoptionTarget.versionId, sanctuary: p.resolved ? p.sanctuary : true }; })()),
       });
       const body = await res.json().catch(() => null);
       setAdoptionOutcome(

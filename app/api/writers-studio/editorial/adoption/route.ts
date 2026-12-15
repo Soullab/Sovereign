@@ -55,7 +55,7 @@ const enabled = () => process.env.WRITERS_STUDIO_EDITORIAL_ENABLED === '1';
  * in particular would be a second identity laid over a permission that already
  * has a natural one.
  */
-const BODY_KEYS = ['threadId', 'versionId', 'quotationChangeConfirmed'] as const;
+const BODY_KEYS = ['threadId', 'versionId', 'quotationChangeConfirmed', 'sanctuary'] as const;
 
 function statusFor(outcome: AdoptionOutcome): number {
   switch (outcome.kind) {
@@ -114,6 +114,15 @@ export async function POST(request: NextRequest) {
      than resolved to anything. */
   if (typeof b.versionId !== 'string' || b.versionId.length === 0) {
     return NextResponse.json({ error: 'versionId is required' }, { status: 400 });
+  }
+
+  /* ⛔ THE POSTURE IS DECLARED, AS ON THE VERSION ROUTE. Adoption keeps a record that MAIA's wording entered the Work, so a
+     Sanctuary request is refused before any read or write, and an undeclared one is refused rather than assumed ordinary. */
+  if (typeof b.sanctuary !== 'boolean') {
+    return NextResponse.json({ error: 'posture_required' }, { status: 400 });
+  }
+  if (b.sanctuary) {
+    return NextResponse.json({ kind: 'system_refusal', reason: 'sanctuary_unavailable', error: 'sanctuary_unavailable', persisted: false }, { status: 409 });
   }
 
   /* Founder ruling 2026-12-15: a detected quotation changes only with the writer's own explicit yes, sent as exactly `true`. */

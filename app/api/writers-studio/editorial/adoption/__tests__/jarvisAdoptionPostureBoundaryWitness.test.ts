@@ -37,25 +37,34 @@ afterAll(() => {
 });
 
 describe('JARVIS Class A acceptance STOP — existing adoption route', () => {
-  it('documents the gap: verified writer can reach Apply with no current posture field', async () => {
+  it('closed: an undeclared posture is refused before any adoption', async () => {
     const response = await POST(makeRequest(authorRequest));
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ error: 'posture_required' });
+    expect(adopt).not.toHaveBeenCalled();
+  });
+
+  it('closed: a non-boolean posture is refused', async () => {
+    const response = await POST(makeRequest({ ...authorRequest, sanctuary: 'false' }));
+    expect(response.status).toBe(400);
+    expect(adopt).not.toHaveBeenCalled();
+  });
+
+  it('closed: Sanctuary is refused by current-posture authority, nothing adopted', async () => {
+    const response = await POST(makeRequest({ ...authorRequest, sanctuary: true }));
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ reason: 'sanctuary_unavailable', persisted: false });
+    expect(adopt).not.toHaveBeenCalled();
+  });
+
+  it('a declared ordinary posture reaches Apply', async () => {
+    const response = await POST(makeRequest({ ...authorRequest, sanctuary: false }));
     expect(response.status).toBe(200);
-    expect(await response.json()).toMatchObject({ kind: 'applied' });
     expect(adopt).toHaveBeenCalledWith({
       identity: { status: 'verified', memberId: 'fiction-member-a' },
       threadId: authorRequest.threadId,
       versionId: authorRequest.versionId,
     });
-    // This passing test is a NEGATIVE policy witness. No real Apply occurred.
-  });
-
-  it('currently rejects Sanctuary as an unknown field, not via current-posture authority', async () => {
-    const response = await POST(makeRequest({ ...authorRequest, sanctuary: true }));
-    expect(response.status).toBe(400);
-    expect(await response.json()).toMatchObject({
-      error: expect.stringContaining('unknown field(s): sanctuary'),
-    });
-    expect(adopt).not.toHaveBeenCalled();
   });
 
   it('holds the feature off by default', async () => {
@@ -89,7 +98,7 @@ describe('JARVIS Class A acceptance STOP — existing adoption route', () => {
 
   it('reports a foreign or missing relationship as a refusal, without applying', async () => {
     adopt.mockResolvedValue({ kind: 'relationship_refusal', reason: 'thread_not_found' });
-    const response = await POST(makeRequest(authorRequest));
+    const response = await POST(makeRequest({ ...authorRequest, sanctuary: false }));
     expect(response.status).toBe(404);
     expect(await response.json()).toMatchObject({ kind: 'relationship_refusal' });
   });

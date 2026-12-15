@@ -1178,7 +1178,7 @@ export default function RebuildStudioClient({ reviewDiscussEnabled = false }: Re
     try {
       if (!(await settleWriting())) return;
       const out = await adoptBoundEditorialVersion(
-        editorialThread.threadId, focusId, suggestedVersion.id, null,
+        editorialThread.threadId, focusId, suggestedVersion.id, null, readCurrentSanctuaryPosture(),
       );
       if (!out.ok) {
         setEditorialFailure('The Studio would not apply wording that could not be proven to belong to this exact revision conversation.');
@@ -1226,7 +1226,7 @@ export default function RebuildStudioClient({ reviewDiscussEnabled = false }: Re
       if (!(await settleWriting())) return;
       const res = await apiFetch('/api/writers-studio/editorial/undo', {
         method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ authorizationId: application.authorizationId }),
+        body: JSON.stringify((() => { const p = readCurrentSanctuaryPosture(); return { authorizationId: application.authorizationId, sanctuary: p.resolved ? p.sanctuary : true }; })()),
       });
       const out = await res.json();
       if (out.kind === 'undone') {

@@ -485,10 +485,13 @@ export async function adoptBoundEditorialVersion(
   visibleDraftSectionId: string,
   versionId: string,
   relationshipId: string | null,
+  /** Read at the gesture with `readCurrentSanctuaryPosture()`; the server refuses an undeclared or Sanctuary adoption. */
+  posture: CurrentPostureRead,
   /** The writer's own separate yes to changing a detected quotation (founder ruling 2026-12-15). */
   quotationChangeConfirmed = false,
 ): Promise<{ ok: true; outcome: AdoptionWireOutcome } | { ok: false; reason: string }> {
   if (!relationshipId) return { ok: false, reason: 'relationship_required' };
+  if (!posture.resolved) return { ok: false, reason: 'posture_unresolved' };
   const before = await readBoundEditorialThread(threadId, visibleDraftSectionId, relationshipId);
   if (!before.ok) return { ok: false, reason: before.reason };
   if (!before.thread.versions.some((v) => v.id === versionId)) {
@@ -498,7 +501,7 @@ export async function adoptBoundEditorialVersion(
     const res = await apiFetch('/api/writers-studio/editorial/adoption', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ threadId, versionId, ...(quotationChangeConfirmed ? { quotationChangeConfirmed: true } : {}) }),
+      body: JSON.stringify({ threadId, versionId, sanctuary: posture.sanctuary, ...(quotationChangeConfirmed ? { quotationChangeConfirmed: true } : {}) }),
     });
     const body = await res.json().catch(() => null);
     if (!body || typeof body.kind !== 'string') {

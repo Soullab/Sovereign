@@ -2190,6 +2190,7 @@ export default function FlagshipWriteEditController() {
         focusId,
         versionId,
         scopedA2Relationship.id,
+        readCurrentSanctuaryPosture(),
         quotationChangeConfirmed,
       );
       if (memberSaveScopeRef.current !== scopeAtGesture
@@ -2205,7 +2206,8 @@ export default function FlagshipWriteEditController() {
 
       let holdApplied: ((versions: readonly { readonly id: string; readonly wording: string }[]) => void) | null = null;
       setAdoptionOutcome(result.outcome);
-      lastAdoptionKindRef.current = result.outcome.kind;
+      lastAdoptionKindRef.current = (result.outcome as { reason?: unknown }).reason === 'sanctuary_unavailable'
+        ? 'sanctuary' : result.outcome.kind;
       if (result.outcome.kind === 'applied') {
         setAppliedVersionId(versionId);
         const fresh = await refreshContext(false).catch(() => null);
@@ -2327,10 +2329,11 @@ export default function FlagshipWriteEditController() {
     setUndoMessage(null);
     setEditorialFailure(null);
     try {
+      const undoPosture = readCurrentSanctuaryPosture();
       const response = await apiFetch('/api/writers-studio/editorial/undo', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ authorizationId: application.authorizationId }),
+        body: JSON.stringify({ authorizationId: application.authorizationId, sanctuary: undoPosture.resolved ? undoPosture.sanctuary : true }),
       });
       const body = await response.json().catch(() => null);
       if (!sameRequest()) return;
@@ -2703,7 +2706,9 @@ export default function FlagshipWriteEditController() {
         if (kind === 'applied') return { ...was, phase: 'applied', seq: ++maiaActSeq.current };
         return { ...was, phase: 'refused', seq: ++maiaActSeq.current, quotation: kind === 'protected_quotation', note: kind === 'protected_quotation'
           ? 'This changes words set as a quotation. Change the quotation to MAIA’s wording? Your text is unchanged until you say yes.'
-          : 'The wording could not be placed just now. Your text is unchanged.' };
+          : kind === 'sanctuary'
+            ? 'In Sanctuary your words are yours alone. MAIA’s wording can be used when Sanctuary is off.'
+            : 'The wording could not be placed just now. Your text is unchanged.' };
       });
     });
   }, [suggestedVersionId, scopedEditorialThread, applyVersionById]);
