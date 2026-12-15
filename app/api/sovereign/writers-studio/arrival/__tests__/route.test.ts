@@ -223,6 +223,10 @@ describe('F7 · this route never keeps anything (founder Q1; New Work is kept el
       '@/lib/studios/workAgeGate',
       '@/lib/writersStudio/betaAccessServer',
       '@/lib/writersStudio/inspirationOpening',
+      // Founder ruling 2026-12-14 (Kelly, "Yes", relayed by the Writer's Studio coordinator): the shadow MAIA meter. One
+      // content-free row per Ordinary turn (member, act, token counts, model); never the words, never Sanctuary. Pinned in
+      // lib/writersStudio/__tests__/arrivalMetered.test.ts. It stores nothing of the conversation.
+      '@/lib/writersStudio/maiaMeter',
       '@/lib/writersStudio/openingReceipt',
       // Studio paths (2026-11-13): a pure, import-free registry; it reads and writes nothing.
       '@/lib/writersStudio/studioPaths',

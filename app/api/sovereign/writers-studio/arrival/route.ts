@@ -7,7 +7,8 @@ export const dynamic = 'force-dynamic';
  *
  * POST { answer, history?, sanctuary? } → { reply }
  *
- * ⭐ This route answers in the moment and writes nothing: no thread, no turn, no log of the writer's words. Falsifier F7 pins
+ * ⭐ This route answers in the moment and writes nothing of the conversation: no thread, no turn, no log of the writer's words.
+ * (In shadow metering, an Ordinary turn adds one content-free usage row: member, act, token counts, model.) Falsifier F7 pins
  * the imports, so a store cannot be added quietly. The first-visit door keeps only a spark the writer chooses to hold (Q1,
  * 2026-11-11), through the member-act PATCH on their Work. New Work (founder 2026-12-14) keeps its Ordinary conversation with the
  * Work, through manuscripts/[id]/opening-conversation; here an Ordinary exchange is only given the receipt that save requires.
@@ -25,6 +26,7 @@ import { MAX_OPENING_RECEIPT_CHARS, OPENING_UUID, issueOpeningReceipt, type Open
 import { resolveStudioPosture } from '@/lib/sanctuary/studioPosture';
 import { ageAttestationAdmits, latestAgeAttestation } from '@/lib/studios/ageAttestationRead';
 import { ageGateForWork, ageGateRefusal } from '@/lib/studios/workAgeGate';
+import { meteredRoute, bindMaiaMeter } from '@/lib/writersStudio/maiaMeter';
 
 const MAX_ANSWER_CHARS = 2000;
 const MAX_HISTORY_TURNS = 20;
@@ -56,7 +58,7 @@ function openingPlaceFrom(value: unknown): OpeningPlace | null {
   return { openingId: id, seq: seq as number, previous: previous as string | null };
 }
 
-export async function POST(req: NextRequest) {
+async function postHandler(req: NextRequest) {
   if (process.env.CAPACITOR_BUILD) {
     return NextResponse.json({ error: 'Not available in static build' }, { status: 501 });
   }
@@ -125,6 +127,11 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ refusal: 'malformed', detail: 'opening' }, { status: 400, headers: privateHeaders });
   }
 
+  // The shadow meter counts this reading (member, act, token counts, model; never the words) only for a turn declared
+  // Ordinary. An undeclared or Sanctuary turn binds as Sanctuary and records nothing. With the meter off, nothing at all.
+  const posture = await resolveStudioPosture(memberId, body);
+  bindMaiaMeter(memberId, { sanctuary: !(posture.declared && posture.sanctuary === false) });
+
   const outcome = await askMaia(
     firstPage
       ? { kind: 'arrival', sanctuary: body.sanctuary === true, moment: 'first_page' }
@@ -142,8 +149,10 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ refusal: 'quote_unverified' }, { status: 502, headers: privateHeaders });
   }
   // Still stores nothing. An exchange DECLARED Ordinary gets a receipt, without which it can never be kept; Sanctuary gets none.
-  const receipt = opening && (await resolveStudioPosture(memberId, body)).keep
+  const receipt = opening && posture.keep
     ? issueOpeningReceipt({ ...opening, memberId, history, words: body.answer, reply: outcome.answer, provenance: outcome.provenance })
     : null;
   return NextResponse.json({ reply: outcome.answer, ...(receipt ? { receipt } : {}) }, { status: 200, headers: privateHeaders });
 }
+
+export const POST = meteredRoute('arrival', postHandler);
