@@ -35,7 +35,7 @@ describe('F2 · the conversation names the whole Work in the program’s words',
        "Every question here is about …" (read as what MAIA had been given); "It does not change what MAIA may read" (false under
        a work-level grant); "only if you have allowed saved Work reading" (the status label a chapter-level grant also sits
        under); "reads the rest of your saved pages" (reading is bounded by a budget). This one states permission only. */
-    expect(src).toContain('MAIA can read your other saved pages for them only if you have chosen “Let MAIA read my saved work”.');
+    expect(src).toContain('She reads your other saved pages only after you choose “Let MAIA read my saved work”.');
     expect(src).not.toContain('Every question here is about');
     expect(src).not.toContain('It does not change what MAIA may read');
     expect(src).not.toContain('only if you have allowed saved Work reading');
