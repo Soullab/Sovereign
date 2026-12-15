@@ -37,3 +37,15 @@ describe('Paragraph hold (founder walk 2026-12-15)', () => {
     expect(view).not.toContain('if (rect.bottom < 40 || rect.top > window.innerHeight - 40) return null;');
   });
 });
+
+describe('Stepping back shows the passage in its place (founder walk 2026-12-15)', () => {
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const { passageInPlace } = require('../../dev/writers-studio-pc3-live/DevelopStage');
+  test('finds the sentence before and after the held passage', () => {
+    const at = passageInPlace('Title page. Dedication here. I aspire to offer guidance. Take what resonates. The end.', 'I aspire to offer guidance.');
+    expect(at).toEqual({ before: 'Dedication here.', after: 'Take what resonates.' });
+  });
+  test('a passage that is not in the section is not placed', () => {
+    expect(passageInPlace('Something else entirely.', 'I aspire to offer guidance.')).toBeNull();
+  });
+});

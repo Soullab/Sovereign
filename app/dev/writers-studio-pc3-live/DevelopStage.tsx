@@ -32,6 +32,20 @@ import type { AttentionItem } from '@/lib/writersStudio/studio/attentionMap';
    read it, the words her observations quote are marked in the writer's own text, and beside the conversation she says what she found and
    asks what the writer would like to do. An observation is an invitation to attention, never an instruction: nothing is selected, scrolled,
    focused or sent for the writer. */
+/** Where a held passage sits in its section: the sentence just before it and just after it. Null when it is not found. */
+export function passageInPlace(sectionText: string, passage: string): { before: string; after: string } | null {
+  const flat = (t: string) => t.replace(/\s+/g, ' ').trim();
+  const body = flat(sectionText);
+  const held = flat(passage);
+  if (!held) return null;
+  const at = body.indexOf(held);
+  if (at < 0) return null;
+  const sentences = (t: string) => t.match(/[^.!?]+[.!?]+["”’)]*|[^.!?]+$/g)?.map((x) => x.trim()).filter(Boolean) ?? [];
+  const before = sentences(body.slice(0, at)).pop() ?? '';
+  const after = sentences(body.slice(at + held.length))[0] ?? '';
+  return { before, after };
+}
+
 export type StageReadingStatus = 'idle' | 'reading' | 'ready' | 'error';
 export interface StageReading {
   status: StageReadingStatus;
@@ -541,15 +555,29 @@ export function DevelopStage(props: {
                 const first = sentences[0] ?? '';
                 const last = sentences.length > 1 ? sentences[sentences.length - 1] : '';
                 const here = s.draftSectionId === (props.cameFrom?.sectionId ?? props.currentId);
+                const around = here && heldPassage ? passageInPlace(text, heldPassage.text) : null;
                 return (
                   <li key={s.draftSectionId} data-develop-whole-section={s.draftSectionId} data-here={here ? 'true' : undefined}
                     style={{ marginLeft: typeof s.headingDepth === 'number' && s.headingDepth > 1 ? `${(s.headingDepth - 1) * 1.5}em` : undefined }}>
                     <button type="button" onClick={() => { props.onSelect(s.draftSectionId); setScale('chapter'); }}>
                       <span className="ws-develop-eyebrow">{labelOf(s)}{here ? ' · where you were' : ''}</span>
-                      {first ? <span className="ws-develop-first">{first}</span> : <span className="ws-develop-quiet">No words here yet.</span>}
-                      {last ? <span className="ws-develop-last">{last}</span> : null}
+                      {/* Founder walk 2026-12-15: stepping back from a passage showed only the section's first and last sentence
+                         (a title page), so the passage itself was lost. The section you came from shows your passage in its place,
+                         with the sentence before and after it. */}
+                      {here && heldPassage && around ? (
+                        <>
+                          {around.before ? <span className="ws-develop-last">…{around.before}</span> : null}
+                          <span className="ws-develop-first" data-develop-held-in-place="">{heldPassage.text.trim()}</span>
+                          {around.after ? <span className="ws-develop-last">{around.after}…</span> : null}
+                        </>
+                      ) : (
+                        <>
+                          {first ? <span className="ws-develop-first">{first}</span> : <span className="ws-develop-quiet">No words here yet.</span>}
+                          {last ? <span className="ws-develop-last">{last}</span> : null}
+                        </>
+                      )}
                     </button>
-                    {here && heldPassage ? <p className="ws-develop-held">The passage you stepped back from: <em>“{heldPassage.text}”</em></p> : null}
+                    {here && heldPassage && !around ? <p className="ws-develop-held">The passage you stepped back from: <em>“{heldPassage.text}”</em></p> : null}
                   </li>
                 );
               })}

@@ -45,4 +45,12 @@ test('an asked-for rewrite is never shrunk to the editing setting, and no detour
 test('the range is wired into the passage turn, and never on a Work that keeps every sentence the writer\'s', () => {
   const src = fs.readFileSync(path.join(process.cwd(), 'lib/manuscript/editorialRuntime/turn.ts'), 'utf8');
   expect(src).toMatch(/!workPaused && !workPath && !workProgramUncertain && !input\.teachingAnchor \? passageRangeInstruction\(\) : ''/);
+
 });
+
+test('a writer asking for judgment, or saying yes, is offered an option rather than another question (founder walk 2026-12-15)', () => {
+    const text = passageRangeInstruction();
+    expect(text).toContain('give them an option they can see, not only a question');
+    expect(text).toContain('If you had offered two directions and they say "yes", take both');
+    expect(text).toContain('Do not ask them to choose again before they have seen something.');
+  });
