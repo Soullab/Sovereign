@@ -99,6 +99,11 @@ describe('Refine with MAIA security review fixes (2026-12-15)', () => {
   it('a reply never replaces a walk already open, or an offer already waiting', () => {
     expect(view).toMatch(/if \(refine \|\| refineOffer\) return;/);
   });
+  it('the closing question waits while Sanctuary is on', () => {
+    const fin = view.slice(view.indexOf('const finishRefine'), view.indexOf('const nextStop'));
+    expect(fin.indexOf('sanctuaryOn()')).toBeGreaterThan(0);
+    expect(fin.indexOf('sanctuaryOn()')).toBeLessThan(fin.indexOf('setTalkAsked'));
+  });
   it('the walk waits while Sanctuary is on', () => {
     const go = view.slice(view.indexOf('const goToStop'), view.indexOf('const goToStop') + 700);
     expect(go.indexOf('sanctuaryOn()')).toBeGreaterThan(0);

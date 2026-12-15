@@ -516,6 +516,8 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
   const finishRefine = (ask: boolean) => {
     const r = refine;
     writeRefinement(refineMs, null); setRefine(null); setRefineNote(null);
+    /* The closing question waits too while Sanctuary is on (security review 2026-12-15). */
+    if (ask && r && sanctuaryOn()) { setRefineNote('The walk is complete. Ask MAIA for a summary once Sanctuary is off.'); return; }
     if (ask && r) setTalkAsked({ n: ++talkCount.current, words: `We’ve been through all ${r.stops.length} passages for ${r.focus}. In a few lines, what did we accomplish, and does anything remain? Ask me before suggesting another pass.` });
   };
   const nextStop = (): boolean => {
