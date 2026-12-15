@@ -494,12 +494,16 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
     selectedByHand.current = false;
     props.onMaiaAct?.(act);
   };
-  const useAgreed = (): boolean => {
-    const m = props.maiaAct;
-    if (!m || m.act.kind !== 'offer' || m.phase === 'applying' || m.phase === 'applied' || !props.onUseAgreedWording) return false;
-    void props.onUseAgreedWording();
+  /* Read through refs: the conversation may hold on to this function from an earlier render (proof run 2026-12-15: "Use that"
+     went to MAIA as a message because the check it ran was from before the offer existed). */
+  const maiaActNow = useRef(props.maiaAct); maiaActNow.current = props.maiaAct;
+  const useWordingNow = useRef(props.onUseAgreedWording); useWordingNow.current = props.onUseAgreedWording;
+  const useAgreed = useCallback((): boolean => {
+    const m = maiaActNow.current; const use = useWordingNow.current;
+    if (!m || m.act.kind !== 'offer' || m.phase === 'applying' || m.phase === 'applied' || !use) return false;
+    void use();
     return true;
-  };
+  }, []);
   const lastPassageWords = useRef<string | null>(null);
   const [passageNotice, setPassageNotice] = useState<string | null>(null);
   const [requestedPassageAct, setRequestedPassageAct] = useState<(PassageAct & { key: number }) | null>(null);

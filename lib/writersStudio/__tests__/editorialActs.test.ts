@@ -4,7 +4,7 @@
  */
 import { readFileSync } from 'fs';
 import { join } from 'path';
-import { actsOf, EDITORIAL_ACT_TOOLS, leadingAct, resolveActs, resolveWords } from '../editorialActs';
+import { actsOf, editorialActTools, leadingAct, readStudioReply, resolveActs, resolveWords } from '../editorialActs';
 
 const read = (p: string) => readFileSync(join(process.cwd(), p), 'utf8');
 const CHAPTER = [
@@ -44,12 +44,16 @@ describe('resolving her words against the chapter', () => {
     expect(actsOf({ acts: [{ kind: 'focus', sectionId: 'S', exact: 'x' }, { kind: 'bogus' }] })).toEqual([{ kind: 'focus', sectionId: 'S', exact: 'x' }]);
     expect(actsOf(null)).toEqual([]);
   });
-  it('the tool set is fixed, declares only, and carries no manuscript text', () => {
-    expect(EDITORIAL_ACT_TOOLS.map((t) => t.name)).toEqual(['take_writer_to_passage', 'offer_wording']);
-    expect(EDITORIAL_ACT_TOOLS.every((t) => t.schemaEnforcement === 'required')).toBe(true);
-    const { editorialActTools } = require('../editorialActs');
-    expect(editorialActTools(false).map((t: { name: string }) => t.name)).toEqual(['take_writer_to_passage']);
-    expect(JSON.stringify(EDITORIAL_ACT_TOOLS)).not.toMatch(/Dickinson|keeper/);
+  it('one structured reply: her words, plus focus, plus (only where allowed) offered wording; no manuscript text in the schema', () => {
+    const [withOffer] = editorialActTools(true); const [focusOnly] = editorialActTools(false);
+    expect(withOffer.name).toBe('studio_reply');
+    expect(Object.keys((withOffer.inputSchema as { properties: object }).properties)).toEqual(['reply', 'take_to_passage', 'offer_wording']);
+    expect(Object.keys((focusOnly.inputSchema as { properties: object }).properties)).toEqual(['reply', 'take_to_passage']);
+    expect(withOffer.schemaEnforcement).toBe('required');
+    expect(JSON.stringify(withOffer)).not.toMatch(/Dickinson|keeper/);
+    expect(readStudioReply({ reply: ' Here. ', take_to_passage: 'Every evening', offer_wording: { original: 'a', replacement: 'b' } }))
+      .toEqual({ reply: 'Here.', acts: [{ name: 'take_writer_to_passage', input: { words: 'Every evening' } }, { name: 'offer_wording', input: { original: 'a', replacement: 'b' } }] });
+    expect(readStudioReply({ take_to_passage: 'x' })).toBeNull();
   });
 });
 
@@ -58,7 +62,7 @@ describe('wiring', () => {
     const ask = read('lib/manuscript/ask/askReader.ts');
     expect(ask).toMatch(/ctx\.kind === 'work' && ctx\.refine === true && ctx\.sanctuary !== true\s*&& isChapterOne\(ctx\.facts\.locus\?\.label\);/);
     expect(ask).toMatch(/const offerAllowed = actsAllowed && ctx\.kind === 'work' && examplesAllowed\(ctx\.programInstructions \?\? \[\]\);/);
-    expect(ask).toMatch(/toolChoice: \{ type: 'auto' as const \}/);
+    expect(ask).toMatch(/toolChoice: \{ type: 'tool' as const, name: STUDIO_REPLY_TOOL_NAME \}/);
     const route = read('app/api/sovereign/manuscripts/[id]/ask/route.ts');
     expect(route).toMatch(/resolveActs\(outcome\.acts \?\? \[\], built\.facts\.locus\?\.sectionId \?\? null, built\.facts\.locus\?\.body \?\? null\)/);
     expect(route.indexOf('resolveActs(')).toBeGreaterThan(route.indexOf('if (!storing)'));

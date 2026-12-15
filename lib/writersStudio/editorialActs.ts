@@ -14,58 +14,63 @@
  *    exactly once in that text is dropped, never guessed at, so the page can only ever light the writer's own words.
  */
 
-/** The fixed tool set. Stable across turns so the provider's prompt cache survives; no manuscript text ever appears in it. */
-export const EDITORIAL_ACT_TOOLS = [
-  {
-    name: 'take_writer_to_passage',
-    description: 'Bring a passage of the writer\'s chapter into view on their page, softly lit, so you are both looking at it. '
-      + 'Use it whenever the conversation turns to a particular passage, including when the writer changes focus. '
-      + 'words: the passage exactly as it stands in their text, copied verbatim (a sentence or a short paragraph, at most about 60 words).',
-    inputSchema: {
-      type: 'object', additionalProperties: false, required: ['words'],
-      properties: { words: { type: 'string', description: 'Verbatim words from the writer\'s chapter.' } },
-    },
-    schemaEnforcement: 'required' as const,
-  },
-  {
-    name: 'offer_wording',
-    description: 'Place your exact proposed wording beside a passage on the writer\'s page, ready for them to accept with "Use that" '
-      + '(they can Undo it). Use it whenever you and the writer have arrived at a concrete revision, and again each time it changes. '
-      + 'original: the passage being revised, copied verbatim from their chapter. replacement: the complete new wording that would '
-      + 'stand in its place, nothing else.',
-    inputSchema: {
+/** ONE STRUCTURED REPLY (proof run 2026-12-15: separate optional calls came back inconsistently — calls with no words, words
+ *  with no calls). In Refine, every answer is a single checked object: her words to the writer, plus where the page should be,
+ *  plus (where the Work allows MAIA's wording) the exact wording she offers. Fields she leaves out are simply absent. */
+export const STUDIO_REPLY_TOOL_NAME = 'studio_reply';
+
+export function editorialActTools(offerAllowed: boolean) {
+  const properties: Record<string, unknown> = {
+    reply: { type: 'string', description: 'Your complete reply to the writer, exactly as you would say it.' },
+    take_to_passage: { type: 'string', description: 'When the conversation turns to a particular passage: its words copied verbatim from the writer\'s chapter (a sentence or short paragraph). The page brings it into view. Omit otherwise.' },
+  };
+  if (offerAllowed) {
+    properties.offer_wording = {
       type: 'object', additionalProperties: false, required: ['original', 'replacement'],
+      description: 'When you and the writer have a concrete revision: the passage verbatim and your complete replacement. It appears beside their words; they accept with "Use that" (with Undo). Omit otherwise.',
       properties: {
         original: { type: 'string', description: 'Verbatim words from the writer\'s chapter.' },
         replacement: { type: 'string', description: 'The complete wording that would replace them.' },
       },
-    },
+    };
+  }
+  return [{
+    name: STUDIO_REPLY_TOOL_NAME,
+    description: 'Answer the writer. Always put your whole reply in reply; add take_to_passage / offer_wording only when they apply.',
+    inputSchema: { type: 'object', additionalProperties: false, required: ['reply'], properties },
     schemaEnforcement: 'required' as const,
-  },
-];
-
-export const EDITORIAL_ACT_NAMES = EDITORIAL_ACT_TOOLS.map((t) => t.name);
-
-/** The tools for one turn: going to a passage is always available in Refine; offering wording only where the Work allows
- *  MAIA's example wording (a writer's "MAIA asks, never rewrites" keeps her to questions, and so to focus alone). */
-export function editorialActTools(offerAllowed: boolean) {
-  return offerAllowed ? EDITORIAL_ACT_TOOLS : EDITORIAL_ACT_TOOLS.filter((t) => t.name === 'take_writer_to_passage');
+  }];
 }
 
+/** Her structured reply, split into the words she says and the acts she declares. Null when the shape is not hers. */
+export function readStudioReply(input: unknown): { reply: string; acts: RawAct[] } | null {
+  const x = (input ?? {}) as Record<string, unknown>;
+  if (typeof x.reply !== 'string' || !x.reply.trim()) return null;
+  const acts: RawAct[] = [];
+  if (typeof x.take_to_passage === 'string' && x.take_to_passage.trim()) acts.push({ name: 'take_writer_to_passage', input: { words: x.take_to_passage } });
+  const o = x.offer_wording as Record<string, unknown> | undefined;
+  if (o && typeof o.original === 'string' && typeof o.replacement === 'string') acts.push({ name: 'offer_wording', input: { original: o.original, replacement: o.replacement } });
+  return { reply: x.reply.trim(), acts };
+}
+
+/** Always speak first: the reply to the writer is written in full; the gestures come with it. */
+const ACTS_ORDER = 'Answer through studio_reply every time: your whole reply to the writer goes in reply.';
+
 export const EDITORIAL_FOCUS_ONLY_INSTRUCTION = [
-  'You can act on the writer\'s page, not only describe it. When the conversation turns to a particular passage, call',
-  'take_writer_to_passage with its exact words, copied character for character: the page brings it into view for both of you.',
+  'You can act on the writer\'s page, not only describe it. Whenever the conversation turns to a particular passage, put its exact',
+  'words, copied character for character, in take_to_passage: the page brings it into view for both of you.',
   'Never ask the writer to select text or press a button to bring a passage to you.',
+  ACTS_ORDER,
 ].join(' ');
 
-/** How MAIA is told to use them (appended to the Work instructions only when the tools are sent). */
+/** How MAIA is told to use them (appended to the Work instructions only when the tool is sent). */
 export const EDITORIAL_ACTS_INSTRUCTION = [
-  'You can act on the writer\'s page, not only describe it. When the conversation turns to a particular passage, call',
-  'take_writer_to_passage with its exact words: the page brings it into view for both of you. When you offer a concrete revision,',
-  'call offer_wording with the exact original and your complete replacement: it appears beside the original on their page, and the',
-  'writer accepts it by saying "Use that" (with Undo). Keep talking as you normally would; these are gestures, not your reply.',
-  'Never ask the writer to select text or press a button to bring a passage to you. Never say you cannot put wording on their page.',
-  'Copy the writer\'s words exactly, character for character, from the chapter you were given.',
+  'You can act on the writer\'s page, not only describe it. Whenever the conversation turns to a particular passage, put its exact',
+  'words in take_to_passage: the page brings it into view for both of you. Whenever you offer a concrete revision, put the exact',
+  'original and your complete replacement in offer_wording: it appears beside the original on their page, and the writer accepts it',
+  'by saying "Use that" (with Undo). Never ask the writer to select text or press a button to bring a passage to you. Never say you',
+  'cannot put wording on their page. Copy the writer\'s words exactly, character for character, from the chapter you were given.',
+  ACTS_ORDER,
 ].join(' ');
 
 export const MAX_ACT_WORDS = 1200;

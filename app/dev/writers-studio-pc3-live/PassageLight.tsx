@@ -83,7 +83,7 @@ export function PassageLight({ maiaAct, canUndo, onUse, onUndo }: {
       {showCard ? (
         <div className="ws-offer" data-passage-offer data-phase={phase} style={cardStyle}>
           {phase === 'refused' ? <p className="ws-offer-note">{note}</p> : null}
-          {offer && phase !== 'refused' && phase !== 'applied' ? (
+          {offer && phase !== 'applied' ? (
             <>
               <span className="ws-offer-label">MAIA offers</span>
               <p className="ws-offer-words">{offer.replacement}</p>

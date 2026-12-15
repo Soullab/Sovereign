@@ -2667,6 +2667,13 @@ export default function FlagshipWriteEditController() {
     const body = writingRef.current?.bodyOf(offer.sectionId);
     const found = body === undefined ? null : locateAnchor(body, offer.exact);
     if (!found || !found.ok) return false;
+    /* Proof run 2026-12-15: a Work with no relationship with MAIA cannot hold her wording as a version. Beginning one stays
+       the writer's own separate act ("Begin relationship with MAIA"); "Use that" never begins one for them. */
+    if (!scopedA2Relationship) {
+      setMaiaAct({ ...current, phase: 'refused', seq: ++maiaActSeq.current,
+        note: 'Placing MAIA’s wording needs a relationship with MAIA for this Work. Begin one, then say “Use that” again. Your text is unchanged.' });
+      return false;
+    }
     setMaiaAct({ ...current, phase: 'applying', seq: ++maiaActSeq.current });
     const ok = await saveWorkingRevision({
       held: { draftSectionId: offer.sectionId, start: found.start, end: found.end, text: found.text,
@@ -2679,7 +2686,7 @@ export default function FlagshipWriteEditController() {
     }
     pendingAgreedApply.current = offer.replacement;
     return true;
-  }, [maiaAct, followMaiaAct, saveWorkingRevision, context]);
+  }, [maiaAct, followMaiaAct, saveWorkingRevision, context, scopedA2Relationship]);
   useEffect(() => {
     if (!pendingAgreedApply.current || !suggestedVersionId || !scopedEditorialThread) return;
     pendingAgreedApply.current = null;

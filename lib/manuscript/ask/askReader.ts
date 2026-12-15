@@ -18,7 +18,7 @@
  * be and where the author makes it, because the author makes it.
  */
 
-import { editorialActTools, EDITORIAL_ACTS_INSTRUCTION, EDITORIAL_FOCUS_ONLY_INSTRUCTION, type RawAct } from '@/lib/writersStudio/editorialActs';
+import { editorialActTools, EDITORIAL_ACTS_INSTRUCTION, EDITORIAL_FOCUS_ONLY_INSTRUCTION, readStudioReply, STUDIO_REPLY_TOOL_NAME, type RawAct } from '@/lib/writersStudio/editorialActs';
 import { asksForWalk, isChapterOne, REFINE_ELSEWHERE_INSTRUCTION, REFINE_INSTRUCTION, REFINE_START_INSTRUCTION } from '@/lib/writersStudio/refineWithMaia';
 import { roomInstruction, type StudioRoom } from '@/lib/writersStudio/roomFraming';
 import { beginningTurnInstruction, type StudioIntent } from '@/lib/writersStudio/beginningTurn';
@@ -805,7 +805,7 @@ export async function askMaia(
       model,
       maxTokens: opts.maxTokens ?? ASK_MAX_TOKENS,
       system: systemWithActs,
-      ...(actsAllowed ? { tools: editorialActTools(offerAllowed), toolChoice: { type: 'auto' as const } } : {}),
+      ...(actsAllowed ? { tools: editorialActTools(offerAllowed), toolChoice: { type: 'tool' as const, name: STUDIO_REPLY_TOOL_NAME } } : {}),
       /* Founder ruling 2026-12-15 ("Yes, skip caching"): cached only on a declared ordinary turn; every other turn, of every
          kind (Work, proposal, arrival), sends no cache marker at all. Unknown fails safe to no cache. */
       ...(cacheOk && ctx.kind === 'work' ? { cacheBreaks: workCacheBreaks(system, ctx) } : {}),
@@ -821,12 +821,15 @@ export async function askMaia(
     /* `model_context_window_exceeded` is the other way a turn ends unfinished (Anthropic docs, "Thinking and the context
        window": on 4.5+ models generation that reaches the context window stops with it instead of erroring). */
     if (INCOMPLETE_STOPS.has(outcome.result.stopReason ?? '')) return { ok: false, refusal: 'answer_incomplete' };
-    const text = outcome.result.content
+    let text = outcome.result.content
       .filter((b): b is Extract<StructuredBlock, { type: 'text' }> => b.type === 'text')
       .map((b) => b.text).join('').trim();
-    const acts: RawAct[] = actsAllowed ? outcome.result.content
-      .filter((b): b is Extract<StructuredBlock, { type: 'tool_use' }> => b.type === 'tool_use')
-      .map((b) => ({ name: b.name, input: b.input })) : [];
+    /* In Refine her whole answer arrives as one checked object: her words, plus where the page should be and any wording offered. */
+    const structured = actsAllowed ? outcome.result.content
+      .filter((b): b is Extract<StructuredBlock, { type: 'tool_use' }> => b.type === 'tool_use' && b.name === STUDIO_REPLY_TOOL_NAME)
+      .map((b) => readStudioReply(b.input)).find((r) => r !== null) ?? null : null;
+    const acts: RawAct[] = structured?.acts ?? [];
+    if (structured) text = structured.reply;
     if (!text) return { ok: false, refusal: 'empty_answer' };
     /* #2398 review (Low 1): checked in code, not only asked for. A Work conversation that was not given the example
        allowance (MAIA asks, never rewrites; a program; anything uncertain) never shows a marked example. */
