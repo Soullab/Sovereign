@@ -206,8 +206,7 @@ words the writer chooses, Kelly answered: "Yes, keep it all". The same direction
 Sanctuary, or a setting that cannot be read, keeps nothing. Each exchange follows the setting it was said in. The writer is
 told in one short line that it is kept, and can delete it. A privacy review comes before any deployment.
 
-Standing: ruled, and built locally on branch `claude/ws-new-work-interview-b4e740` (commits `6992229f5`, `a141da77b`, on the
-owner's base `7e60d84f3`). Not pushed, merged or deployed. How it works:
+Standing: ruled, and built locally on branch `claude/ws-new-work-interview-b4e740` (rebased on the owner's `c473c0d2f`). Not pushed, merged or deployed. How it works:
 
 - **No second store.** The conversation becomes the first turns of the Work's one MAIA conversation (`ask_threads` anchor
   `{on:'work'}`), so Write resumes it and MAIA is handed it. MAIA's turns carry `opening.livingWorkId`, which is how it leaves
@@ -225,7 +224,14 @@ owner's base `7e60d84f3`). Not pushed, merged or deployed. How it works:
   removes it again and a late retry of the save is refused.
 - **What the writer sees:** "This conversation will stay with your Work. You can delete it any time." (or the mixed or
   not-kept line) while talking; "This conversation is kept with your Work. Delete it" beside it in Write. The closing form
-  ("Keep these words") is gone: "I'm ready to begin" goes straight to the page with the conversation open beside it.
+  ("Keep these words") is gone. "I'm ready to begin" opens "Where would you like to begin?", kept as it was (founder: "this
+  is really good"), with one line changed to "Our conversation will stay with the Work you begin." (absent in Sanctuary); "Keep
+  talking" returns to the same conversation; choosing a place opens it with the conversation beside the page.
+- **The inspiration line:** in Ordinary the writer's own first answer, exactly as written (never MAIA's words), becomes
+  `living_works.purpose` and shows above the page as "What's calling this one". None if they said they weren't sure, or in
+  Sanctuary. They change or remove it where they already can (Work inspiration).
+- **Review (code-read, 2026-12-14):** no critical or high findings. Fixed: receipts now also bind the history MAIA was
+  handed, so a reply given after a Sanctuary turn can't be kept; the save takes the same lock order as Remove and Delete.
 - **Evidence (local only):** unit and route tests; a real-Postgres probe (`tests/constitutional/ws-delete/dynamic/
   openingConversation.probe.test.ts`, 8/8, and its Remove case fails without the fix); a browser walk on a throwaway database
   with a stand-in model (all steps passed, including reload, a fresh sign-in on a second browser, delete, Remove, Sanctuary, a
