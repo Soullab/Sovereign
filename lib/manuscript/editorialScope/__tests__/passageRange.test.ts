@@ -50,7 +50,8 @@ test('the range is wired into the passage turn, and never on a Work that keeps e
 
 test('a writer asking for judgment, or saying yes, is offered an option rather than another question (founder walk 2026-12-15)', () => {
     const text = passageRangeInstruction();
-    expect(text).toContain('give them an option they can see, not only a question');
+    expect(text).toContain('contribute rather than ask another question');
+    expect(text).toContain('Not every observation needs a rewrite.');
     expect(text).toContain('If you had offered two directions and they say "yes", take both');
     expect(text).toContain('Do not ask them to choose again before they have seen something.');
   });
