@@ -784,7 +784,9 @@ export async function askMaia(
       model,
       maxTokens: opts.maxTokens ?? ASK_MAX_TOKENS,
       system,
-      ...(ctx.kind === 'work' ? { cacheBreaks: workCacheBreaks(system, ctx) } : {}),
+      ...(ctx.kind === 'work' && ctx.sanctuary !== true ? { cacheBreaks: workCacheBreaks(system, ctx) } : {}),
+      /* Founder ruling 2026-12-15 ("Yes, skip caching"): a Sanctuary turn sends no cache marker at all. */
+      ...(ctx.kind === 'work' && ctx.sanctuary === true ? { noCache: true } : {}),
       messages,
     });
     /* A refused inference is not an answer, and must not be shown as one — the

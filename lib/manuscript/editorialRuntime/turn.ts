@@ -537,6 +537,8 @@ export async function runEditorialTurn(
       // Last, so the writer's own length choice outranks every default shape.
       input.replyLength ? replyLengthInstruction(input.replyLength) : '',
     ].filter(Boolean).join('\n\n'),
+    /* Founder ruling 2026-12-15 ("Yes, skip caching"): a Sanctuary turn sends no cache marker at all. */
+    ...(input.sanctuary ? { noCache: true } : {}),
     messages: [{ role: 'user', content: utterance }],
     maxTokens: MAX_TOKENS,
     /* ⭐ THE SCHEMA IS BUILT FOR THIS TURN. When the gate is on,

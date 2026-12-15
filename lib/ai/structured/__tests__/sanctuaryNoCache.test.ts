@@ -1,0 +1,36 @@
+/* Founder ruling 2026-12-15 ("Yes, skip caching"): a Sanctuary request carries no cache marker of any kind. */
+import fs from 'fs';
+import path from 'path';
+import { toAnthropicParams } from '../anthropicStructuredAdapter';
+
+const base = {
+  model: 'm', maxTokens: 10, system: 'AAAA stable BBBB work CCCC rest',
+  cacheBreaks: [5, 16],
+  messages: [{ role: 'user', content: 'a' }, { role: 'assistant', content: 'b' }, { role: 'user', content: 'c' }],
+};
+
+describe('Sanctuary requests are never cached at the provider', () => {
+  it('with noCache, no cache_control appears anywhere — not on the system, not on any message', () => {
+    const p = toAnthropicParams({ ...base, noCache: true } as never);
+    expect(JSON.stringify(p)).not.toContain('cache_control');
+    expect(p.system).toBe(base.system);
+    expect(p.messages).toEqual(base.messages);
+  });
+  it('without it, a non-Sanctuary request is exactly as before (system breaks and the history marker)', () => {
+    const before = toAnthropicParams(base as never);
+    const explicitFalse = toAnthropicParams({ ...base, noCache: false } as never);
+    expect(JSON.stringify(explicitFalse)).toBe(JSON.stringify(before));
+    expect(JSON.stringify(before).match(/cache_control/g)).toHaveLength(3);
+  });
+  it('every Studio caller that knows its posture sends noCache in Sanctuary, and the metered path fails safe', () => {
+    const root = process.cwd();
+    const ask = fs.readFileSync(path.join(root, 'lib/manuscript/ask/askReader.ts'), 'utf8');
+    expect(ask).toMatch(/ctx\.kind === 'work' && ctx\.sanctuary !== true \? \{ cacheBreaks:/);
+    expect(ask).toMatch(/ctx\.kind === 'work' && ctx\.sanctuary === true \? \{ noCache: true \}/);
+    const turn = fs.readFileSync(path.join(root, 'lib/manuscript/editorialRuntime/turn.ts'), 'utf8');
+    expect(turn).toMatch(/\.\.\.\(input\.sanctuary \? \{ noCache: true \} : \{\}\)/);
+    const metered = fs.readFileSync(path.join(root, 'lib/writersStudio/meteredStructured.ts'), 'utf8');
+    expect(metered).toMatch(/request\.noCache === true \|\| maiaMeterSanctuaryNotRuledOut\(\) \? \{ \.\.\.request, noCache: true \}/);
+    expect(metered).toMatch(/await seamRunStructured\(req\)/);
+  });
+});

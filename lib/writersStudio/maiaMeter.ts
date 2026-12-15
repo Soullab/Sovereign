@@ -142,3 +142,16 @@ export function bindMaiaMeter(memberId: string, posture: { sanctuary: boolean })
   scope.memberId = memberId;
   scope.notSanctuary = posture.sanctuary === false;
 }
+
+/**
+ * Founder ruling 2026-12-15 ("Yes, skip caching"): inside a metered Writer route, true unless the route has affirmatively
+ * said this turn is NOT Sanctuary. Outside a scope (meter off), false: the callers' own flags decide there.
+ */
+export function maiaMeterSanctuaryNotRuledOut(): boolean {
+  try {
+    const scope = scopes.getStore();
+    return scope ? scope.notSanctuary !== true : false;
+  } catch {
+    return true;
+  }
+}

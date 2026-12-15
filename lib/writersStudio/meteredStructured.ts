@@ -8,9 +8,13 @@
  */
 import { runStructured as seamRunStructured } from '@/lib/ai/structured/router';
 import type { StructuredOutcome, StructuredRequest } from '@/lib/ai/structured/types';
-import { reportMaiaUsage } from './maiaMeter';
+import { maiaMeterSanctuaryNotRuledOut, reportMaiaUsage } from './maiaMeter';
 
-export async function runStructured(req: StructuredRequest): Promise<StructuredOutcome> {
+export async function runStructured(request: StructuredRequest): Promise<StructuredOutcome> {
+  /* Founder ruling 2026-12-15 ("Yes, skip caching"): a turn that may be Sanctuary goes with no provider cache. The callers
+     that know their posture say so themselves (askReader, the editorial turn); inside a metered route, a turn the route has
+     not ruled out as Sanctuary is treated the same way. Nothing else about the request changes. */
+  const req: StructuredRequest = request.noCache === true || maiaMeterSanctuaryNotRuledOut() ? { ...request, noCache: true } : request;
   const outcome = await seamRunStructured(req);
   try {
     const usage = outcome.ok ? outcome.result?.usage : undefined;

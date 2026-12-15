@@ -56,6 +56,12 @@ export interface StructuredRequest {
    * remember changes. At most two; anything out of range, unordered or empty is ignored. A provider without caching ignores it.
    */
   cacheBreaks?: readonly number[];
+  /**
+   * NO PROVIDER CACHE (founder ruling 2026-12-15, "Yes, skip caching"): a Sanctuary turn is never remembered, not even for
+   * minutes in a provider's prompt cache. When true, no cache marker of any kind is sent: `cacheBreaks` is ignored and no
+   * message is marked. Absent or false changes nothing.
+   */
+  noCache?: boolean;
   messages: StructuredMessage[];
   maxTokens: number;
   /** Absent means absent — never an empty array, never a present-but-undefined key. */

@@ -101,8 +101,8 @@ export function toAnthropicParams(
   const params: Record<string, unknown> = {
     model: req.model,
     max_tokens: req.maxTokens,
-    system: anthropicSystem(req.system, req.cacheBreaks),
-    messages: anthropicMessages(req.messages),
+    system: req.noCache === true ? req.system : anthropicSystem(req.system, req.cacheBreaks),
+    messages: req.noCache === true ? req.messages.map((m) => ({ role: m.role, content: m.content })) : anthropicMessages(req.messages),
   };
   if (req.tools !== undefined) {
     params.tools = req.tools.map((t) => ({
