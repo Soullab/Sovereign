@@ -1,6 +1,8 @@
 'use client';
 
 import { ParagraphHold, textareaSelectionBox } from './ParagraphHold';
+import { readRefinement, writeRefinement, stopQuestion, stopChanged, verifyStops, type Refinement, type RefineStop } from '@/lib/writersStudio/refineWithMaia';
+import { encodePassageHandoff, PASSAGE_HANDOFF_EVENT, PASSAGE_HANDOFF_KEY } from '@/lib/writersStudio/passageHandoff';
 import { conversationIsAbout } from '@/lib/writersStudio/conversationPassage';
 import { TRY_EXAMPLE_WORDS } from '@/lib/writersStudio/exampleOrigin';
 import type { ExampleOriginRef } from '@/lib/writersStudio/exampleOrigin';
@@ -471,6 +473,53 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
   }, [props.seedTalk]);
   const [workTalkBusy, setWorkTalkBusy] = useState(false);
   const talkCount = useRef(0);
+  /* Refine with MAIA (founder 2026-12-15): one focus, one passage at a time. The Studio holds the list and the place; MAIA
+     attends to each passage in the same conversation; the writer moves on when they choose. Nothing reaches the page by itself. */
+  const refineMs = props.context.manuscriptId;
+  const [refine, setRefine] = useState<Refinement | null>(null);
+  const [refineNote, setRefineNote] = useState<string | null>(null);
+  useEffect(() => { setRefine(readRefinement(refineMs)); }, [refineMs]);
+  const refineBody = (id: string) => props.writing.bodyOf(id);
+  const holdStop = (r: Refinement) => {
+    const stop = r.stops[r.at];
+    try {
+      window.sessionStorage.setItem(PASSAGE_HANDOFF_KEY(refineMs), encodePassageHandoff({ sectionId: stop.sectionId, text: stop.words }));
+      window.dispatchEvent(new Event(PASSAGE_HANDOFF_EVENT));
+    } catch { /* the bar still shows where the writer is */ }
+  };
+  const goToStop = (r: Refinement, ask: boolean) => {
+    writeRefinement(refineMs, r); setRefine(r); holdStop(r);
+    if (ask) setTalkAsked({ n: ++talkCount.current, words: stopQuestion(r) });
+  };
+  const startRefine = (list: { focus: string | null; stops: RefineStop[] }) => {
+    const { kept, unfound } = verifyStops(list.stops, refineBody);
+    if (kept.length === 0) { setRefineNote('The passages MAIA named have changed since she read them. Ask her to look again.'); return; }
+    setRefineNote(unfound > 0 ? `${unfound} of MAIA’s passages have changed since she read them, so we’ll go through the other ${kept.length}.` : null);
+    goToStop({ focus: list.focus ?? 'this focus', stops: kept, at: 0, unfound }, true);
+  };
+  const finishRefine = (ask: boolean) => {
+    const r = refine;
+    writeRefinement(refineMs, null); setRefine(null); setRefineNote(null);
+    if (ask && r) setTalkAsked({ n: ++talkCount.current, words: `We’ve been through all ${r.stops.length} passages for ${r.focus}. In a few lines, what did we accomplish, and does anything remain? Ask me before suggesting another pass.` });
+  };
+  const nextStop = (): boolean => {
+    if (!refine) return false;
+    let at = refine.at + 1;
+    /* A passage the writer has already rewritten along the way is resolved; it is passed over. */
+    while (at < refine.stops.length && stopChanged(refine.stops[at], refineBody)) at += 1;
+    if (at >= refine.stops.length) { finishRefine(true); return true; }
+    setRefineNote(null);
+    goToStop({ ...refine, at }, true);
+    return true;
+  };
+  const previousStop = () => {
+    if (!refine) return;
+    let at = refine.at - 1;
+    while (at >= 0 && stopChanged(refine.stops[at], refineBody)) at -= 1;
+    if (at < 0) return;
+    setRefineNote(null);
+    goToStop({ ...refine, at }, false);
+  };
   const lastPassageWords = useRef<string | null>(null);
   const [passageNotice, setPassageNotice] = useState<string | null>(null);
   const [requestedPassageAct, setRequestedPassageAct] = useState<(PassageAct & { key: number }) | null>(null);
@@ -1451,6 +1500,16 @@ const NO_WORK_NOTICE = 'I work with you inside a Living Work, and this manuscrip
      painted the conversation over MAIA's column while the centre stood empty from 2026-11-12 on. */
   const workConversation = props.work && workConversationOpen ? (
     <div className="p4r1-work-conversation" data-p4r1-work-conversation data-write-conversation-beside="true">
+      {refine ? (
+        <div className="ws-refine-bar" data-refine role="group" aria-label="Refine with MAIA">
+          <span className="ws-refine-where" data-refine-where>{refine.focus} · {refine.at + 1} of {refine.stops.length}</span>
+          <button type="button" data-refine-prev onClick={previousStop} disabled={refine.at === 0}>Previous</button>
+          <button type="button" data-refine-here onClick={() => holdStop(refine)}>Show passage</button>
+          <button type="button" data-refine-next onClick={() => { nextStop(); }}>{refine.at + 1 === refine.stops.length ? 'Finish' : 'Next'}</button>
+          <button type="button" data-refine-end onClick={() => finishRefine(false)}>Pause here</button>
+        </div>
+      ) : null}
+      {refineNote ? <p className="ws-refine-note" role="status" data-refine-note>{refineNote}</p> : null}
       <WorkConversation
         key={`${props.work.id}:${workConversationStarter}`}
         work={props.work}
@@ -1472,6 +1531,8 @@ const NO_WORK_NOTICE = 'I work with you inside a Living Work, and this manuscrip
           label: 'Try this on my page', prompt: TRY_EXAMPLE_WORDS,
           options: { proposalPolicy: 'allow', proposalRequested: true, passageAct: 'revise', exampleOrigin },
         })}
+        onRefineList={startRefine}
+        onRefineNext={refine ? nextStop : undefined}
         onClose={() => {
           setWorkConversationOpen(false);
           setWorkConversationStarter('');

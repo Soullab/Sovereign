@@ -18,6 +18,7 @@
  * be and where the author makes it, because the author makes it.
  */
 
+import { REFINE_INSTRUCTION } from '@/lib/writersStudio/refineWithMaia';
 import { roomInstruction, type StudioRoom } from '@/lib/writersStudio/roomFraming';
 import { beginningTurnInstruction, type StudioIntent } from '@/lib/writersStudio/beginningTurn';
 import type { CarriedReading, CarriedSet } from './carriedReadings';
@@ -374,6 +375,8 @@ export interface WorkContext {
   studioIntent?: StudioIntent;
   /** The conversation's room can carry out acting offers (today: the Develop stage). Absent ⇒ she is told only about buttons every room shows. */
   roomActs?: boolean;
+  /** Refine with MAIA (founder 2026-12-15): the room can walk the writer through passages one at a time. */
+  refine?: boolean;
   /** Founder 2026-12-15: the Studio room the writer is in, declared by the surface. Absent ⇒ no room framing (as before). */
   room?: StudioRoom;
 }
@@ -749,6 +752,7 @@ export async function askMaia(
        // Design 1B: only the Work conversation shows take-me-there buttons. Not in Sanctuary: "Read this chapter" keeps observations,
        // which Sanctuary refuses, so she is not told about the buttons at all there.
        ...(ctx.sanctuary ? [] : [studioActionsInstruction('work-conversation', { roomActs: ctx.roomActs === true })]),
+       ...(ctx.sanctuary || ctx.refine !== true ? [] : [REFINE_INSTRUCTION]),
        /* The Work's own rules come after every general instruction above, so a general allowance (illustrative wording, "your
           manuscript", the Studio guide's vocabulary) never outranks the writer's stated limit or the program's posture. */
        ...((ctx.programInstructions ?? []).flatMap((p) => ['', p])),

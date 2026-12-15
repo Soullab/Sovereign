@@ -309,6 +309,8 @@ async function postHandler(
   /* WS-STUDIO-GUIDE-WHOLE-01 (2026-11-12): the conversation says whether its room can carry out MAIA's acting offers, so she is told only
      about buttons that will appear. It changes what she may OFFER, never what anyone may do: every click is gated where it lands. */
   const roomActs = body.roomActs === true;
+  /* Founder 2026-12-15 (Refine with MAIA): only a room that can walk the writer through passages says so. */
+  const refine = body.refine === true;
   /* Founder 2026-12-15: the room the writer is in, declared by the surface (never inferred). Only a known room is carried. */
   const room = isStudioRoom(body.room) ? body.room : undefined;
 
@@ -463,7 +465,7 @@ async function postHandler(
   if (check.anchor.on === 'work') {
     return workTurn({ keep: studioPosture.witness, manuscriptId: id, memberId, anchor: check.anchor, existing,
                       question, sectionId: bodySectionId, carryScope, posture: turnPosture, postureKnown: postureDeclared,
-                      responseStyle, teachingAnchor, roomActs, room, studioIntent, exampleLatitude });
+                      responseStyle, teachingAnchor, roomActs, refine, room, studioIntent, exampleLatitude });
   }
 
   if (!reading) {
@@ -639,6 +641,8 @@ async function workTurn(input: {
   carryScope?: CarryScope;
   /** The conversation's room can carry out MAIA's acting offers (the Develop stage). */
   roomActs?: boolean;
+  /** The room can walk the writer through passages one at a time (Refine with MAIA, Write). */
+  refine?: boolean;
   /** The Studio room the writer is in (founder 2026-12-15). Absent ⇒ no room framing. */
   room?: StudioRoom;
   /** The writer's selected Revision latitude for examples (founder 2026-11-24); absent ⇒ the smallest. */
@@ -810,6 +814,7 @@ async function workTurn(input: {
     ...(teachingAnchor ? { teachingAnchor } : {}),
     ...(input.studioIntent ? { studioIntent: input.studioIntent } : {}),
     ...(input.roomActs ? { roomActs: true } : {}),
+    ...(input.refine ? { refine: true } : {}),
     ...(input.room ? { room: input.room } : {}),
     ...(programInstructions.length > 0 ? { programInstructions } : {}) };
   let outcome = await askMaia(workCtx, workHistory, question);
