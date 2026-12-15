@@ -21,6 +21,13 @@ export const REFINE_EVENT = 'ws-refine-change';
 const WALK = /\[\[\s*studio\s*:\s*walk\s*:\s*([A-Za-z0-9_-]{1,52})\s*\|\s*([^\]]{12,420}?)\s*\]\]/g;
 const FOCUS = /\[\[\s*studio\s*:\s*walk-focus\s*:\s*([^\]]{2,80}?)\s*\]\]/;
 
+/** Security review 2026-12-15: the focus name is MAIA's own words and is later carried into questions sent in the writer's
+    name, so only a short plain phrase survives: letters, digits, spaces and light punctuation, one line, at most 60 characters. */
+export function cleanFocus(raw: string | null | undefined): string | null {
+  const t = (raw ?? '').replace(/[^\p{L}\p{N} ,'’&-]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 60).trim();
+  return t.length >= 2 ? t : null;
+}
+
 /** The passages MAIA listed in one reply, in her order, and the focus she named. */
 export function parseRefineList(body: string): { focus: string | null; stops: RefineStop[] } {
   const stops: RefineStop[] = [];
@@ -30,7 +37,7 @@ export function parseRefineList(body: string): { focus: string | null; stops: Re
       stops.push({ sectionId: m[1], words });
     }
   }
-  const focus = body.match(FOCUS)?.[1]?.trim() ?? null;
+  const focus = cleanFocus(body.match(FOCUS)?.[1]);
   return { focus, stops: stops.slice(0, 24) };
 }
 

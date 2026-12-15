@@ -1,6 +1,7 @@
 'use client';
 
 import { ParagraphHold, textareaSelectionBox } from './ParagraphHold';
+import { readCurrentSanctuaryPosture } from '@/lib/sanctuary/currentClientPosture';
 import { isChapterOne, REFINE_CHAPTER_ONE_NOTE, readRefinement, writeRefinement, stopQuestion, stopChanged, verifyStops, type Refinement, type RefineStop } from '@/lib/writersStudio/refineWithMaia';
 import { encodePassageHandoff, PASSAGE_HANDOFF_EVENT, PASSAGE_HANDOFF_KEY } from '@/lib/writersStudio/passageHandoff';
 import { conversationIsAbout } from '@/lib/writersStudio/conversationPassage';
@@ -478,6 +479,9 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
   const refineMs = props.context.manuscriptId;
   const [refine, setRefine] = useState<Refinement | null>(null);
   const [refineNote, setRefineNote] = useState<string | null>(null);
+  /* Security review 2026-12-15: MAIA's list is only an offer. The walk, and its first paid question, start on the writer's click. */
+  const [refineOffer, setRefineOffer] = useState<Refinement | null>(null);
+  const sanctuaryOn = () => { const p = readCurrentSanctuaryPosture(); return p.resolved && p.sanctuary; };
   useEffect(() => { setRefine(readRefinement(refineMs)); }, [refineMs]);
   const refineBody = (id: string) => props.writing.bodyOf(id);
   const holdStop = (r: Refinement) => {
@@ -491,19 +495,24 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
   const goToStop = (r: Refinement, ask: boolean) => {
     const stop = r.stops[r.at];
     if (!stop || !isChapterOne(props.context.sections.find((x) => x.draftSectionId === stop.sectionId)?.heading ?? null)) { setRefineNote(REFINE_CHAPTER_ONE_NOTE); return; }
+    /* The walk waits while Sanctuary is on: no stop question goes out, and its place is kept as it was. */
+    if (sanctuaryOn()) { setRefineNote('The walk waits while Sanctuary is on.'); return; }
     writeRefinement(refineMs, r); setRefine(r); holdStop(r);
     if (ask) setTalkAsked({ n: ++talkCount.current, words: stopQuestion(r) });
   };
   const headingOf = (id: string | null | undefined) => props.context.sections.find((x) => x.draftSectionId === id)?.heading ?? null;
   const inChapterOne = (id: string | null | undefined) => isChapterOne(headingOf(id));
   const startRefine = (list: { focus: string | null; stops: RefineStop[] }) => {
+    /* A reply while a walk is open never replaces it, and an offer already waiting is never replaced either. */
+    if (refine || refineOffer) return;
     /* Founder ruling 2026-12-15 ("Yes, lock it"): Chapter 1 only — the writer is there and every passage is there. */
     if (!inChapterOne(props.focusId) || list.stops.some((x) => !inChapterOne(x.sectionId))) { setRefineNote(REFINE_CHAPTER_ONE_NOTE); return; }
     const { kept, unfound } = verifyStops(list.stops, refineBody);
     if (kept.length === 0) { setRefineNote('The passages MAIA named have changed since she read them. Ask her to look again.'); return; }
     setRefineNote(unfound > 0 ? `${unfound} of MAIA’s passages have changed since she read them, so we’ll go through the other ${kept.length}.` : null);
-    goToStop({ focus: list.focus ?? 'this focus', stops: kept, at: 0, unfound }, true);
+    setRefineOffer({ focus: list.focus ?? 'this focus', stops: kept, at: 0, unfound });
   };
+  const beginOffered = () => { const r = refineOffer; setRefineOffer(null); if (r) goToStop(r, true); };
   const finishRefine = (ask: boolean) => {
     const r = refine;
     writeRefinement(refineMs, null); setRefine(null); setRefineNote(null);
@@ -1509,6 +1518,13 @@ const NO_WORK_NOTICE = 'I work with you inside a Living Work, and this manuscrip
      so a paused walk can be resumed with Show passage. */
   const refineBar = (
     <>
+      {!refine && refineOffer ? (
+    <div className="ws-refine-bar" data-refine-offer role="group" aria-label="Refine with MAIA">
+      <span className="ws-refine-where">{refineOffer.focus} · {refineOffer.stops.length} {refineOffer.stops.length === 1 ? 'passage' : 'passages'}</span>
+      <button type="button" data-refine-begin onClick={beginOffered}>Begin</button>
+      <button type="button" data-refine-decline onClick={() => { setRefineOffer(null); setRefineNote(null); }}>Not now</button>
+    </div>
+      ) : null}
       {refine ? (
     <div className="ws-refine-bar" data-refine role="group" aria-label="Refine with MAIA">
       <span className="ws-refine-where" data-refine-where>{refine.focus} · {refine.at + 1} of {refine.stops.length}</span>

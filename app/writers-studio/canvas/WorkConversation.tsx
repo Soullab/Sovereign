@@ -699,6 +699,7 @@ function ScopedWorkConversation({
     if (!question || pending !== null || inFlightRef.current) return;
     /* Refine with MAIA: "next" / "let's move on" while a walk is open takes the writer to the next passage. */
     if (!pressed && onRefineNext && asksForNext(question) && onRefineNext()) { setDraft(''); return; }
+    /* (In Sanctuary the walk itself declines to move: goToStop waits, and the words go to MAIA as usual.) */
     if (companion && !pressed && offerWholeBook && hereChosenFor !== question) { setScopeAsk(true); return; }
     setScopeAsk(false);
     /* Co-writing (founder ruling 2026-12-14): the writer's own "use that", right after MAIA's example, takes it to the page as
