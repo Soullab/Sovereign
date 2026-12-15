@@ -11,9 +11,9 @@ const routes = {
   // Home opens the explicit MAIA encounter route, never bare /maia (routeContract test).
   // It carries no text until secure first-message transfer qualifies (U2–U5, #1819).
   maia: '/maia/encounter?from=home',
-  // Explore and Arrange open the full House, where every place and the Arrange control live.
+  // Explore opens the full House. Arrange opens it with Arrange my House already open (the House reads the flag once).
   explore: '/house',
-  arrange: '/house',
+  arrange: '/house?arrange=1',
   'my-studios': '/house',
 } as const;
 type Slot = keyof typeof routes;

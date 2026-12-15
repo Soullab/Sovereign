@@ -223,6 +223,19 @@ export function HousePreferencesProvider({ initial, children }: { initial: House
   const centerEligible = HOUSE_PLACES.filter(place => place.centerEligible && base.eligibleIds.includes(place.id));
   const quickEligible = HOUSE_PLACES.filter(place => base.eligibleIds.includes(place.id));
 
+  // Home's Arrange arrives as /house?arrange=1: open Arrange my House once, then drop the flag so reload or Back
+  // returns to the House itself.
+  const arrivedToArrange = useRef(false);
+  useEffect(() => {
+    if (arrivedToArrange.current || !active) return;
+    const url = new URL(window.location.href);
+    if (url.searchParams.get('arrange') !== '1') return;
+    arrivedToArrange.current = true;
+    url.searchParams.delete('arrange');
+    window.history.replaceState(window.history.state, '', url);
+    begin();
+  });
+
   return <Context.Provider value={{ active, open: begin, message: isOpen ? '' : message }}>
     {children}
     <dialog ref={dialog} className={styles.dialog} aria-labelledby="house-arrange-title"
