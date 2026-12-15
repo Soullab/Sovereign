@@ -67,7 +67,7 @@ import { decisionContextForWork, dismissedObservationKeys } from '@/lib/writersS
 import { editingHistoryContextForManuscript } from '@/lib/writersStudio/editingHistory';
 import { livingWorkKind } from '@/lib/writersStudio/workKind';
 import { ANONYMISE_OFFER_INSTRUCTION, anonymiseOfferAlreadyMade } from '@/lib/writersStudio/practiceOffers';
-import { checkQuoteFidelity, NO_TEXT_ANSWER, CORRECTION_NOTE } from '@/lib/manuscript/ask/quoteFidelity';
+import { checkQuoteFidelity, markUngrounded, NO_TEXT_ANSWER } from '@/lib/manuscript/ask/quoteFidelity';
 import { formatWorkSituationForPrompt } from '@/lib/writersStudio/workSituation';
 import { confirmDisclosureCrossed } from '@/lib/disclosure/contextDisclosureReceipt';
 import {
@@ -825,12 +825,11 @@ async function workTurn(input: {
     const sources = [seenForQuotes, question, ...workHistory.filter((h) => h.speaker === 'author').map((h) => h.body), factsWithDecisions.writerUnderstanding];
     const first = checkQuoteFidelity(outcome.answer, sources);
     if (!first.ok) {
-      const again = await askMaia(workCtx, workHistory, question,
-        { correction: CORRECTION_NOTE.replace('QUOTES', first.ungrounded.map((q) => `"${q}"`).join(' ; ')) });
-      /* ⛔ judged against the ORIGINAL sources only: the correction note itself quotes the invented line and must never ground it */
-      outcome = again.ok && checkQuoteFidelity(again.answer, sources).ok
-        ? again
-        : { ...outcome, answer: NO_TEXT_ANSWER };
+      /* Founder 2026-12-15 ("fix it"): no second paid attempt and no discarded answer. The wording that cannot be found loses
+         its quotation marks and is named as her paraphrase; if anything still reads as an ungrounded quote, the plain answer
+         stands in its place as before. ⛔ judged against the ORIGINAL sources only. */
+      const marked = markUngrounded(outcome.answer, first.ungrounded);
+      outcome = checkQuoteFidelity(marked, sources).ok ? { ...outcome, answer: marked } : { ...outcome, answer: NO_TEXT_ANSWER };
     }
   }
   if (outcome.ok) {
