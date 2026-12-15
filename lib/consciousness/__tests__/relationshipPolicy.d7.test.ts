@@ -13,9 +13,9 @@
  * What is and is not proven here: account independence is proven structurally — the policy
  * module imports nothing (comment-stripped source pin), so no member attribute can reach its
  * text. Mock-based 'never consulted' checks were removed as vacuous (independent review
- * 2026-12-14). NOTE: on /api/between/chat this stance is NOT yet delivered to the model —
- * maiaService builds its own MaiaContext and does not copy relationshipModeAddendum — so no
- * test here claims it reaches the prompt.
+ * 2026-12-14). Delivery to the model is proven in relationalStance.prompt.d7.test.ts:
+ * maiaService adds the stance itself on every prompt path; the route's own
+ * relationshipModeAddendum is not copied into maiaService's context and is redundant.
  *
  * Why these tests are structural: the route handler cannot run without its full runtime, so tier
  * and role independence is proven by construction — the policy module imports nothing and its
@@ -70,7 +70,7 @@ describe('D7 · route call site (comment-stripped source pins)', () => {
     expect(route).toMatch(/isSanctuary\s*\?\s*null\s*:\s*await buildRelationshipAddendumForUser\(effectiveUserId\)/);
   });
 
-  it('the route assigns it once, from the builder only (route-local; delivery to the model is not wired)', () => {
+  it('the route assigns it once, from the builder only (route-local; maiaService delivers the stance itself)', () => {
     expect(route.match(/\brelationshipModeAddendum\s*=/g)).toHaveLength(1);
     expect(route).toMatch(/const relationshipModeAddendum = relationshipResult\?\.addendum \?\? null;/);
     expect(route.match(/\brelationshipResult\s*=/g)).toHaveLength(1);
