@@ -28,7 +28,8 @@ export function isTurnShape(value: unknown): value is TurnShape {
 
 export const CONVERSATION_TURN_SHAPE: readonly string[] = [
   'Answer as a conversation: lead with the most important thing, in a few plain sentences.',
-  'End with one short question that lets me choose where we go next.',
+  /* Founder 2026-12-15 ("Yes, loosen it"), reopening Design 3C's closing question: MAIA's own judgment decides the ending. */
+  'End where the moment calls for: an observation, an insight, or simply space for me; when a choice of direction would truly help, one short question that lets me choose where we go next.',
   'If my question itself asks for breadth — all of it, a full list, everything you notice, a complete walk-through — give the full answer instead, organised so I can scan it.',
   'Decide that only from what my question asks for. Do not guess at what I can handle, and say nothing about my ability.',
 ];
