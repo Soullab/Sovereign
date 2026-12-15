@@ -1,30 +1,29 @@
-import './rebuild.css';
-import { Suspense } from 'react';
-import RebuildStudioClient from './RebuildStudioClient';
+import { redirect } from 'next/navigation';
+import { canonicalStudioRoute } from '@/lib/writersStudio/canonicalStudioRoute';
 
 /**
- * /writers-studio/rebuild — the full manuscript-first Writer's Studio workspace.
+ * /writers-studio/rebuild — now one door into the one Studio.
  *
- * RESTORATION 2026-09-23
+ * Founder direction 2026-12-15 (qualification, #1938 Gate 3: "independently verify BOTH actual entry routes or choose and test one
+ * canonical redirect"): every writer enters the Studio at /writers-studio, so the same privacy protections apply however they arrive
+ * (Listen here used a different voice path). The WS-CONVERGENCE-01 grammar already defines this crossing as equivalent:
+ * /writers-studio/rebuild?… → /writers-studio?mode=write&… with every query parameter carried, so the writer's Work (m),
+ * editorial thread and insight action arrive exactly as before. Nothing is read or written here.
  *
- * The C1B FlagshipWriteHost was a bounded constitutional host used to prove the
- * new Write/Review runtime. Mounting it as the production Studio collapsed the
- * member-facing workspace to that bounded host and hid the fuller composition
- * already present in RebuildStudioClient.
- *
- * Production therefore mounts the complete workspace here again. The newer
- * governed backend remains in place: editorial routes, Review Discuss R2-2,
- * disclosure receipts, durable observation identity and feature flags are not
- * rolled back by this presentation restoration.
+ * History: 2026-09-23 this route mounted RebuildStudioClient (the "restoration"). That workspace and the components in this folder
+ * stay in place, because the live Studio imports several of them; only this door now leads to /writers-studio.
  */
 export const dynamic = 'force-dynamic';
 
-export default function WriterStudioRebuildPage() {
-  return (
-    <Suspense fallback={<div style={{ padding: 32 }}>Opening Writer’s Studio…</div>}>
-      <RebuildStudioClient
-        reviewDiscussEnabled={process.env.WRITERS_STUDIO_REVIEW_DISCUSS_ENABLED === '1'}
-      />
-    </Suspense>
-  );
+export default async function WriterStudioRebuildPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(await searchParams)) {
+    if (Array.isArray(value)) value.forEach((v) => query.append(key, v));
+    else if (typeof value === 'string') query.append(key, value);
+  }
+  redirect(canonicalStudioRoute('/writers-studio/rebuild', query.toString()).href);
 }
