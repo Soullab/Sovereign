@@ -3527,11 +3527,13 @@ export default function P4R1DevelopView(props: P4R1DevelopViewProps) {
       <div className="fr-maia-head">
         <div className="fr-orb" aria-hidden="true" />
         <div className="fr-maia-name"><h2>MAIA</h2></div>
-        <button type="button" className="fr-dots" data-maia-expand-toggle="true"
+        {/* Founder walk 2026-12-15: the first cut was a 9px glyph nobody could find; now a plain, labelled button. */}
+        <button type="button" data-maia-expand-toggle="true"
           aria-label={maiaExpanded ? 'Make the conversation smaller' : 'Make the conversation larger'} aria-pressed={maiaExpanded}
-          title={maiaExpanded ? 'Smaller' : 'Larger'}
-          onClick={() => setMaiaExpanded((v) => !v)}>
-          {maiaExpanded ? '⤡' : '⤢'}
+          onClick={() => setMaiaExpanded((v) => !v)}
+          style={{ marginLeft: 'auto', marginRight: 8, flex: '0 0 auto', whiteSpace: 'nowrap', fontSize: 13, lineHeight: 1.2, padding: '5px 12px',
+            borderRadius: 999, border: '1px solid rgba(200,205,225,.35)', background: 'transparent', color: 'rgb(214,219,235)', cursor: 'pointer' }}>
+          {maiaExpanded ? '⤡ Smaller' : '⤢ Larger'}
         </button>
         <button type="button" className="fr-dots p4r1-maia-more-button" data-maia-more-toggle="true"
           aria-label={maiaMoreOpen ? 'Close more with MAIA' : 'More with MAIA'} aria-expanded={maiaMoreOpen}
