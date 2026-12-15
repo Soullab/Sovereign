@@ -89,7 +89,6 @@ import { lattice } from '../memory/ConsciousnessMemoryLattice';
 import type { ConsciousnessEvent, SpiralFacet, LifePhase, MemoryField } from '../memory/ConsciousnessMemoryLattice';
 import { containsSensitiveData } from '../memory/sensitivePatterns';
 import {
-  adaptResponsePromptWithPolicy,
   createConsciousnessPolicy,
   userRequestedFrameworks,
   inferAwarenessLevel,
@@ -1692,13 +1691,7 @@ ${MAIA_RUNTIME_PROMPT}${userIdentification}${placeAddendum ? '\n\n' + placeAdden
 
 Current context: Simple conversation turn - respond naturally and warmly.`;
 
-  // Apply awareness-level adaptation using policy
-  if (policy) {
-    baseSystemPrompt = adaptResponsePromptWithPolicy(baseSystemPrompt, policy);
-    if (process.env.DEBUG_CONSCIOUSNESS === '1') {
-      console.log(`🧬 [Awareness Adaptation] Level ${policy.awarenessLevel} (${policy.awarenessName}) guidance applied to FAST path`);
-    }
-  }
+  // D7 (2026-12-14): no visit-count awareness level or bead count in the prompt.
 
   // 🌊 FIELD INTELLIGENCE: Wire PFI → Unified → Resonance into prompt
   try {
@@ -2182,13 +2175,7 @@ The current user has not provided their name. Address them as "friend" or "there
     adaptivePrompt = adaptivePrompt + '\n\n' + STATE_VECTOR_OUTPUT_CONTRACT;
   }
 
-  // 🧬 AWARENESS-ADAPTIVE PROMPTING: Apply policy-based adaptation
-  if (policy) {
-    adaptivePrompt = adaptResponsePromptWithPolicy(adaptivePrompt, policy);
-    if (process.env.DEBUG_CONSCIOUSNESS === '1') {
-      console.log(`🧬 [Awareness Adaptation] Level ${policy.awarenessLevel} (${policy.awarenessName}) guidance applied to CORE path`);
-    }
-  }
+  // D7 (2026-12-14): no visit-count awareness level or bead count in the prompt.
 
   // 🌊 FIELD INTELLIGENCE: Wire PFI → Unified → Resonance into prompt
   try {
@@ -2271,13 +2258,7 @@ The current user has not provided their name. Address them as "friend" or "there
       const repairedContext = { ...context };
       let repairedPrompt = buildMaiaWisePrompt(repairedContext, input, effectiveHistory);
 
-      // 🧬 AWARENESS-ADAPTIVE PROMPTING: Apply policy to regeneration as well
-      if (policy) {
-        repairedPrompt = adaptResponsePromptWithPolicy(repairedPrompt, policy);
-        if (process.env.DEBUG_CONSCIOUSNESS === '1') {
-          console.log(`🧬 [Awareness Adaptation] Level ${policy.awarenessLevel} (${policy.awarenessName}) guidance applied to CORE regeneration`);
-        }
-      }
+      // D7 (2026-12-14): no visit-count awareness level or bead count in the prompt.
 
       repairedPrompt = repairedPrompt + '\n\n' + repairPrompt;
 
@@ -2882,13 +2863,7 @@ The current user has not provided their name. Address them as "friend" or "there
       const comprehensiveResult = buildMaiaComprehensivePrompt(input, repairedContext, effectiveHistory);
       let repairedPrompt = comprehensiveResult.prompt;
 
-      // 🧬 AWARENESS-ADAPTIVE PROMPTING: Apply policy to regeneration as well
-      if (policy) {
-        repairedPrompt = adaptResponsePromptWithPolicy(repairedPrompt, policy);
-        if (process.env.DEBUG_CONSCIOUSNESS === '1') {
-          console.log(`🧬 [Awareness Adaptation] Level ${policy.awarenessLevel} (${policy.awarenessName}) guidance applied to DEEP regeneration`);
-        }
-      }
+      // D7 (2026-12-14): no visit-count awareness level or bead count in the prompt.
 
       const regenerated = await generateText({
         systemPrompt: repairedPrompt + '\n\n' + repairPrompt,

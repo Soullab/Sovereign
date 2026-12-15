@@ -177,6 +177,17 @@ describe('D7 · truthful memory references: only real remembered content signals
   });
 });
 
+const MAIA_SERVICE_SRC = readFileSync(join(__dirname, '../../..', 'lib/sovereign/maiaService.ts'), 'utf8');
+
+describe('D7 · no conversation-count ranking in what MAIA is told (main member path)', () => {
+  it('maiaService never writes the bead-count awareness policy into any prompt (FAST, CORE, CORE-repair, DEEP-repair)', () => {
+    const svc = code(MAIA_SERVICE_SRC);
+    expect(svc).not.toMatch(/adaptResponsePromptWithPolicy\s*\(/);
+    expect(svc).not.toMatch(/\[AWARENESS LEVEL:/);
+    expect(svc).not.toMatch(/\[SAMPLE SIZE:/);
+  });
+});
+
 describe('D7 · no conversation-count ranking on between/chat', () => {
   it('the encounter-count awareness level is gone from the route', () => {
     const route = code(ROUTE_SRC);
