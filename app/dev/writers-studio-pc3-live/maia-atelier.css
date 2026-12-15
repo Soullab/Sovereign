@@ -1,0 +1,75 @@
+/*
+ * MAIA's atelier (founder 2026-12-15, accepted journey mock-up, "MAIA B"): "Conversation opens as a card above the bar,
+ * never beside the page." "The popup should be a creative atelier within the Studio, not another chat window."
+ *
+ * Only the PLACE changes. The conversation inside (WorkConversation: Use that, go further, go back, Undo, every
+ * safeguard) is exactly the same component, the same thread. When MAIA's conversation is open in Write:
+ *   - the manuscript keeps the whole width (no column for MAIA);
+ *   - MAIA's region floats as one card, centred above the foot of the page, at most about half the height;
+ *   - the page gains room at its foot, so the writer can always scroll their words clear of the card;
+ *   - closing it (the same ×) returns the page exactly as it was.
+ * Selectors repeat the live grid rules' own shape with `html body` in front, so they win without !important.
+ */
+html body .fr-shell[data-mode='write']:has([data-write-conversation-beside='true']) .fr-room {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+html body .fr-shell[data-mode='write'] .fr-room > .fr-maia:has([data-write-conversation-beside='true']) {
+  position: fixed;
+  z-index: 40;
+  left: 50%;
+  right: auto;
+  top: auto;
+  /* Above the Talk bar (22px from the foot, 56px tall), never under it: the bar is the card's own input. */
+  bottom: 92px;
+  transform: translateX(-50%);
+  width: min(680px, calc(100vw - 40px));
+  height: auto;
+  max-height: min(calc(100vh - 160px), 58vh, 640px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid rgba(243, 237, 228, 0.12);
+  border-radius: 18px;
+  background: rgba(22, 19, 26, 0.86);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+  animation: maia-atelier-rise 0.45s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+html body .fr-shell[data-mode='write'] .fr-room > .fr-maia:has([data-write-conversation-beside='true']) .fr-mbody,
+html body .fr-shell[data-mode='write'] .fr-room > .fr-maia:has([data-write-conversation-beside='true']) .nb-companion {
+  min-height: 0;
+  overflow: auto;
+}
+
+/* The Talk bar stays where the mock-up puts it: centred at the foot, the same width as the card, not in the old column. */
+html body .fr-capture-frame:has([data-write-conversation-beside='true']) > form.nb-talk {
+  left: 50%;
+  right: auto;
+  transform: translateX(-50%);
+  width: min(680px, calc(100vw - 40px));
+}
+
+/* The words stay reachable: the page can scroll its last lines above the card. */
+html body .fr-shell[data-mode='write']:has([data-write-conversation-beside='true']) .fr-room > :not(.fr-maia) {
+  padding-bottom: min(60vh, 660px);
+}
+
+@keyframes maia-atelier-rise {
+  from { opacity: 0; transform: translate(-50%, 16px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html body .fr-shell[data-mode='write'] .fr-room > .fr-maia:has([data-write-conversation-beside='true']) { animation: none; }
+}
+
+@media (max-width: 560px) {
+  html body .fr-shell[data-mode='write'] .fr-room > .fr-maia:has([data-write-conversation-beside='true']) {
+    bottom: 84px;
+    width: calc(100vw - 16px);
+    max-height: 58vh;
+  }
+}

@@ -223,7 +223,10 @@ export function workExampleWordingInstruction(latitude: EditorialLatitude = DEFA
     EXAMPLE_RULE_HEADER,
     'If the writer asks you to rewrite, polish, extend or add to their writing, or asks what a change would look like, you may show them one short example in your reply, so they can judge it by ear instead of from a description. Only when they ask: never volunteer one.',
     `THE WRITER HAS CHOSEN HOW MUCH AN EXAMPLE MAY CHANGE THEIR WORDS: ${band.label}. ${band.description}`,
-    `Keep every example within ${band.label}. If what they asked for needs more change than that, give the ${band.label} example anyway and say in one plain sentence that a deeper example would change more of their words, and that they can press "Deeper" under it. Never go beyond their choice on your own.`,
+    /* Founder 2026-12-15: "Explicit creative requests should not be constrained by default editing preferences." The level
+       bounds how far an example rewrites words the writer already has; it never limits new writing they ask for. */
+    'WHEN THEY ASK YOU TO CREATE (an opening, a line, a passage, a scene, a draft, another version of their own): write it fully and imaginatively, as well as you can. The level above does not limit new writing, and do not mention it.',
+    `WHEN THEY ASK YOU TO CHANGE WORDS THEY ALREADY HAVE: keep the example within ${band.label}. If what they asked for needs more change than that, give the ${band.label} example anyway and say in one plain sentence that a deeper example would change more of their words, and that they can press "Deeper" under it. Never go beyond their choice on your own.`,
     'If they ask for a lighter or a deeper example, give a new one at the level they have now chosen.',
     `Put the example on its own lines, after a line that reads exactly: ${WORK_EXAMPLE_LINE}`,
     'Never put example wording in quotation marks. Quotation marks are only for the writer\'s own exact words.',
