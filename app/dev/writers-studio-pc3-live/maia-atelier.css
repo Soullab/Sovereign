@@ -28,8 +28,9 @@ html body .fr-shell[data-mode='write'][data-right-open='true'][data-left-open='f
   transform: translateX(-50%);
   width: min(860px, calc(100vw - 40px));
   height: auto;
-  /* Founder 2026-12-15 (walk): "a popup with more space". */
-  max-height: calc(100vh - 150px);
+  /* Founder 2026-12-15 (walk): it grows with the conversation up to about half the screen, then scrolls inside,
+     so the writing stays in view above it ("sustained intimacy with the writing itself, not just with MAIA"). */
+  max-height: min(50vh, calc(100vh - 150px));
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -58,7 +59,7 @@ html body .fr-capture-frame:has(.fr-shell[data-mode='write'][data-right-open='tr
 
 /* The words stay reachable: the page can scroll its last lines above the card. */
 html body .fr-shell[data-mode='write'][data-right-open='true'][data-left-open='false'] .fr-room > :not(.fr-maia) {
-  padding-bottom: 70vh;
+  padding-bottom: 56vh;
 }
 
 @keyframes maia-atelier-rise {

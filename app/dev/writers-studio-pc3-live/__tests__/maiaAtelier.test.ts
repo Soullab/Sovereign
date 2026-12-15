@@ -24,6 +24,8 @@ test('MAIA is a card centred above the Talk bar, never under it', () => {
   expect(card).toMatch(/position: fixed;/);
   expect(card).toMatch(/left: 50%;/);
   expect(card).toMatch(/bottom: 92px;/);
+  expect(card).toMatch(/height: auto;/);
+  expect(card).toMatch(/max-height: min\(50vh, /); // founder 2026-12-15: about half the screen, then it scrolls inside
   expect(css).toMatch(/> form\.nb-talk \{\s*left: 50%;\s*right: auto;\s*transform: translateX\(-50%\);/);
 });
 
