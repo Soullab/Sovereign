@@ -18,7 +18,7 @@
  * be and where the author makes it, because the author makes it.
  */
 
-import { EDITORIAL_ACT_TOOLS, EDITORIAL_ACTS_INSTRUCTION, type RawAct } from '@/lib/writersStudio/editorialActs';
+import { editorialActTools, EDITORIAL_ACTS_INSTRUCTION, EDITORIAL_FOCUS_ONLY_INSTRUCTION, type RawAct } from '@/lib/writersStudio/editorialActs';
 import { asksForWalk, isChapterOne, REFINE_ELSEWHERE_INSTRUCTION, REFINE_INSTRUCTION, REFINE_START_INSTRUCTION } from '@/lib/writersStudio/refineWithMaia';
 import { roomInstruction, type StudioRoom } from '@/lib/writersStudio/roomFraming';
 import { beginningTurnInstruction, type StudioIntent } from '@/lib/writersStudio/beginningTurn';
@@ -793,8 +793,9 @@ export async function askMaia(
   /* EDITORIAL ACTS (founder "build it", 2026-12-15): in Refine with MAIA, Chapter 1, an ordinary (non-Sanctuary) turn of a Work that
      allows examples, she may declare where the page should be and what wording she offers. Two declarations, no reads, no apply. */
   const actsAllowed = ctx.kind === 'work' && ctx.refine === true && ctx.sanctuary !== true
-    && isChapterOne(ctx.facts.locus?.label) && examplesAllowed(ctx.programInstructions ?? []);
-  const systemWithActs = actsAllowed ? `${system}\n\n${EDITORIAL_ACTS_INSTRUCTION}` : system;
+    && isChapterOne(ctx.facts.locus?.label);
+  const offerAllowed = actsAllowed && ctx.kind === 'work' && examplesAllowed(ctx.programInstructions ?? []);
+  const systemWithActs = actsAllowed ? `${system}\n\n${offerAllowed ? EDITORIAL_ACTS_INSTRUCTION : EDITORIAL_FOCUS_ONLY_INSTRUCTION}` : system;
   try {
     /* NO READ TOOL. See the header: the capability is absent, not disabled.
        The field is OMITTED rather than set to undefined, so no `tools` key
@@ -804,7 +805,7 @@ export async function askMaia(
       model,
       maxTokens: opts.maxTokens ?? ASK_MAX_TOKENS,
       system: systemWithActs,
-      ...(actsAllowed ? { tools: EDITORIAL_ACT_TOOLS, toolChoice: { type: 'auto' as const } } : {}),
+      ...(actsAllowed ? { tools: editorialActTools(offerAllowed), toolChoice: { type: 'auto' as const } } : {}),
       /* Founder ruling 2026-12-15 ("Yes, skip caching"): cached only on a declared ordinary turn; every other turn, of every
          kind (Work, proposal, arrival), sends no cache marker at all. Unknown fails safe to no cache. */
       ...(cacheOk && ctx.kind === 'work' ? { cacheBreaks: workCacheBreaks(system, ctx) } : {}),

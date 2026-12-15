@@ -47,6 +47,8 @@ describe('resolving her words against the chapter', () => {
   it('the tool set is fixed, declares only, and carries no manuscript text', () => {
     expect(EDITORIAL_ACT_TOOLS.map((t) => t.name)).toEqual(['take_writer_to_passage', 'offer_wording']);
     expect(EDITORIAL_ACT_TOOLS.every((t) => t.schemaEnforcement === 'required')).toBe(true);
+    const { editorialActTools } = require('../editorialActs');
+    expect(editorialActTools(false).map((t: { name: string }) => t.name)).toEqual(['take_writer_to_passage']);
     expect(JSON.stringify(EDITORIAL_ACT_TOOLS)).not.toMatch(/Dickinson|keeper/);
   });
 });
@@ -54,7 +56,8 @@ describe('resolving her words against the chapter', () => {
 describe('wiring', () => {
   it('askMaia sends the acts only in Refine, Chapter 1, not Sanctuary, with examples allowed; route resolves and stores them', () => {
     const ask = read('lib/manuscript/ask/askReader.ts');
-    expect(ask).toMatch(/ctx\.kind === 'work' && ctx\.refine === true && ctx\.sanctuary !== true\s*&& isChapterOne\(ctx\.facts\.locus\?\.label\) && examplesAllowed/);
+    expect(ask).toMatch(/ctx\.kind === 'work' && ctx\.refine === true && ctx\.sanctuary !== true\s*&& isChapterOne\(ctx\.facts\.locus\?\.label\);/);
+    expect(ask).toMatch(/const offerAllowed = actsAllowed && ctx\.kind === 'work' && examplesAllowed\(ctx\.programInstructions \?\? \[\]\);/);
     expect(ask).toMatch(/toolChoice: \{ type: 'auto' as const \}/);
     const route = read('app/api/sovereign/manuscripts/[id]/ask/route.ts');
     expect(route).toMatch(/resolveActs\(outcome\.acts \?\? \[\], built\.facts\.locus\?\.sectionId \?\? null, built\.facts\.locus\?\.body \?\? null\)/);

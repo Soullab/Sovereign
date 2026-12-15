@@ -115,7 +115,7 @@ describe('the Ask runtime cannot write to the Work', () => {
          (focus a passage, offer wording) and nothing else. Neither reads: the route resolves them against text she was already
          given, and there is still no read-request path and no apply tool. */
       const toolLines = reader.split('\n').filter((l) => /\btools\s*:/.test(l));
-      expect(`${f}: ${toolLines.every((l) => /tools: EDITORIAL_ACT_TOOLS\b/.test(l))}`).toBe(`${f}: true`);
+      expect(`${f}: ${toolLines.every((l) => /tools: editorialActTools\(offerAllowed\)/.test(l))}`).toBe(`${f}: true`);
       expect(`${f}: ${reader.includes('request_sections')}`).toBe(`${f}: false`);
     }
     const acts = readFileSync(join(ASK_LIB, '..', '..', 'writersStudio', 'editorialActs.ts'), 'utf8');

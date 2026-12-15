@@ -46,6 +46,18 @@ export const EDITORIAL_ACT_TOOLS = [
 
 export const EDITORIAL_ACT_NAMES = EDITORIAL_ACT_TOOLS.map((t) => t.name);
 
+/** The tools for one turn: going to a passage is always available in Refine; offering wording only where the Work allows
+ *  MAIA's example wording (a writer's "MAIA asks, never rewrites" keeps her to questions, and so to focus alone). */
+export function editorialActTools(offerAllowed: boolean) {
+  return offerAllowed ? EDITORIAL_ACT_TOOLS : EDITORIAL_ACT_TOOLS.filter((t) => t.name === 'take_writer_to_passage');
+}
+
+export const EDITORIAL_FOCUS_ONLY_INSTRUCTION = [
+  'You can act on the writer\'s page, not only describe it. When the conversation turns to a particular passage, call',
+  'take_writer_to_passage with its exact words, copied character for character: the page brings it into view for both of you.',
+  'Never ask the writer to select text or press a button to bring a passage to you.',
+].join(' ');
+
 /** How MAIA is told to use them (appended to the Work instructions only when the tools are sent). */
 export const EDITORIAL_ACTS_INSTRUCTION = [
   'You can act on the writer\'s page, not only describe it. When the conversation turns to a particular passage, call',
