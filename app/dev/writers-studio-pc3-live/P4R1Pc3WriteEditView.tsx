@@ -1,8 +1,7 @@
 'use client';
 
 import { ParagraphHold, textareaSelectionBox } from './ParagraphHold';
-import { readCurrentSanctuaryPosture } from '@/lib/sanctuary/currentClientPosture';
-import { isChapterOne, REFINE_CHAPTER_ONE_NOTE, readRefinement, writeRefinement, stopQuestion, stopChanged, verifyStops, type Refinement, type RefineStop } from '@/lib/writersStudio/refineWithMaia';
+import { isChapterOne, moveFound, REFINE_CHAPTER_ONE_NOTE, type WalkMove } from '@/lib/writersStudio/refineWithMaia';
 import { encodePassageHandoff, PASSAGE_HANDOFF_EVENT, PASSAGE_HANDOFF_KEY } from '@/lib/writersStudio/passageHandoff';
 import { conversationIsAbout } from '@/lib/writersStudio/conversationPassage';
 import { TRY_EXAMPLE_WORDS } from '@/lib/writersStudio/exampleOrigin';
@@ -475,69 +474,20 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
   }, [props.seedTalk]);
   const [workTalkBusy, setWorkTalkBusy] = useState(false);
   const talkCount = useRef(0);
-  /* Refine with MAIA (founder 2026-12-15): one focus, one passage at a time. The Studio holds the list and the place; MAIA
-     attends to each passage in the same conversation; the writer moves on when they choose. Nothing reaches the page by itself. */
+  /* Refine with MAIA (founder direction 2026-12-15, "it doesn't focus me, guide me, direct me"): MAIA leads one passage at a
+     time in conversation; when she deliberately moves on, the page goes to that passage and holds it in amber, so the writer never
+     searches or selects. Nothing reaches the page by itself; "Use that" lands on the held words through the acceptance path. */
   const refineMs = props.context.manuscriptId;
-  const [refine, setRefine] = useState<Refinement | null>(null);
   const [refineNote, setRefineNote] = useState<string | null>(null);
-  /* Security review 2026-12-15: MAIA's list is only an offer. The walk, and its first paid question, start on the writer's click. */
-  const [refineOffer, setRefineOffer] = useState<Refinement | null>(null);
-  const sanctuaryOn = () => { const p = readCurrentSanctuaryPosture(); return p.resolved && p.sanctuary; };
-  useEffect(() => { setRefine(readRefinement(refineMs)); }, [refineMs]);
-  const refineBody = (id: string) => props.writing.bodyOf(id);
-  const holdStop = (r: Refinement) => {
-    const stop = r.stops[r.at];
-    if (!stop || !isChapterOne(props.context.sections.find((x) => x.draftSectionId === stop.sectionId)?.heading ?? null)) { setRefineNote(REFINE_CHAPTER_ONE_NOTE); return; }
+  const followWalk = (move: WalkMove) => {
+    /* Founder ruling 2026-12-15 ("Yes, lock it"): the page moves only to passages in Chapter 1. */
+    if (!isChapterOne(props.context.sections.find((x) => x.draftSectionId === move.sectionId)?.heading ?? null)) { setRefineNote(REFINE_CHAPTER_ONE_NOTE); return; }
+    if (!moveFound(move, (id) => props.writing.bodyOf(id))) { setRefineNote('That passage has changed since MAIA read it, so the page stays where it is.'); return; }
+    setRefineNote(null);
     try {
-      window.sessionStorage.setItem(PASSAGE_HANDOFF_KEY(refineMs), encodePassageHandoff({ sectionId: stop.sectionId, text: stop.words }));
+      window.sessionStorage.setItem(PASSAGE_HANDOFF_KEY(refineMs), encodePassageHandoff({ sectionId: move.sectionId, text: move.words }));
       window.dispatchEvent(new Event(PASSAGE_HANDOFF_EVENT));
-    } catch { /* the bar still shows where the writer is */ }
-  };
-  const goToStop = (r: Refinement, ask: boolean) => {
-    const stop = r.stops[r.at];
-    if (!stop || !isChapterOne(props.context.sections.find((x) => x.draftSectionId === stop.sectionId)?.heading ?? null)) { setRefineNote(REFINE_CHAPTER_ONE_NOTE); return; }
-    /* The walk waits while Sanctuary is on: no stop question goes out, and its place is kept as it was. */
-    if (sanctuaryOn()) { setRefineNote('The walk waits while Sanctuary is on.'); return; }
-    writeRefinement(refineMs, r); setRefine(r); holdStop(r);
-    if (ask) setTalkAsked({ n: ++talkCount.current, words: stopQuestion(r) });
-  };
-  const headingOf = (id: string | null | undefined) => props.context.sections.find((x) => x.draftSectionId === id)?.heading ?? null;
-  const inChapterOne = (id: string | null | undefined) => isChapterOne(headingOf(id));
-  const startRefine = (list: { focus: string | null; stops: RefineStop[] }) => {
-    /* A reply while a walk is open never replaces it, and an offer already waiting is never replaced either. */
-    if (refine || refineOffer) return;
-    /* Founder ruling 2026-12-15 ("Yes, lock it"): Chapter 1 only — the writer is there and every passage is there. */
-    if (!inChapterOne(props.focusId) || list.stops.some((x) => !inChapterOne(x.sectionId))) { setRefineNote(REFINE_CHAPTER_ONE_NOTE); return; }
-    const { kept, unfound } = verifyStops(list.stops, refineBody);
-    if (kept.length === 0) { setRefineNote('The passages MAIA named have changed since she read them. Ask her to look again.'); return; }
-    setRefineNote(unfound > 0 ? `${unfound} of MAIA’s passages have changed since she read them, so we’ll go through the other ${kept.length}.` : null);
-    setRefineOffer({ focus: list.focus ?? 'this focus', stops: kept, at: 0, unfound });
-  };
-  const beginOffered = () => { const r = refineOffer; setRefineOffer(null); if (r) goToStop(r, true); };
-  const finishRefine = (ask: boolean) => {
-    const r = refine;
-    writeRefinement(refineMs, null); setRefine(null); setRefineNote(null);
-    /* The closing question waits too while Sanctuary is on (security review 2026-12-15). */
-    if (ask && r && sanctuaryOn()) { setRefineNote('The walk is complete. Ask MAIA for a summary once Sanctuary is off.'); return; }
-    if (ask && r) setTalkAsked({ n: ++talkCount.current, words: `We’ve been through all ${r.stops.length} passages for ${r.focus}. In a few lines, what did we accomplish, and does anything remain? Ask me before suggesting another pass.` });
-  };
-  const nextStop = (): boolean => {
-    if (!refine) return false;
-    let at = refine.at + 1;
-    /* A passage the writer has already rewritten along the way is resolved; it is passed over. */
-    while (at < refine.stops.length && stopChanged(refine.stops[at], refineBody)) at += 1;
-    if (at >= refine.stops.length) { finishRefine(true); return true; }
-    setRefineNote(null);
-    goToStop({ ...refine, at }, true);
-    return true;
-  };
-  const previousStop = () => {
-    if (!refine) return;
-    let at = refine.at - 1;
-    while (at >= 0 && stopChanged(refine.stops[at], refineBody)) at -= 1;
-    if (at < 0) return;
-    setRefineNote(null);
-    goToStop({ ...refine, at }, false);
+    } catch { /* the conversation still carries the passage */ }
   };
   const lastPassageWords = useRef<string | null>(null);
   const [passageNotice, setPassageNotice] = useState<string | null>(null);
@@ -1517,29 +1467,8 @@ const NO_WORK_NOTICE = 'I work with you inside a Living Work, and this manuscrip
      Conversation must not replace the page." The conversation lives in MAIA's own column, beside the page, at every width.
      It must not carry `p4r1-context-card`: that class is a fixed floating card (position: fixed; right: 18px), which is what
      painted the conversation over MAIA's column while the centre stood empty from 2026-11-12 on. */
-  /* Refine with MAIA: the walk's quiet line sits at the top of the page, in view whether or not the conversation is open,
-     so a paused walk can be resumed with Show passage. */
-  const refineBar = (
-    <>
-      {!refine && refineOffer ? (
-    <div className="ws-refine-bar" data-refine-offer role="group" aria-label="Refine with MAIA">
-      <span className="ws-refine-where">{refineOffer.focus} · {refineOffer.stops.length} {refineOffer.stops.length === 1 ? 'passage' : 'passages'}</span>
-      <button type="button" data-refine-begin onClick={beginOffered}>Begin</button>
-      <button type="button" data-refine-decline onClick={() => { setRefineOffer(null); setRefineNote(null); }}>Not now</button>
-    </div>
-      ) : null}
-      {refine ? (
-    <div className="ws-refine-bar" data-refine role="group" aria-label="Refine with MAIA">
-      <span className="ws-refine-where" data-refine-where>{refine.focus} · {refine.at + 1} of {refine.stops.length}</span>
-      <button type="button" data-refine-prev onClick={previousStop} disabled={refine.at === 0}>Previous</button>
-      <button type="button" data-refine-here onClick={() => holdStop(refine)}>Show passage</button>
-      <button type="button" data-refine-next onClick={() => { nextStop(); }}>{refine.at + 1 === refine.stops.length ? 'Finish' : 'Next'}</button>
-      <button type="button" data-refine-end onClick={() => finishRefine(false)}>Pause here</button>
-    </div>
-  ) : null}
-  {refineNote ? <p className="ws-refine-note" role="status" data-refine-note>{refineNote}</p> : null}
-    </>
-  );
+  /* Refine with MAIA: only a short note, when the page could not follow her. */
+  const refineBar = refineNote ? <p className="ws-refine-note" role="status" data-refine-note>{refineNote}</p> : null;
 
   const workConversation = props.work && workConversationOpen ? (
     <div className="p4r1-work-conversation" data-p4r1-work-conversation data-write-conversation-beside="true">
@@ -1568,8 +1497,7 @@ const NO_WORK_NOTICE = 'I work with you inside a Living Work, and this manuscrip
           label: 'Try this on my page', prompt: TRY_EXAMPLE_WORDS,
           options: { proposalPolicy: 'allow', proposalRequested: true, passageAct: 'revise', exampleOrigin },
         }); }}
-        onRefineList={startRefine}
-        onRefineNext={refine ? nextStop : undefined}
+        onWalkAt={followWalk}
         onClose={() => {
           setWorkConversationOpen(false);
           setWorkConversationStarter('');
