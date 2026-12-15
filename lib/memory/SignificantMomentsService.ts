@@ -13,6 +13,7 @@
  */
 
 import { query as dbQuery } from '@/lib/db/postgres';
+import { isRecallPermitted } from './memoryConsent';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // TYPES
@@ -212,6 +213,17 @@ export async function loadSignificantMoments(
     maxBreakthroughs = 10,
     maxJournals = 5
   } = options;
+
+  // MEMORY-CONSENT (founder ruling 2026-12-14): captures, breakthroughs and journals are the member's past.
+  // With the memory switch off, none is carried into a conversation.
+  if (!(await isRecallPermitted(userId))) {
+    return {
+      captures: [],
+      breakthroughs: [],
+      journals: [],
+      summary: { totalCaptures: 0, totalBreakthroughs: 0, totalJournals: 0, recentThemes: [] },
+    };
+  }
 
   const [captures, breakthroughs, journals] = await Promise.all([
     loadCaptures(userId, maxCaptures),

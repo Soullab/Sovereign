@@ -4,6 +4,7 @@ export const dynamic = 'force-dynamic';
 import { NextRequest, NextResponse } from 'next/server';
 import { query } from '@/lib/db/postgres';
 import { getCurrentSession } from '@/lib/auth/serverSessions';
+import { invalidateMemoryConsent } from '@/lib/memory/memoryConsent';
 
 /**
  * /api/members/recall-preferences
@@ -152,6 +153,10 @@ export async function PATCH(request: NextRequest) {
     if (result.rows.length === 0) {
       return NextResponse.json({ error: 'Member not found' }, { status: 404 });
     }
+
+    // MEMORY-CONSENT (founder ruling 2026-12-14): the change governs the very next
+    // turn on every memory path.
+    invalidateMemoryConsent(memberId);
 
     const row = result.rows[0];
     const preferences: Required<RecallPreferences> = Object.fromEntries(

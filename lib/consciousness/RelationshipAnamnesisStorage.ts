@@ -9,6 +9,7 @@
  */
 
 import { query } from '@/lib/db/postgres';
+import { isCollectionPermitted } from '@/lib/memory/memoryConsent';
 import type { RelationshipEssence } from './RelationshipAnamnesis';
 
 /**
@@ -16,6 +17,8 @@ import type { RelationshipEssence } from './RelationshipAnamnesis';
  * Uses UPSERT logic based on soul_signature uniqueness
  */
 export async function saveRelationshipEssence(essence: RelationshipEssence): Promise<void> {
+  // MEMORY-CONSENT (founder ruling 2026-12-14): withdrawal stops collection; nothing is kept while the memory switch is off.
+  if (!(await isCollectionPermitted(essence.userId))) return;
   try {
     // Check if essence already exists
     const existingResult = await query(`

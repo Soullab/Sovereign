@@ -14,6 +14,7 @@ import { randomUUID } from 'crypto';
 import { query } from '@/lib/db/postgres';
 import { TurnsStore } from './stores/TurnsStore';
 import { generateLocalEmbedding } from './embeddings';
+import { isRecallPermitted } from './memoryConsent';
 import { calculateDecayedConfidence } from './confidenceDecay';
 import { ConversationMemoryUsesStore } from './stores/ConversationMemoryUsesStore';
 import { memberRef } from '../privacy/memberRef';
@@ -124,11 +125,19 @@ export const MemoryBundleService = {
     console.log(`📦 [MemoryBundle] Building for user: ${memberRef(userId)}`);
 
     // Parallel retrieval from all buckets
+    // MEMORY-CONSENT (founder ruling 2026-12-14): with the member's memory switch off, the bundle may carry only
+    // the CURRENT session's turns. Nothing from earlier sessions, no semantic or vector
+    // hits, no breakthroughs and no relationship counts are read.
+    const recall = await isRecallPermitted(userId);
     const [recentTurns, semanticMemories, breakthroughs, relationshipData] = await Promise.all([
-      this.getRecentTurns(userId, sessionId, scope),
-      this.getSemanticMemories(userId, currentInput, facet, { retrievalId, sessionId, traceId }),
-      this.getBreakthroughs(userId),
-      this.getRelationshipData(userId),
+      recall
+        ? this.getRecentTurns(userId, sessionId, scope)
+        : (sessionId ? this.getRecentTurns(userId, sessionId, 'session') : Promise.resolve([])),
+      recall ? this.getSemanticMemories(userId, currentInput, facet, { retrievalId, sessionId, traceId }) : Promise.resolve([]),
+      recall ? this.getBreakthroughs(userId) : Promise.resolve([]),
+      recall
+        ? this.getRelationshipData(userId)
+        : Promise.resolve({ encounterCount: 0, firstSeen: null, lastSeen: null, sessionCount: 0 }),
     ]);
 
     // Merge and rank all candidates
@@ -339,6 +348,7 @@ export const MemoryBundleService = {
         FROM developmental_memories
         WHERE user_id = $2
           AND vector_embedding IS NOT NULL
+          AND (valid_to IS NULL OR valid_to > NOW())
         ORDER BY composite_score DESC
         LIMIT 8
       `;

@@ -4,6 +4,7 @@ import { TurnPosture } from '@/lib/sanctuary/turnPosture';
 import { generateLocalEmbedding } from './embeddings';
 import { RelationshipContextStore, type RelationshipContext } from './stores/RelationshipContextStore';
 import { TurnsStore } from './stores/TurnsStore';
+import { isRecallPermitted } from './memoryConsent';
 import { BreakthroughStore } from './stores/BreakthroughStore';
 import { containsSensitiveData } from './sensitivePatterns';
 import { memberRef } from '../privacy/memberRef';
@@ -220,6 +221,9 @@ export class MemoryOrchestrator {
    * No embeddings needed - just recency-based recall
    */
   async getSessionRecallContext(userId: string): Promise<SessionRecallContext> {
+    // MEMORY-CONSENT (founder ruling 2026-12-14): relationship summary, earlier turns and breakthroughs are all
+    // prior material. With the member's memory switch off, none is read.
+    if (!(await isRecallPermitted(userId))) return {};
     try {
       const [relationshipContext, recentTurns, recentBreakthroughs] = await Promise.all([
         RelationshipContextStore.get(userId),

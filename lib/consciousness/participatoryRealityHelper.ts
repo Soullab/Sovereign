@@ -13,6 +13,7 @@
  */
 
 import { query } from '@/lib/db/postgres';
+import { isCollectionPermitted } from '@/lib/memory/memoryConsent';
 import {
   type ParticipatoryTheme,
   type ThemeSignal,
@@ -113,21 +114,25 @@ export function storeThemeSignal(
     ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
   `;
 
-  query(sql, [
-    memberId,
-    opts.sessionId ?? null,
-    opts.journalEntryId ?? null,
-    signal.theme,
-    signal.signal_type,
-    signal.resonance_strength,
-    signal.element ?? null,
-    JSON.stringify(opts.context ?? {}),
-  ]).catch((error) => {
-    // Swallow — theme signal storage must never break oracle response
-    console.warn('[participatory] Failed to store theme signal:', {
+  // MEMORY-CONSENT (founder ruling 2026-12-14): withdrawal stops collection; nothing is kept while the memory switch is off.
+  isCollectionPermitted(memberId).then((permitted) => {
+    if (!permitted) return;
+    query(sql, [
       memberId,
-      theme: signal.theme,
-      error: error instanceof Error ? error.message : String(error),
+      opts.sessionId ?? null,
+      opts.journalEntryId ?? null,
+      signal.theme,
+      signal.signal_type,
+      signal.resonance_strength,
+      signal.element ?? null,
+      JSON.stringify(opts.context ?? {}),
+    ]).catch((error) => {
+      // Swallow — theme signal storage must never break oracle response
+      console.warn('[participatory] Failed to store theme signal:', {
+        memberId,
+        theme: signal.theme,
+        error: error instanceof Error ? error.message : String(error),
+      });
     });
   });
 }

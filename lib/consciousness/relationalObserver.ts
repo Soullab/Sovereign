@@ -13,6 +13,7 @@
  */
 
 import { query, queryOne, insertOne } from '@/lib/db/postgres';
+import { isCollectionPermitted } from '@/lib/memory/memoryConsent';
 import { detectPatterns } from '@/lib/relationships/patternDetection';
 
 // Signal words that indicate relational content
@@ -135,8 +136,9 @@ export function observeRelationalContent(
     // and cadence of sanctuary use into ordinary logs.
     return;
   }
-  // Run detection + persistence in background
-  _observeAsync(memberId, userMessage, maiaResponse).catch(err => {
+  // Run detection + persistence in background.
+  // MEMORY-CONSENT (founder ruling 2026-12-14): nothing is observed or kept while the memory switch is off.
+  isCollectionPermitted(memberId).then((permitted) => permitted ? _observeAsync(memberId, userMessage, maiaResponse) : undefined).catch(err => {
     console.warn('[RelationalObserver] Background error (non-blocking):', err.message);
   });
 }

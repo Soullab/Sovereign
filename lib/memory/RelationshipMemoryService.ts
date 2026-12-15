@@ -13,6 +13,7 @@
 import { query as dbQuery } from '@/lib/db/postgres';
 import { lattice } from './ConsciousnessMemoryLattice';
 import { memberRef } from '../privacy/memberRef';
+import { isRecallPermitted, isCollectionPermitted } from './memoryConsent';
 
 /**
  * RelationshipEssence type - duplicated here to avoid client-only import
@@ -174,8 +175,13 @@ export async function loadRelationshipMemory(
     maxBreakthroughs = 3
   } = options;
 
+  // MEMORY-CONSENT (founder ruling 2026-12-14): with the member's memory switch off, nothing about the past is
+  // loaded. The result is the same shape as a first meeting (no essence, no themes,
+  // no breakthroughs, no patterns), so every caller already handles it.
+  const recall = await isRecallPermitted(userId);
+
   // Load core relationship essence
-  const essence = await loadRelationshipEssence(userId);
+  const essence = recall ? await loadRelationshipEssence(userId) : null;
 
   // Calculate temporal metrics
   const daysSinceLastEncounter = essence
@@ -192,7 +198,7 @@ export async function loadRelationshipMemory(
   let themes: ConversationTheme[] = [];
   let currentFocus: string | undefined;
 
-  if (includeThemes) {
+  if (recall && includeThemes) {
     themes = await loadConversationThemes(userId, maxThemes);
     currentFocus = themes.length > 0 ? themes[0].theme : undefined;
   }
@@ -201,7 +207,7 @@ export async function loadRelationshipMemory(
   let breakthroughs: BreakthroughMoment[] = [];
   let recentBreakthrough: BreakthroughMoment | undefined;
 
-  if (includeBreakthroughs) {
+  if (recall && includeBreakthroughs) {
     breakthroughs = await loadBreakthroughMoments(userId, maxBreakthroughs);
     recentBreakthrough = breakthroughs.find(b =>
       Date.now() - b.timestamp.getTime() < 7 * 24 * 60 * 60 * 1000 // Within last 7 days
@@ -212,7 +218,7 @@ export async function loadRelationshipMemory(
   let patterns: RelationshipPattern[] = [];
   let emergingPatterns: string[] = [];
 
-  if (includePatterns) {
+  if (recall && includePatterns) {
     patterns = await loadRelationshipPatterns(userId);
     emergingPatterns = patterns
       .filter(p => p.frequency >= 2 && p.frequency <= 4)
@@ -475,6 +481,8 @@ export async function saveConversationTheme(
   significance: number = 0.5,
   context?: string
 ): Promise<void> {
+  // MEMORY-CONSENT (founder ruling 2026-12-14): withdrawal stops collection; nothing is kept while the memory switch is off.
+  if (!(await isCollectionPermitted(userId))) return;
   try {
     await dbQuery(`
       INSERT INTO conversation_themes (user_id, theme, first_mentioned, last_mentioned, occurrences, significance, context)
@@ -500,6 +508,8 @@ export async function saveBreakthroughMoment(
   element?: string,
   relatedThemes: string[] = []
 ): Promise<void> {
+  // MEMORY-CONSENT (founder ruling 2026-12-14): withdrawal stops collection; nothing is kept while the memory switch is off.
+  if (!(await isCollectionPermitted(userId))) return;
   try {
     await dbQuery(`
       INSERT INTO breakthrough_moments (user_id, timestamp, insight, element, integrated, related_themes)
@@ -532,6 +542,8 @@ export async function saveRelationshipPattern(
   userId: string,
   pattern: string
 ): Promise<void> {
+  // MEMORY-CONSENT (founder ruling 2026-12-14): withdrawal stops collection; nothing is kept while the memory switch is off.
+  if (!(await isCollectionPermitted(userId))) return;
   try {
     await dbQuery(`
       INSERT INTO relationship_patterns (user_id, pattern, frequency, first_seen, last_seen)

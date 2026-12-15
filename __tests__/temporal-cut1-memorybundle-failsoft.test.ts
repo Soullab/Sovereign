@@ -17,6 +17,13 @@ jest.mock('@/lib/memory/cut1Trace', () => ({
   runObservedCut1Read: mockObservedRead,
 }));
 
+// MEMORY-CONSENT (2026-12-14): these cases exercise the member-has-consented path.
+// The consent gate itself is covered in lib/memory/__tests__/memoryConsent*.test.ts.
+jest.mock('@/lib/memory/memoryConsent', () => ({
+  isRecallPermitted: jest.fn(async () => true),
+  isCollectionPermitted: jest.fn(async () => true),
+}));
+
 import { MemoryBundleService } from '@/lib/memory/MemoryBundle';
 
 const row = (id: string, score: number) => ({

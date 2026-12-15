@@ -20,6 +20,7 @@
 // ═════════════════════════════════════════════════════════════════════════════
 import { NextRequest, NextResponse } from 'next/server';
 import { getMaiaResponse } from '@/lib/sovereign/maiaService';
+import { loadMemoryConsent, resolveTurnSanctuary } from '@/lib/memory/memoryConsent';
 import { withoutClientPromptAuthority } from '@/lib/sovereign/clientPromptAuthority';
 import { ensureSession, initializeSessionTable } from '@/lib/sovereign/sessionManager';
 import { getCognitiveProfile } from '@/lib/consciousness/cognitiveProfileService';
@@ -311,7 +312,14 @@ export async function POST(req: NextRequest) {
     // (lib/sovereign/maiaService.ts lines 1164 and 1170).
     // Loaders are graceful — empty arrays on failure, conversation continues.
     // Skipped for sanctuary sessions and anon/guest users.
-    const isSanctuary = !!(meta as any)?.sanctuary;
+    // MEMORY-CONSENT (founder ruling 2026-12-14): Sanctuary is resolved on the server.
+    // An explicit device true/false is honoured; an undeclared posture takes the
+    // member's account default (member_settings.default_memory_mode), never Ordinary
+    // by omission. One cached primary-key lookup; the same answer governs every memory
+    // loader and writer for this turn (lib/memory/memoryConsent.ts).
+    const memoryConsent = await loadMemoryConsent(memberId);
+    const isSanctuary = resolveTurnSanctuary((meta as any)?.sanctuary === undefined || (meta as any)?.sanctuary === null ? undefined : !!(meta as any).sanctuary, memoryConsent);
+    (meta as any).sanctuary = isSanctuary;
     let memoryInfluenceAddendum: string | undefined;
     let forwardReadinessAddendum: string | undefined;
     // AUTH-01-D: gated on the VERIFIED member. The old guest/anon string checks are

@@ -321,6 +321,7 @@ import { getRecentSummaries } from '@/lib/scribe/sovereignSummarizer';
 import { getActivePatternContext } from '@/lib/patterns/PatternOfferingService';
 import { loadJournals } from '@/lib/memory/SignificantMomentsService';
 import { loadRelationshipEssence } from '@/lib/consciousness/RelationshipAnamnesisPostgres';
+import { isRecallPermitted } from '@/lib/memory/memoryConsent';
 import { getRecentThemes, findRecurringThemes } from '@/lib/consciousness/participatoryRealityHelper';
 import type { ThemeRecurrence } from '@/lib/consciousness/participatoryReality';
 
@@ -363,7 +364,9 @@ export async function buildMemberLiveContext(
   const assembledAt = new Date().toISOString();
 
   // Empty context for sanctuary / anonymous sessions
-  if (skip || !userId) {
+  // MEMORY-CONSENT (founder ruling 2026-12-14): summaries, patterns, journals, essence and themes are the
+  // member's past. With the memory switch off, the context is assembled empty.
+  if (skip || !userId || !(await isRecallPermitted(userId))) {
     return {
       identity: { userId, displayName },
       spiralState: null,

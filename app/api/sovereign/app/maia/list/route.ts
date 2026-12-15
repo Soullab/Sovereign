@@ -95,6 +95,7 @@ export async function OPTIONS(req: NextRequest) {
   });
 }
 import { getMaiaResponse } from '@/lib/sovereign/maiaService';
+import { loadMemoryConsent, resolveTurnSanctuary } from '@/lib/memory/memoryConsent';
 import { assessCrisisWithCheckIn, classifyCheckInAnswer, crisisLogLine, maiaAskedAboutSafety, referralFor, CRISIS_REFERRAL } from '@/lib/safety/crisisAssessment';
 import { takeSafetyCheckIn, clearSafetyCheckIn, markSafetyCheckIn } from '@/lib/safety/crisisCheckIn';
 import { withoutClientPromptAuthority } from '@/lib/sovereign/clientPromptAuthority';
@@ -453,7 +454,14 @@ export async function POST(req: NextRequest) {
     // store), and only recognized members are recorded — exactly the population
     // the authenticated client-side write already covered.
     // ─────────────────────────────────────────────────────────────────────────
-    const isSanctuary = (meta as any)?.sanctuary === true;
+    // MEMORY-CONSENT (founder ruling 2026-12-14): Sanctuary is resolved on the server.
+    // An explicit device true/false is honoured; an undeclared posture takes the
+    // member's account default (member_settings.default_memory_mode), never Ordinary
+    // by omission. One cached primary-key lookup; the same answer governs every memory
+    // loader and writer for this turn (lib/memory/memoryConsent.ts).
+    const memoryConsent = await loadMemoryConsent(userId);
+    const isSanctuary = resolveTurnSanctuary((meta as any)?.sanctuary, memoryConsent);
+    (meta as any).sanctuary = isSanctuary;
 
     // 🛡️ IDENTITY GUARD: Only attempt cross-session memory for recognized users
     // Anonymous sessions (no userId) can still have in-session context but won't

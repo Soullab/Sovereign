@@ -6,6 +6,7 @@
  */
 
 import { query, queryOne } from '../database/postgres';
+import { isCollectionPermitted } from '../memory/memoryConsent';
 
 /**
  * RELATIONSHIP ESSENCE INTERFACE
@@ -254,6 +255,8 @@ export function getRelationshipAnamnesis(): RelationshipAnamnesis {
  * Uses UPSERT to handle both new and returning souls
  */
 export async function saveRelationshipEssence(essence: RelationshipEssence): Promise<void> {
+  // MEMORY-CONSENT (founder ruling 2026-12-14): withdrawal stops collection; nothing is kept while the memory switch is off.
+  if (!(await isCollectionPermitted(essence.userId))) return;
   try {
     const essenceData = {
       user_id: essence.userId,

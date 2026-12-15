@@ -16,6 +16,7 @@ import { NextRequest, NextResponse } from 'next/server';
 export const revalidate = false;
 import crypto from 'crypto';
 import { generateMaiaTurn, generateSimpleMaiaResponse } from '@/lib/consciousness/maiaOrchestrator';
+import { loadMemoryConsent, resolveTurnSanctuary } from '@/lib/memory/memoryConsent';
 import { detectIntent, getIntentRoute, buildUiAction } from '@/lib/consciousness/intentRouter';
 import {
   ruptureDetectionService,
@@ -839,8 +840,8 @@ export async function POST(req: NextRequest) {
     const mode = normalizeConversationMode(rawMode);
 
     // 🔒 SANCTUARY MODE: Session-level memory exclusion (consent boundary)
-    // When true: no content retention, no patterns formed, no training data
-    const isSanctuary = sanctuary === true;
+    // When true: no content retention, no patterns formed, no training data.
+    // Resolved below, once the member is known (MEMORY-CONSENT, 2026-12-14).
 
     // Voice Renderer request flags
     const voiceEngine = (body?.voiceEngine as 'local' | 'claude' | undefined) ?? 'local';
@@ -973,6 +974,14 @@ export async function POST(req: NextRequest) {
       // 🔒 Dev mode without trust: Session-scoped (safe default)
       effectiveUserId = `anon:${safeSessionId}`;
     }
+
+    // MEMORY-CONSENT (founder ruling 2026-12-14): Sanctuary is resolved on the server.
+    // An explicit device true/false is honoured; an undeclared posture takes the
+    // member's account default (member_settings.default_memory_mode), never Ordinary
+    // by omission. One cached primary-key lookup; the same answer governs every memory
+    // loader and writer for this turn (lib/memory/memoryConsent.ts).
+    const memoryConsent = await loadMemoryConsent(effectiveUserId);
+    const isSanctuary = resolveTurnSanctuary(sanctuary, memoryConsent);
 
     // 🌀 SELFLET eligibility (allow override for local testing)
     const SELFLET_ALLOW_ANON = process.env.MAIA_SELFLET_ALLOW_ANON === '1';

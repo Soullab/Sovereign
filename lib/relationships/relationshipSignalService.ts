@@ -9,6 +9,7 @@
  */
 
 import { query, insertOne, queryOne } from '@/lib/db/postgres';
+import { isCollectionPermitted } from '@/lib/memory/memoryConsent';
 import type {
   CounterpartLabel,
   DetectedSignal,
@@ -224,6 +225,8 @@ export async function persistDetectedSignal(
   sourceTurnId?: number | null,
 ): Promise<string | null> {
   if (!detected.detected) return null;
+  // MEMORY-CONSENT (founder ruling 2026-12-14): withdrawal stops collection.
+  if (!(await isCollectionPermitted(memberId))) return null;
   return insertRelationalSignal({
     memberId,
     relationshipId: relationshipId ?? null,

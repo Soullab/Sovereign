@@ -6,6 +6,7 @@
  */
 
 import { query, transaction } from '../../db/postgres';
+import { isRecallPermitted } from '../memoryConsent';
 import { purgeAndSealSanctuarySession, confirmSanctuaryPurgeSeal } from '../../recovery/sanctuaryPurge';
 import { TurnPosture, contentWritable } from '../../sanctuary/turnPosture';
 import { Provenance } from '../../provenance/provenance';
@@ -89,6 +90,9 @@ export const TurnsStore = {
     userId: string,
     limit: number = 12
   ): Promise<Array<{ role: 'user' | 'assistant'; content: string; createdAt: string }>> {
+    // MEMORY-CONSENT (founder ruling 2026-12-14): these are the member's turns across sessions, read only to
+    // carry prior exchanges into a prompt. With the memory switch off, none are read.
+    if (!(await isRecallPermitted(userId))) return [];
     const result = await query<{ role: 'user' | 'assistant'; content: string; createdAt: string }>(
       `
       SELECT

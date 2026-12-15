@@ -28,6 +28,13 @@ jest.mock('@/lib/db/postgres', () => ({
 // The module also pulls in the lattice; it is not exercised by this function.
 jest.mock('../ConsciousnessMemoryLattice', () => ({ lattice: {} }));
 
+// MEMORY-CONSENT (2026-12-14): these cases exercise the member-has-consented path.
+// The consent gate itself is covered in lib/memory/__tests__/memoryConsent*.test.ts.
+jest.mock('@/lib/memory/memoryConsent', () => ({
+  isRecallPermitted: jest.fn(async () => true),
+  isCollectionPermitted: jest.fn(async () => true),
+}));
+
 import { saveBreakthroughMoment } from '../RelationshipMemoryService';
 import { memberRef } from '@/lib/privacy/memberRef';
 

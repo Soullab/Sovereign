@@ -6,6 +6,7 @@
  */
 
 import { query } from '../../db/postgres';
+import { isCollectionPermitted } from '../memoryConsent';
 
 export interface BreakthroughMoment {
   id?: string;
@@ -72,6 +73,8 @@ export const BreakthroughStore = {
    * Store a new breakthrough
    */
   async addBreakthrough(breakthrough: Omit<BreakthroughMoment, 'id' | 'createdAt'>): Promise<void> {
+    // MEMORY-CONSENT (founder ruling 2026-12-14): withdrawal stops collection; nothing is kept while the memory switch is off.
+    if (!(await isCollectionPermitted((breakthrough as any).userId))) return;
     await query(
       `
       INSERT INTO breakthrough_moments (

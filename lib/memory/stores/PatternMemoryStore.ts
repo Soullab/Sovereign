@@ -14,6 +14,7 @@
  */
 
 import { query } from '../../db/postgres';
+import { isCollectionPermitted } from '../memoryConsent';
 import { generateLocalEmbedding } from '../embeddings';
 
 export interface PatternRecord {
@@ -61,6 +62,9 @@ export const PatternMemoryStore = {
    */
   async upsertByKey(input: UpsertPatternInput): Promise<string> {
     const { userId, patternKey, facetCode, confidence = 0.7 } = input;
+    // MEMORY-CONSENT (founder ruling 2026-12-14): withdrawal stops collection; nothing is kept while the memory switch is off.
+    // An empty id means "nothing kept"; the only caller links only on a truthy id.
+    if (!(await isCollectionPermitted(userId))) return '';
     const description = input.description ?? describePattern(patternKey);
 
     // Check if pattern already exists for this user

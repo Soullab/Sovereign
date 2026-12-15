@@ -31,6 +31,7 @@
 
 import { developmentalMemory, FormMemoryInput } from './DevelopmentalMemory';
 import { query as dbQuery } from '@/lib/db/postgres';
+import { isRecallPermitted, isCollectionPermitted } from './memoryConsent';
 import { generateLocalEmbedding } from './embeddings';
 
 // ═══════════════════════════════════════════════════════════════
@@ -223,8 +224,9 @@ export class ConsciousnessMemoryLattice {
   }> {
     const memoryMode = opts?.memoryMode ?? 'continuity';
 
-    // DEFENSE-IN-DEPTH: Short-circuit if not permitted to write to long-term memory
-    if (memoryMode !== 'longterm') {
+    // DEFENSE-IN-DEPTH: Short-circuit if not permitted to write to long-term memory.
+    // MEMORY-CONSENT (founder ruling 2026-12-14): the member's memory switch is part of that permission.
+    if (memoryMode !== 'longterm' || !(await isCollectionPermitted(userId))) {
       console.log(`🛡️ [MemoryGate] Lattice integrateEvent denied (not longterm)`, { userId: memberRef(userId), memoryMode });
       // Return empty result - no memory formation, no patterns, no insights
       // Use unique ID to avoid downstream collisions
@@ -320,6 +322,17 @@ export class ConsciousnessMemoryLattice {
       intention?: string;
     }
   ): Promise<MemoryField> {
+    // MEMORY-CONSENT (founder ruling 2026-12-14): the lattice is the member's past. With the memory switch off,
+    // the field is empty.
+    if (!(await isRecallPermitted(userId))) {
+      const now = new Date();
+      return {
+        nodes: [], timeSpan: { start: now, end: now },
+        facetDistribution: {}, modalityBalance: {} as MemoryField['modalityBalance'],
+        spiralCycles: [], stuckPatterns: [], breakthroughMoments: [], integrationThreads: [],
+        ainDeliberations: [], sharedInsights: [],
+      };
+    }
     console.log(`🔮 [RESONANCE RECALL] QueryChars: ${currentState.query?.length ?? 0}`); // Never log query content
 
     // Multi-dimensional retrieval

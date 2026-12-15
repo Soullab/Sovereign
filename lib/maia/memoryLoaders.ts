@@ -29,6 +29,7 @@
  */
 
 import { query } from '@/lib/db/postgres';
+import { isRecallPermitted } from '@/lib/memory/memoryConsent';
 import type {
   DevelopmentalMemorySnapshot,
   ThemeSignalSnapshot,
@@ -89,6 +90,8 @@ export async function loadRecentDevelopmentalMemories(
   limit: number = 3,
 ): Promise<DevelopmentalMemorySnapshot[]> {
   if (!userId) return [];
+  // MEMORY-CONSENT (founder ruling 2026-12-14): prior material; refused when the memory switch is off.
+  if (!(await isRecallPermitted(userId))) return [];
   try {
     const result = await query<{
       id: string;
@@ -138,6 +141,8 @@ export async function loadRecentThemeSignals(
   limit: number = 10,
 ): Promise<ThemeSignalSnapshot[]> {
   if (!userId) return [];
+  // MEMORY-CONSENT (founder ruling 2026-12-14): prior material; refused when the memory switch is off.
+  if (!(await isRecallPermitted(userId))) return [];
   try {
     const result = await query<{
       theme: string;
@@ -198,6 +203,8 @@ export async function loadPriorCrossSessionExchanges(
   limit: number = 6,
 ): Promise<PriorExchangeSnapshot[]> {
   if (!userId) return [];
+  // MEMORY-CONSENT (founder ruling 2026-12-14): prior material; refused when the memory switch is off.
+  if (!(await isRecallPermitted(userId))) return [];
   try {
     const result = await query<{
       session_id: string;
@@ -235,22 +242,13 @@ export async function loadPriorCrossSessionExchanges(
  * block is suppressed entirely (count still feeds memoryHealth for observability
  * but no content reaches MAIA's prompt).
  *
- * Graceful: returns true (default) on missing input or DB error so the
- * conversation never blocks on preference lookup.
+ * Fails closed: a missing member row or a DB error refuses recall (the conversation
+ * still proceeds, without prior material). Delegates to lib/memory/memoryConsent.ts.
  */
 export async function loadConversationalRecallPref(userId: string): Promise<boolean> {
-  if (!userId) return true;
-  try {
-    const result = await query<{ conversational_recall_enabled: boolean | null }>(
-      `SELECT conversational_recall_enabled FROM members WHERE id = $1 LIMIT 1`,
-      [userId],
-    );
-    if (result.rows.length === 0) return true; // member not found → default-on
-    return result.rows[0].conversational_recall_enabled !== false;
-  } catch (err) {
-    console.warn('[memoryLoaders] loadConversationalRecallPref failed (non-fatal):', err);
-    return true; // graceful: default-on
-  }
+  // MEMORY-CONSENT (founder ruling 2026-12-14): one answer for every memory path, and it fails CLOSED.
+  // A missing row or a database error is never read as consent.
+  return isRecallPermitted(userId);
 }
 
 /**
@@ -326,16 +324,17 @@ export async function loadRecentMarkedEpisodes(
  * conversation never blocks on preference lookup.
  */
 export async function loadEpisodicRecallPref(userId: string): Promise<boolean> {
-  if (!userId) return true;
+  // MEMORY-CONSENT (2026-12-14): fails CLOSED, like every memory consent check.
+  if (!userId) return false;
   try {
     const result = await query<{ episodic_recall_enabled: boolean | null }>(
       `SELECT episodic_recall_enabled FROM members WHERE id = $1 LIMIT 1`,
       [userId],
     );
-    if (result.rows.length === 0) return true; // member not found → default-on
+    if (result.rows.length === 0) return false; // member not found → no consent on record
     return result.rows[0].episodic_recall_enabled !== false;
   } catch (err) {
-    console.warn('[memoryLoaders] loadEpisodicRecallPref failed (non-fatal):', err);
-    return true; // graceful: default-on
+    console.warn('[memoryLoaders] loadEpisodicRecallPref failed (non-fatal; refusing recall):', err);
+    return false; // an unresolved preference is never consent
   }
 }

@@ -18,6 +18,7 @@
 import { query } from '@/lib/db/postgres';
 import { containsSensitiveData } from '@/lib/memory/sensitivePatterns';
 import { memberRef } from '../privacy/memberRef';
+import { isCollectionPermitted } from './memoryConsent';
 
 // ═══════════════════════════════════════════════════════════════
 // TYPES
@@ -339,6 +340,13 @@ export const MemoryWritebackService = {
     if (memoryMode === 'continuity') {
       console.log('[MemoryWriteback] Continuity mode - turns only, no promotion');
       return { wrote: false, reason: 'continuity_mode' };
+    }
+
+    // MEMORY-CONSENT (founder ruling 2026-12-14): a caller's 'longterm' is not the member's consent. The
+    // member's memory switch governs every durable write, whatever mode was passed.
+    if (!(await isCollectionPermitted(userId))) {
+      console.log(`[MemoryWriteback] Skipping - member memory consent withdrawn (${memberRef(userId)})`);
+      return { wrote: false, reason: 'memory_consent_withdrawn' };
     }
 
     // Longterm mode: analyze and write
