@@ -108,9 +108,6 @@ export type Pc3HeldPassage = {
 };
 
 export type P4R1Pc3WriteEditViewProps = {
-  /** This Work has just begun from its New Work conversation: open it beside the blank page, once. */
-  openingTalk?: boolean;
-  onOpeningTalkShown?: () => void;
   context: {
     manuscriptId: string;
     title: string | null;
@@ -1012,15 +1009,6 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
        (the page stays where it is). On a phone the column follows the page, so bring the conversation into view. */
     setCanvas(false);
   };
-
-  const openingTalkReady = props.openingTalk === true && Boolean(props.work?.id);
-  useEffect(() => {
-    if (!openingTalkReady) return;
-    openWorkConversation('');
-    props.onOpeningTalkShown?.();
-    // Once per arrival: only the arrival itself opens it.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [openingTalkReady]);
 
   const blankArrivalVisible = Boolean(
     props.work

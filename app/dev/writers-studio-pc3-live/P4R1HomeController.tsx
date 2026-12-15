@@ -28,7 +28,7 @@ import { reReadAll, runDeleteWork, runRemoveWork } from '@/lib/writersStudio/del
 import { readCurrentSanctuaryPosture } from '@/lib/sanctuary/currentClientPosture';
 import { CARRY_COPY, shouldShowInspirationDoor } from '@/lib/writersStudio/inspirationOpening';
 import { pathBeginPatch, pathFromParam } from '@/lib/writersStudio/studioPaths';
-import { OPENING_TALK_PARAM, OPENING_TALK_VALUE, keepOpeningConversation, type OpeningToKeep } from '@/lib/writersStudio/openingConversation';
+import { keepOpeningConversation, type OpeningToKeep } from '@/lib/writersStudio/openingConversation';
 import { carryImportIntoWork } from '@/lib/writersStudio/importCarry';
 import StudioInspirationOpening from './StudioInspirationOpening';
 import StudioSignedOut from './StudioSignedOut';
@@ -116,7 +116,7 @@ export default function P4R1HomeController() {
   // Resolves false when either list could not be read: the delete flow must not tell the member the page is current then.
   const refresh = useCallback(() => reReadAll([reloadWorks, reloadManuscripts, reloadHistory]), [reloadWorks, reloadManuscripts, reloadHistory]);
 
-  const open = useCallback((manuscriptId: string, sectionId?: string, newImport = false, withOpening = false) => {
+  const open = useCallback((manuscriptId: string, sectionId?: string, newImport = false) => {
     const search = params?.toString() ?? '';
     // A newly declared Work cannot inherit a different Work's arrival claim.
     const next = new URLSearchParams(newImport ? withoutStudioWork(search) : search);
@@ -126,7 +126,6 @@ export default function P4R1HomeController() {
     // A program door (`?path=`) is a threshold: once a Work opens, Home must not reopen the door.
     next.delete('path');
     // Only a Work that has just begun from its conversation opens with it beside the page.
-    if (withOpening) next.set(OPENING_TALK_PARAM, OPENING_TALK_VALUE); else next.delete(OPENING_TALK_PARAM);
     next.delete('publish');
     // Import is a threshold, not durable room state. Once a manuscript opens,
     // Home must mean Studio Home rather than reopening the completed threshold.
@@ -210,7 +209,7 @@ export default function P4R1HomeController() {
         return;
       }
     }
-    open(manuscriptId, undefined, true, opening !== null);
+    open(manuscriptId, undefined, true);
   }, [refresh, open, studioPath, importInProgram, importRevisionsPaused]);
 
   /* H1-R2 — a mode request with no Work carried. A single manuscript (in the
@@ -288,7 +287,7 @@ export default function P4R1HomeController() {
       }
       createdWorkForGesture.current.delete(gesture);
       await refresh();
-      open(manuscriptId, undefined, false, conversation !== null);
+      open(manuscriptId);
     } catch (e) {
       setError(workLimitMessageOr(e, 'Could not begin your Work just now. Anything already created remains intact.'));
     } finally {

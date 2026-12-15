@@ -19,9 +19,6 @@ export function newOpeningId(): string {
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
 }
 
-/** Set in Write's address when a Work has just begun from its conversation, so it opens beside the page. Read once. */
-export const OPENING_TALK_PARAM = 'talk';
-export const OPENING_TALK_VALUE = 'opening';
 
 /** Resolves only once the server has said the whole conversation is kept. Safe to repeat: the same opening is kept once. */
 export async function keepOpeningConversation(manuscriptId: string, opening: OpeningToKeep): Promise<void> {

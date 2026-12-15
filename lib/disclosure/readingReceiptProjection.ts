@@ -11,7 +11,7 @@
  */
 import { loadSectionHeads } from '@/lib/manuscript/ask/frozenReading';
 import { loadSuppliedSections } from '@/lib/disclosure/workReadScopeRead';
-import { isOpeningThread } from '@/lib/writersStudio/openingThreadMark';
+import { isOpeningThread, isOpeningTurn } from '@/lib/writersStudio/openingThreadMark';
 import { receiptOf, sectionIdsIn, type ReadingReceipt, type SectionsNow } from '@/lib/manuscript/ask/readingReceipt';
 
 interface TurnIn { readonly speaker: 'author' | 'maia'; readonly answerProvenance?: unknown }
@@ -45,7 +45,9 @@ export async function withReceipts<T extends { turns: readonly TurnIn[] }>(
     ...thread,
     // Only a yes: the writer is shown that this is the conversation their Work began from, and can delete it.
     ...(isOpeningThread(thread) ? { opening: true as const } : {}),
+    // New Work turns carry no receipt: there was no writing yet, so there is no reading to account for.
     turns: thread.turns.map(({ answerProvenance, ...rest }) =>
-      rest.speaker === 'maia' ? { ...rest, receipt: receiptOf(answerProvenance, now) } : rest),
+      rest.speaker === 'maia' && !isOpeningTurn({ speaker: rest.speaker, answerProvenance })
+        ? { ...rest, receipt: receiptOf(answerProvenance, now) } : rest),
   } as ClientThread<T>;
 }
