@@ -3,7 +3,7 @@
 /** A note carried back from Develop (stepBackDraft) holds MAIA's words, so it is never placed on the page as the writer's own. */
 const isCarriedNote = (body: string): boolean => /^\s*Coming back from the whole Work, with this:/.test(body);
 
-import { parseWalkAt, type WalkMove } from '@/lib/writersStudio/refineWithMaia';
+import { isRequestToMaia, parseWalkAt, quotedSpans, type WalkMove } from '@/lib/writersStudio/refineWithMaia';
 import { deleteOpeningConversation } from '@/lib/writersStudio/openingConversation';
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import ReadScopeControl from './ReadScopeControl';
@@ -286,6 +286,12 @@ export interface WorkConversationProps {
   onKeepWords?: (text: string) => Promise<KeepWordsResult> | KeepWordsResult;
 }
 
+/** Founder walk 2026-12-15: MAIA's *emphasis* showed as raw asterisks. Single-asterisk spans become italics; nothing else changes. */
+function withEmphasis(text: string): React.ReactNode {
+  const parts = text.split(/(\*[^*\n]{1,200}\*)/g);
+  return parts.map((p, i) => (/^\*[^*\n]+\*$/.test(p) ? <em key={i}>{p.slice(1, -1)}</em> : p));
+}
+
 export type StudioAct =
   | { id: 'grant-reading'; level: 'chapter' | 'work' }
   | { id: 'make-plan'; ask: string }
@@ -355,6 +361,7 @@ function ScopedWorkConversation({
       if (t.speaker !== 'maia') continue;
       const move = parseWalkAt(t.body);
       if (move) onWalkAt(move);
+      else { const q = quotedSpans(t.body); if (q.length > 0 && sectionId) onWalkAt({ sectionId, at: 0, of: null, words: q[0], quoted: q }); }
     }
   }, [thread, onWalkAt]);
   /* D3: which saved sections the server handed MAIA for her latest answer (ids + headings, never text), tied to the conversation
@@ -1126,14 +1133,16 @@ function ScopedWorkConversation({
                 color: t.speaker === 'maia' ? MAIA_ACCENT.reading : INK.secondary,
                 // Readable at conversation distance: body-size text, open leading, a comfortable line length, and the
                 // author's own line breaks kept, so a reply that has paragraphs is not squashed into one block.
-                fontSize: '1rem', lineHeight: 1.7, maxWidth: '64ch', whiteSpace: 'pre-wrap',
+                /* Founder walk 2026-12-15 ("make this type bigger and more readable"): larger, more open, brighter. */
+                fontSize: '1.15rem', lineHeight: 1.75, maxWidth: '62ch', whiteSpace: 'pre-wrap',
+                ...(t.speaker === 'maia' ? { color: 'rgb(226, 228, 240)' } : {}),
               }}
             >
-              {t.speaker === 'maia' ? parseStudioActions(t.body, 'work-conversation').text : t.body}
+              {t.speaker === 'maia' ? withEmphasis(parseStudioActions(t.body, 'work-conversation').text) : t.body}
             </StudioText>
             {/* Founder walk 2026-12-15: a carried note is MAIA's words brought back from Develop, not the writer's; it is never
                 offered for placing on the page. */}
-            {t.speaker === 'author' && onKeepWords && t.body.trim() && !isPressedButtonWords(t.body) && !isCarriedNote(t.body)
+            {t.speaker === 'author' && onKeepWords && t.body.trim() && !isPressedButtonWords(t.body) && !isCarriedNote(t.body) && !isRequestToMaia(t.body)
               && (t.index === latestAuthorIndex || keptToPage.has(keepKey(t.index))) ? (
               keptToPage.has(keepKey(t.index)) ? (
                 /* Says what happened (placed), never "saved": the page's own status line is the authority on saving. */

@@ -78,4 +78,25 @@ describe('Refine with MAIA — a conversation the page follows', () => {
   it('the passage box keeps its size for a long passage (founder walk 2026-12-15)', () => {
     expect(read('app/writers-studio/full-redesign/notebook.css')).toMatch(/\.p4r1-editorial \.ws-stage-passage > p:not\(\.ws-stage-studio-note\) \{ max-height: 26vh; overflow-y: auto;/);
   });
+
+  it('resolution before progression; MAIA offers the exact correction and the Use that path (founder walk 2026-12-15)', () => {
+    expect(REFINE_INSTRUCTION).toMatch(/Resolution comes before progression/);
+    expect(REFINE_INSTRUCTION).toMatch(/Never tell the writer to make the change themselves/);
+    expect(REFINE_INSTRUCTION).toMatch(/needs no "adapted" label/);
+    expect(read('lib/manuscript/ask/askReader.ts')).toMatch(/Never answer that you cannot put anything on their page/);
+  });
+
+  it('the page follows her first quotation when she leaves out her marker; requests are never offered for the page', () => {
+    const { quotedSpans, isRequestToMaia } = require('../refineWithMaia');
+    expect(quotedSpans('The first is the epigraph: "The Soul should always stand ajar, ready to welcome." Then more.')).toEqual(['The Soul should always stand ajar, ready to welcome.']);
+    expect(isRequestToMaia('Take me through every quotation in this chapter that has an issue, one at a time.')).toBe(true);
+    expect(isRequestToMaia('Use that. Next quotation.')).toBe(true);
+    expect(isRequestToMaia('If it needs correction and edit can you do it for me after offering a example?')).toBe(true);
+    expect(isRequestToMaia('The fire leapt higher as the night closed in around us.')).toBe(false);
+    expect(read('app/writers-studio/canvas/WorkConversation.tsx')).toMatch(/!isCarriedNote\(t\.body\) && !isRequestToMaia\(t\.body\)/);
+  });
+
+  it('Write has Larger / Smaller for MAIA (founder walk 2026-12-15)', () => {
+    expect(read('app/dev/writers-studio-pc3-live/P4R1Pc3WriteEditView.tsx')).toMatch(/data-maia-expand-toggle="true"/);
+  });
 });

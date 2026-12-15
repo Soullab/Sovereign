@@ -479,10 +479,16 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
      searches or selects. Nothing reaches the page by itself; "Use that" lands on the held words through the acceptance path. */
   const refineMs = props.context.manuscriptId;
   const [refineNote, setRefineNote] = useState<string | null>(null);
-  const followWalk = (move: WalkMove) => {
+  const followWalk = (incoming: WalkMove) => {
+    let move = incoming;
     /* Founder ruling 2026-12-15 ("Yes, lock it"): the page moves only to passages in Chapter 1. */
     if (!isChapterOne(props.context.sections.find((x) => x.draftSectionId === move.sectionId)?.heading ?? null)) { setRefineNote(REFINE_CHAPTER_ONE_NOTE); return; }
-    if (!moveFound(move, (id) => props.writing.bodyOf(id))) { setRefineNote('That passage has changed since MAIA read it, so the page stays where it is.'); return; }
+    /* Without her marker, the first quotation of hers that stands exactly once here; with none, the page stays quietly. */
+    if (move.quoted) {
+      const found = move.quoted.find((w) => moveFound({ ...move, words: w }, (id) => props.writing.bodyOf(id)));
+      if (!found) return;
+      move = { ...move, words: found };
+    } else if (!moveFound(move, (id) => props.writing.bodyOf(id))) { setRefineNote('That passage has changed since MAIA read it, so the page stays where it is.'); return; }
     setRefineNote(null);
     try {
       window.sessionStorage.setItem(PASSAGE_HANDOFF_KEY(refineMs), encodePassageHandoff({ sectionId: move.sectionId, text: move.words }));
@@ -2277,10 +2283,35 @@ const NO_WORK_NOTICE = 'I work with you inside a Living Work, and this manuscrip
     markWords(null);
     setCompanion(workConversationOpen ? 'work' : null);
   };
+  const [maiaExpanded, setMaiaExpanded] = useState(false);
+  /* MAIA's column is moved and blurred with CSS, which would hold a fixed panel inside it; while larger, the column lets go. */
+  useEffect(() => {
+    const root = typeof document === 'undefined' ? null : document.querySelector('.fr-root');
+    if (!root) return;
+    if (maiaExpanded) root.setAttribute('data-maia-expanded', 'true'); else root.removeAttribute('data-maia-expanded');
+    const column = root.querySelector<HTMLElement>('.fr-maia');
+    if (maiaExpanded && column) {
+      for (const p of ['transform', 'backdrop-filter', '-webkit-backdrop-filter', 'filter']) column.style.setProperty(p, 'none', 'important');
+    }
+    return () => {
+      root.removeAttribute('data-maia-expanded');
+      if (column) for (const p of ['transform', 'backdrop-filter', '-webkit-backdrop-filter', 'filter']) column.style.removeProperty(p);
+    };
+  }, [maiaExpanded]);
   const notebookMaia = (
-    <div className="nb-companion" data-companion={companionShown ?? 'none'}>
+    <div className="nb-companion" data-companion={companionShown ?? 'none'} data-maia-expanded={maiaExpanded ? 'true' : 'false'}
+      onKeyDown={(e) => { if (e.key === 'Escape' && maiaExpanded) { e.stopPropagation(); setMaiaExpanded(false); } }}
+      style={maiaExpanded ? { position: 'fixed', inset: '4vh 5vw', height: 'auto', maxHeight: 'none', width: 'auto', zIndex: 60, display: 'flex', flexDirection: 'column', minHeight: 0 } : undefined}>
       <header className="nb-companion-head">
         <h2>MAIA</h2>
+        {/* Founder walk 2026-12-15 ("we need to be able to enlarge the box"): the same Larger / Smaller as Develop. */}
+        <button type="button" data-maia-expand-toggle="true"
+          aria-label={maiaExpanded ? 'Make the conversation smaller' : 'Make the conversation larger'} aria-pressed={maiaExpanded}
+          onClick={() => setMaiaExpanded((v) => !v)}
+          style={{ marginLeft: 'auto', marginRight: 8, flex: '0 0 auto', whiteSpace: 'nowrap', fontSize: 13, lineHeight: 1.2, padding: '5px 12px',
+            borderRadius: 999, border: '1px solid rgba(200,205,225,.35)', background: 'transparent', color: 'rgb(214,219,235)', cursor: 'pointer' }}>
+          {maiaExpanded ? '⤡ Smaller' : '⤢ Larger'}
+        </button>
         <button type="button" className="nb-close" aria-label="Close and return to the page" onClick={closeCompanion}>
           <span aria-hidden="true">×</span>
         </button>
