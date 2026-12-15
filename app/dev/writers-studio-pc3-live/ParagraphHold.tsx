@@ -118,6 +118,50 @@ function spotAt(x: number, y: number, over: Element | null): Spot | null {
   return null;
 }
 
+/* Founder walk 2026-12-15: a held passage is the centre of attention. The page scrolls just enough that the whole
+   passage sits in view above MAIA's panel, with a little text before it for context. The panel and the page each keep
+   their own scroll, so a long conversation never moves the passage. */
+function revealBox(box: { top: number; bottom: number }, from: Element | null) {
+  const scroller = from?.closest<HTMLElement>('.fr-write-scroll, [data-whole-manuscript]')
+    ?? document.querySelector<HTMLElement>('.fr-write-scroll');
+  if (!scroller) return;
+  const frame = scroller.getBoundingClientRect();
+  const panel = document.querySelector<HTMLElement>('aside.fr-maia');
+  const panelTop = panel && getComputedStyle(panel).position === 'fixed' ? panel.getBoundingClientRect().top : Infinity;
+  const viewTop = frame.top + 56;
+  const viewBottom = Math.min(frame.bottom, panelTop) - 24;
+  let delta = 0;
+  if (box.bottom - box.top > viewBottom - viewTop || box.top < viewTop) delta = box.top - viewTop;
+  else if (box.bottom > viewBottom) delta = box.bottom - viewBottom;
+  if (Math.abs(delta) > 2) scroller.scrollBy({ top: delta, behavior: 'smooth' });
+}
+
+/** Bring the writer's current selection fully into view (after a hold or a triple-click). */
+export function revealSelection() {
+  const active = document.activeElement;
+  if (active instanceof HTMLTextAreaElement) {
+    const box = textareaSelectionBox(active);
+    if (box) revealBox(box, active);
+    return;
+  }
+  const selection = window.getSelection();
+  if (!selection || selection.rangeCount === 0 || selection.isCollapsed) return;
+  const range = selection.getRangeAt(0);
+  const rect = range.getBoundingClientRect();
+  if (rect.height === 0) return;
+  const node = range.startContainer instanceof Element ? range.startContainer : range.startContainer.parentElement;
+  revealBox(rect, node);
+}
+
+/** Bring a passage MAIA took the writer to into view, found by its opening words in the page. */
+export function revealPassageText(text: string) {
+  const probe = text.replace(/\s+/g, ' ').trim().slice(0, 60);
+  if (probe.length < 12) return;
+  const paragraph = [...document.querySelectorAll<HTMLElement>('[data-write-editor] p')]
+    .find((p) => p.innerText.replace(/\s+/g, ' ').includes(probe));
+  if (paragraph) revealBox(paragraph.getBoundingClientRect(), paragraph);
+}
+
 export function ParagraphHold({ onGesture, style }: { onGesture: () => void; style?: CSSProperties }) {
   const [at, setAt] = useState<{ left: number; top: number; height: number } | null>(null);
   const target = useRef<Spot | null>(null);
@@ -138,12 +182,20 @@ export function ParagraphHold({ onGesture, style }: { onGesture: () => void; sty
       if (was && (spot.kind === 'p' ? was.kind === 'p' && was.paragraph === spot.paragraph
         : was.kind === 'ta' && was.area === spot.area && was.start === spot.start)) return;
       target.current = spot;
-      setAt({ left: Math.round(spot.textLeft - 30), top: Math.round(spot.box.top), height: Math.round(spot.box.bottom - spot.box.top) });
+      setAt({ left: Math.round(spot.textLeft - 36), top: Math.round(spot.box.top), height: Math.round(spot.box.bottom - spot.box.top) });
     };
     const away = () => { target.current = null; setAt(null); };
+    const triple = (event: globalThis.MouseEvent) => {
+      if (event.detail < 3) return;
+      const over = event.target as Element | null;
+      if (!over?.closest?.('[data-write-editor], [data-whole-manuscript-section]')) return;
+      window.setTimeout(revealSelection, 0);
+    };
+    document.addEventListener('mouseup', triple);
     document.addEventListener('pointermove', move, { passive: true });
     document.addEventListener('scroll', away, true);
     return () => {
+      document.removeEventListener('mouseup', triple);
       document.removeEventListener('pointermove', move);
       document.removeEventListener('scroll', away, true);
     };
@@ -165,6 +217,7 @@ export function ParagraphHold({ onGesture, style }: { onGesture: () => void; sty
       const scroller = spot.area.closest<HTMLElement>('[data-whole-manuscript]');
       if (scroller && keep !== undefined) scroller.scrollTop = keep;
       document.dispatchEvent(new Event('selectionchange'));
+      window.setTimeout(revealSelection, 0);
       return;
     }
     const selection = window.getSelection();
@@ -182,6 +235,7 @@ export function ParagraphHold({ onGesture, style }: { onGesture: () => void; sty
     range.setEnd(last, last.childNodes.length);
     selection.removeAllRanges();
     selection.addRange(range);
+    window.setTimeout(revealSelection, 0);
   };
 
   if (!at) return null;

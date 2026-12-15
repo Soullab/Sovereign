@@ -97,6 +97,7 @@ async function sha256Hex(text: string): Promise<string> {
   return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 import { decideHandoff, HANDOFF_REFUSAL_COPY, PLAN_HANDOFF_KEY, PLAN_HANDOFF_EVENT } from '@/lib/writersStudio/developmentPlan';
+import { revealPassageText } from './ParagraphHold';
 import { decidePassageHandoff, decodePassageHandoff, PASSAGE_HANDOFF_EVENT, PASSAGE_HANDOFF_KEY, PASSAGE_HANDOFF_REFUSAL_COPY } from '@/lib/writersStudio/passageHandoff';
 import { asksToStepBack, decodeStepBackReturn, discoveryDraft, encodeStepBack, splitUseThenMoveOn, STEP_BACK_KEY, STEP_BACK_RETURN_KEY } from '@/lib/writersStudio/stepBack';
 import { P4R1Pc3WriteEditView, UNDO_RESTORED_MESSAGES, type Pc3HeldPassage } from './P4R1Pc3WriteEditView';
@@ -1281,6 +1282,8 @@ export default function FlagshipWriteEditController() {
       const section = ctx.sections.find((x) => x.draftSectionId === d.sectionId)!;
       L.holdPassage(section, d.start, d.end, d.text);
       setDeskForPassage({ sectionId: d.sectionId, start: d.start });
+      /* The passage MAIA took the writer to lands fully in view above the panel (founder walk 2026-12-15). */
+      window.setTimeout(() => revealPassageText(d.text), 450);
     };
     consume();
     consumePassage();

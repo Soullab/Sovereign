@@ -187,10 +187,14 @@ body:has(.fr-shell .nb-bar) .p4r1-beta-trigger { display: none !important; }
 
 /* A finger beside a passage (founder walk 2026-12-15): a quiet mark in the left margin of the paragraph under the pointer.
    One click holds the paragraph; Shift-click holds through to another. It sits outside the words and never covers them. */
-.fr-root .nb-hold { position: fixed; z-index: 25; width: 14px; padding: 0; border: 0; background: transparent; cursor: pointer; }
-.fr-root .nb-hold::before { content: ''; position: absolute; left: 5px; top: 4px; bottom: 4px; width: 3px; border-radius: 2px;
-  background: var(--fr-action, #7fb0ea); opacity: .32; transition: opacity .15s ease, width .15s ease; }
-.fr-root .nb-hold:hover::before, .fr-root .nb-hold:focus-visible::before { opacity: .85; width: 4px; }
+/* Founder walk 2026-12-15 ("still hard to highlight"): the margin bar is plainly visible, amber like the held passage, and
+   the whole height of the paragraph is a wide target. Triple-click in the words does the same. */
+.fr-root .nb-hold { position: fixed; z-index: 25; width: 24px; padding: 0; border: 0; border-radius: 4px; background: transparent; cursor: pointer;
+  transition: background .15s ease; }
+.fr-root .nb-hold::before { content: ''; position: absolute; left: 10px; top: 3px; bottom: 3px; width: 4px; border-radius: 2px;
+  background: #d9a441; opacity: .6; transition: opacity .15s ease, width .15s ease; }
+.fr-root .nb-hold:hover { background: rgba(217,164,65,.12); }
+.fr-root .nb-hold:hover::before, .fr-root .nb-hold:focus-visible::before { opacity: 1; width: 5px; }
 @media (hover: none) { .fr-root .nb-hold { display: none; } }
 /* The page's own scroll bar belongs to the evening, not to a bright window frame. */
 .fr-root .fr-shell[data-appearance='evening'] .fr-write-scroll,
@@ -212,3 +216,7 @@ html body .fr-root .fr-shell[data-mode="develop"] .fr-room > .fr-maia [data-deve
 html body .fr-root .p4r1-root .fr-maia [data-develop-companion] [data-maia-composer="true"] textarea {
   resize: vertical !important; min-height: 56px; max-height: 70vh !important;
 }
+
+/* Founder walk 2026-12-15: in Write the composer sits below the panel, so the panel needs no reserved space at its foot;
+   it fits what it holds and grows with the conversation up to its own limit, scrolling inside itself. */
+.fr-root .fr-shell[data-mode="write"] aside.fr-maia .nb-companion-body { padding-bottom: 20px; }

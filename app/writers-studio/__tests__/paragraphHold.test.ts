@@ -19,7 +19,7 @@ describe('Paragraph hold (founder walk 2026-12-15)', () => {
 
   test('the mark lives in the margin and leaves touch to the device', () => {
     expect(hold).toContain("if (event.pointerType === 'touch') return;");
-    expect(hold).toContain('left: Math.round(spot.textLeft - 30)');
+    expect(hold).toContain('left: Math.round(spot.textLeft - 36)');
   });
 
   test('the gesture counts as the writer’s own, so Ask MAIA can appear', () => {
@@ -100,5 +100,20 @@ describe('Conversation never crosses into the manuscript unasked (founder walk 2
     expect(conv).not.toContain('<StudioText role="metadata" as="span">Keep my words</StudioText>');
     expect(conv).toContain("!isCarriedNote(t.body)");
     expect(conv).toMatch(/Coming back from the whole Work, with this:/);
+  });
+});
+
+describe('The held passage stays the centre of attention (founder walk 2026-12-15)', () => {
+  const hold = fs.readFileSync(path.join(process.cwd(), 'app/dev/writers-studio-pc3-live/ParagraphHold.tsx'), 'utf8');
+  const ctl = fs.readFileSync(path.join(process.cwd(), 'app/dev/writers-studio-pc3-live/P4R1WriteEditController.tsx'), 'utf8');
+  const css = fs.readFileSync(path.join(process.cwd(), 'app/writers-studio/full-redesign/notebook.css'), 'utf8');
+  it('reveals the passage above the panel after a hold, a triple-click, and Take me there', () => {
+    expect(hold).toMatch(/Math\.min\(frame\.bottom, panelTop\)/);
+    expect(hold).toMatch(/event\.detail < 3/);
+    expect(ctl).toMatch(/revealPassageText\(d\.text\)/);
+  });
+  it('the margin bar is visible amber, and the Write panel reserves no empty foot', () => {
+    expect(css).toMatch(/\.nb-hold::before[^}]*#d9a441/);
+    expect(css).toMatch(/data-mode="write"\] aside\.fr-maia \.nb-companion-body \{ padding-bottom: 20px; \}/);
   });
 });
