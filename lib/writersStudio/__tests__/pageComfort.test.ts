@@ -1,0 +1,28 @@
+/** Founder 2026-12-15: "enlarge the font and spread the field of edit" — on the Write page itself. */
+import fs from 'node:fs';
+import path from 'node:path';
+import { isStudioPageWidth, readStudioPageWidth, STUDIO_PAGE_WIDTHS } from '../pageWidthPreference';
+
+const read = (p: string) => fs.readFileSync(path.join(process.cwd(), p), 'utf8');
+
+test('page width is one of three, and anything else reads as standard', () => {
+  expect(STUDIO_PAGE_WIDTHS).toEqual(['standard', 'wide', 'wider']);
+  expect(isStudioPageWidth('wide')).toBe(true);
+  for (const bad of ['huge', '', null, 900]) expect(isStudioPageWidth(bad)).toBe(false);
+  expect(readStudioPageWidth()).toBe('standard');
+});
+
+test('the Aa control sits in the Write bar and uses the one reading-size preference', () => {
+  const shell = read('app/writers-studio/full-redesign/Shell.tsx');
+  expect(shell).toMatch(/data-notebook-bar="">\s*<span className="nb-work">[^\n]*\n\s*\{mode === 'write' \? <PageComfort size=\{readingSize\} width=\{pageWidth\} \/> : null\}/);
+  expect(shell).toMatch(/data-studio-page-width=\{pageWidth\}/);
+  const comfort = read('app/writers-studio/full-redesign/PageComfort.tsx');
+  expect(comfort).toMatch(/setStudioReadingSize\(/);
+  expect(comfort).not.toMatch(/localStorage/);
+});
+
+test('a wider page widens the Talk line with it (one measure)', () => {
+  const css = read('app/dev/writers-studio-pc3-live/maia-atelier.css');
+  expect(css).toMatch(/\.fr-root:has\(\.fr-shell\[data-studio-page-width='wide'\]\) \{ --nb-measure: 860px; \}/);
+  expect(css).toMatch(/\.fr-root:has\(\.fr-shell\[data-studio-page-width='wider'\]\) \{ --nb-measure: 1080px; \}/);
+});
