@@ -54,7 +54,7 @@ describe('Refine with MAIA (founder 2026-12-15)', () => {
     const view = fs.readFileSync(path.join(process.cwd(), 'app/dev/writers-studio-pc3-live/P4R1Pc3WriteEditView.tsx'), 'utf8');
     const reader = fs.readFileSync(path.join(process.cwd(), 'lib/manuscript/ask/askReader.ts'), 'utf8');
     expect(conv).toMatch(/onRefineList \? \{ refine: true \}/);
-    expect(reader).toMatch(/ctx\.refine !== true \? \[\] : \[REFINE_INSTRUCTION\]/);
+    expect(reader).toMatch(/ctx\.refine !== true \? \[\] : \[REFINE_INSTRUCTION, ''\]/);
     expect(view).toMatch(/onRefineList=\{startRefine\}/);
     const walk = view.slice(view.indexOf('const holdStop'), view.indexOf('const previousStop'));
     expect(walk).not.toMatch(/applyRevision|acceptVersion|saveSection|onKeepWords/);

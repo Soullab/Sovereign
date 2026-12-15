@@ -736,23 +736,28 @@ export async function askMaia(
   const system = ctx.kind === 'arrival'
     ? arrivalFrame(ctx)
     : ctx.kind === 'work'
-    ? [WORK_STANDING, '', WORK_LEVELS_RULES, '', WORK_CONVENTION_RULES, '', workIntegrityRules(history.length > 0), '',
-       ...(ctx.room ? [roomInstruction(ctx.room), ''] : []),
-       ...(ctx.responseStyle ? [explanationInstruction(ctx.responseStyle), ''] : []),
-       ...(ctx.teachingAnchor ? [teachingTurnInstruction(ctx.teachingAnchor), ''] : []),
-       ...(ctx.studioIntent ? [beginningTurnInstruction(ctx.studioIntent), ''] : []),
-       '--- THE WORK YOU ARE SPEAKING WITH ---', workSays(ctx), '',
-       '--- WHERE THEY ARE IN IT ---', workAnchorSays(ctx), '',
-       '--- HOW MUCH OF THIS IS STILL TRUE ---', stalenessSays(ctx.staleness), '',
-       ...(history.length > 0 ? [HISTORY_GROUNDING, ''] : []),
+    /* Founder 2026-12-15 ("Start with caching"): everything that is the same on every turn of a conversation comes first, so
+       it sits inside the cached prefix (workCacheBreaks marks the Work header). The parts that change between turns (the
+       first-turn integrity wording, a pressed Teach me or beginning, the room and style) follow the Work's facts. The words
+       are unchanged; only their order moved. The Work's own rules still come last, so nothing general outranks them. */
+    ? [WORK_STANDING, '', WORK_LEVELS_RULES, '', WORK_CONVENTION_RULES, '',
        /* In Sanctuary the guide leaves out every tool that reads, keeps or plans ("Let MAIA read my saved work", "Read this chapter with
           MAIA", …), which Sanctuary refuses — sending writers there is how she came to suggest granting reading permission inside
           Sanctuary (walk 2026-11-09, defect 5). Everything else stays, so "how do I…" still gets a real answer there (2026-11-11). */
        studioGuideInstruction({ sanctuary: ctx.sanctuary === true }), '',
        // Design 1B: only the Work conversation shows take-me-there buttons. Not in Sanctuary: "Read this chapter" keeps observations,
        // which Sanctuary refuses, so she is not told about the buttons at all there.
-       ...(ctx.sanctuary ? [] : [studioActionsInstruction('work-conversation', { roomActs: ctx.roomActs === true })]),
-       ...(ctx.sanctuary || ctx.refine !== true ? [] : [REFINE_INSTRUCTION]),
+       ...(ctx.sanctuary ? [] : [studioActionsInstruction('work-conversation', { roomActs: ctx.roomActs === true }), '']),
+       ...(ctx.sanctuary || ctx.refine !== true ? [] : [REFINE_INSTRUCTION, '']),
+       '--- THE WORK YOU ARE SPEAKING WITH ---', workSays(ctx), '',
+       '--- WHERE THEY ARE IN IT ---', workAnchorSays(ctx), '',
+       '--- HOW MUCH OF THIS IS STILL TRUE ---', stalenessSays(ctx.staleness), '',
+       workIntegrityRules(history.length > 0), '',
+       ...(history.length > 0 ? [HISTORY_GROUNDING, ''] : []),
+       ...(ctx.room ? [roomInstruction(ctx.room), ''] : []),
+       ...(ctx.responseStyle ? [explanationInstruction(ctx.responseStyle), ''] : []),
+       ...(ctx.teachingAnchor ? [teachingTurnInstruction(ctx.teachingAnchor), ''] : []),
+       ...(ctx.studioIntent ? [beginningTurnInstruction(ctx.studioIntent), ''] : []),
        /* The Work's own rules come after every general instruction above, so a general allowance (illustrative wording, "your
           manuscript", the Studio guide's vocabulary) never outranks the writer's stated limit or the program's posture. */
        ...((ctx.programInstructions ?? []).flatMap((p) => ['', p])),
