@@ -62,7 +62,7 @@ const click = async (label: string) => {
   await act(async () => { target!.click(); });
 };
 const openHistoryAndStartDeleting = async () => {
-  await click('See all history');
+  await click('History');
   expect(host.querySelector('.p4r1-history-page')).not.toBeNull();
   await click('Delete');
 };
@@ -98,7 +98,7 @@ describe('Home gives History its notice stack', () => {
     await click('← Back to Home');
     await click('Dismiss');
     expect(host.querySelector('[data-delete-notices]')).toBeNull();
-    await click('See all history');
+    await click('History');
     expect(host.querySelector('.p4r1-history-page [data-delete-notice]')).toBeNull();
   });
 });

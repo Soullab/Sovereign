@@ -409,10 +409,19 @@ export function Shell(props: ShellProps) {
            Work's name and one ••• with the rooms, the panels and the settings. Home keeps the mark, its door back to Soullab. */
         <header className="fr-bar nb-bar" data-region="topbar" data-quiet-bar="">
           {mode === 'home' ? (
-            <a className="fr-brand" href="/home" aria-label="Return to Soullab Home" title="Soullab Home">
-              <SoullabMark />
-              <span>Soullab</span>
-            </a>
+            /* Founder 2026-12-15 (the dawn opening): ONE header. The mark, the room's name at the centre, and the way home at the right,
+               so the House threshold band is not repeated above it (StudioHouseReturn steps aside on Home). */
+            <>
+              <a className="fr-brand" href="/home" aria-label="Return to Soullab Home" title="Soullab Home">
+                <SoullabMark />
+                <span>Soullab</span>
+              </a>
+              <span className="p4r1-bar-room" data-home-room-name>Writer&rsquo;s Studio</span>
+              <a className="p4r1-bar-return" data-home-return
+                href={fromCabin ? cabinReturnPath() : searchParams?.get('from') === 'house' ? '/house' : '/home'}>
+                {fromCabin ? 'Return to Cabin' : 'Return Home'} <span aria-hidden="true">&rarr;</span>
+              </a>
+            </>
           ) : <span className="nb-work">{props.workTitle ?? ''}</span>}
           <details className="fr-view-menu nb-menu" ref={viewMenuRef} data-studio-view-menu>
             <summary aria-label="Rooms, tools and settings"><span aria-hidden="true">•••</span></summary>

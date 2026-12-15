@@ -64,7 +64,7 @@ describe('F4 · Home names a program Work by its program', () => {
   });
   test('both Home cards use it', () => {
     const view = read('app/dev/writers-studio-pc3-live/P4R1HomeView.tsx');
-    expect(view.match(/<p className="fr-home-kind" data-work-kind>\{workKind\(work\)\}<\/p>/g)?.length).toBe(2);
+    expect(view.match(/className="fr-home-kind" data-work-kind>\{workKind\(work\)\}</g)?.length).toBe(2);
     expect(view).not.toContain("<p className=\"fr-home-kind\">{work.form?.trim() || 'Work'}</p>");
   });
 });

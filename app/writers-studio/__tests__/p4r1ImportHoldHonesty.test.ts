@@ -18,7 +18,7 @@ const release = read('lib/writersStudio/releaseAuthority.ts');
 
 describe('W3 — integrated import truth', () => {
   it('keeps Import inside the six-room Studio rather than leaving for legacy Press', () => {
-    const matches = home.match(/>Import writing<\/button>/g) ?? [];
+    const matches = home.match(/>Import writing\s*<\/button>/g) ?? [];
     expect(matches).toHaveLength(2);
     expect(home).toContain('onClick={props.onImport}');
     expect(controller).toContain("params?.get('import') === '1'");

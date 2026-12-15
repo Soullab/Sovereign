@@ -4,7 +4,6 @@ import { useEffect, useMemo, useState } from 'react';
 import { Shell } from '@/app/writers-studio/full-redesign/Shell';
 import { HOME_GEOMETRY } from '@/app/writers-studio/full-redesign/tokens';
 import { HOME_COPY, REMOVE_OR_DELETE } from '@/app/writers-studio/full-redesign/fixtures';
-import { useWorkVisual } from '@/app/writers-studio/useWorkVisual';
 import type { LivingWork } from '@/app/writers-studio/useLivingWorks';
 import type { CurrentManuscript } from '@/app/writers-studio/useCurrentManuscript';
 import type { Arrival } from '@/app/writers-studio/homeState';
@@ -18,7 +17,6 @@ import type { NewWorkBegin } from './StudioInspirationOpening';
 import type { SectionActivity } from '@/lib/writersStudio/sectionActivity';
 import type { MarkedLine } from '@/app/writers-studio/useMarkedLines';
 import type { StudioAct } from '@/app/writers-studio/studioHistory';
-import { sentenceFor } from '@/app/writers-studio/studioHistory';
 import P4R1WorkMaterialsSummary from './P4R1WorkMaterialsSummary';
 import { WritingDeleteConfirm } from './WritingDeleteConfirm';
 import { INITIAL_DOOR, useWorkDeleteDoor, writingDeleteKindFor, type DoorState } from './useWorkDeleteDoor';
@@ -79,12 +77,6 @@ function workFacts(work: LivingWork, manuscripts: readonly CurrentManuscript[]):
   };
 }
 
-function LiveWorkVisual({ workId, title }: { workId: string; title: string }) {
-  const visual = useWorkVisual(workId);
-  if (!visual.src) return null;
-  return <img className="p4r1-home-work-image" src={visual.src} alt={`${title} — the image this Work carries`} />;
-}
-
 function WorkAnchor({ work, allWorks, manuscripts, activity, onOpen, onStartWriting, busy, produceInitially = false, onDeleteWork, onRemoveWork, onDeletionNotice, doorFor }: {
   work: LivingWork;
   /** Every Work the member has: the hero Work is a Work like any other, with the same way to delete or remove it. */
@@ -136,42 +128,46 @@ function WorkAnchor({ work, allWorks, manuscripts, activity, onOpen, onStartWrit
     );
   }
   return (
-    <section className="fr-home-anchor fr-home-return p4r1-home-anchor" data-field="anchor">
-      <header className="fr-home-arrive">
-        <p className="fr-home-eyebrow">{hasWriting ? HOME_COPY.returnEyebrow : 'Your Work'}</p>
-        {/* S5: "Welcome back… Pick up where you left off." only when something has been written (F15). */}
-        <h1 className="fr-home-greeting">{greeting.heading}</h1>
-        {!hasWriting ? (
-          <p className="fr-home-place" data-home-place="empty">{greeting.place}</p>
-        ) : activity?.kind === 'distinct' ? (
-          <p className="fr-home-place" data-home-place="distinct">Pick up where you left off.</p>
-        ) : (
-          <p className="fr-home-place" data-home-place="work">Open it and carry on.</p>
-        )}
+    <section className="fr-home-anchor fr-home-return p4r1-home-anchor p4r1-dawn" data-field="anchor" data-dawn>
+      {/* Founder 2026-12-15, the dawn opening: the upper third is a threshold at first light. A painted sky (home-dawn.css; the same means
+          as the approved Home sky, no photograph), the Work's name, the line that called it (its inspiration, which holds the
+          field), and ONE way back in. The welcome names the Work only; the place line stays for a Work with nothing written. */}
+      <header className="fr-home-arrive p4r1-dawn-welcome">
+        <p className="fr-home-eyebrow">{hasWriting ? 'Welcome back' : 'Your Work'}</p>
+        <h1 className="fr-home-greeting" data-work-title>{title}</h1>
+        {work.purpose?.trim() ? <blockquote className="p4r1-home-purpose" data-spark>“{work.purpose.trim()}”</blockquote> : null}
+        {!hasWriting ? <p className="fr-home-place" data-home-place="empty">{greeting.place}</p> : null}
+        {manuscript ? (
+          <div className="fr-home-actions p4r1-dawn-go">
+            <button type="button" className="fr-home-primary" onClick={() => onOpen(manuscript.id, sectionId)}>
+              {hasWriting ? 'Continue writing' : 'Begin writing'} <span aria-hidden="true">&rarr;</span>
+            </button>
+          </div>
+        ) : null}
       </header>
       <div className="fr-home-recognize p4r1-home-recognize">
-        <LiveWorkVisual workId={work.id} title={title} />
         <div className="p4r1-home-work-copy">
-          <span className="fr-home-chip fr-home-chip-work">Work</span>
-          <h2>{title}</h2>
-          <p className="fr-home-kind" data-work-kind>{workKind(work)}</p>
-          <p className="fr-home-facts">{facts.extent} <span className="fr-home-dot">·</span> {facts.written}</p>
-          {work.purpose?.trim() ? <blockquote className="p4r1-home-purpose">“{work.purpose.trim()}”</blockquote> : null}
+          <p className="p4r1-dawn-meta">
+            <span className="fr-home-kind" data-work-kind>{workKind(work)}</span>
+            <span className="fr-home-dot"> · </span>
+            <span className="fr-home-facts">{facts.extent} <span className="fr-home-dot">·</span> {facts.written}</span>
+          </p>
           {manuscript ? (
             <>
-              <div className="fr-home-actions">
-                <button type="button" className="fr-home-primary" onClick={() => onOpen(manuscript.id, sectionId)}>
-                  {hasWriting ? HOME_COPY.returnAction : 'Begin writing'}
-                </button>
-                <button
-                  type="button"
-                  className="fr-home-quiet"
-                  aria-expanded={producing}
-                  onClick={() => setProducing((value) => !value)}
-                >
-                  Publish
-                </button>
-              </div>
+              <details className="p4r1-more" data-work-more>
+                <summary aria-label={`More for ${title}`}><span aria-hidden="true">•••</span></summary>
+                <div className="p4r1-more-body">
+                  <button
+                    type="button"
+                    className="fr-home-quiet"
+                    aria-expanded={producing}
+                    onClick={() => setProducing((value) => !value)}
+                  >
+                    Publish
+                  </button>
+                  {del.door}
+                </div>
+              </details>
               {producing ? (
                 <P4R1ProducePanel
                   manuscriptId={manuscript.id}
@@ -200,7 +196,8 @@ function WorkAnchor({ work, allWorks, manuscripts, activity, onOpen, onStartWrit
               </span>
             </div>
           ) : null}
-          {del.door}
+          {/* With a manuscript the door lives in •••, beside Publish. */}
+          {manuscript ? null : del.door}
         </div>
       </div>
       <P4R1WorkMaterialsSummary work={work} />
@@ -230,6 +227,7 @@ function WorkShelfCard({ work, allWorks, manuscripts, onOpen, onStartWriting, bu
   const title = work.title?.trim() || 'Untitled Work';
   const hasManuscriptExpression = work.expressions.some((expression) => expression.expressionType === 'manuscript');
   const del = useWorkDeleteDoor({ work, title, manuscripts, allWorks, ...doorFor(work.id), onDeleteWork, onRemoveWork, onDeletionNotice });
+  const [producing, setProducing] = useState(false);
   // The server removed this Work. Until the list is re-read (or if that read fails) the card says so and offers no door.
   if (del.settled) {
     return (
@@ -251,37 +249,55 @@ function WorkShelfCard({ work, allWorks, manuscripts, onOpen, onStartWriting, bu
       </article>
     );
   }
+  /* Founder 2026-12-15: the library is a quiet list. Each Work is its name, the line that called it, and one plain fact;
+     Open, Publish and Delete wait behind •••. No cards, no badges, no pictures. */
+  const spark = work.purpose?.trim();
   return (
-    <article className="fr-home-workcard p4r1-home-workcard">
-      <LiveWorkVisual workId={work.id} title={title} />
-      <div>
-        <span className="fr-home-chip fr-home-chip-work">Work</span>
-        <h3>{title}</h3>
-        <p className="fr-home-kind" data-work-kind>{workKind(work)}</p>
-        <p className="fr-home-facts">{facts.extent}<br />{facts.written}</p>
-        {manuscript ? (
-          <button type="button" className="fr-home-link" onClick={() => onOpen(manuscript.id)}>Open</button>
-        ) : choices.length > 1 ? (
-          <ManuscriptChooser
-            manuscripts={choices}
-            heading="Choose a manuscript"
-            onChoose={onOpen}
-          />
-        ) : !hasManuscriptExpression ? (
-          <div className="p4r1-home-shelf-start">
-            <button
-              type="button"
-              className="fr-home-link"
-              disabled={busy}
-              onClick={() => onStartWriting(work.id)}
-            >
-              {busy ? 'Opening writing…' : 'Start writing'}
-            </button>
-            <span>Blank page. Materials stay where they are.</span>
-          </div>
-        ) : null}
-        {del.door}
+    <article className="fr-home-workcard p4r1-home-workcard p4r1-work-row">
+      <div className="p4r1-work-row-main">
+        <h3>
+          {manuscript
+            ? <button type="button" className="p4r1-work-row-title" onClick={() => onOpen(manuscript.id)}>{title}</button>
+            : title}
+        </h3>
+        {spark ? <p className="p4r1-work-row-spark" data-spark>“{spark}”</p> : null}
+        <p className="p4r1-work-row-meta">
+          <span className="fr-home-kind" data-work-kind>{workKind(work)}</span>
+          <span className="fr-home-dot"> · </span>
+          <span className="fr-home-facts">{facts.extent}</span>
+        </p>
+        {producing && manuscript ? <P4R1ProducePanel manuscriptId={manuscript.id} onClose={() => setProducing(false)} /> : null}
       </div>
+      <details className="p4r1-more" data-work-more>
+        <summary aria-label={`More for ${title}`}><span aria-hidden="true">•••</span></summary>
+        <div className="p4r1-more-body">
+          {manuscript ? (
+            <>
+              <button type="button" className="fr-home-link" onClick={() => onOpen(manuscript.id)}>Open</button>
+              <button type="button" className="fr-home-link" aria-expanded={producing} onClick={() => setProducing((v) => !v)}>Publish</button>
+            </>
+          ) : choices.length > 1 ? (
+            <ManuscriptChooser
+              manuscripts={choices}
+              heading="Choose a manuscript"
+              onChoose={onOpen}
+            />
+          ) : !hasManuscriptExpression ? (
+            <div className="p4r1-home-shelf-start">
+              <button
+                type="button"
+                className="fr-home-link"
+                disabled={busy}
+                onClick={() => onStartWriting(work.id)}
+              >
+                {busy ? 'Opening writing…' : 'Start writing'}
+              </button>
+              <span>Blank page. Materials stay where they are.</span>
+            </div>
+          ) : null}
+          {del.door}
+        </div>
+      </details>
     </article>
   );
 }
@@ -472,32 +488,34 @@ export default function P4R1HomeView(props: P4R1HomeViewProps) {
   const pendingManuscripts = props.pendingMode
     ? manuscriptsInOrder(props.pendingMode.manuscriptIds, props.manuscripts)
     : [];
-  const recentHistory = props.historyActs.slice(0, 4).map(sentenceFor).filter((x): x is string => Boolean(x));
 
   // History stays a short, plain list on Home; the full record (up to the route's maximum, deletable where the writing is
   // still held) is one gesture away. The control is present even when the short list is empty, so a member is never left
   // without a way in.
-  const historySection = (
-    <section className="fr-home-region p4r1-home-history">
-      <p className="fr-home-eyebrow">History</p>
-      {recentHistory.length > 0 ? <ol>{recentHistory.map((line, i) => <li key={i}>{line}</li>)}</ol> : null}
-      <button type="button" className="fr-home-quiet p4r1-home-history-all" onClick={() => setViewingHistory(true)}>
-        See all history
-      </button>
-    </section>
+  // Founder 2026-12-15: History is one quiet link (beside "Your other works" when there are others, at the foot otherwise).
+  // The full record is a view inside Home, as before; the short inline list is gone from the opening.
+  const historyLink = (
+    <button type="button" className="fr-home-quiet p4r1-home-history-all p4r1-history-link" onClick={() => setViewingHistory(true)}>
+      History
+    </button>
   );
+  const historySection = <section className="fr-home-region p4r1-home-history" aria-label="History">{historyLink}</section>;
 
   const creationControls = (
     <section className="p4r1-home-create" aria-label="Start or bring writing">
-      <div className="p4r1-home-create-copy">
-        <p className="fr-home-eyebrow">Start or bring a Work</p>
-        <p>Begin something new, or bring writing you already have into the Studio.</p>
-      </div>
+      {/* Founder 2026-12-15: three quiet doors in one row, each with its line mark. */}
+      <h2 className="p4r1-visually-hidden">Start or bring a Work</h2>
       {!beginning ? (
-        <div className="fr-home-actions">
-          <button type="button" className="fr-home-primary" onClick={() => setBeginning(true)}>New Work</button>
-          <button type="button" className="fr-home-quiet" onClick={props.onImport}>Import writing</button>
-          <button type="button" className="fr-home-quiet" onClick={props.onSources}>Notes &amp; sources</button>
+        <div className="fr-home-actions p4r1-entries">
+          <button type="button" className="p4r1-entry" onClick={() => setBeginning(true)}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z" /><path d="M13.5 6.5l4 4" /></svg>New Work
+          </button>
+          <button type="button" className="p4r1-entry" onClick={props.onImport}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11" /><path d="M7.5 10.5L12 15l4.5-4.5" /><path d="M5 19h14" /></svg>Import writing
+          </button>
+          <button type="button" className="p4r1-entry" onClick={props.onSources}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h10l4 4v12H5z" /><path d="M14 4v5h5" /><path d="M8 13h8M8 16.5h5" /></svg>Notes &amp; sources
+          </button>
         </div>
       ) : (
         <div className="p4r1-home-begin-form">
@@ -558,7 +576,7 @@ export default function P4R1HomeView(props: P4R1HomeViewProps) {
   let work: React.ReactNode;
   if (props.returnWork) {
     work = (
-      <div className="fr-home fr-home-returning" data-home-return-work={props.returnWork.id}>
+      <div className="fr-home fr-home-returning p4r1-home-dawn" data-home-return-work={props.returnWork.id}>
         <div className="fr-home-field" data-field="room">
           {deleteNoticeEl}
           <WorkAnchor
@@ -582,7 +600,10 @@ export default function P4R1HomeView(props: P4R1HomeViewProps) {
               import placed in another Work was saved yet invisible on Home. */}
           {props.works.some((item) => item.id !== props.returnWork!.id) ? (
             <section className="fr-home-region" aria-label="Your other Works" data-home-other-works>
-              <p className="fr-home-eyebrow">Your other Works</p>
+              <div className="p4r1-library-head">
+                <p className="fr-home-eyebrow">Your other works</p>
+                {historyLink}
+              </div>
               <div className="fr-home-shelf">
                 {props.works.filter((item) => item.id !== props.returnWork!.id).map((item) => (
                   <WorkShelfCard
@@ -602,7 +623,7 @@ export default function P4R1HomeView(props: P4R1HomeViewProps) {
               </div>
             </section>
           ) : null}
-          {historySection}
+          {props.works.some((item) => item.id !== props.returnWork!.id) ? null : historySection}
         </div>
       </div>
     );
@@ -648,7 +669,7 @@ export default function P4R1HomeView(props: P4R1HomeViewProps) {
     );
   } else if (props.arrival.kind === 'continue' && props.arrival.resume) {
     work = (
-      <div className="fr-home fr-home-returning">
+      <div className="fr-home fr-home-returning p4r1-home-dawn">
         <div className="fr-home-field" data-field="room">
           {deleteNoticeEl}
           <WorkAnchor
@@ -669,7 +690,10 @@ export default function P4R1HomeView(props: P4R1HomeViewProps) {
           {creationControls}
           {props.arrival.alsoWritten.length > 0 ? (
             <section className="fr-home-region">
-              <p className="fr-home-eyebrow">Also written</p>
+              <div className="p4r1-library-head">
+                <p className="fr-home-eyebrow">Also written</p>
+                {historyLink}
+              </div>
               <div className="fr-home-shelf">
                 {props.arrival.alsoWritten.map((item) => (
                   <WorkShelfCard
@@ -695,7 +719,10 @@ export default function P4R1HomeView(props: P4R1HomeViewProps) {
               none of it, so a saved import was invisible on Home. */}
           {props.arrival.shelf.length > 0 ? (
             <section className="fr-home-region" aria-label="Your other Works" data-home-shelf>
-              <p className="fr-home-eyebrow">Your other Works</p>
+              <div className="p4r1-library-head">
+                <p className="fr-home-eyebrow">Your other works</p>
+                {props.arrival.alsoWritten.length > 0 ? null : historyLink}
+              </div>
               <div className="fr-home-shelf">
                 {props.arrival.shelf.map((item) => (
                   <WorkShelfCard
@@ -715,7 +742,7 @@ export default function P4R1HomeView(props: P4R1HomeViewProps) {
               </div>
             </section>
           ) : null}
-          {historySection}
+          {props.arrival.alsoWritten.length > 0 || props.arrival.shelf.length > 0 ? null : historySection}
         </div>
       </div>
     );

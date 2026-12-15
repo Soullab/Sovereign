@@ -151,7 +151,10 @@ describe('lethality — each defeat candidate fails the checks on its named viol
 
 describe('Home — the door to Sources does not say "Bring" while bringing is held', () => {
   const home = fs.readFileSync(HOME_VIEW, 'utf8');
-  const doors = home.match(/onClick=\{props\.onSources\}>[^<]*</g) ?? [];
+  // A door may carry its line mark (the dawn opening, 2026-12-15): the label is the text after the icon.
+  const labelsIn = (src: string) => (src.match(/onClick=\{props\.onSources\}>(?:\s*<svg[\s\S]*?<\/svg>)?[^<]*</g) ?? [])
+    .map((m) => 'onClick={props.onSources}>' + m.replace(/^onClick=\{props\.onSources\}>(?:\s*<svg[\s\S]*?<\/svg>)?/, '').replace(/\s+</, '<').trim());
+  const doors = labelsIn(home);
 
   it('both Home doors read "Notes & sources", the label the returning writer already sees', () => {
     expect(doors).toHaveLength(2);
@@ -161,7 +164,7 @@ describe('Home — the door to Sources does not say "Bring" while bringing is he
   it('lethality — the old "Bring notes & sources" label is caught by the same check', () => {
     const regressed = home.replace('>Notes &amp; sources<', '>Bring notes &amp; sources<');
     expect(regressed).not.toBe(home);
-    const regressedDoors = regressed.match(/onClick=\{props\.onSources\}>[^<]*</g) ?? [];
+    const regressedDoors = labelsIn(regressed);
     expect(regressedDoors.every((d) => d === 'onClick={props.onSources}>Notes &amp; sources<')).toBe(false);
   });
 });

@@ -1,0 +1,122 @@
+/* THE DAWN OPENING (founder 2026-12-15). "I want this full journey to feel like a poignant rite of passage."
+   The Studio's opening is a threshold at first light: the Work's name, the line that called it, one way back in.
+   Below it, three quiet doors and a plain library. The sky is painted (the same means as the approved Home sky),
+   never a photograph. Everything here is scoped to a returning Home (.p4r1-home-dawn) and the Home header. */
+
+/* ── The one header on Home ── */
+.fr-root .fr-shell[data-mode="home"] .fr-bar.nb-bar[data-quiet-bar] .fr-brand { position: absolute; left: 20px; top: 50%; transform: translateY(-50%); }
+.p4r1-bar-room { font: 500 10.5px/1 var(--fr-sans-stack); letter-spacing: .3em; text-transform: uppercase; color: var(--fr-ink2); }
+.p4r1-bar-return { position: absolute; right: 68px; top: 50%; transform: translateY(-50%);
+  font: 400 13.5px/1 var(--fr-sans-stack); color: var(--fr-muted); text-decoration: none; white-space: nowrap; }
+.p4r1-bar-return:hover, .p4r1-bar-return:focus-visible { color: var(--fr-title); }
+@media (max-width: 560px) {
+  .fr-root .fr-shell[data-mode="home"] .fr-bar.nb-bar[data-quiet-bar] .fr-brand > span { display: none; }
+  .p4r1-bar-room { letter-spacing: .2em; font-size: 10px; }
+  .p4r1-bar-return { right: 60px; font-size: 13px; }
+}
+
+/* ── A returning Home is held in the dusk-to-dawn ground ── */
+.fr-root .fr-shell:has(.p4r1-home-dawn) {
+  --dawn-ink: #F3EDE4; --dawn-muted: rgba(243, 237, 228, .64); --dawn-faint: rgba(243, 237, 228, .42);
+  --dawn-amber: #E0A84A; --dawn-rule: rgba(243, 237, 228, .13); --dawn-ground: #15131b;
+  background: var(--dawn-ground); color: var(--dawn-ink);
+}
+.fr-root .fr-shell:has(.p4r1-home-dawn) .fr-bar.nb-bar { position: absolute; inset: 0 0 auto 0; }
+.fr-root .fr-shell:has(.p4r1-home-dawn) .fr-bar .fr-brand,
+.fr-root .fr-shell:has(.p4r1-home-dawn) .p4r1-bar-room { color: rgba(243, 237, 228, .86); }
+.fr-root .fr-shell:has(.p4r1-home-dawn) .p4r1-bar-return,
+.fr-root .fr-shell:has(.p4r1-home-dawn) .fr-bar .nb-menu > summary { color: rgba(243, 237, 228, .72); }
+.fr-root .fr-shell:has(.p4r1-home-dawn) .fr-room,
+.fr-root .fr-shell:has(.p4r1-home-dawn) .fr-work { background: transparent; border: 0; box-shadow: none; padding: 0; margin: 0; max-width: none; border-radius: 0; }
+
+.p4r1-home-dawn .fr-home-field {
+  display: block; max-width: none; margin: 0; padding: 0 0 150px; background: transparent; border: 0; box-shadow: none; border-radius: 0;
+}
+.p4r1-home-dawn .fr-home-field > *:not(.p4r1-dawn) {
+  width: min(780px, calc(100% - 40px)); margin-left: auto; margin-right: auto; box-sizing: border-box;
+}
+
+/* ── Upper third: first light ── */
+.p4r1-dawn { position: relative; display: block; margin: 0 0 4px; padding: 0; background: none; border: 0; box-shadow: none; border-radius: 0; }
+.p4r1-dawn .p4r1-dawn-welcome {
+  position: relative; z-index: 1; min-height: max(500px, 46vh); box-sizing: border-box;
+  display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-start;
+  padding: 96px max(20px, calc((100% - 780px) / 2)) clamp(36px, 6vh, 60px);
+  background:
+    linear-gradient(180deg, rgba(15, 22, 48, .1) 0%, rgba(15, 22, 48, 0) 40%, rgba(21, 19, 27, .55) 84%, var(--dawn-ground, #15131b) 100%),
+    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1440 400' preserveAspectRatio='none'><path d='M0 210 C 180 150, 320 170, 470 140 S 760 90, 930 150 S 1220 120, 1440 170 L1440 400 L0 400Z' fill='%232c2c52' fill-opacity='.75'/><path d='M0 260 C 200 210, 360 240, 560 205 S 900 190, 1080 235 S 1320 215, 1440 240 L1440 400 L0 400Z' fill='%231d2242' fill-opacity='.92'/><path d='M0 320 C 240 280, 460 310, 700 285 S 1120 300, 1440 290 L1440 400 L0 400Z' fill='%23141831'/></svg>") bottom / 100% 58% no-repeat,
+    radial-gradient(120% 60% at 62% 100%, rgba(240, 170, 80, .55) 0%, rgba(214, 120, 70, .28) 28%, rgba(120, 70, 90, 0) 60%),
+    linear-gradient(180deg, #0f1630 0%, #1c2448 34%, #4a3d5e 62%, #b8745a 84%, #e2a35c 100%);
+}
+.p4r1-dawn .fr-home-eyebrow { margin: 0 0 10px; font: 400 13px/1.4 var(--fr-sans-stack); letter-spacing: .06em; text-transform: none; color: var(--dawn-muted); }
+.p4r1-dawn .fr-home-greeting { margin: 0 0 16px; font: 400 clamp(40px, 6.4vw, 68px)/1.04 var(--fr-serif-stack); letter-spacing: -.012em; color: var(--dawn-ink); }
+.p4r1-dawn .p4r1-home-purpose { margin: 0 0 30px; max-width: 32em; padding: 0 0 0 16px; border-left: 2px solid rgba(224, 168, 74, .72);
+  font: italic 400 clamp(18px, 2.2vw, 21px)/1.5 var(--fr-serif-stack); color: rgba(243, 237, 228, .9); background: none; }
+.p4r1-dawn .fr-home-place { margin: -14px 0 26px; font: 400 15px/1.5 var(--fr-sans-stack); color: var(--dawn-muted); }
+.p4r1-dawn .p4r1-dawn-go { margin: 0; }
+.p4r1-dawn .p4r1-dawn-go .fr-home-primary { display: inline-flex; align-items: center; gap: 10px; min-height: 50px; padding: 0 26px; border: 0; border-radius: 3px;
+  background: var(--dawn-amber); color: #1b1410; font: 500 15px/1 var(--fr-sans-stack); cursor: pointer; }
+.p4r1-dawn .p4r1-dawn-go .fr-home-primary:hover { background: #eab55a; }
+
+/* Under the welcome: one plain line about the Work, and ••• */
+.p4r1-dawn .fr-home-recognize { display: block; width: min(780px, calc(100% - 40px)); margin: 0 auto; padding: 0; background: none; border: 0; box-shadow: none; }
+.p4r1-dawn .p4r1-home-work-copy { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px; }
+.p4r1-dawn-meta { margin: 0; font: 400 13px/1.4 var(--fr-sans-stack); color: var(--dawn-faint); }
+.p4r1-dawn-meta .fr-home-kind, .p4r1-dawn-meta .fr-home-facts { display: inline; margin: 0; font: inherit; color: inherit; }
+.p4r1-dawn .p4r1-home-start-note { color: var(--dawn-muted); }
+
+/* ••• */
+.p4r1-home-dawn .p4r1-more { position: relative; flex: none; }
+.p4r1-home-dawn .p4r1-more > summary { list-style: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%;
+  color: var(--dawn-faint); font: 15px/1 var(--fr-sans-stack); letter-spacing: 1px; cursor: pointer; }
+.p4r1-home-dawn .p4r1-more > summary::-webkit-details-marker { display: none; }
+.p4r1-home-dawn .p4r1-more > summary:hover, .p4r1-home-dawn .p4r1-more[open] > summary { color: var(--dawn-ink); background: rgba(243, 237, 228, .07); }
+.p4r1-home-dawn .p4r1-more-body { position: absolute; right: 0; top: 46px; z-index: 5; min-width: 200px; display: grid; gap: 2px; padding: 8px;
+  border-radius: 12px; background: #221e28; border: 1px solid var(--dawn-rule); box-shadow: 0 14px 40px rgba(0, 0, 0, .45); }
+.p4r1-home-dawn .p4r1-more-body > button, .p4r1-home-dawn .p4r1-more-body button.fr-home-link, .p4r1-home-dawn .p4r1-more-body .fr-home-quiet {
+  display: block; width: 100%; min-height: 40px; padding: 8px 12px; border: 0; border-radius: 8px; background: transparent; text-align: left;
+  color: var(--dawn-ink); font: 400 14px/1.3 var(--fr-sans-stack); text-decoration: none; cursor: pointer; }
+.p4r1-home-dawn .p4r1-more-body button:hover { background: rgba(243, 237, 228, .07); }
+.p4r1-home-dawn .p4r1-more-body * { color: var(--dawn-ink); }
+
+/* ── Three quiet doors ── */
+.p4r1-home-dawn .p4r1-home-create { display: block; margin-top: 22px; padding: 0; background: none; border: 0; box-shadow: none; }
+.p4r1-home-dawn .p4r1-entries { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; margin: 0;
+  border-top: 1px solid var(--dawn-rule); border-bottom: 1px solid var(--dawn-rule); }
+.p4r1-entry { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 60px; padding: 0 8px; border: 0; background: none;
+  font: 400 14.5px/1.2 var(--fr-sans-stack); color: var(--dawn-muted, var(--fr-muted)); cursor: pointer; }
+.p4r1-entry + .p4r1-entry { border-left: 1px solid var(--dawn-rule); }
+.p4r1-entry:hover, .p4r1-entry:focus-visible { color: var(--dawn-ink, var(--fr-title)); }
+.p4r1-entry svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+.p4r1-visually-hidden { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* ── The library ── */
+.p4r1-home-dawn .fr-home-region { margin-top: 52px; padding: 0; background: none; border: 0; box-shadow: none; }
+.p4r1-library-head { display: flex; align-items: baseline; justify-content: space-between; margin: 0 0 4px; }
+.p4r1-home-dawn .fr-home-eyebrow { margin: 0; font: 500 10.5px/1 var(--fr-sans-stack); letter-spacing: .3em; text-transform: uppercase; color: var(--dawn-faint); }
+.p4r1-home-dawn .p4r1-dawn .fr-home-eyebrow { letter-spacing: .06em; text-transform: none; font-size: 13px; color: var(--dawn-muted); margin-bottom: 10px; }
+.p4r1-home-dawn .p4r1-history-link { padding: 0; border: 0; background: none; font: 400 13px/1 var(--fr-sans-stack); color: var(--dawn-muted);
+  text-decoration: underline; text-underline-offset: 4px; text-decoration-color: rgba(243, 237, 228, .3); cursor: pointer; }
+.p4r1-home-dawn .p4r1-history-link:hover { color: var(--dawn-ink); }
+.p4r1-home-dawn .p4r1-home-history { margin-top: 44px; }
+.p4r1-home-dawn .fr-home-shelf { display: block; }
+.p4r1-home-dawn .p4r1-work-row { display: flex; align-items: center; gap: 12px; padding: 16px 0; margin: 0; border: 0; border-bottom: 1px solid var(--dawn-rule);
+  border-radius: 0; background: none; box-shadow: none; }
+.p4r1-work-row-main { flex: 1; min-width: 0; }
+.p4r1-work-row h3 { margin: 0; font: 400 19px/1.3 var(--fr-serif-stack); color: var(--dawn-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.p4r1-work-row-title { padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.p4r1-work-row-title:hover { color: #fff; }
+.p4r1-work-row-spark { margin: 5px 0 0; font: italic 400 15px/1.4 var(--fr-serif-stack); color: var(--dawn-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.p4r1-work-row-meta { margin: 4px 0 0; font: 400 13px/1.3 var(--fr-sans-stack); color: var(--dawn-faint); }
+.p4r1-work-row-meta .fr-home-kind, .p4r1-work-row-meta .fr-home-facts { display: inline; margin: 0; font: inherit; color: inherit; }
+.p4r1-home-dawn .p4r1-work-row[data-deleting-confirmation], .p4r1-home-dawn .p4r1-work-row[data-removed] { display: block; }
+.p4r1-home-dawn .fr-home-writing-list, .p4r1-home-dawn .fr-home-here { color: var(--dawn-ink); }
+
+@media (max-width: 560px) {
+  .p4r1-dawn .p4r1-dawn-welcome { min-height: max(540px, 70vh); padding-top: 84px; }
+  .p4r1-dawn .p4r1-dawn-go, .p4r1-dawn .p4r1-dawn-go .fr-home-primary { width: 100%; justify-content: center; }
+  .p4r1-home-dawn .p4r1-entries { grid-template-columns: 1fr; }
+  .p4r1-entry { justify-content: flex-start; min-height: 54px; padding: 0 2px; }
+  .p4r1-entry + .p4r1-entry { border-left: 0; border-top: 1px solid var(--dawn-rule); }
+  .p4r1-work-row h3 { font-size: 17.5px; }
+}

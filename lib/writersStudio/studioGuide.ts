@@ -97,10 +97,10 @@ export const STUDIO_CONTROLS: readonly StudioControl[] = [
   { room: 'home', label: 'Return to this work', where: 'Home, on the current Work\'s card', does: 'opens the manuscript where the writer left off' },
   { room: 'home', label: 'Choose a manuscript to continue', where: 'Home, on the current Work\'s card, when the Work has more than one manuscript', does: 'pick which manuscript to open' },
   { room: 'home', label: 'What feeds this Work', where: 'Home, under the current Work\'s card', does: 'shows the materials the writer has said feed this Work' },
-  { room: 'home', label: 'New Work', where: 'Home, under "Start or bring a Work"', does: 'creates a Work (a name can be given now or later)' },
-  { room: 'home', label: 'Import writing', where: 'Home, under "Start or bring a Work"', does: 'brings an existing manuscript file into the Studio' },
-  { room: 'home', label: 'Notes & sources', where: 'Home, under "Start or bring a Work"', does: 'opens the place for notes and source material' },
-  { room: 'home', label: 'See all history', where: 'Home, in History', does: 'the full history of the writer\'s writings' },
+  { room: 'home', label: 'New Work', where: 'Home, in the row of three under the welcome', does: 'creates a Work (a name can be given now or later)' },
+  { room: 'home', label: 'Import writing', where: 'Home, in the row of three under the welcome', does: 'brings an existing manuscript file into the Studio' },
+  { room: 'home', label: 'Notes & sources', where: 'Home, in the row of three under the welcome', does: 'opens the place for notes and source material' },
+  { room: 'home', label: 'History', where: 'Home, beside "Your other works" (or at the foot of Home)', does: 'the full history of the writer\'s writings' },
   { room: 'home', label: 'Make this a Work', where: 'Home, on a writing that is not yet in a Work (beside Add to a Work)', does: 'turns that writing into a Work of its own, or Add to a Work puts it into an existing one' },
 
   /* ── Write ──────────────────────────────────────────────────────────────────────────── */
