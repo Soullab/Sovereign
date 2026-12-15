@@ -230,3 +230,9 @@ html body .fr-root .p4r1-root .fr-maia [data-develop-companion] [data-maia-compo
    scroll inside a bounded area, so the box keeps its size and the conversation and Send stay in reach. */
 .fr-root .p4r1-editorial .ws-stage-passage > p:not(.ws-stage-studio-note) { max-height: 26vh; overflow-y: auto; overscroll-behavior: contain; }
 .fr-root .p4r1-editorial .ws-stage-option-words, .fr-root .p4r1-editorial .wsi-current { max-height: 30vh; overflow-y: auto; overscroll-behavior: contain; }
+
+/* Founder walk 2026-12-15 ("Make Talk with MAIA yellow or some obvious color so it contrasts with text"): the talk line reads
+   as its own place, never as more manuscript. Amber border and placeholder, on a solid dark ground the page text cannot show through. */
+.fr-root .nb-talk-field { border: 1.5px solid #d9a441 !important; background: #17140f !important; box-shadow: 0 0 0 3px rgba(217,164,65,.14), 0 6px 22px rgba(0,0,0,.45); }
+.fr-root .nb-talk textarea::placeholder { color: #e3b45a !important; opacity: 1; font-weight: 500; }
+.fr-root .nb-talk textarea { color: #f3ead8 !important; }
