@@ -397,6 +397,11 @@ const nextConfig = {
     return config;
   },
 
+  // pdf-parse loads pdf.js and its worker file from disk at run time. The webpack build already externalizes it
+  // (see webpack.externals above); Turbopack (next dev) bundled it, so pdf.js looked for pdf.worker.mjs inside .next
+  // and every PDF failed to read on a dev preview. Keep both packages as plain Node requires under either bundler.
+  serverExternalPackages: ['pdf-parse', 'pdfjs-dist'],
+
   // Turbopack configuration (Next.js 16 default bundler)
   turbopack: {
     // Empty config to silence the error - most webpack configs work fine in Turbopack
