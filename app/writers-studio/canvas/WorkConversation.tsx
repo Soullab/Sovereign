@@ -413,7 +413,9 @@ function ScopedWorkConversation({
   const acrossTitle = (work.title ?? '').trim();
   const offerWholeBook = carryScope === 'here' && (WHOLE_BOOK_OFFER.test(draft)
     || /\bacross\s+(my|the|this)\s+(book|manuscript|work|chapters)\b/i.test(draft)
-    || (acrossTitle.length > 2 && draft.toLowerCase().includes(`across ${acrossTitle.toLowerCase()}`)));
+    || (acrossTitle.length > 2 && draft.toLowerCase().includes(`across ${acrossTitle.toLowerCase()}`))
+    /* Founder walk 2026-12-15: "Take me there" needs the book's words, so she can quote the passage exactly; asked here too. */
+    || (Boolean(onStudioAct) && /\b(take me (there|to (it|that|the (next|first)))|the passage that matters most|(next|first) passage on your list|let[’']?s (work on|start with) (that|the (one|passage)))\b/i.test(draft)));
   const [wholeBookNote, setWholeBookNote] = useState<string | null>(null);
   /* Founder walk 2026-12-15: a question across the book was sent while the offer stood unpressed, so she read only the passage.
      Sending such a question now asks once, plainly; "Just here" sends it as it is. */
