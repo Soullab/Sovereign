@@ -56,3 +56,17 @@ describe('The whole book is chosen per question (founder 2026-12-15)', () => {
     expect(conv).toContain("if (carryScope === 'whole_book') setCarryScope('here');");
   });
 });
+
+describe('Develop stays a conversation (founder 2026-12-15, "restore the quiet conversation")', () => {
+  const conv = read('app/writers-studio/canvas/WorkConversation.tsx');
+  const dev = read('app/dev/writers-studio-pc3-live/P4R1DevelopView.tsx');
+  test('the stage companion is quiet: secondary controls wait behind •••, which never turns into a ✕', () => {
+    expect(dev).toMatch(/companion\n\s+quiet\n\s+more=\{maiaMoreOpen\}/);
+    expect(dev).not.toContain("{maiaMoreOpen ? '✕' : '•••'}");
+  });
+  test('a question across the book is met with one plain offer that the writer’s press grants', () => {
+    expect(conv).toContain('Let MAIA read {wholeScope}');
+    expect(conv).toContain("setReadScope(manuscriptId, { action: 'grant', level: 'work' })");
+    expect(conv).toContain('draft.toLowerCase().includes(`across ${acrossTitle.toLowerCase()}`)');
+  });
+});

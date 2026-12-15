@@ -3304,7 +3304,7 @@ export default function P4R1DevelopView(props: P4R1DevelopViewProps) {
         <button type="button" className="fr-dots p4r1-maia-more-button" data-maia-more-toggle="true"
           aria-label={maiaMoreOpen ? 'Close more with MAIA' : 'More with MAIA'} aria-expanded={maiaMoreOpen}
           onClick={() => setMaiaMoreWorkId(maiaMoreOpen ? null : props.work?.id ?? null)}>
-          {maiaMoreOpen ? '✕' : '•••'}
+          •••
         </button>
         ) : null}
       </div>
@@ -3510,7 +3510,7 @@ export default function P4R1DevelopView(props: P4R1DevelopViewProps) {
         <button type="button" className="fr-dots p4r1-maia-more-button" data-maia-more-toggle="true"
           aria-label={maiaMoreOpen ? 'Close more with MAIA' : 'More with MAIA'} aria-expanded={maiaMoreOpen}
           onClick={() => setMaiaMoreWorkId(maiaMoreOpen ? null : props.work?.id ?? null)}>
-          {maiaMoreOpen ? '✕' : '•••'}
+          •••
         </button>
       </div>
       <div className="fr-mbody" style={{ display: 'flex', flexDirection: 'column', minHeight: 0 }}>
@@ -3542,6 +3542,7 @@ export default function P4R1DevelopView(props: P4R1DevelopViewProps) {
               initialDraft={attentionConversationDraft}
               onStudioPlace={onStudioPlace}
               companion
+              quiet
               more={maiaMoreOpen}
               onRead={setLastRead}
               onHasTurns={setStageTalking}

@@ -13,6 +13,7 @@ import { GROUND, INK, MAIA_ACCENT, RADIUS, RULE, SPACE } from '../studioTheme';
 import { StudioText, typeStyle } from '../studio/StudioType';
 import { useMemberIdentity } from '../useMemberIdentity';
 import { useManuscriptKeeps } from '../useManuscriptKeeps';
+import { getReadScope, setReadScope } from '@/lib/writersStudio/readScopeClient';
 import { handoffToMaia } from '../workContext';
 import {
   ask,
@@ -406,7 +407,31 @@ function ScopedWorkConversation({
   /* Held in component state only: this surface reads and writes no browser storage (identity-is-server-truth law). It lasts while the
      conversation is open and resets to "where I am" when it is reopened. */
   const [carryScope, setCarryScope] = useState<'here' | 'whole_book'>('here');
-  const offerWholeBook = carryScope === 'here' && WHOLE_BOOK_OFFER.test(draft);
+  /* Founder 2026-12-15: "If I ask MAIA to explore a connection across my book, she should understand the intention." */
+  const acrossTitle = (work.title ?? '').trim();
+  const offerWholeBook = carryScope === 'here' && (WHOLE_BOOK_OFFER.test(draft)
+    || /\bacross\s+(my|the|this)\s+(book|manuscript|work|chapters)\b/i.test(draft)
+    || (acrossTitle.length > 2 && draft.toLowerCase().includes(`across ${acrossTitle.toLowerCase()}`)));
+  const [wholeBookNote, setWholeBookNote] = useState<string | null>(null);
+  const [readScopeTick, setReadScopeTick] = useState(0);
+  /* One plain question instead of settings: the writer's press is the permission, as the full control's own button is. */
+  const readWholeBook = async () => {
+    if (!manuscriptId) return;
+    setWholeBookNote(null);
+    const now = await getReadScope(manuscriptId);
+    if (!(now && typeof now === 'object' && 'level' in now && now.level === 'work')) {
+      const next = await setReadScope(manuscriptId, { action: 'grant', level: 'work' });
+      if (next && typeof next === 'object' && 'refused' in next) {
+        setWholeBookNote(next.refused === 'sanctuary_not_kept'
+          ? 'Sanctuary is on, so MAIA stays with this passage. Turn Sanctuary off to let her read the whole book.'
+          : 'Choose how MAIA holds this session first (below), then ask again.');
+        return;
+      }
+      if (next === undefined) { setWholeBookNote('That didn’t go through just now. Your setting is as it was.'); return; }
+    }
+    setReadScopeTick((t) => t + 1);
+    setCarryScope('whole_book');
+  };
   /* A new `placeDraft.n` offers its text as the suggestion; it never touches the composer, so a late or placed text can neither
      reset the conversation nor alter the writer's unsent words (founder P0 direction 2026-11-11 still holds). */
   const placedRef = useRef(placeDraft?.n ?? 0);
@@ -849,8 +874,8 @@ function ScopedWorkConversation({
           when they turn to the whole book, where a reading permission could serve the question. */}
       {/* Companion: at rest nothing about permissions is said. Once they are talking, an ACTIVE permission is one line with its Stop. */}
       {manuscriptId && !(companion && !more && !hasTurns) ? (hideHoldings || (companion && !more)
-        ? <ReadScopeControl manuscriptId={manuscriptId} compact brief={hasTurns} />
-        : <ReadScopeControl manuscriptId={manuscriptId} status offerNow={carryScope === 'whole_book'} />) : null}
+        ? <ReadScopeControl key={`rs-${readScopeTick}`} manuscriptId={manuscriptId} compact brief={hasTurns} />
+        : <ReadScopeControl key={`rs-${readScopeTick}`} manuscriptId={manuscriptId} status offerNow={carryScope === 'whole_book'} />) : null}
       {!hideHoldings && (!companion || more) ? <SettledDecisions workId={work.id} /> : null}
       {/* ── The Work this exchange is in, where the member can see it. ── */}
       {showSecondary && <div
@@ -1479,7 +1504,7 @@ function ScopedWorkConversation({
           <StudioText role="metadata" tone="quiet" as="span">Write naturally · Enter sends · Shift+Enter adds a line</StudioText>
         </div>}
         {/* Companion: she is about where the writer is. The choice appears when their words reach for the whole, or behind •••. */}
-        {manuscriptId && (!companion || more || carryScope === 'whole_book' || offerWholeBook) ? (
+        {manuscriptId && (!companion || more || hasTurns || carryScope === 'whole_book' || offerWholeBook) ? (
           <div role="group" aria-label="What this question is about" data-carry-scope={carryScope}
             style={{ display: 'flex', alignItems: 'center', gap: SPACE.tight, flexWrap: 'wrap', marginBottom: SPACE.tight }}>
             <StudioText role="metadata" tone="quiet" as="span">About:</StudioText>
@@ -1505,10 +1530,16 @@ function ScopedWorkConversation({
               </StudioText>
             ) : null}
             {offerWholeBook ? (
-              <button type="button" data-whole-book-offer="true" onClick={() => setCarryScope('whole_book')}
-                style={{ fontSize: 12, padding: '2px 8px', border: 'none', background: 'transparent', color: INK.secondary, textDecoration: 'underline', cursor: 'pointer' }}>
-                Ask about {wholeScope}?
-              </button>
+              <span data-whole-book-offer="true" style={{ display: 'inline-flex', gap: 8, alignItems: 'baseline', flexWrap: 'wrap' }}>
+                <StudioText role="metadata" tone="quiet" as="span">This reaches across {wholeScope}.</StudioText>
+                <button type="button" data-whole-book-read="true" onClick={() => { void readWholeBook(); }}
+                  style={{ fontSize: 12, padding: '2px 8px', border: `1px solid ${RULE.soft}`, borderRadius: RADIUS.sm, background: 'transparent', color: INK.primary, cursor: 'pointer' }}>
+                  Let MAIA read {wholeScope}
+                </button>
+              </span>
+            ) : null}
+            {wholeBookNote ? (
+              <StudioText role="metadata" tone="quiet" as="span" data-whole-book-note="true">{wholeBookNote}</StudioText>
             ) : null}
           </div>
         ) : null}

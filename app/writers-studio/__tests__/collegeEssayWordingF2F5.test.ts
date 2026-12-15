@@ -47,7 +47,7 @@ describe('F2 · the conversation names the whole Work in the program’s words',
     expect(control).toContain("change({ action: 'grant', level: 'work' }); }}>\n                Let MAIA read my saved work");
   });
   test('the offer and the chip keep the program-aware phrase', () => {
-    expect(src).toContain('Ask about {wholeScope}?');
+    expect(src).toContain('Let MAIA read {wholeScope}');
     expect(src).not.toMatch(/>\s*Ask about the whole book\?|: 'the whole book'\}/);
   });
 });

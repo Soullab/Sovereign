@@ -681,7 +681,10 @@ export function DevelopCompanion(props: { conversation: ReactNode; lastRead: rea
             : 'MAIA reads the chapter you open only if you have let her read your saved work; otherwise she reads what you ask. After her next answer, this line shows exactly what she read for it.')
           : props.lastRead.length === 0
             ? 'Read for her last answer: only the chapter you were on.'
-            : `Read for her last answer: ${props.lastRead.map((r) => r.label ?? 'a section').join(' · ')}`}
+            /* Founder 2026-12-15 ("too much to consider constantly"): at rest a long reading is one quiet count; ••• lists every part. */
+            : props.lastRead.length > 3 && !props.more
+              ? `Read for her last answer: ${props.lastRead.length} parts of your book.`
+              : `Read for her last answer: ${props.lastRead.map((r) => r.label ?? 'a section').join(' · ')}`}
       </p> : null}
       {props.reading ?? null}
       <section aria-label="Talk with MAIA about this chapter" data-develop-conversation="true" style={{ flex: '1 1 auto', display: 'flex', flexDirection: 'column', minHeight: DEVELOP_CONVERSATION_FLOOR }}>
