@@ -206,7 +206,32 @@ words the writer chooses, Kelly answered: "Yes, keep it all". The same direction
 Sanctuary, or a setting that cannot be read, keeps nothing. Each exchange follows the setting it was said in. The writer is
 told in one short line that it is kept, and can delete it. A privacy review comes before any deployment.
 
-Standing: ruled. The per-exchange Sanctuary rule is built locally; storing the conversation is not built yet.
+Standing: ruled, and built locally on branch `claude/ws-new-work-interview-b4e740` (commits `6992229f5`, `a141da77b`, on the
+owner's base `7e60d84f3`). Not pushed, merged or deployed. How it works:
+
+- **No second store.** The conversation becomes the first turns of the Work's one MAIA conversation (`ask_threads` anchor
+  `{on:'work'}`), so Write resumes it and MAIA is handed it. MAIA's turns carry `opening.livingWorkId`, which is how it leaves
+  with the Work.
+- **Nothing is stored while the writer talks.** The arrival route still writes nothing. For an exchange the request declared
+  Ordinary it returns an encrypted receipt (member, opening, place, previous receipt, both texts, 72-hour expiry; key from
+  `JWT_SECRET`). The save (`POST manuscripts/[id]/opening-conversation`) keeps an exchange only with its receipt, refuses gaps,
+  reordering and edits, and asks the posture again at the save: Sanctuary then keeps nothing, even with valid receipts.
+- **Switching posture part-way:** each exchange keeps the posture it was said in; switching while MAIA answers counts as not
+  Ordinary; in Ordinary MAIA is never handed what was said in Sanctuary; beginning with Sanctuary on keeps nothing at all. A device
+  with no saved setting asks the account default first (an account set to Sanctuary starts in Sanctuary) and keeps nothing until
+  it knows.
+- **Deleting:** the writer can delete it alone ("Delete it" on the kept line, with a confirm); removing the Work deletes it in the
+  same transaction; deleting the writing cascades. Each delete leaves a content-free tombstone, so a restore from an older backup
+  removes it again and a late retry of the save is refused.
+- **What the writer sees:** "This conversation will stay with your Work. You can delete it any time." (or the mixed or
+  not-kept line) while talking; "This conversation is kept with your Work. Delete it" beside it in Write. The closing form
+  ("Keep these words") is gone: "I'm ready to begin" goes straight to the page with the conversation open beside it.
+- **Evidence (local only):** unit and route tests; a real-Postgres probe (`tests/constitutional/ws-delete/dynamic/
+  openingConversation.probe.test.ts`, 8/8, and its Remove case fails without the fix); a browser walk on a throwaway database
+  with a stand-in model (all steps passed, including reload, a fresh sign-in on a second browser, delete, Remove, Sanctuary, a
+  failed save and skip). Not witnessed: Safari or iPhone, real MAIA after this change, production. `JWT_SECRET` must be set in
+  production for anything to be kept (if it is not, the page says the conversation can't be kept); its presence there is not
+  verified.
 
 ## Standing
 
