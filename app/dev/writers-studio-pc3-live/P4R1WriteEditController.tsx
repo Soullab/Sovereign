@@ -59,7 +59,7 @@ import { useEditingLatitude } from '@/app/writers-studio/insight/EditingLatitude
 import { DEFAULT_EDITORIAL_DEPTH, type EditorialDepth } from '@/lib/writersStudio/editorialDepth';
 import type { ProposalPolicy } from '@/lib/manuscript/editorialScope/sequence';
 import {
-  isEditorialLatitude,
+  isEditorialLatitude, type EditorialLatitude,
 } from '@/lib/manuscript/editorialScope/contract';
 import { appendEditorialNote } from '@/lib/writersStudio/editorialApproaches';
 import {
@@ -100,7 +100,7 @@ import { decideHandoff, HANDOFF_REFUSAL_COPY, PLAN_HANDOFF_KEY, PLAN_HANDOFF_EVE
 import { decidePassageHandoff, decodePassageHandoff, PASSAGE_HANDOFF_EVENT, PASSAGE_HANDOFF_KEY, PASSAGE_HANDOFF_REFUSAL_COPY } from '@/lib/writersStudio/passageHandoff';
 import { P4R1Pc3WriteEditView, UNDO_RESTORED_MESSAGES, type Pc3HeldPassage } from './P4R1Pc3WriteEditView';
 import StudioSignedOut from './StudioSignedOut';
-import { editTooStrongMessage, editTooStrongNoFitMessage } from '@/lib/writersStudio/editStrength';
+import { acceptsGoFurther, editFurtherOffer, editTooStrongNoFitMessage } from '@/lib/writersStudio/editStrength';
 import { wordsHeldInThread } from '@/lib/writersStudio/wordsHeldInThread';
 
 interface ContextReady {
@@ -337,6 +337,8 @@ export default function FlagshipWriteEditController() {
     mayProposeImmediately, setMayProposeImmediately,
   } = useEditingLatitude(context?.manuscriptId ?? '');
 
+  /** MAIA's standing offer to go further than the writer's Edit strength, for the passage it was made on. */
+  const goFurtherOfferRef = useRef<{ text: string; options: { proposalPolicy?: ProposalPolicy; proposalRequested?: boolean; displayText?: string; teachingAnchor?: TeachingAnchor; turnShape?: TurnShape; passageAct?: PassageAct; origin?: ArrivalOriginRef; exampleOrigin?: ExampleOriginRef } | undefined; needed: EditorialLatitude; focusId: string; threadId: string | null } | null>(null);
   const focusInsightConsumed = useRef<string | null>(null);
   const autoProposalKey = useRef<string | null>(null);
   const workspaceReturn = useRef<{
@@ -1666,12 +1668,23 @@ export default function FlagshipWriteEditController() {
 
   const sendEditorial = useCallback(async (
     requestText?: string,
-    options?: { proposalPolicy?: ProposalPolicy; proposalRequested?: boolean; displayText?: string; teachingAnchor?: TeachingAnchor; turnShape?: TurnShape; passageAct?: PassageAct; origin?: ArrivalOriginRef; exampleOrigin?: ExampleOriginRef },
+    requestOptions?: { proposalPolicy?: ProposalPolicy; proposalRequested?: boolean; displayText?: string; teachingAnchor?: TeachingAnchor; turnShape?: TurnShape; passageAct?: PassageAct; origin?: ArrivalOriginRef; exampleOrigin?: ExampleOriginRef },
   ): Promise<boolean> => {
     // displayText belongs to the local author-facing Craft presentation only.
     // It is neither a persistable author-turn field nor server authority.
-    const text = (requestText ?? editorialDraft).trim();
-    if (!text) return false;
+    const typed = (requestText ?? editorialDraft).trim();
+    if (!typed) return false;
+    /* Founder 2026-12-15: MAIA's "Shall we explore a more substantial rewrite?" is answered by the writer's own short "yes",
+       typed in this box. It asks again with the SAME words and options, at the strength that would fit, for this one request.
+       Any other message clears the offer. The saved Edit strength is not changed. */
+    const offer = goFurtherOfferRef.current;
+    goFurtherOfferRef.current = null;
+    const goingFurther = offer !== null && offer.focusId === focusId && offer.threadId === (scopedEditorialThread?.threadId ?? null)
+      && !requestOptions && acceptsGoFurther(typed);
+    const text = goingFurther ? offer!.text : typed;
+    const options = goingFurther ? offer!.options : requestOptions;
+    const latitudeForTurn: EditorialLatitude = goingFurther ? offer!.needed : editLatitude;
+    if (goingFurther && requestText === undefined) setEditorialDraft('');
     if (editorialBusy) {
       // A refusal the writer cannot see reads as a dead button, and this one was silent: a request that
       // reached here while MAIA was replying simply vanished (re-walk 2026-12-01). The Write view now
@@ -1806,7 +1819,7 @@ export default function FlagshipWriteEditController() {
         exactWords,
         posture,
         {
-          latitude: editLatitude,
+          latitude: latitudeForTurn,
           mayRemoveParagraphs,
           mayProposeImmediately: mayProposeImmediately || proposalRequested,
         },
@@ -1897,11 +1910,13 @@ export default function FlagshipWriteEditController() {
               `This revision would remove ${outcome.scope.wholeParagraphsRemoved} whole paragraph${outcome.scope.wholeParagraphsRemoved === 1 ? '' : 's'}. Paragraph-removal proposals are a separate permission in Preferences. Nothing was changed.`,
             );
           } else if (isEditorialLatitude(outcome.scope?.wouldPassAtLatitude)) {
-            setEditorialFailure(editTooStrongMessage(editLatitude, outcome.scope.wouldPassAtLatitude));
+            /* Founder 2026-12-15: an offer to go further, answered in conversation, not a detour to Preferences. */
+            goFurtherOfferRef.current = { text, options, needed: outcome.scope.wouldPassAtLatitude, focusId, threadId: thread.threadId };
+            setEditorialFailure(editFurtherOffer(latitudeForTurn, outcome.scope.wouldPassAtLatitude));
           } else {
             setEditorialFailure(outcome.voice?.note
               ?? outcome.detail
-              ?? editTooStrongNoFitMessage(editLatitude));
+              ?? editTooStrongNoFitMessage(latitudeForTurn));
           }
         } else if (outcome.reason === 'sanctuary_unavailable') {
           setEditorialFailure('Editorial revision is unavailable in Sanctuary. Nothing was changed.');
