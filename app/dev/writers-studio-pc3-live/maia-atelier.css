@@ -80,3 +80,24 @@ html body .fr-shell[data-mode='write'][data-right-open='true'][data-left-open='f
     max-height: 58vh;
   }
 }
+
+/* Founder 2026-12-15: the suggestion box is editable. Her words invite a click; the edit reads as the same page. */
+html body .ws-stage-option-words[data-stage-option-words][role='button'] { cursor: text; border-radius: 6px; }
+html body .ws-stage-option-words[data-stage-option-words][role='button']:hover { background: rgba(243, 237, 228, 0.04); }
+html body .ws-stage-option-edit {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  margin: 6px 0 10px;
+  padding: 10px 12px;
+  font: inherit;
+  font-family: var(--fr-serif, Georgia, serif);
+  font-size: 1rem;
+  line-height: 1.6;
+  color: inherit;
+  background: rgba(243, 237, 228, 0.05);
+  border: 1px solid rgba(224, 168, 74, 0.45);
+  border-radius: 8px;
+  resize: vertical;
+}
+html body .ws-stage-option-edit:focus { outline: none; border-color: rgba(224, 168, 74, 0.8); }

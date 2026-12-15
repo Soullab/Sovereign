@@ -321,6 +321,10 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
   const [stageChangeFor, setStageChangeFor] = useState<string | null>(null);
   const [stageWhyFor, setStageWhyFor] = useState<number | null>(null);
   const [stageUsing, setStageUsing] = useState<string | null>(null);
+  /* Founder 2026-12-15: "make suggestion box editable … we work it out there and refine it". The writer's own wording
+     for one of MAIA's versions, held here until they use it, ask MAIA about it, or go back to hers. */
+  const [stageEdit, setStageEdit] = useState<{ id: string; text: string } | null>(null);
+  const [usedOwn, setUsedOwn] = useState<Record<string, string>>({});
   useEffect(() => {
     // The newest turn, or MAIA thinking, stays in view at the bottom of the stage.
     if (props.stage) stageEndRef.current?.scrollIntoView?.({ block: 'end', behavior: 'smooth' });
@@ -944,8 +948,12 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
     const pending = props.pendingQuestion && props.pendingQuestion !== lastAuthor ? props.pendingQuestion : null;
     const gatesOpen = Boolean(postureGate || relationshipGate || conversationGate);
 
-    const useVersion = async (version: RebuildEditorialVersion) => {
+    const useVersion = async (version: RebuildEditorialVersion, ownText?: string) => {
       if (!props.onUseVersion || !props.thread?.targetSectionId || stageUsing) return;
+      /* ⭐ The writer's edited wording goes through exactly the same act as "Use it": saved as their own version,
+         then applied, with Undo. ⛔ Empty wording is never applied. */
+      const text = ownText !== undefined ? ownText.trim() : version.wording;
+      if (!text) return;
       setStageUsing(version.id);
       setLocalMessage(null);
       try {
@@ -953,10 +961,12 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
           threadId: props.thread.threadId,
           sectionId: props.thread.targetSectionId,
           supersedes: props.thread.headVersionId ?? version.id,
-          text: version.wording,
-          purpose: purposeOf(version, versions.findIndex((v) => v.id === version.id)).slice(0, 80),
+          text,
+          purpose: ownText !== undefined ? 'Writer-shaped version'
+            : purposeOf(version, versions.findIndex((v) => v.id === version.id)).slice(0, 80),
         });
         if (!ok) setLocalMessage('That couldn’t be applied just now. Your passage is unchanged.');
+        else if (ownText !== undefined) { setUsedOwn((m) => ({ ...m, [version.id]: text })); setStageEdit(null); }
       } finally {
         setStageUsing(null);
       }
@@ -965,6 +975,19 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
     const changeVersion = (act: 'option-lighter' | 'option-keep-mine' | 'option-another') => {
       setStageChangeFor(null);
       props.onSend(passageActQuestion(act), { proposalPolicy: 'allow', proposalRequested: true, passageAct: act });
+    };
+    /* Refine together: MAIA hears the writer's edited wording as the wording now being shaped. Only their words and
+       their wording travel; nothing is applied. */
+    const askAboutOwn = (version: RebuildEditorialVersion, ownText: string) => {
+      if (props.busy || !ownText.trim()) return;
+      props.onSend([
+        'My version of your suggestion (not applied):',
+        ownText.trim(),
+        '',
+        'What do you think? Help me refine it. Treat my version as the wording I am shaping now; do not restore yours.',
+        'If you offer wording, build on mine. Nothing is to be applied automatically.',
+      ].join('\n'), { proposalPolicy: 'allow' });
+      void version;
     };
     const talkAbout = () => {
       stageComposerRef.current?.focus();
@@ -1003,7 +1026,11 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
         ? spokenEdit(said.friction, said.tryNext) || firstUsefulSentence(parsed.text)
         : parsed.text;
       const isForm = human !== parsed.text;
-      const applied = Boolean(version && appliedWording !== null && appliedWording === version.wording);
+      const applied = Boolean(version && appliedWording !== null
+        && (appliedWording === version.wording || appliedWording === usedOwn[version.id]));
+      const editing = Boolean(version && stageEdit?.id === version.id);
+      const ownText = editing ? stageEdit!.text : undefined;
+      const edited = Boolean(version && editing && ownText!.trim() !== version.wording.trim());
       return (
         <li key={keyPrefix + t.turnIndex} className="ws-stage-turn is-maia" data-turn-speaker="maia">
           <p>{human}</p>
@@ -1018,11 +1045,24 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
               <p className="ws-stage-option-count" data-stage-change-count>
                 {changeCount(wordDiff(cardBaseFor(props.thread, version.id, props.sectionBody) ?? props.currentText, version.wording))} to your words
               </p>
-              <p className="ws-stage-option-words">
-                {wordDiff(cardBaseFor(props.thread, version.id, props.sectionBody) ?? props.currentText, version.wording).map((part, i) => part.kind === 'remove'
-                  ? <del key={i}>{part.text}</del>
-                  : part.kind === 'add' ? <ins key={i}>{part.text}</ins> : <span key={i}>{part.text}</span>)}
-              </p>
+              {editing ? (
+                <textarea className="ws-stage-option-edit" data-stage-option-edit
+                  aria-label="Edit this suggestion in your own words" autoFocus
+                  value={ownText} rows={Math.min(14, Math.max(4, Math.ceil((ownText ?? '').length / 70)))}
+                  onChange={(e) => setStageEdit({ id: version.id, text: e.target.value })} />
+              ) : (
+                <p className="ws-stage-option-words" data-stage-option-words
+                  {...(!applied ? {
+                    role: 'button', tabIndex: 0, title: 'Click to edit',
+                    'aria-label': 'Edit this suggestion',
+                    onClick: () => setStageEdit({ id: version.id, text: version.wording }),
+                    onKeyDown: (e: { key: string; preventDefault: () => void }) => { if (e.key === 'Enter') { e.preventDefault(); setStageEdit({ id: version.id, text: version.wording }); } },
+                  } : {})}>
+                  {wordDiff(cardBaseFor(props.thread, version.id, props.sectionBody) ?? props.currentText, version.wording).map((part, i) => part.kind === 'remove'
+                    ? <del key={i}>{part.text}</del>
+                    : part.kind === 'add' ? <ins key={i}>{part.text}</ins> : <span key={i}>{part.text}</span>)}
+                </p>
+              )}
               {/* Walk 2026-12-03: this was offered on an edit the writer then undid, so what it would change has moved. */}
               {!applied && version.offeredOnUndoneEdit ? (
                 <p className="ws-stage-option-moved" data-stage-offered-on-undone role="note">
@@ -1051,7 +1091,14 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
                        at once: a reopened conversation is bound to no passage, so it has no place to be unconfirmed. */
                     disabled={props.busy || Boolean(stageUsing) || !props.onUseVersion || postureBlocksEditorial || placeUnconfirmedNow || props.reopenedEarlier === true}
                     title={placeUnconfirmedNow ? PLACE_UNCONFIRMED_NOTE : props.reopenedEarlier ? EARLIER_CONVERSATION_NOTE : undefined}
-                    onClick={() => void useVersion(version)}>{stageUsing === version.id ? 'Using…' : 'Use it'}</button>
+                    onClick={() => void useVersion(version, edited ? ownText : undefined)}>{stageUsing === version.id ? 'Using…' : edited ? 'Use my version' : 'Use it'}</button>
+                  {edited ? (
+                    <button type="button" data-stage-ask-own disabled={props.busy || props.reopenedEarlier === true}
+                      onClick={() => askAboutOwn(version, ownText!)}>Ask MAIA about my version</button>
+                  ) : null}
+                  {editing ? (
+                    <button type="button" data-stage-edit-back onClick={() => setStageEdit(null)}>{edited ? 'Back to MAIA’s' : 'Done'}</button>
+                  ) : null}
                   {/* ⛔ Place unconfirmed: "Change it" asks MAIA for another version, and none can be offered here; the
                       request ended in "MAIA couldn't answer that just now" (review 2026-12-05). Talking stays open.
                       ⛔ The same holds in a reopened earlier conversation. */}
