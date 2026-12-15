@@ -140,6 +140,8 @@ async function postHandler(req: NextRequest) {
         : { kind: 'arrival', sanctuary: body.sanctuary === true },
     history,
     body.answer,
+    /* Founder ruling 2026-12-15 ("Yes, skip caching"): cached only on a declared ordinary posture. */
+    { providerCache: posture.declared && posture.sanctuary === false },
   );
   if (!outcome.ok) {
     return NextResponse.json({ refusal: outcome.refusal }, { status: 502, headers: privateHeaders });

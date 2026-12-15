@@ -25,8 +25,17 @@ describe('Sanctuary requests are never cached at the provider', () => {
   it('every Studio caller that knows its posture sends noCache in Sanctuary, and the metered path fails safe', () => {
     const root = process.cwd();
     const ask = fs.readFileSync(path.join(root, 'lib/manuscript/ask/askReader.ts'), 'utf8');
-    expect(ask).toMatch(/ctx\.kind === 'work' && ctx\.sanctuary !== true \? \{ cacheBreaks:/);
-    expect(ask).toMatch(/ctx\.kind === 'work' && ctx\.sanctuary === true \? \{ noCache: true \}/);
+    expect(ask).toMatch(/const cacheOk = opts\.providerCache === true && \(ctx as \{ sanctuary\?: boolean \}\)\.sanctuary !== true;/);
+    expect(ask).toMatch(/\.\.\.\(cacheOk && ctx\.kind === 'work' \? \{ cacheBreaks:/);
+    expect(ask).toMatch(/\.\.\.\(cacheOk \? \{\} : \{ noCache: true \}\)/);
+    /* Every route that calls askMaia says whether the turn is DECLARED ordinary; nothing else may turn caching on. */
+    const routes: Array<[string, RegExp]> = [
+      ['app/api/sovereign/manuscripts/[id]/ask/route.ts', /\{ providerCache: postureDeclared && !turnPosture\.sanctuary \}/],
+      ['app/api/sovereign/manuscripts/[id]/ask/route.ts', /askMaia\(workCtx, workHistory, question, \{ providerCache: storing \}\)/],
+      ['app/api/sovereign/writers-studio/arrival/route.ts', /\{ providerCache: posture\.declared && posture\.sanctuary === false \}/],
+      ['app/api/sovereign/living-works/[id]/ask/route.ts', /\{ providerCache: storing \}/],
+    ];
+    for (const [f, re] of routes) expect(fs.readFileSync(path.join(root, f), 'utf8')).toMatch(re);
     const turn = fs.readFileSync(path.join(root, 'lib/manuscript/editorialRuntime/turn.ts'), 'utf8');
     expect(turn).toMatch(/\.\.\.\(input\.sanctuary \? \{ noCache: true \} : \{\}\)/);
     const metered = fs.readFileSync(path.join(root, 'lib/writersStudio/meteredStructured.ts'), 'utf8');

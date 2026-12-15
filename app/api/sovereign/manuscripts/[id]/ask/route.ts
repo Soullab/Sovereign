@@ -565,6 +565,8 @@ async function postHandler(
     /* The held turn is dropped from history because `question` carries it. */
     historyFor(priorTurns.map((t) => ({ speaker: t.speaker, body: t.body })), question),
     question,
+    /* Founder ruling 2026-12-15 ("Yes, skip caching"): cached only on a declared ordinary turn. */
+    { providerCache: postureDeclared && !turnPosture.sanctuary },
   );
 
   if (!outcome.ok) {
@@ -817,7 +819,8 @@ async function workTurn(input: {
     ...(input.refine ? { refine: true } : {}),
     ...(input.room ? { room: input.room } : {}),
     ...(programInstructions.length > 0 ? { programInstructions } : {}) };
-  let outcome = await askMaia(workCtx, workHistory, question);
+  /* Founder ruling 2026-12-15 ("Yes, skip caching"): cached only when this turn is declared ordinary (the same rule as keeping). */
+  let outcome = await askMaia(workCtx, workHistory, question, { providerCache: storing });
   /* ⭐ A2 · MECHANICAL QUOTE FIDELITY. A quotation must occur in text she was actually given this turn or in the
      conversation's own words. Regenerate ONCE with a correction; if still ungrounded, a plain "I can't point to that
      wording" answer replaces it. ⛔ Checks that a quote EXISTS, not that her claim about it is true. */

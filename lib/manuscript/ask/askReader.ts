@@ -694,6 +694,11 @@ function readingSays(ctx: ProposalContext): string {
 }
 
 export interface AskOptions {
+  /**
+   * Founder ruling 2026-12-15 ("Yes, skip caching"): the provider may cache this turn ONLY when the route has a DECLARED
+   * ordinary posture and says so here. Absent, false, Sanctuary or an undeclared posture: no cache marker of any kind.
+   */
+  providerCache?: boolean;
   /* No `client`. The provider is the platform's to authorize, not the asker's
      to name. */
   model?: string;
@@ -715,6 +720,7 @@ export async function askMaia(
   opts: AskOptions = {},
 ): Promise<AskOutcome> {
   const model = opts.model ?? DEFAULT_MODEL;
+  const cacheOk = opts.providerCache === true && (ctx as { sanctuary?: boolean }).sanctuary !== true;
 
   /* ⭐⭐ THE HEADINGS FOLLOW THE KIND, and that is not cosmetic. Rendering a
      Work context under "THE READING YOU MADE" would tell MAIA she had made a
@@ -784,9 +790,10 @@ export async function askMaia(
       model,
       maxTokens: opts.maxTokens ?? ASK_MAX_TOKENS,
       system,
-      ...(ctx.kind === 'work' && ctx.sanctuary !== true ? { cacheBreaks: workCacheBreaks(system, ctx) } : {}),
-      /* Founder ruling 2026-12-15 ("Yes, skip caching"): a Sanctuary turn sends no cache marker at all. */
-      ...(ctx.kind === 'work' && ctx.sanctuary === true ? { noCache: true } : {}),
+      /* Founder ruling 2026-12-15 ("Yes, skip caching"): cached only on a declared ordinary turn; every other turn, of every
+         kind (Work, proposal, arrival), sends no cache marker at all. Unknown fails safe to no cache. */
+      ...(cacheOk && ctx.kind === 'work' ? { cacheBreaks: workCacheBreaks(system, ctx) } : {}),
+      ...(cacheOk ? {} : { noCache: true }),
       messages,
     });
     /* A refused inference is not an answer, and must not be shown as one — the
