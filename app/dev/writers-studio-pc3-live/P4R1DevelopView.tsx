@@ -2306,7 +2306,8 @@ export default function P4R1DevelopView(props: P4R1DevelopViewProps) {
   const latestReplyRef = useRef<string | null>(null);
   const onLatestReply = useCallback((text: string | null) => { latestReplyRef.current = text; }, []);
   useEffect(() => {
-    if (typeof window === 'undefined') return;
+    /* Wait for the Work: the conversation's starter is scoped to it, so offering before it loads would be dropped. */
+    if (typeof window === 'undefined' || !props.work?.id) return;
     let raw: string | null = null;
     try { raw = window.sessionStorage.getItem(STEP_BACK_KEY(stageManuscriptId)); } catch { /* none */ }
     const sb = decodeStepBack(raw);
@@ -2320,7 +2321,7 @@ export default function P4R1DevelopView(props: P4R1DevelopViewProps) {
       try { window.sessionStorage.setItem(STEP_BACK_KEY(stageManuscriptId), JSON.stringify({ ...sb, question: '__placed__' })); } catch { /* ignore */ }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [stageManuscriptId]);
+  }, [stageManuscriptId, props.work?.id]);
   const returnToPassage = () => {
     if (!stepBack || !requestConversationDeparture()) return;
     try {
