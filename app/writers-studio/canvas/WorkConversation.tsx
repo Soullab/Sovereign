@@ -414,14 +414,14 @@ function ScopedWorkConversation({
   const offerWholeBook = carryScope === 'here' && (WHOLE_BOOK_OFFER.test(draft)
     || /\bacross\s+(my|the|this)\s+(book|manuscript|work|chapters)\b/i.test(draft)
     || (acrossTitle.length > 2 && draft.toLowerCase().includes(`across ${acrossTitle.toLowerCase()}`))
-    /* Founder walk 2026-12-15: "Take me there" needs the book's words, so she can quote the passage exactly; asked here too. */
-    || (Boolean(onStudioAct) && /\b(take me (there|to)|the passage that matters most|(next|first) passage on your list|let[’']?s (work on|start with) (that|the (one|passage)))\b/i.test(draft)));
+    );
   const [wholeBookNote, setWholeBookNote] = useState<string | null>(null);
   /* Founder walk 2026-12-15: a question across the book was sent while the offer stood unpressed, so she read only the passage.
      Sending such a question now asks once, plainly; "Just here" sends it as it is. */
   const [scopeAsk, setScopeAsk] = useState(false);
   const [hereChosenFor, setHereChosenFor] = useState<string | null>(null);
   const [sendWhenWhole, setSendWhenWhole] = useState(false);
+  const [sendHere, setSendHere] = useState(false);
   const [readScopeTick, setReadScopeTick] = useState(0);
   /* One plain question instead of settings: the writer's press is the permission, as the full control's own button is. */
   const readWholeBook = async () => {
@@ -441,6 +441,11 @@ function ScopedWorkConversation({
     setReadScopeTick((t) => t + 1);
     setCarryScope('whole_book');
   };
+  /* "Just here" is an answer and a send in one press (founder walk 2026-12-15: "it isn't sending"). */
+  useEffect(() => {
+    if (sendHere && hereChosenFor !== null) { setSendHere(false); void send(); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sendHere, hereChosenFor]);
   useEffect(() => {
     if (sendWhenWhole && carryScope === 'whole_book') { setSendWhenWhole(false); void send(); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1574,7 +1579,7 @@ function ScopedWorkConversation({
                   Yes, read it
                 </button>
                 <button type="button" data-whole-book-ask-here="true"
-                  onClick={() => { setScopeAsk(false); setHereChosenFor(draft.trim()); }}
+                  onClick={() => { setScopeAsk(false); setHereChosenFor(draft.trim()); setSendHere(true); }}
                   style={{ fontSize: 12, padding: '2px 8px', border: 'none', background: 'transparent', color: INK.secondary, textDecoration: 'underline', cursor: 'pointer' }}>
                   Just here
                 </button>
