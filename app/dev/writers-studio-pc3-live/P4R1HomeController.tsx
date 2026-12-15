@@ -508,7 +508,7 @@ export default function P4R1HomeController() {
             ) : null}
             <P4R1ImportManuscript
               localReview={localReviewRequested}
-              sourceIntakeReleased={releaseCapabilities.authority.sourceIntakeReleased}
+              sourceIntakeReleased={releaseCapabilities.authority.sourceIntakeReleased && releaseCapabilities.intakeConfigured}
               onCancel={closeImport}
               onComplete={completeImport}
             />
