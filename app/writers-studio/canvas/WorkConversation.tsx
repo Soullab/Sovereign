@@ -727,6 +727,9 @@ function ScopedWorkConversation({
       }
       if (r.ok) {
         if (intent) setIntentOffered(false);
+        /* Founder 2026-12-15: "one intentional whole-book inquiry first, then continue the conversation around whatever emerges.
+           There is no need to resend the entire manuscript with every follow-up." The whole book is chosen per question. */
+        if (carryScope === 'whole_book') setCarryScope('here');
         // Text can be edited away and retyped identically. Compare edit
         // ownership, not string equality; read the live ref in the updater.
         if (!pressed) setDraft((current) => draftRevisionRef.current === submittedRevision ? '' : current);

@@ -49,3 +49,10 @@ describe('Stepping back shows the passage in its place (founder walk 2026-12-15)
     expect(passageInPlace('Something else entirely.', 'I aspire to offer guidance.')).toBeNull();
   });
 });
+
+describe('The whole book is chosen per question (founder 2026-12-15)', () => {
+  const conv = read('app/writers-studio/canvas/WorkConversation.tsx');
+  test('after a whole-book question is answered, the next question is about here again', () => {
+    expect(conv).toContain("if (carryScope === 'whole_book') setCarryScope('here');");
+  });
+});
