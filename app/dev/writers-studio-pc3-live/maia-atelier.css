@@ -223,7 +223,7 @@ html body .ws-develop-scale .ws-develop-tools { right: 28px; }
 
 /* ⭐ Complete Develop Experience (founder "Build it" on the accepted mock-up, 2026-12-15): the book is the page. On desktop and iPad MAIA
    sits in a column beside it, never over it; on iPhone she is a sheet at the foot that leaves the words in view. Write keeps its card. */
-@media (min-width: 768px) {
+@media (min-width: 900px) {
   html body .fr-shell[data-mode='develop'][data-right-open='true'][data-left-open='false'] .fr-room {
     grid-template-columns: 0px minmax(0, 1fr) clamp(340px, 32vw, 460px);
   }
@@ -235,11 +235,22 @@ html body .ws-develop-scale .ws-develop-tools { right: 28px; }
   }
   html body .fr-shell[data-mode='develop'][data-right-open='true'][data-left-open='false'] [data-develop-chapter] { padding-bottom: 18vh !important; }
 }
-@media (max-width: 767px) {
+@media (max-width: 899px) {
   html body .fr-shell[data-mode='develop'][data-right-open='true'][data-left-open='false'] .fr-room > .fr-maia {
-    left: 0; right: 0; bottom: 0; transform: none; width: 100vw; max-height: 44vh;
+    left: 0; right: 0; bottom: 0; transform: none; width: 100vw; height: auto; min-height: 0; max-height: 44vh;
     border-radius: 22px 22px 0 0; border-bottom: 0;
   }
+  /* The ways of asking sit on one line that scrolls sideways, and Tools takes its own place under the scale. */
+  html body .fr-shell[data-mode='develop'] [data-develop-ways] { flex-wrap: nowrap !important; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  html body .fr-shell[data-mode='develop'] [data-develop-ways] > * { flex: 0 0 auto; }
+  html body .fr-shell[data-mode='develop'] .ws-develop-scale { flex-wrap: wrap; }
+  html body .fr-shell[data-mode='develop'] .ws-develop-scale .ws-develop-tools { position: static; min-height: 44px; padding: 0 10px; }
+  /* Every control a finger meets is at least 44 points tall. */
+  html body .fr-shell[data-mode='develop'] .ws-develop-scale-set button,
+  html body .fr-shell[data-mode='develop'] .fr-room > .fr-maia button,
+  html body .fr-shell[data-mode='develop'] [data-develop-ways] button,
+  html body .fr-root:has(.fr-shell[data-mode='develop']) .fr-bar .nb-back-to-write { min-height: 44px !important; }
+  html body .fr-shell[data-mode='develop'] [data-develop-ways] button { min-height: 44px !important; }
   html body .fr-shell[data-mode='develop'][data-right-open='true'][data-left-open='false'] [data-develop-chapter] { padding-bottom: 48vh !important; }
 }
 

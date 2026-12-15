@@ -1587,7 +1587,7 @@ function ScopedWorkConversation({
           <StudioText role="metadata" tone="quiet" as="span">Write naturally · Enter sends · Shift+Enter adds a line</StudioText>
         </div>}
         {/* Companion: she is about where the writer is. The choice appears when their words reach for the whole, or behind •••. */}
-        {manuscriptId && (!companion || more || hasTurns || carryScope === 'whole_book' || offerWholeBook) ? (
+        {manuscriptId && !(companion && bookAllowed && !more) && (!companion || more || hasTurns || carryScope === 'whole_book' || offerWholeBook) ? (
           <div role="group" aria-label="What this question is about" data-carry-scope={carryScope}
             style={{ display: 'flex', alignItems: 'center', gap: SPACE.tight, flexWrap: 'wrap', marginBottom: SPACE.tight }}>
             <StudioText role="metadata" tone="quiet" as="span">About:</StudioText>
