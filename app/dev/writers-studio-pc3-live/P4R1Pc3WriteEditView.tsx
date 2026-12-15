@@ -216,6 +216,8 @@ export type P4R1Pc3WriteEditViewProps = {
   onSelectVersion: (id: string) => void;
   onApply: () => void;
   onUndo?: () => void;
+  /** Founder 2026-12-15: typed "go back" in MAIA's conversation runs the same Undo. */
+  onGoBackWords?: (typed: string) => boolean;
   onSaveMember: (draft: MemberRevisionDraft) => Promise<boolean>;
   /** Step 3: "Use this" saves MAIA's wording as the writer's version and applies it. */
   onUseVersion?: (draft: MemberRevisionDraft) => Promise<boolean>;
@@ -1422,6 +1424,7 @@ const NO_WORK_NOTICE = 'I work with you inside a Living Work, and this manuscrip
         startFresh={stageNoteStarter !== null && workConversationStarter === stageNoteStarter}
         onStudioPlace={props.onStudioPlace}
         onKeepWords={props.onKeepWords}
+        onGoBackWords={props.onGoBackWords}
         /* Founder 2026-11-24 ("Yes, via the passage"): an example goes to the page only through the passage path. MAIA proposes
            a real edit there, measured against the writer's level; the writer applies it with "Use this", or not. */
         onTryExampleOnPage={(exampleOrigin) => runPassageAct({

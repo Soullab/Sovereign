@@ -58,3 +58,30 @@ export function acceptsGoFurther(message: string): boolean {
     .replace(/(?:\s+(?:please|thanks|thank you))+$/, (m) => (m.trim() === 'please' ? ' please' : '')).trim();
   return GO_FURTHER.has(words) || GO_FURTHER.has(words.replace(/ please$/, ''));
 }
+
+/**
+ * Founder 2026-12-15: "Actually, go back." The writer's own short words for Undo, typed in the conversation, run the same
+ * Undo as the button. Anything longer, any question or negation, is an ordinary message.
+ */
+const GO_BACK = new Set([
+  'go back', 'go back please', 'actually go back', 'go back to mine', 'go back to my words', 'go back to the original',
+  'undo', 'undo that', 'undo it', 'undo please', 'take it back', 'take that back', 'put it back', 'put mine back',
+  'change it back', 'change that back', 'revert', 'revert that', 'revert it', 'back to mine', 'back to my words',
+  'i prefer mine', 'i prefer my words', 'i prefer the original', 'restore mine', 'restore my words',
+]);
+export function asksToGoBack(message: string): boolean {
+  if (message.length > 50 || message.includes('?')) return false;
+  const words = message.normalize('NFKC').toLowerCase()
+    .replace(/[‘’']/g, ' ').replace(/[^a-z ]+/g, ' ').replace(/\s+/g, ' ').trim()
+    .replace(/^(?:(?:hmm|hm|no|oh|ok|okay|actually|wait|on second thought)\s+)+/, (m) => (/actually/.test(m) ? 'actually ' : ''))
+    .trim();
+  return GO_BACK.has(words) || GO_BACK.has(words.replace(/^actually /, ''));
+}
+
+/** Said when the writer's "go back" has nothing of MAIA's to undo here. */
+export const NOTHING_TO_GO_BACK_ON =
+  'There’s no change of mine on this page to go back on. Your words are as you left them.';
+
+/** Said when the change Undo would reverse was made in an earlier conversation: words reach only this conversation's change. */
+export const GO_BACK_ELSEWHERE =
+  'The change I could go back on was made in an earlier conversation, so I won’t undo it from here. Undo on the page will take it back.';

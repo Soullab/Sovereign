@@ -100,7 +100,7 @@ import { decideHandoff, HANDOFF_REFUSAL_COPY, PLAN_HANDOFF_KEY, PLAN_HANDOFF_EVE
 import { decidePassageHandoff, decodePassageHandoff, PASSAGE_HANDOFF_EVENT, PASSAGE_HANDOFF_KEY, PASSAGE_HANDOFF_REFUSAL_COPY } from '@/lib/writersStudio/passageHandoff';
 import { P4R1Pc3WriteEditView, UNDO_RESTORED_MESSAGES, type Pc3HeldPassage } from './P4R1Pc3WriteEditView';
 import StudioSignedOut from './StudioSignedOut';
-import { acceptsGoFurther, editFurtherOffer, editTooStrongNoFitMessage } from '@/lib/writersStudio/editStrength';
+import { acceptsGoFurther, asksToGoBack, editFurtherOffer, editTooStrongNoFitMessage, GO_BACK_ELSEWHERE } from '@/lib/writersStudio/editStrength';
 import { wordsHeldInThread } from '@/lib/writersStudio/wordsHeldInThread';
 
 interface ContextReady {
@@ -339,6 +339,8 @@ export default function FlagshipWriteEditController() {
 
   /** MAIA's standing offer to go further than the writer's Edit strength, for the passage it was made on. */
   const goFurtherOfferRef = useRef<{ text: string; options: { proposalPolicy?: ProposalPolicy; proposalRequested?: boolean; displayText?: string; teachingAnchor?: TeachingAnchor; turnShape?: TurnShape; passageAct?: PassageAct; origin?: ArrivalOriginRef; exampleOrigin?: ExampleOriginRef } | undefined; needed: EditorialLatitude; focusId: string; threadId: string | null } | null>(null);
+  /** Typed "go back" (founder 2026-12-15): set after undoSuggested is defined, read by every send box. */
+  const goBackByWordsRef = useRef<((typed: string) => boolean) | null>(null);
   const focusInsightConsumed = useRef<string | null>(null);
   const autoProposalKey = useRef<string | null>(null);
   const workspaceReturn = useRef<{
@@ -1674,6 +1676,12 @@ export default function FlagshipWriteEditController() {
     // It is neither a persistable author-turn field nor server authority.
     const typed = (requestText ?? editorialDraft).trim();
     if (!typed) return false;
+    /* Founder 2026-12-15: "Actually, go back." runs the same Undo as the button (see goBackByWords). */
+    if (!requestOptions && goBackByWordsRef.current?.(typed)) {
+      goFurtherOfferRef.current = null;
+      if (requestText === undefined) setEditorialDraft('');
+      return true;
+    }
     /* Founder 2026-12-15: MAIA's "Shall we explore a more substantial rewrite?" is answered by the writer's own short "yes",
        typed in this box. It asks again with the SAME words and options, at the strength that would fit, for this one request.
        Any other message clears the offer. The saved Edit strength is not changed. */
@@ -2406,6 +2414,19 @@ export default function FlagshipWriteEditController() {
     }
   }, [editorialThread, scopedEditorialThread, heldApplicationThread, scopedA2Relationship, adoptionBusy, refreshContext, focusId,
     workGestureEpoch, workspaceOpen, editorialBusy, selectedPassage]);
+
+  /* Founder 2026-12-15 (ruling: "Complete conversational Undo using the existing safeguards"): the writer's own "go back",
+     typed, runs undoSuggested exactly as the button does, and only for the change made in THIS conversation. A change held
+     aside from an earlier conversation is not reached by words: MAIA says so, and the page's Undo still reaches it. */
+  goBackByWordsRef.current = (typed: string): boolean => {
+    if (!asksToGoBack(typed)) return false;
+    const own = scopedEditorialThread?.application;
+    if (own && !own.undone && own.canUndo) { void undoSuggested(); return true; }
+    const held = heldApplicationThread?.application;
+    if (held && !held.undone && held.canUndo) { setEditorialFailure(GO_BACK_ELSEWHERE); return true; }
+    /* Review 2026-12-15: with nothing to undo, "I prefer mine" is feedback for MAIA, so it goes to her as written. */
+    return false;
+  };
 
   const saveWorkingRevision = useCallback(async (draft: CraftWorkingSaveDraft): Promise<boolean> => {
     if (memberVersionBusy || !focusId || !context || !work || workContext.kind !== 'work'
@@ -3142,6 +3163,7 @@ export default function FlagshipWriteEditController() {
             // control, but the UI only displays Undo with a current scoped
             // application. It must never use a stale Work A authorization.
             onUndo={() => void undoSuggested()}
+            onGoBackWords={(typed) => goBackByWordsRef.current?.(typed) ?? false}
             onSaveMember={saveMemberRevision}
             onUseVersion={useVersionNow}
             onSaveWorking={saveWorkingRevision}

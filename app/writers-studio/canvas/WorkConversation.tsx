@@ -269,6 +269,8 @@ export interface WorkConversationProps {
   /** "Try this on my page" (founder 2026-11-24): take MAIA's example to the passage, where she proposes a real edit that is
    *  checked against the writer's level and applied only by their own "Use this". Identities only; the server loads the example. */
   onTryExampleOnPage?: (ref: ExampleOriginRef) => void;
+  /** Founder 2026-12-15: the writer's typed "go back" runs the page's own Undo. Returns true when it took the words. */
+  onGoBackWords?: (typed: string) => boolean;
   onKeepWords?: (text: string) => Promise<KeepWordsResult> | KeepWordsResult;
 }
 
@@ -302,7 +304,7 @@ export default function WorkConversation(props: WorkConversationProps) {
 }
 
 function ScopedWorkConversation({
-  work, manuscriptId, sectionId, initialDraft = '', startIntent, placeDraft, onClose, onStudioPlace, hideHoldings = false, quiet: quietProp = false, companion = false, more = false, onRead, onHasTurns, onReadChapter, onStudioAct, chapterLabel, identity, startFresh: freshForNewTopic = false, onKeepWords, onTryExampleOnPage, asked, onAskedReturned, onBusy,
+  work, manuscriptId, sectionId, initialDraft = '', startIntent, placeDraft, onClose, onStudioPlace, hideHoldings = false, quiet: quietProp = false, companion = false, more = false, onRead, onHasTurns, onReadChapter, onStudioAct, chapterLabel, identity, startFresh: freshForNewTopic = false, onKeepWords, onTryExampleOnPage, onGoBackWords, asked, onAskedReturned, onBusy,
 }: WorkConversationProps & { identity: ReturnType<typeof useMemberIdentity> }) {
   /* A program Work (e.g. a college essay) names its whole-Work scope in its own words; an ordinary Work keeps "the whole book". */
   const wholeScope = studioPathById(work.studioPath ?? null)?.studioCopy.wholeScope ?? 'the whole book';
@@ -638,6 +640,11 @@ function ScopedWorkConversation({
         onTryExampleOnPage({ askThreadId: thread.id, turnIndex: lastMaia.index });
         return;
       }
+    }
+    /* "Actually, go back." The page's own Undo, exactly as its button (founder 2026-12-15); never in Sanctuary. */
+    if (!pressed && onGoBackWords && !(useThatPosture.resolved && useThatPosture.sanctuary) && onGoBackWords(question)) {
+      setDraft('');
+      return;
     }
     const requestedPresentation = pressed ? null : proposePresentationRequest(question, readWorkingStyle());
     if (requestedPresentation) {
