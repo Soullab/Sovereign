@@ -432,6 +432,12 @@ export function Shell(props: ShellProps) {
               </a>
             </>
           ) : <span className="nb-work">{props.workTitle ?? ''}</span>}
+          {mode === 'develop' ? (
+            /* Founder 2026-12-15 (Develop mock-up): the way back to immersion, always in the same place. */
+            <button type="button" className="nb-back-to-write" data-back-to-write onClick={() => selectMode('write')}>
+              <span aria-hidden="true">&larr;</span> Back to Write
+            </button>
+          ) : null}
           {/* Founder 2026-12-15: the same view preferences carry across Write, Develop and Review. */}
           {mode === 'write' || mode === 'develop' || mode === 'review' ? <PageComfort size={readingSize} width={pageWidth} /> : null}
           <details className="fr-view-menu nb-menu" ref={viewMenuRef} data-studio-view-menu>

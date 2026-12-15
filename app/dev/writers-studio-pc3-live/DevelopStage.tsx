@@ -195,11 +195,17 @@ export function DevelopStage(props: {
   /** The chapter's span (first and last section), the SAME range MAIA reads for this chapter (chapterSpanFor). When given, the
    *  whole chapter is shown: every section in the span, in order. Absent (no confirmed chapter structure): the one section. */
   chapterRange?: { fromSectionId: string; toSectionId: string } | null;
+  /** Founder 2026-12-15 (Develop as expanded perspective): the passage the writer stepped back from, marked in the whole. */
+  cameFrom?: { sectionId: string; text: string } | null;
 }) {
   const { sections } = props;
   const allTools = props.view === 'full';
   /* Quiet is the writing and MAIA (founder 2026-12-14): the chapter picker and one More. Everything else is behind More. */
   const atRest = props.view === 'focused';
+  /* Founder 2026-12-15: "Develop should feel like stepping back from the canvas to see the entire composition." "Change the scale of
+     attention, not the quality of the environment." Develop opens on the whole Work; the chapter and the passage are one step in. */
+  const [scale, setScale] = useState<'whole' | 'chapter' | 'passage'>('whole');
+  const heldPassage = props.cameFrom?.text?.trim() ? props.cameFrom : null;
   const [openExcerpt, setOpenExcerpt] = useState<string | null>(null);
   const [focusAnchor, setFocusAnchor] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
@@ -266,7 +272,21 @@ export function DevelopStage(props: {
   return (
     <div ref={rootRef} data-develop-stage="true" style={{ display: 'flex', flexDirection: 'column', gap: 10, minHeight: 0, height: '100%', padding: '8px 6px 12px', boxSizing: 'border-box', ...ink }}>
       {/* one line: where you are, and one quiet way to everything else */}
-      <header style={{ display: 'flex', alignItems: 'center', gap: 12, flex: '0 0 auto', fontSize: 13 }}>
+      {atRest && !more ? (
+        <nav aria-label="Scale of attention" data-develop-scale-bar="true" className="ws-develop-scale">
+          <span className="ws-develop-scale-set" role="group" aria-label="How much of your Work to see">
+            {(['whole', 'chapter', 'passage'] as const).map((k) => (
+              <button key={k} type="button" data-develop-scale={k} aria-pressed={scale === k}
+                disabled={k === 'passage' && !heldPassage && !picked}
+                onClick={() => setScale(k)}>
+                {k === 'whole' ? 'The whole' : k === 'chapter' ? 'Chapter' : 'Passage'}
+              </button>
+            ))}
+          </span>
+          <button type="button" data-develop-more="true" className="ws-develop-tools" aria-expanded={false} onClick={() => setMore(true)}>Tools</button>
+        </nav>
+      ) : null}
+      <header hidden={atRest && !more} style={{ display: atRest && !more ? 'none' : 'flex', alignItems: 'center', gap: 12, flex: '0 0 auto', fontSize: 13 }}>
         <span style={{ opacity: .75, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{props.workTitle ?? 'Your Work'}</span>
         {sections.length > 0 ? (
           <select aria-label="Chapter" data-develop-chapter-select="true" value={current?.draftSectionId ?? ''} onChange={(e) => props.onSelect(e.target.value)}
@@ -372,7 +392,7 @@ export function DevelopStage(props: {
 
       {more || (allTools && !toolsFolded) ? (
         /* behind the one quiet control: the plan, what she read, ways in, and what she holds */
-        <div data-develop-more-panel="true" data-develop-panel-open={allTools ? 'all-tools' : 'more'} style={{ order: allTools ? 3 : 0, flex: allTools ? `0 0 ${toolsShare}%` : '1 1 auto', paddingTop: allTools ? 6 : undefined, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 18, paddingRight: 4 }}>
+        <div data-develop-more-panel="true" data-develop-panel-open={allTools ? 'all-tools' : 'more'} style={{ order: allTools ? 3 : 0, flex: allTools ? `0 0 ${toolsShare}%` : '0 1 auto', maxHeight: allTools ? undefined : '46%', paddingTop: allTools ? 6 : undefined, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 18, paddingRight: 4 }}>
           {/* Founder (live, 2026-11-09): the per-chapter strip truncated to "S", "El", "P" in a long book, and the recurring-word counts read
               as noise. Both removed. Chapters are on the left again, in the Studio's own collapsible manuscript rail. */}
           {/* the plan: MAIA's grounded steps, the writer's to edit. It never changes the manuscript; a step is opened in the passage desk. */}
@@ -494,10 +514,41 @@ export function DevelopStage(props: {
 
       {/* the chapter, in the writer's own words: the whole of it, filling the centre */}
       <article aria-label={current ? `${labelOf(current)}, as you wrote it` : 'Your chapter'} data-develop-chapter={current?.draftSectionId}
-        hidden={more && !allTools}
         onMouseUp={(e) => notePick(e.currentTarget)} onKeyUp={(e) => notePick(e.currentTarget)}
-        style={{ flex: '1 1 auto', minHeight: 0, overflowY: 'auto', padding: '18px 8px 40px', display: more && !allTools ? 'none' : 'block', order: 1 }}>
-        <div style={{ maxWidth: '66ch', margin: '0 auto' }}>
+        style={{ flex: '1 1 auto', minHeight: 0, overflowY: 'auto', padding: '18px 8px 40px', display: 'block', order: 1 }}>
+        {scale === 'whole' ? (
+          <div className="ws-develop-whole" data-develop-whole="true">
+            <h1 className="ws-develop-work-title">{props.workTitle?.trim() || 'Your Work'}</h1>
+            {sections.length === 0 ? <p className="ws-develop-quiet">Your Work has no sections yet.</p> : null}
+            <ol className="ws-develop-composition">
+              {sections.map((s) => {
+                const text = stripHeading(s).replace(/\s+/g, ' ').trim();
+                const sentences = text.match(/[^.!?]+[.!?]+["”’)]*|[^.!?]+$/g)?.map((x) => x.trim()).filter(Boolean) ?? [];
+                const first = sentences[0] ?? '';
+                const last = sentences.length > 1 ? sentences[sentences.length - 1] : '';
+                const here = s.draftSectionId === (props.cameFrom?.sectionId ?? props.currentId);
+                return (
+                  <li key={s.draftSectionId} data-develop-whole-section={s.draftSectionId} data-here={here ? 'true' : undefined}
+                    style={{ marginLeft: typeof s.headingDepth === 'number' && s.headingDepth > 1 ? `${(s.headingDepth - 1) * 1.5}em` : undefined }}>
+                    <button type="button" onClick={() => { props.onSelect(s.draftSectionId); setScale('chapter'); }}>
+                      <span className="ws-develop-eyebrow">{labelOf(s)}{here ? ' · where you were' : ''}</span>
+                      {first ? <span className="ws-develop-first">{first}</span> : <span className="ws-develop-quiet">No words here yet.</span>}
+                      {last ? <span className="ws-develop-last">{last}</span> : null}
+                    </button>
+                    {here && heldPassage ? <p className="ws-develop-held">The passage you stepped back from: <em>“{heldPassage.text}”</em></p> : null}
+                  </li>
+                );
+              })}
+            </ol>
+          </div>
+        ) : scale === 'passage' ? (
+          <div className="ws-develop-whole" data-develop-passage-scale="true">
+            <p className="ws-develop-eyebrow">{heldPassage ? 'The passage you stepped back from' : 'The words you selected'}</p>
+            <blockquote className="ws-develop-passage">{heldPassage ? heldPassage.text : picked}</blockquote>
+            <button type="button" className="ws-develop-tools" onClick={() => setScale('chapter')}>See it in its chapter</button>
+          </div>
+        ) : null}
+        <div style={{ maxWidth: 'var(--nb-measure, 66ch)', margin: '0 auto', display: scale === 'chapter' ? undefined : 'none' }}>
           {!current ? <h2 style={{ margin: '0 0 14px', fontSize: 26, fontWeight: 500, fontFamily: "'Iowan Old Style','Charter',Georgia,serif" }}>Your Work</h2> : null}
           {blocks.map(({ section, paragraphs, cited }, b) => (
             <section key={section.draftSectionId} data-develop-section={section.draftSectionId} style={{ marginBottom: b < blocks.length - 1 ? 26 : 0 }}>
@@ -512,7 +563,7 @@ export function DevelopStage(props: {
                 </p>
               ) : null}
               {paragraphs.map((p, i) => (
-                <p key={i} style={{ margin: '0 0 16px', lineHeight: 1.8, fontSize: 18, fontFamily: "'Iowan Old Style','Charter',Georgia,serif" }}>
+                <p key={i} style={{ margin: '0 0 16px', lineHeight: 'var(--fr-reading-leading, 1.8)', fontSize: 'var(--fr-reading-prose, 21px)', fontFamily: "'Iowan Old Style','Charter',Georgia,serif" }}>
                   {!focusAnchor && spans.length > 0 ? markEvidence(p, spans).map((piece, k) => piece.n === null
                     ? <span key={k}>{piece.text}</span>
                     : <span key={k} data-develop-evidence={piece.n} style={{ borderBottom: '2px solid color-mix(in srgb, #7c9ce0 70%, transparent)' }}>{piece.text}<sup aria-label={`MAIA’s observation ${piece.n} quotes this`} style={{ fontFamily: 'system-ui, sans-serif', fontSize: 10, marginLeft: 2, opacity: .85 }}>{piece.n}</sup></span>)
@@ -528,7 +579,7 @@ export function DevelopStage(props: {
         </div>
       </article>
 
-      {picked && (!more || allTools) ? (
+      {picked ? (
         <div data-develop-picked="true" role="group" aria-label="The words you selected"
           style={{ order: 3, flex: '0 0 auto', display: 'flex', alignItems: 'center', gap: 10, border: hair, borderRadius: 10, padding: '8px 12px', fontSize: 13 }}>
           <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontFamily: "'Iowan Old Style','Charter',Georgia,serif" }}>“{picked}”</span>

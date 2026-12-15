@@ -3447,6 +3447,7 @@ export default function P4R1DevelopView(props: P4R1DevelopViewProps) {
   };
   const stageCenter = useStage && props.work ? (
     <DevelopStage
+      cameFrom={stepBack ? { sectionId: stepBack.sectionId, text: stepBack.text } : null}
       workTitle={props.workTitle || null}
       sections={props.sections}
       currentId={stageSection?.draftSectionId ?? null}
