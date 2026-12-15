@@ -50,10 +50,11 @@ describe('Stepping back shows the passage in its place (founder walk 2026-12-15)
   });
 });
 
-describe('The whole book is chosen per question (founder 2026-12-15)', () => {
+describe('The whole book by default once allowed (founder "Build it", 2026-12-15, superseding per-question choice)', () => {
   const conv = read('app/writers-studio/canvas/WorkConversation.tsx');
-  test('after a whole-book question is answered, the next question is about here again', () => {
-    expect(conv).toContain("if (carryScope === 'whole_book') setCarryScope('here');");
+  test('with the saved work allowed, the scope stays the whole book; without it, a whole-book question returns to here', () => {
+    expect(conv).toContain("if (carryScope === 'whole_book' && !bookAllowed) setCarryScope('here');");
+    expect(conv).toContain("setCarryScope(allowed ? 'whole_book' : 'here');");
   });
 });
 

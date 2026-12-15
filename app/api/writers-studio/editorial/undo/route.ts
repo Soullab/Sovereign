@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { resolveCanonicalIdentity } from '@/lib/maia/canonical-turn';
 import { undoApplication } from '@/lib/manuscript/editorialRuntime/recovery';
+import { resolveStudioPosture } from '@/lib/sanctuary/studioPosture';
 export const dynamic = 'force-dynamic';
 export async function POST(request: NextRequest) {
   if (process.env.WRITERS_STUDIO_EDITORIAL_ENABLED !== '1') return new NextResponse(null, { status: 404 });
@@ -15,8 +16,9 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'One authorizationId is required' }, { status: 400 });
   /* ⛔ Declared posture, as on the version and adoption routes: Undo writes a recovery record, so Sanctuary keeps nothing here
      and an undeclared request is refused rather than assumed ordinary. The writer's text stays editable by hand throughout. */
-  if (typeof b.sanctuary !== 'boolean') return NextResponse.json({ error: 'posture_required' }, { status: 400 });
-  if (b.sanctuary) return NextResponse.json({ kind: 'refused', reason: 'sanctuary_unavailable', error: 'sanctuary_unavailable', persisted: false }, { status: 409 });
+  const posture = await resolveStudioPosture(identity.memberId, b);
+  if (!posture.declared) return NextResponse.json({ error: 'posture_required' }, { status: 400 });
+  if (posture.sanctuary) return NextResponse.json({ kind: 'refused', reason: 'sanctuary_unavailable', error: 'sanctuary_unavailable', persisted: false }, { status: 409 });
   const outcome = await undoApplication(identity.memberId, b.authorizationId);
   return NextResponse.json(outcome, { status: outcome.kind === 'undone' ? 200 : 409 });
 }

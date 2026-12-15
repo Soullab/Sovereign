@@ -373,16 +373,16 @@ export function DevelopStage(props: {
         )}
       </header>
 
-      {/* the ways to explore: in view in Balanced and All tools; behind More in Quiet */}
-      {props.ways && props.ways.length > 0 && (atRest ? more : !more) ? (
+      {/* the ways of seeing: always in view; each asks MAIA a plain question about the whole book (founder "Build it", 2026-12-15) */}
+      {props.ways && props.ways.length > 0 ? (
         <nav aria-label="Ways to explore your Work" data-develop-ways="true" style={{ display: 'flex', flexWrap: 'wrap', gap: 6, flex: '0 0 auto' }}>
           {props.ways.map((w) => (
             <button key={w.key} type="button" data-develop-way={w.key} onClick={() => props.onWay?.(w.key)}
-              style={{ font: 'inherit', fontSize: 12, cursor: 'pointer', color: 'inherit', background: 'none', border: hair, borderRadius: 999, padding: '3px 11px' }}>
+              style={{ font: 'inherit', fontSize: 13, cursor: 'pointer', color: 'inherit', background: 'none', border: hair, borderRadius: 999, padding: '6px 13px', minHeight: 34 }}>
               {w.label}
             </button>
           ))}
-          {props.editorialPass && props.onEditorialPass ? (
+          {props.editorialPass && props.onEditorialPass && (!atRest || more) ? (
             props.editorialPass.status === 'ready' ? (
               <button type="button" data-develop-way="editorial-pass" data-develop-pass="ready" onClick={props.onOpenEditorialPass}
                 style={{ font: 'inherit', fontSize: 12, cursor: 'pointer', color: 'inherit', background: 'color-mix(in srgb, currentColor 10%, transparent)', border: hair, borderRadius: 999, padding: '3px 11px' }}>

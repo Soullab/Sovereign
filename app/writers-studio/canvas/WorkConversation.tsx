@@ -52,7 +52,7 @@ import {
 } from '@/lib/writersStudio/presentationRequests';
 import { setStudioReadingSize } from '@/lib/writersStudio/readingSizePreference';
 import { CONVERSATION_DEPARTURE_EVENT, requestConversationDeparture } from '@/lib/writersStudio/conversationDeparture';
-import { WRITER_CORRECTION_KINDS, WRITER_CORRECTION_LABEL, type WriterCorrectionKind } from '@/lib/writersStudio/writerCorrections';
+import { type WriterCorrectionKind } from '@/lib/writersStudio/writerCorrections';
 import { CORRECTION_OFFER_ACCEPT, CORRECTION_OFFER_COPY, CORRECTION_OFFER_DECLINE, correctionOfferFor } from '@/lib/writersStudio/correctionOffer';
 import { studioPathById } from '@/lib/writersStudio/studioPaths';
 
@@ -1398,7 +1398,7 @@ function ScopedWorkConversation({
                       cursor: 'pointer', color: INK.quiet,
                     }}
                   >
-                    <StudioText role="metadata" as="span">Correct MAIA</StudioText>
+                    <StudioText role="metadata" as="span">Not quite</StudioText>
                   </button>
                 ) : (
                   <div
@@ -1408,25 +1408,12 @@ function ScopedWorkConversation({
                     }}
                   >
                     <StudioText role="metadata" tone="secondary" style={{ marginBottom: SPACE.tight }}>
-                      What should MAIA carry forward instead?
+                      What did MAIA miss?
                     </StudioText>
-                    <select
-                      aria-label="Kind of correction"
-                      value={correctionKind}
-                      onChange={(e) => setCorrectionKind(e.target.value as WriterCorrectionKind)}
-                      style={{
-                        width: '100%', marginBottom: SPACE.tight, background: GROUND.raised,
-                        color: INK.secondary, border: `1px solid ${RULE.soft}`,
-                        borderRadius: RADIUS.sm, padding: SPACE.tight,
-                      }}
-                    >
-                      {WRITER_CORRECTION_KINDS.map((kind) => (
-                        <option key={kind} value={kind}>{WRITER_CORRECTION_LABEL[kind]}</option>
-                      ))}
-                    </select>
+                    {/* One sentence, no form (founder "Build it", 2026-12-15): the kind stays as offered or its default; the writer only says what MAIA missed. */}
                     <textarea
                       aria-label="Your correction"
-                      rows={6}
+                      rows={3}
                       value={correctionDraft}
                       onChange={(e) => setCorrectionDraft(e.target.value)}
                       placeholder="Say what MAIA should understand differently…"
@@ -1449,7 +1436,7 @@ function ScopedWorkConversation({
                           opacity: correctionBusy || !correctionDraft.trim() ? 0.45 : 1,
                         }}
                       >
-                        <StudioText role="metadata" as="span">{correctionBusy ? 'Keeping…' : 'Keep correction'}</StudioText>
+                        <StudioText role="metadata" as="span">{correctionBusy ? 'Keeping…' : 'Keep this'}</StudioText>
                       </button>
                       <button
                         type="button"

@@ -95,6 +95,20 @@ export const DEVELOP_INTENTS = [
 ] as const;
 export type DevelopIntentKey = (typeof DEVELOP_INTENTS)[number];
 
+/* Complete Develop Experience (founder "Build it", 2026-12-15): each way of seeing is a question the writer asks MAIA, about the whole
+   book she already has. No lens page to open, no reading to commission first. */
+export const WAY_QUESTION: Partial<Record<DevelopField, string>> = {
+  development: 'How does the book develop from beginning to end?',
+  structure: 'How is the book built? Where does the structure hold, and where does it slip?',
+  arc: 'How does the book move, chapter by chapter, and where does it turn?',
+  themes: 'What keeps returning in the book, and how does it change?',
+  voice: 'Where does the voice hold, and where does it shift?',
+  coherence: 'Where does the book hold together, and where does it contradict itself?',
+  continuity: 'What carries through the book, and what drops away?',
+  reader: 'Where might a first-time reader lose their footing?',
+};
+export const QUOTATIONS_QUESTION = 'Are the quotations and their attributions accurate?';
+
 const LABEL: Record<DevelopField, string> = {
   overview: 'Overview',
   development: 'Development',
@@ -2343,6 +2357,8 @@ export default function P4R1DevelopView(props: P4R1DevelopViewProps) {
      own explicit choice: it is NOT inferred from the depth preference, so a writer whose preference is already "Full" still opens on the work. */
   const [leftStage, setLeftStage] = useState(false);
   const [stagePlaced, setStagePlaced] = useState<{ text: string; n: number }>({ text: '', n: 0 });
+  const [stageAsked, setStageAsked] = useState<{ n: number; words: string } | null>(null);
+  const askOnStage = (words: string) => setStageAsked((p) => ({ n: (p?.n ?? 0) + 1, words }));
 
   /* ⭐ WRITE ↔ DEVELOP (founder 2026-12-15, lib/writersStudio/stepBack.ts). Arriving from a passage: the Work conversation opens
      with THEIR passage and question as a draft they send. "Back to my passage" returns to the same words and conversation, with
@@ -3517,8 +3533,8 @@ export default function P4R1DevelopView(props: P4R1DevelopViewProps) {
       light={stageLight}
       view={developView}
       onView={chooseDevelopView}
-      ways={DEVELOP_FIELDS.filter((f) => f !== 'overview').map((f) => ({ key: f, label: NAV_LABEL[f] }))}
-      onWay={(key) => props.onField(key as DevelopField)}
+      ways={[...DEVELOP_FIELDS.filter((f) => f !== 'overview').map((f) => ({ key: f as string, label: NAV_LABEL[f] })), { key: 'quotations', label: 'Quotations' }]}
+      onWay={(key) => askOnStage(key === 'quotations' ? QUOTATIONS_QUESTION : (WAY_QUESTION[key as DevelopField] ?? NAV_LABEL[key as DevelopField]))}
       editorialPass={stagePass}
       onEditorialPass={props.onCommissionAttentionMap}
       onOpenEditorialPass={() => { setLeftStage(true); revealStudioPlace('editorial-pass'); }}
@@ -3597,6 +3613,7 @@ export default function P4R1DevelopView(props: P4R1DevelopViewProps) {
               room="develop"
               key={`develop-stage-conversation:${props.work.id}`}
               placeDraft={stagePlaced}
+              asked={stageAsked}
               work={props.work}
               manuscriptId={props.manuscriptId}
               sectionId={props.currentSectionId}

@@ -173,7 +173,7 @@ export const STUDIO_CONTROLS: readonly StudioControl[] = [
   { room: 'develop', label: 'Where are we?', where: 'the Work conversation in Develop, under More', develop: ['reorient'], does: 'MAIA says where the conversation stands' },
   { room: 'develop', label: 'conversations about this Work', where: 'at the top of the Work conversation in Develop when there is more than one ("You have N conversations about this Work."), one button per earlier conversation showing its date and "n turns"', develop: ['resume-conversation'],
     does: 'this is where the writer\'s earlier conversations are: pressing one reopens it, or they can start a new one. "Turns" counts every message in that conversation, the writer\'s and MAIA\'s' },
-  { room: 'develop', label: 'Correct MAIA', where: 'under MAIA\'s replies in the Work conversation', develop: ['correct-maia'], does: 'the writer corrects MAIA\'s understanding; Keep correction holds it' },
+  { room: 'develop', label: 'Not quite', where: 'under MAIA\'s replies in the Work conversation', develop: ['correct-maia'], does: 'the writer says in a sentence what MAIA missed, and MAIA carries it forward' },
   { room: 'develop', label: 'where I am', where: 'the "About:" choice above the message box in the Work conversation (where I am / the whole book), and "Ask about the whole book?" when a question sounds like it', develop: ['whole-book-scope', 'send'],
     does: 'chooses whether the question is about where the writer is or about the whole book; every question stays about the whole book until they choose "where I am"' },
   { room: 'develop', label: 'Keeps', where: 'the Work conversation in Develop, under More', develop: ['keeps'], inSanctuary: false, does: 'puts a passage the writer kept into the message box' },

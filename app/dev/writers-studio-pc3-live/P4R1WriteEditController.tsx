@@ -106,6 +106,9 @@ import { P4R1Pc3WriteEditView, UNDO_RESTORED_MESSAGES, type Pc3HeldPassage } fro
 import StudioSignedOut from './StudioSignedOut';
 import { acceptsGoFurther, asksToGoBack, editFurtherOffer, editTooStrongNoFitMessage, GO_BACK_ELSEWHERE } from '@/lib/writersStudio/editStrength';
 import { wordsHeldInThread } from '@/lib/writersStudio/wordsHeldInThread';
+/** The declared posture a gesture sends: the switch as set, or "no setting on this device" for the server to resolve. */
+const postureForRequest = (p: CurrentPostureRead): { sanctuary?: boolean | 'no_live_settings' } =>
+  p.resolved ? { sanctuary: p.sanctuary } : p.reason === 'no_live_settings' ? { sanctuary: 'no_live_settings' } : {};
 
 interface ContextReady {
   state: 'section_aware';
@@ -2329,11 +2332,10 @@ export default function FlagshipWriteEditController() {
     setUndoMessage(null);
     setEditorialFailure(null);
     try {
-      const undoPosture = readCurrentSanctuaryPosture();
       const response = await apiFetch('/api/writers-studio/editorial/undo', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ authorizationId: application.authorizationId, sanctuary: undoPosture.resolved ? undoPosture.sanctuary : true }),
+        body: JSON.stringify({ authorizationId: application.authorizationId, ...postureForRequest(readCurrentSanctuaryPosture()) }),
       });
       const body = await response.json().catch(() => null);
       if (!sameRequest()) return;

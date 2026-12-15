@@ -338,7 +338,7 @@ describe('Open in MAIA is a choice, not the default', () => {
 describe('MAIA conversation workspace', () => {
   it('gives the writer a substantial composer rather than a three-line utility slot', () => {
     expect(surface).toContain('data-maia-composer="true"');
-    expect(surface).toContain('rows={6}');
+    // (rows={6} belonged to the correction box, which is now one sentence: founder "Build it", 2026-12-15.)
     expect(surface).toContain("minHeight: focusMode ? 190 : companion ? (draft ? 96 : 52) : 132");
     expect(surface).toContain("resize: 'vertical'");
   });

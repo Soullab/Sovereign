@@ -41,6 +41,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { resolveCanonicalIdentity } from '@/lib/maia/canonical-turn';
 import { adoptVersion, type AdoptionOutcome } from '@/lib/manuscript/editorialRuntime/adoption';
+import { resolveStudioPosture } from '@/lib/sanctuary/studioPosture';
 
 export const dynamic = 'force-dynamic';
 
@@ -118,10 +119,13 @@ export async function POST(request: NextRequest) {
 
   /* ⛔ THE POSTURE IS DECLARED, AS ON THE VERSION ROUTE. Adoption keeps a record that MAIA's wording entered the Work, so a
      Sanctuary request is refused before any read or write, and an undeclared one is refused rather than assumed ordinary. */
-  if (typeof b.sanctuary !== 'boolean') {
+  /* The Studio's one posture rule (resolveStudioPosture): true, false, or "no setting on this device" resolved from the member's
+     account default. Anything else is undeclared. */
+  const posture = await resolveStudioPosture(identity.memberId, b);
+  if (!posture.declared) {
     return NextResponse.json({ error: 'posture_required' }, { status: 400 });
   }
-  if (b.sanctuary) {
+  if (posture.sanctuary) {
     return NextResponse.json({ kind: 'system_refusal', reason: 'sanctuary_unavailable', error: 'sanctuary_unavailable', persisted: false }, { status: 409 });
   }
 
