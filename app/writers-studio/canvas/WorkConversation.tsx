@@ -1232,46 +1232,35 @@ function ScopedWorkConversation({
                 void send(undefined, undefined, { words, latitude });
               };
               const busy = pending !== null || mode.kind === 'blocked';
-              const buttonStyle = { background: 'transparent', border: `1px solid ${RULE.soft}`, borderRadius: RADIUS.sm,
-                padding: `${SPACE.hairline}px ${SPACE.tight}px`, cursor: 'pointer', color: INK.secondary } as const;
+              /* Founder 2026-12-15 (walk): the boxed "HOW MUCH THIS EXAMPLE MAY CHANGE YOUR WORDS: TOUCH" panel read as a blunder on an
+                 otherwise well-made moment. The same choices stay, as quiet words under her reply; how far each would go is said on the
+                 button itself when asked (title / accessible name), and where an earlier example came from is still said for earlier ones. */
+              const buttonStyle = { background: 'transparent', border: 0, padding: `${SPACE.hairline}px 0`, cursor: 'pointer', color: INK.secondary,
+                textDecoration: 'underline', textDecorationColor: RULE.soft, textUnderlineOffset: 3 } as const;
               const isLatestReply = t.index === latestMaiaIndex;
               return (
                 <div {...(isLatestReply ? { 'data-example-level': exampleLatitude } : { 'data-example-earlier': t.index })} role="group"
-                  aria-label={isLatestReply ? 'How much an example may change your words' : 'This earlier example'}
-                  style={{ marginTop: SPACE.snug, border: `1px solid ${RULE.soft}`, borderRadius: RADIUS.sm, padding: SPACE.snug, maxWidth: '64ch' }}>
-                  {isLatestReply ? (
-                    <>
-                      <StudioText role="panelLabel" as="p" style={{ margin: 0 }}>
-                        How much this example may change your words: <strong>{band.label}</strong>
-                      </StudioText>
-                      <StudioText role="metadata" tone="secondary" as="p" style={{ margin: `${SPACE.hairline}px 0 0` }}>
-                        {band.description}
-                      </StudioText>
-                      {t.receipt?.current ? (
-                        /* The latest example too: the writer may have moved to another passage since it was written. */
-                        <StudioText role="metadata" tone="secondary" as="p" data-example-written-for="true" style={{ margin: `${SPACE.hairline}px 0 0` }}>
-                          This example was written for {t.receipt.current.name}.
-                        </StudioText>
-                      ) : null}
-                    </>
-                  ) : t.receipt?.current ? (
+                  aria-label={isLatestReply ? `How much this example may change your words: ${band.label}. ${band.description}` : 'This earlier example'}
+                  title={isLatestReply ? `${band.label}: ${band.description}` : undefined}
+                  style={{ marginTop: SPACE.snug, maxWidth: '64ch' }}>
+                  {!isLatestReply && t.receipt?.current ? (
                     /* An earlier example was written about the passage the writer was in THEN. "Try this on my page" takes it to
-                       the passage in view NOW, which may be another one, so the box says where it came from (the server's own
+                       the passage in view NOW, which may be another one, so it says where it came from (the server's own
                        receipt for that answer; names only). With no receipt nothing is claimed. */
                     <StudioText role="metadata" tone="secondary" as="p" data-example-written-for="true" style={{ margin: 0 }}>
-                      This example was written for {t.receipt.current.name}.
+                      Written for {t.receipt.current.name}.
                     </StudioText>
                   ) : null}
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: SPACE.tight, marginTop: isLatestReply || t.receipt?.current ? SPACE.hairline : 0 }}>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: SPACE.base, marginTop: !isLatestReply && t.receipt?.current ? SPACE.hairline : 0 }}>
                     {isLatestReply ? (
                       <>
                         <button type="button" data-example-lighter="true" disabled={busy || lighter === exampleLatitude}
-                          onClick={() => press(LIGHTER_EXAMPLE_WORDS, lighter)} style={buttonStyle}>
-                          <StudioText role="metadata" as="span">Lighter{lighter !== exampleLatitude ? ` (${LATITUDE_BANDS[lighter].label})` : ''}</StudioText>
+                          onClick={() => press(LIGHTER_EXAMPLE_WORDS, lighter)} style={buttonStyle} title={LATITUDE_BANDS[lighter].description}>
+                          <StudioText role="metadata" as="span">Lighter</StudioText>
                         </button>
                         <button type="button" data-example-deeper="true" disabled={busy || deeper === exampleLatitude}
-                          onClick={() => press(DEEPER_EXAMPLE_WORDS, deeper)} style={buttonStyle}>
-                          <StudioText role="metadata" as="span">Deeper{deeper !== exampleLatitude ? ` (${LATITUDE_BANDS[deeper].label})` : ''}</StudioText>
+                          onClick={() => press(DEEPER_EXAMPLE_WORDS, deeper)} style={buttonStyle} title={LATITUDE_BANDS[deeper].description}>
+                          <StudioText role="metadata" as="span">Deeper</StudioText>
                         </button>
                       </>
                     ) : null}
