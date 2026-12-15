@@ -2132,7 +2132,10 @@ export default function FlagshipWriteEditController() {
     return body;
   }, [context]);
 
+  /* The outcome kind of the latest Apply, so a caller never reports a placement that did not happen (proof run 2026-12-15). */
+  const lastAdoptionKindRef = useRef<string | null>(null);
   const applyVersionById = useCallback(async (versionId: string) => {
+    lastAdoptionKindRef.current = null;
     if (!focusId || !scopedEditorialThread || !scopedA2Relationship || !versionId || adoptionBusy
       || workReentryRequired.current || !currentWorkGesture()) return;
     /* ⛔ The controller's own refusal, whatever surface asked (review 2026-12-05): a reopened earlier conversation has
@@ -2201,6 +2204,7 @@ export default function FlagshipWriteEditController() {
 
       let holdApplied: ((versions: readonly { readonly id: string; readonly wording: string }[]) => void) | null = null;
       setAdoptionOutcome(result.outcome);
+      lastAdoptionKindRef.current = result.outcome.kind;
       if (result.outcome.kind === 'applied') {
         setAppliedVersionId(versionId);
         const fresh = await refreshContext(false).catch(() => null);
@@ -2636,7 +2640,7 @@ export default function FlagshipWriteEditController() {
      names becomes THE held passage (the single focus), shown lit, with the Work conversation staying beside the page. No desk
      opens, nothing is written. Her offered wording waits beside it until the writer says "Use that". */
   type AgreedPhase = 'offered' | 'applying' | 'applied' | 'refused';
-  const [maiaAct, setMaiaAct] = useState<{ act: EditorialAct; phase: AgreedPhase; note?: string; seq: number } | null>(null);
+  const [maiaAct, setMaiaAct] = useState<{ act: EditorialAct; phase: AgreedPhase; note?: string; needsRelationship?: boolean; seq: number } | null>(null);
   const maiaActSeq = useRef(0);
   const followMaiaAct = useCallback((act: EditorialAct): boolean => {
     if (!context || workReentryRequired.current) return false;
@@ -2670,11 +2674,11 @@ export default function FlagshipWriteEditController() {
     /* Proof run 2026-12-15: a Work with no relationship with MAIA cannot hold her wording as a version. Beginning one stays
        the writer's own separate act ("Begin relationship with MAIA"); "Use that" never begins one for them. */
     if (!scopedA2Relationship) {
-      setMaiaAct({ ...current, phase: 'refused', seq: ++maiaActSeq.current,
-        note: 'Placing MAIA’s wording needs a relationship with MAIA for this Work. Begin one, then say “Use that” again. Your text is unchanged.' });
+      setMaiaAct({ ...current, phase: 'refused', seq: ++maiaActSeq.current, needsRelationship: true,
+        note: 'Placing MAIA’s wording needs a relationship with MAIA for this Work. Begin one here, then say “Use that” again. Your text is unchanged.' });
       return false;
     }
-    setMaiaAct({ ...current, phase: 'applying', seq: ++maiaActSeq.current });
+    setMaiaAct({ ...current, phase: 'applying', needsRelationship: false, seq: ++maiaActSeq.current });
     const ok = await saveWorkingRevision({
       held: { draftSectionId: offer.sectionId, start: found.start, end: found.end, text: found.text,
         revisionNumber: writingRef.current?.currentRevisionId() ?? context?.version ?? 0 },
@@ -2691,7 +2695,14 @@ export default function FlagshipWriteEditController() {
     if (!pendingAgreedApply.current || !suggestedVersionId || !scopedEditorialThread) return;
     pendingAgreedApply.current = null;
     void applyVersionById(suggestedVersionId).then(() => {
-      setMaiaAct((was) => was && was.act.kind === 'offer' ? { ...was, phase: 'applied', seq: ++maiaActSeq.current } : was);
+      const kind = lastAdoptionKindRef.current;
+      setMaiaAct((was) => {
+        if (!was || was.act.kind !== 'offer') return was;
+        if (kind === 'applied') return { ...was, phase: 'applied', seq: ++maiaActSeq.current };
+        return { ...was, phase: 'refused', seq: ++maiaActSeq.current, note: kind === 'protected_quotation'
+          ? 'The Studio keeps quoted words exactly as they stand, so this wording was not placed. Your text is unchanged.'
+          : 'The wording could not be placed just now. Your text is unchanged.' };
+      });
     });
   }, [suggestedVersionId, scopedEditorialThread, applyVersionById]);
   const agreedApplication = scopedEditorialThread?.application ?? null;

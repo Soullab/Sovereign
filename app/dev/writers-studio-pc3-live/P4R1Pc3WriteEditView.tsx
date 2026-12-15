@@ -1,5 +1,7 @@
 'use client';
 
+import { asksToUseExample } from '@/lib/writersStudio/exampleOrigin';
+import { splitUseThenMoveOn } from '@/lib/writersStudio/stepBack';
 import { ParagraphHold, textareaSelectionBox } from './ParagraphHold';
 import { isChapterOne, REFINE_CHAPTER_ONE_NOTE } from '@/lib/writersStudio/refineWithMaia';
 import type { EditorialAct } from '@/lib/writersStudio/editorialActs';
@@ -140,7 +142,7 @@ export type P4R1Pc3WriteEditViewProps = {
   onFocusSection: (id: string) => void;
   onHoldPassage: (section: RebuildSection, start: number, end: number, text: string) => void;
   /** Editorial instrument: MAIA's latest declared act and where it stands; the one place it meets the page is the controller. */
-  maiaAct?: { act: EditorialAct; phase: 'offered' | 'applying' | 'applied' | 'refused'; note?: string; seq: number } | null;
+  maiaAct?: { act: EditorialAct; phase: 'offered' | 'applying' | 'applied' | 'refused'; note?: string; needsRelationship?: boolean; seq: number } | null;
   onMaiaAct?: (act: EditorialAct) => boolean;
   onUseAgreedWording?: () => Promise<boolean>;
   onUndoAgreedWording?: () => Promise<void>;
@@ -1277,6 +1279,13 @@ const NO_WORK_NOTICE = 'I work with you inside a Living Work, and this manuscrip
     on === 'passage' && props.held ? `${props.held.draftSectionId}:${props.held.start}:${props.held.end}:${props.held.text}` : ''].join('|');
   const speakToMaia = (words: string): boolean => {
     if (!requireWork()) return false;
+    /* EDITORIAL INSTRUMENT (proof run 2026-12-15): the talk line is where the writer types, so "Use that" said here places MAIA's
+       offered wording directly (no message to MAIA). "Use that. Let's move on." places it, then asks MAIA to move on. */
+    const useSplit = splitUseThenMoveOn(words);
+    if (asksToUseExample(useSplit ? useSplit.use : words) && useAgreed()) {
+      if (useSplit) setTalkQueue({ words: 'Let’s move on', on: 'work', place: talkPlace('work') });
+      return true;
+    }
     lastPassageWords.current = null;
     const on = picked ?? (companionShown === 'passage' ? 'passage' : 'work');
     /* A conversation about a passage is kept, so it never begins in a private session. The words stay in the line. (The Work
@@ -2426,7 +2435,8 @@ const NO_WORK_NOTICE = 'I work with you inside a Living Work, and this manuscrip
       {mounted && notebookOn && !isolatedEditorial ? refineBar : null}
       {mounted && notebookOn && props.maiaAct ? (
         <PassageLight maiaAct={props.maiaAct} canUndo={props.agreedCanUndo === true}
-          onUse={() => { void props.onUseAgreedWording?.(); }} onUndo={() => { void props.onUndoAgreedWording?.(); }} />
+          onUse={() => { void props.onUseAgreedWording?.(); }} onUndo={() => { void props.onUndoAgreedWording?.(); }}
+          relationshipBusy={props.maiaRelationshipBusy} onBeginRelationship={props.onBeginMaiaRelationship} />
       ) : null}
       {mounted && notebookOn && !isolatedEditorial && picked && askAt ? (
         <button type="button" className="nb-ask" data-ask-maia style={{ ...appearanceVars(props.appearance), ...askAt } as CSSProperties}

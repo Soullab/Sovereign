@@ -22,8 +22,11 @@ function findParagraph(words: string): HTMLElement | null {
     .find((p) => p.innerText.replace(/\s+/g, ' ').includes(probe)) ?? null;
 }
 
-export function PassageLight({ maiaAct, canUndo, onUse, onUndo }: {
-  maiaAct: { act: EditorialAct; phase: Phase; note?: string; seq: number };
+export function PassageLight({ maiaAct, canUndo, onUse, onUndo, onBeginRelationship, relationshipBusy }: {
+  /** The writer's own act of beginning a relationship with MAIA, offered here only when placing her wording needs one. */
+  onBeginRelationship?: () => void;
+  relationshipBusy?: boolean;
+  maiaAct: { act: EditorialAct; phase: Phase; note?: string; needsRelationship?: boolean; seq: number };
   canUndo: boolean;
   onUse: () => void;
   onUndo: () => void;
@@ -83,6 +86,13 @@ export function PassageLight({ maiaAct, canUndo, onUse, onUndo }: {
       {showCard ? (
         <div className="ws-offer" data-passage-offer data-phase={phase} style={cardStyle}>
           {phase === 'refused' ? <p className="ws-offer-note">{note}</p> : null}
+          {phase === 'refused' && maiaAct.needsRelationship && onBeginRelationship ? (
+            <div className="ws-offer-acts">
+              <button type="button" className="ws-offer-use" data-offer-begin onClick={onBeginRelationship} disabled={relationshipBusy}>
+                {relationshipBusy ? 'Beginning…' : 'Begin with MAIA'}
+              </button>
+            </div>
+          ) : null}
           {offer && phase !== 'applied' ? (
             <>
               <span className="ws-offer-label">MAIA offers</span>
