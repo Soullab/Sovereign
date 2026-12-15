@@ -1,7 +1,7 @@
 'use client';
 
 import { ParagraphHold, textareaSelectionBox } from './ParagraphHold';
-import { readRefinement, writeRefinement, stopQuestion, stopChanged, verifyStops, type Refinement, type RefineStop } from '@/lib/writersStudio/refineWithMaia';
+import { isChapterOne, REFINE_CHAPTER_ONE_NOTE, readRefinement, writeRefinement, stopQuestion, stopChanged, verifyStops, type Refinement, type RefineStop } from '@/lib/writersStudio/refineWithMaia';
 import { encodePassageHandoff, PASSAGE_HANDOFF_EVENT, PASSAGE_HANDOFF_KEY } from '@/lib/writersStudio/passageHandoff';
 import { conversationIsAbout } from '@/lib/writersStudio/conversationPassage';
 import { TRY_EXAMPLE_WORDS } from '@/lib/writersStudio/exampleOrigin';
@@ -482,16 +482,23 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
   const refineBody = (id: string) => props.writing.bodyOf(id);
   const holdStop = (r: Refinement) => {
     const stop = r.stops[r.at];
+    if (!stop || !isChapterOne(props.context.sections.find((x) => x.draftSectionId === stop.sectionId)?.heading ?? null)) { setRefineNote(REFINE_CHAPTER_ONE_NOTE); return; }
     try {
       window.sessionStorage.setItem(PASSAGE_HANDOFF_KEY(refineMs), encodePassageHandoff({ sectionId: stop.sectionId, text: stop.words }));
       window.dispatchEvent(new Event(PASSAGE_HANDOFF_EVENT));
     } catch { /* the bar still shows where the writer is */ }
   };
   const goToStop = (r: Refinement, ask: boolean) => {
+    const stop = r.stops[r.at];
+    if (!stop || !isChapterOne(props.context.sections.find((x) => x.draftSectionId === stop.sectionId)?.heading ?? null)) { setRefineNote(REFINE_CHAPTER_ONE_NOTE); return; }
     writeRefinement(refineMs, r); setRefine(r); holdStop(r);
     if (ask) setTalkAsked({ n: ++talkCount.current, words: stopQuestion(r) });
   };
+  const headingOf = (id: string | null | undefined) => props.context.sections.find((x) => x.draftSectionId === id)?.heading ?? null;
+  const inChapterOne = (id: string | null | undefined) => isChapterOne(headingOf(id));
   const startRefine = (list: { focus: string | null; stops: RefineStop[] }) => {
+    /* Founder ruling 2026-12-15 ("Yes, lock it"): Chapter 1 only — the writer is there and every passage is there. */
+    if (!inChapterOne(props.focusId) || list.stops.some((x) => !inChapterOne(x.sectionId))) { setRefineNote(REFINE_CHAPTER_ONE_NOTE); return; }
     const { kept, unfound } = verifyStops(list.stops, refineBody);
     if (kept.length === 0) { setRefineNote('The passages MAIA named have changed since she read them. Ask her to look again.'); return; }
     setRefineNote(unfound > 0 ? `${unfound} of MAIA’s passages have changed since she read them, so we’ll go through the other ${kept.length}.` : null);

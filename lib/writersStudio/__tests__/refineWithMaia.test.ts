@@ -54,9 +54,34 @@ describe('Refine with MAIA (founder 2026-12-15)', () => {
     const view = fs.readFileSync(path.join(process.cwd(), 'app/dev/writers-studio-pc3-live/P4R1Pc3WriteEditView.tsx'), 'utf8');
     const reader = fs.readFileSync(path.join(process.cwd(), 'lib/manuscript/ask/askReader.ts'), 'utf8');
     expect(conv).toMatch(/onRefineList \? \{ refine: true \}/);
-    expect(reader).toMatch(/ctx\.refine !== true \? \[\] : \[REFINE_INSTRUCTION, ''\]/);
+    expect(reader).toMatch(/ctx\.refine !== true \? \[\] : \[isChapterOne\(/);
     expect(view).toMatch(/onRefineList=\{startRefine\}/);
     const walk = view.slice(view.indexOf('const holdStop'), view.indexOf('const previousStop'));
     expect(walk).not.toMatch(/applyRevision|acceptVersion|saveSection|onKeepWords/);
+  });
+});
+
+describe('Refine with MAIA is locked to Chapter 1 (founder ruling 2026-12-15, "Yes, lock it")', () => {
+  const { isChapterOne, REFINE_ELSEWHERE_INSTRUCTION, REFINE_CHAPTER_ONE_NOTE } = jest.requireActual('../refineWithMaia');
+  it('knows Chapter 1 by its heading, and nothing else', () => {
+    for (const yes of ['Chapter 1: The Journey Begins', 'chapter one', 'Chapter 1']) expect(isChapterOne(yes)).toBe(true);
+    for (const no of ['Chapter 10', 'Chapter 2: Fire', 'Preface', 'Section 1', '', null, undefined]) expect(isChapterOne(no)).toBe(false);
+  });
+  it('MAIA is told about the walk only in Chapter 1; elsewhere she says so plainly and lists nothing', () => {
+    const reader = fs.readFileSync(path.join(process.cwd(), 'lib/manuscript/ask/askReader.ts'), 'utf8');
+    expect(reader).toMatch(/isChapterOne\(ctx\.facts\.locus\?\.label\) \? REFINE_INSTRUCTION : REFINE_ELSEWHERE_INSTRUCTION/);
+    expect(REFINE_ELSEWHERE_INSTRUCTION).toMatch(/Chapter 1 only/);
+    expect(REFINE_ELSEWHERE_INSTRUCTION).toMatch(/Do not list passages/);
+  });
+  it('the Studio starts and moves a walk only in Chapter 1, and says so plainly otherwise', () => {
+    const view = fs.readFileSync(path.join(process.cwd(), 'app/dev/writers-studio-pc3-live/P4R1Pc3WriteEditView.tsx'), 'utf8');
+    const start = view.slice(view.indexOf('const startRefine'), view.indexOf('const finishRefine'));
+    expect(start).toMatch(/!inChapterOne\(props\.focusId\) \|\| list\.stops\.some\(\(x\) => !inChapterOne\(x\.sectionId\)\)\) \{ setRefineNote\(REFINE_CHAPTER_ONE_NOTE\); return; \}/);
+    for (const fn of ['const holdStop', 'const goToStop']) {
+      const body = view.slice(view.indexOf(fn), view.indexOf(fn) + 400);
+      expect(body).toMatch(/!isChapterOne\(/);
+      expect(body).toMatch(/setRefineNote\(REFINE_CHAPTER_ONE_NOTE\); return;/);
+    }
+    expect(REFINE_CHAPTER_ONE_NOTE).toBe('Refine with MAIA is open in Chapter 1 for now.');
   });
 });

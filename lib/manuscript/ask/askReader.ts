@@ -18,7 +18,7 @@
  * be and where the author makes it, because the author makes it.
  */
 
-import { REFINE_INSTRUCTION } from '@/lib/writersStudio/refineWithMaia';
+import { isChapterOne, REFINE_ELSEWHERE_INSTRUCTION, REFINE_INSTRUCTION } from '@/lib/writersStudio/refineWithMaia';
 import { roomInstruction, type StudioRoom } from '@/lib/writersStudio/roomFraming';
 import { beginningTurnInstruction, type StudioIntent } from '@/lib/writersStudio/beginningTurn';
 import type { CarriedReading, CarriedSet } from './carriedReadings';
@@ -748,7 +748,7 @@ export async function askMaia(
        // Design 1B: only the Work conversation shows take-me-there buttons. Not in Sanctuary: "Read this chapter" keeps observations,
        // which Sanctuary refuses, so she is not told about the buttons at all there.
        ...(ctx.sanctuary ? [] : [studioActionsInstruction('work-conversation', { roomActs: ctx.roomActs === true }), '']),
-       ...(ctx.sanctuary || ctx.refine !== true ? [] : [REFINE_INSTRUCTION, '']),
+       ...(ctx.sanctuary || ctx.refine !== true ? [] : [isChapterOne(ctx.facts.locus?.label) ? REFINE_INSTRUCTION : REFINE_ELSEWHERE_INSTRUCTION, '']),
        '--- THE WORK YOU ARE SPEAKING WITH ---', workSays(ctx), '',
        '--- WHERE THEY ARE IN IT ---', workAnchorSays(ctx), '',
        '--- HOW MUCH OF THIS IS STILL TRUE ---', stalenessSays(ctx.staleness), '',

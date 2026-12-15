@@ -95,3 +95,16 @@ export const REFINE_INSTRUCTION = [
   'Before the markers, say briefly what you looked for, how many passages you found, and what you did not examine. Name a focus the work itself suggests when the writer leaves it open.',
   'When the writer arrives at a passage, attend to that passage only: what you notice, why it matters for the focus, and a possible refinement when one is warranted; say plainly when it is already right. The writer decides; they move on when they choose.',
 ].join('\n');
+
+/* Founder ruling 2026-12-15 ("Yes, lock it"): the first version of Refine with MAIA is open in Chapter 1 only. The gate is
+   held in three places: MAIA is told about the walk only there, the Studio starts a walk only when the writer is there and
+   every passage is there, and it moves only to passages there. Elsewhere she says so plainly. */
+export function isChapterOne(heading: string | null | undefined): boolean {
+  return /^\s*chapter\s+(?:1|one)\b/i.test(heading ?? '');
+}
+
+export const REFINE_CHAPTER_ONE_NOTE = 'Refine with MAIA is open in Chapter 1 for now.';
+
+/** Outside Chapter 1, in place of REFINE_INSTRUCTION: she says so plainly and keeps working in conversation. */
+export const REFINE_ELSEWHERE_INSTRUCTION = 'REFINE WITH MAIA: walking through passages one at a time is open in Chapter 1 only for now. If the writer asks for it here, say so plainly in one sentence, and offer to look at passages here together in conversation instead. Do not list passages with walk markers.';
+
