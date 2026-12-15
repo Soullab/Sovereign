@@ -55,7 +55,7 @@ const enabled = () => process.env.WRITERS_STUDIO_EDITORIAL_ENABLED === '1';
  * in particular would be a second identity laid over a permission that already
  * has a natural one.
  */
-const BODY_KEYS = ['threadId', 'versionId'] as const;
+const BODY_KEYS = ['threadId', 'versionId', 'quotationChangeConfirmed'] as const;
 
 function statusFor(outcome: AdoptionOutcome): number {
   switch (outcome.kind) {
@@ -116,8 +116,13 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'versionId is required' }, { status: 400 });
   }
 
+  /* Founder ruling 2026-12-15: a detected quotation changes only with the writer's own explicit yes, sent as exactly `true`. */
+  if (b.quotationChangeConfirmed !== undefined && typeof b.quotationChangeConfirmed !== 'boolean') {
+    return NextResponse.json({ error: 'quotationChangeConfirmed must be a boolean' }, { status: 400 });
+  }
   const outcome = await adoptVersion({
     identity, threadId: b.threadId, versionId: b.versionId,
+    ...(b.quotationChangeConfirmed === true ? { quotationChangeConfirmed: true } : {}),
   });
   /* ⭐ THE OUTCOME, WHOLE. ⛔ Not flattened into `{ ok }`, and `permission` is
      never dropped — that field is the difference between "you never authorized

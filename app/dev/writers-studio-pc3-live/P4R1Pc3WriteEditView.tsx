@@ -142,10 +142,12 @@ export type P4R1Pc3WriteEditViewProps = {
   onFocusSection: (id: string) => void;
   onHoldPassage: (section: RebuildSection, start: number, end: number, text: string) => void;
   /** Editorial instrument: MAIA's latest declared act and where it stands; the one place it meets the page is the controller. */
-  maiaAct?: { act: EditorialAct; phase: 'offered' | 'applying' | 'applied' | 'refused'; note?: string; needsRelationship?: boolean; seq: number } | null;
+  maiaAct?: { act: EditorialAct; phase: 'offered' | 'applying' | 'applied' | 'refused'; note?: string; needsRelationship?: boolean; quotation?: boolean; seq: number } | null;
   onMaiaAct?: (act: EditorialAct) => boolean;
   onUseAgreedWording?: () => Promise<boolean>;
   onUndoAgreedWording?: () => Promise<void>;
+  /** Founder ruling 2026-12-15: the writer's own separate yes to changing a detected quotation. */
+  onConfirmQuotationChange?: () => void | Promise<void>;
   agreedCanUndo?: boolean;
   onMode: (mode: 'home' | 'write' | 'develop' | 'review' | 'publish' | 'listen') => void;
 
@@ -2436,7 +2438,8 @@ const NO_WORK_NOTICE = 'I work with you inside a Living Work, and this manuscrip
       {mounted && notebookOn && props.maiaAct ? (
         <PassageLight maiaAct={props.maiaAct} canUndo={props.agreedCanUndo === true}
           onUse={() => { void props.onUseAgreedWording?.(); }} onUndo={() => { void props.onUndoAgreedWording?.(); }}
-          relationshipBusy={props.maiaRelationshipBusy} onBeginRelationship={props.onBeginMaiaRelationship} />
+          relationshipBusy={props.maiaRelationshipBusy} onBeginRelationship={props.onBeginMaiaRelationship}
+          onConfirmQuotation={() => { void props.onConfirmQuotationChange?.(); }} />
       ) : null}
       {mounted && notebookOn && !isolatedEditorial && picked && askAt ? (
         <button type="button" className="nb-ask" data-ask-maia style={{ ...appearanceVars(props.appearance), ...askAt } as CSSProperties}

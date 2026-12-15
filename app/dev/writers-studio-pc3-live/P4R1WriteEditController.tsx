@@ -2134,7 +2134,7 @@ export default function FlagshipWriteEditController() {
 
   /* The outcome kind of the latest Apply, so a caller never reports a placement that did not happen (proof run 2026-12-15). */
   const lastAdoptionKindRef = useRef<string | null>(null);
-  const applyVersionById = useCallback(async (versionId: string) => {
+  const applyVersionById = useCallback(async (versionId: string, quotationChangeConfirmed = false) => {
     lastAdoptionKindRef.current = null;
     if (!focusId || !scopedEditorialThread || !scopedA2Relationship || !versionId || adoptionBusy
       || workReentryRequired.current || !currentWorkGesture()) return;
@@ -2190,6 +2190,7 @@ export default function FlagshipWriteEditController() {
         focusId,
         versionId,
         scopedA2Relationship.id,
+        quotationChangeConfirmed,
       );
       if (memberSaveScopeRef.current !== scopeAtGesture
         || workReentryRequired.current || !currentWorkGesture()) {
@@ -2640,7 +2641,7 @@ export default function FlagshipWriteEditController() {
      names becomes THE held passage (the single focus), shown lit, with the Work conversation staying beside the page. No desk
      opens, nothing is written. Her offered wording waits beside it until the writer says "Use that". */
   type AgreedPhase = 'offered' | 'applying' | 'applied' | 'refused';
-  const [maiaAct, setMaiaAct] = useState<{ act: EditorialAct; phase: AgreedPhase; note?: string; needsRelationship?: boolean; seq: number } | null>(null);
+  const [maiaAct, setMaiaAct] = useState<{ act: EditorialAct; phase: AgreedPhase; note?: string; needsRelationship?: boolean; quotation?: boolean; seq: number } | null>(null);
   const maiaActSeq = useRef(0);
   const followMaiaAct = useCallback((act: EditorialAct): boolean => {
     if (!context || workReentryRequired.current) return false;
@@ -2694,17 +2695,31 @@ export default function FlagshipWriteEditController() {
   useEffect(() => {
     if (!pendingAgreedApply.current || !suggestedVersionId || !scopedEditorialThread) return;
     pendingAgreedApply.current = null;
+    agreedVersionRef.current = suggestedVersionId;
     void applyVersionById(suggestedVersionId).then(() => {
       const kind = lastAdoptionKindRef.current;
       setMaiaAct((was) => {
         if (!was || was.act.kind !== 'offer') return was;
         if (kind === 'applied') return { ...was, phase: 'applied', seq: ++maiaActSeq.current };
-        return { ...was, phase: 'refused', seq: ++maiaActSeq.current, note: kind === 'protected_quotation'
-          ? 'The Studio keeps quoted words exactly as they stand, so this wording was not placed. Your text is unchanged.'
+        return { ...was, phase: 'refused', seq: ++maiaActSeq.current, quotation: kind === 'protected_quotation', note: kind === 'protected_quotation'
+          ? 'This changes words set as a quotation. Change the quotation to MAIA’s wording? Your text is unchanged until you say yes.'
           : 'The wording could not be placed just now. Your text is unchanged.' };
       });
     });
   }, [suggestedVersionId, scopedEditorialThread, applyVersionById]);
+  /* Founder ruling 2026-12-15 ("Yes, with my yes"): a quotation changes only on the writer's own separate yes, given here. */
+  const agreedVersionRef = useRef<string | null>(null);
+  const confirmQuotationChange = useCallback(async () => {
+    const versionId = agreedVersionRef.current;
+    const current = maiaAct;
+    if (!versionId || !current || current.act.kind !== 'offer' || current.quotation !== true) return;
+    setMaiaAct({ ...current, phase: 'applying', quotation: false, seq: ++maiaActSeq.current });
+    await applyVersionById(versionId, true);
+    const kind = lastAdoptionKindRef.current;
+    setMaiaAct((was) => !was || was.act.kind !== 'offer' ? was : kind === 'applied'
+      ? { ...was, phase: 'applied', seq: ++maiaActSeq.current }
+      : { ...was, phase: 'refused', seq: ++maiaActSeq.current, note: 'The wording could not be placed just now. Your text is unchanged.' });
+  }, [maiaAct, applyVersionById]);
   const agreedApplication = scopedEditorialThread?.application ?? null;
   const undoAgreedWording = useCallback(async () => {
     await undoSuggested();
@@ -3211,6 +3226,7 @@ export default function FlagshipWriteEditController() {
             onMaiaAct={followMaiaAct}
             onUseAgreedWording={useAgreedWording}
             onUndoAgreedWording={undoAgreedWording}
+            onConfirmQuotationChange={confirmQuotationChange}
             agreedCanUndo={Boolean(agreedApplication && !agreedApplication.undone && agreedApplication.canUndo)}
             onMode={onMode}
             onStudioPlace={onStudioPlace}

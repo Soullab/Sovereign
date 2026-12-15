@@ -485,6 +485,8 @@ export async function adoptBoundEditorialVersion(
   visibleDraftSectionId: string,
   versionId: string,
   relationshipId: string | null,
+  /** The writer's own separate yes to changing a detected quotation (founder ruling 2026-12-15). */
+  quotationChangeConfirmed = false,
 ): Promise<{ ok: true; outcome: AdoptionWireOutcome } | { ok: false; reason: string }> {
   if (!relationshipId) return { ok: false, reason: 'relationship_required' };
   const before = await readBoundEditorialThread(threadId, visibleDraftSectionId, relationshipId);
@@ -496,7 +498,7 @@ export async function adoptBoundEditorialVersion(
     const res = await apiFetch('/api/writers-studio/editorial/adoption', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ threadId, versionId }),
+      body: JSON.stringify({ threadId, versionId, ...(quotationChangeConfirmed ? { quotationChangeConfirmed: true } : {}) }),
     });
     const body = await res.json().catch(() => null);
     if (!body || typeof body.kind !== 'string') {

@@ -108,3 +108,22 @@ describe('exact placement', () => {
     expect(r).toEqual({ ok: true, applied: 'It cost exactly $& and $$5.' });
   });
 });
+
+/* Founder ruling 2026-12-15 ("Yes, with my yes"): a detected quotation changes only with the writer's own separate yes. */
+describe('quotation change needs the writer’s explicit yes', () => {
+  const readSrc = (p: string) => require('fs').readFileSync(require('path').join(process.cwd(), p), 'utf8') as string;
+  it('the server refusal still stands unless the yes is exactly true', () => {
+    const adoption = readSrc('lib/manuscript/editorialRuntime/adoption.ts');
+    expect(adoption).toMatch(/if \(wording !== null && input\.quotationChangeConfirmed !== true\s*&& altersProtectedText\(/);
+    const route = readSrc('app/api/writers-studio/editorial/adoption/route.ts');
+    expect(route).toMatch(/typeof b\.quotationChangeConfirmed !== 'boolean'/);
+    expect(route).toMatch(/b\.quotationChangeConfirmed === true \? \{ quotationChangeConfirmed: true \} : \{\}/);
+  });
+  it('"Use that" never sends the yes; only the separate quotation button does', () => {
+    const c = readSrc('app/dev/writers-studio-pc3-live/P4R1WriteEditController.tsx');
+    expect(c).toMatch(/void applyVersionById\(suggestedVersionId\)\.then/);
+    expect(c).toMatch(/await applyVersionById\(versionId, true\);/);
+    expect((c.match(/applyVersionById\([^)]*, true\)/g) ?? []).length).toBe(1);
+    expect(readSrc('app/dev/writers-studio-pc3-live/PassageLight.tsx')).toMatch(/data-offer-quote-yes onClick=\{onConfirmQuotation\}>Yes, change the quotation/);
+  });
+});

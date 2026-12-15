@@ -22,11 +22,13 @@ function findParagraph(words: string): HTMLElement | null {
     .find((p) => p.innerText.replace(/\s+/g, ' ').includes(probe)) ?? null;
 }
 
-export function PassageLight({ maiaAct, canUndo, onUse, onUndo, onBeginRelationship, relationshipBusy }: {
+export function PassageLight({ maiaAct, canUndo, onUse, onUndo, onBeginRelationship, relationshipBusy, onConfirmQuotation }: {
+  /** Founder ruling 2026-12-15: the writer's own yes to changing words set as a quotation. */
+  onConfirmQuotation?: () => void;
   /** The writer's own act of beginning a relationship with MAIA, offered here only when placing her wording needs one. */
   onBeginRelationship?: () => void;
   relationshipBusy?: boolean;
-  maiaAct: { act: EditorialAct; phase: Phase; note?: string; needsRelationship?: boolean; seq: number };
+  maiaAct: { act: EditorialAct; phase: Phase; note?: string; needsRelationship?: boolean; quotation?: boolean; seq: number };
   canUndo: boolean;
   onUse: () => void;
   onUndo: () => void;
@@ -85,7 +87,7 @@ export function PassageLight({ maiaAct, canUndo, onUse, onUndo, onBeginRelations
       ) : null}
       {showCard ? (
         <div className="ws-offer" data-passage-offer data-phase={phase} style={cardStyle}>
-          {phase === 'refused' ? <p className="ws-offer-note">{note}</p> : null}
+          {phase === 'refused' && !maiaAct.quotation ? <p className="ws-offer-note">{note}</p> : null}
           {phase === 'refused' && maiaAct.needsRelationship && onBeginRelationship ? (
             <div className="ws-offer-acts">
               <button type="button" className="ws-offer-use" data-offer-begin onClick={onBeginRelationship} disabled={relationshipBusy}>
@@ -97,11 +99,19 @@ export function PassageLight({ maiaAct, canUndo, onUse, onUndo, onBeginRelations
             <>
               <span className="ws-offer-label">MAIA offers</span>
               <p className="ws-offer-words">{offer.replacement}</p>
-              <div className="ws-offer-acts">
+              {phase === 'refused' && maiaAct.quotation ? null : <div className="ws-offer-acts">
                 <button type="button" className="ws-offer-use" data-offer-use onClick={onUse} disabled={phase === 'applying'}>
                   {phase === 'applying' ? 'Placing…' : 'Use that'}
                 </button>
-              </div>
+              </div>}
+            </>
+          ) : null}
+          {phase === 'refused' && maiaAct.quotation && onConfirmQuotation ? (
+            <>
+            <p className="ws-offer-note">{note}</p>
+            <div className="ws-offer-acts">
+              <button type="button" className="ws-offer-use" data-offer-quote-yes onClick={onConfirmQuotation}>Yes, change the quotation</button>
+            </div>
             </>
           ) : null}
           {offer && phase === 'applied' ? (
