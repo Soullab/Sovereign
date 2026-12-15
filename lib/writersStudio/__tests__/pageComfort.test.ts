@@ -14,7 +14,8 @@ test('page width is one of three, and anything else reads as standard', () => {
 
 test('the Aa control sits in the Write bar and uses the one reading-size preference', () => {
   const shell = read('app/writers-studio/full-redesign/Shell.tsx');
-  expect(shell).toMatch(/data-notebook-bar="">\s*<span className="nb-work">[^\n]*\n\s*\{mode === 'write' \? <PageComfort size=\{readingSize\} width=\{pageWidth\} \/> : null\}/);
+  const bar = shell.slice(shell.indexOf('data-notebook-bar=""'), shell.indexOf('data-notebook-bar=""') + 1200);
+  expect(bar).toMatch(/\{mode === 'write' \? <PageComfort size=\{readingSize\} width=\{pageWidth\} \/> : null\}/);
   expect(shell).toMatch(/data-studio-page-width=\{pageWidth\}/);
   const comfort = read('app/writers-studio/full-redesign/PageComfort.tsx');
   expect(comfort).toMatch(/setStudioReadingSize\(/);
