@@ -49,6 +49,8 @@ describe('W3 — integrated import truth', () => {
 
   it('makes the writer review source and confirm structure before save', () => {
     expect(room).toContain('Review structure');
+    // A disabled button says what it waits for (founder walk 2026-12-15).
+    expect(room).toContain("'Add a title above to continue.'");
     expect(room).toContain("body?.lossless === false");
     expect(room).toContain('Merge ↑');
     expect(room).toContain('Confirm and open in Write');

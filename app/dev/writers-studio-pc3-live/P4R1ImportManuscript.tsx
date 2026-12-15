@@ -529,6 +529,13 @@ export default function P4R1ImportManuscript({
                   ? 'The original is encrypted before durable storage and remains separate from the editable Working Draft. Nothing is interpreted or rewritten by MAIA during import.'
                   : 'Pasting creates an editable working draft. Your original files stay with you.'}
             </p>
+            {/* Founder walk 2026-12-15 ("Paste doesn't work"): the button waited silently for a title. Say what it needs. */}
+            {busy === null && (!title.trim() || !text.trim()) ? (
+              <small className="p4r1-import-needs" data-import-needs role="status">
+                {!title.trim() && !text.trim() ? 'Add a title and your writing to continue.'
+                  : !title.trim() ? 'Add a title above to continue.' : 'Paste your writing above to continue.'}
+              </small>
+            ) : null}
             <button type="button" className="p4r1-import-primary" disabled={busy !== null || !title.trim() || !text.trim()}
               onClick={() => void previewStructure()}>
               {busy === 'previewing' ? 'Preparing structure…' : 'Review structure'}
