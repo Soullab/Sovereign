@@ -222,10 +222,10 @@ html body .fr-root .p4r1-root .fr-maia [data-develop-companion] [data-maia-compo
 .fr-root .fr-shell[data-mode="write"] aside.fr-maia .nb-companion-body { padding-bottom: 20px; }
 
 /* Refine with MAIA (founder 2026-12-15): a quiet line above the conversation, never a dashboard. */
-.ws-refine-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 6px 12px; margin: 0 0 6px; border-left: 3px solid #d9a441; background: rgba(217,164,65,.08); border-radius: 6px; font-size: 13px; }
+.ws-refine-bar { position: fixed; top: 60px; left: 50%; transform: translateX(-50%); z-index: 30; max-width: min(720px, 92vw); backdrop-filter: blur(6px); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 6px 12px; margin: 0 0 6px; border-left: 3px solid #d9a441; background: rgba(217,164,65,.08); border-radius: 6px; font-size: 13px; }
 .ws-refine-where { flex: 1 1 auto; font-weight: 500; }
 .ws-refine-bar button { font: inherit; padding: 3px 10px; border-radius: 999px; border: 1px solid rgba(217,164,65,.45); background: transparent; cursor: pointer; }
 .ws-refine-bar button:hover:not(:disabled) { background: rgba(217,164,65,.16); }
 .ws-refine-bar button:disabled { opacity: .45; cursor: default; }
 .ws-refine-bar [data-refine-next] { background: rgba(217,164,65,.22); }
-.ws-refine-note { font-size: 12.5px; margin: 0 0 6px; padding: 0 12px; opacity: .8; }
+.ws-refine-note { position: fixed; top: 100px; left: 50%; transform: translateX(-50%); z-index: 30; max-width: min(720px, 92vw); font-size: 12.5px; margin: 0 0 6px; padding: 0 12px; opacity: .8; }

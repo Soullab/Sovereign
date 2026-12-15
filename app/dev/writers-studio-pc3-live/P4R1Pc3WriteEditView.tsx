@@ -1498,18 +1498,25 @@ const NO_WORK_NOTICE = 'I work with you inside a Living Work, and this manuscrip
      Conversation must not replace the page." The conversation lives in MAIA's own column, beside the page, at every width.
      It must not carry `p4r1-context-card`: that class is a fixed floating card (position: fixed; right: 18px), which is what
      painted the conversation over MAIA's column while the centre stood empty from 2026-11-12 on. */
+  /* Refine with MAIA: the walk's quiet line sits at the top of the page, in view whether or not the conversation is open,
+     so a paused walk can be resumed with Show passage. */
+  const refineBar = (
+    <>
+      {refine ? (
+    <div className="ws-refine-bar" data-refine role="group" aria-label="Refine with MAIA">
+      <span className="ws-refine-where" data-refine-where>{refine.focus} · {refine.at + 1} of {refine.stops.length}</span>
+      <button type="button" data-refine-prev onClick={previousStop} disabled={refine.at === 0}>Previous</button>
+      <button type="button" data-refine-here onClick={() => holdStop(refine)}>Show passage</button>
+      <button type="button" data-refine-next onClick={() => { nextStop(); }}>{refine.at + 1 === refine.stops.length ? 'Finish' : 'Next'}</button>
+      <button type="button" data-refine-end onClick={() => finishRefine(false)}>Pause here</button>
+    </div>
+  ) : null}
+  {refineNote ? <p className="ws-refine-note" role="status" data-refine-note>{refineNote}</p> : null}
+    </>
+  );
+
   const workConversation = props.work && workConversationOpen ? (
     <div className="p4r1-work-conversation" data-p4r1-work-conversation data-write-conversation-beside="true">
-      {refine ? (
-        <div className="ws-refine-bar" data-refine role="group" aria-label="Refine with MAIA">
-          <span className="ws-refine-where" data-refine-where>{refine.focus} · {refine.at + 1} of {refine.stops.length}</span>
-          <button type="button" data-refine-prev onClick={previousStop} disabled={refine.at === 0}>Previous</button>
-          <button type="button" data-refine-here onClick={() => holdStop(refine)}>Show passage</button>
-          <button type="button" data-refine-next onClick={() => { nextStop(); }}>{refine.at + 1 === refine.stops.length ? 'Finish' : 'Next'}</button>
-          <button type="button" data-refine-end onClick={() => finishRefine(false)}>Pause here</button>
-        </div>
-      ) : null}
-      {refineNote ? <p className="ws-refine-note" role="status" data-refine-note>{refineNote}</p> : null}
       <WorkConversation
         key={`${props.work.id}:${workConversationStarter}`}
         work={props.work}
@@ -2415,6 +2422,7 @@ const NO_WORK_NOTICE = 'I work with you inside a Living Work, and this manuscrip
       {mounted && notebookOn && !isolatedEditorial && !blankArrivalVisible ? (
         <ParagraphHold onGesture={() => { selectedByHand.current = true; }} style={appearanceVars(props.appearance) as CSSProperties} />
       ) : null}
+      {mounted && notebookOn && !isolatedEditorial ? refineBar : null}
       {mounted && notebookOn && !isolatedEditorial && picked && askAt ? (
         <button type="button" className="nb-ask" data-ask-maia style={{ ...appearanceVars(props.appearance), ...askAt } as CSSProperties}
           onPointerDown={(event) => event.preventDefault()} onMouseDown={(event) => event.preventDefault()} onClick={askMaiaAboutPicked}>
