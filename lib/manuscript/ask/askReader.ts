@@ -793,7 +793,7 @@ export async function askMaia(
       /* Founder ruling 2026-12-15 ("Yes, skip caching"): cached only on a declared ordinary turn; every other turn, of every
          kind (Work, proposal, arrival), sends no cache marker at all. Unknown fails safe to no cache. */
       ...(cacheOk && ctx.kind === 'work' ? { cacheBreaks: workCacheBreaks(system, ctx) } : {}),
-      ...(cacheOk ? {} : { noCache: true }),
+      ...(cacheOk ? { providerCache: true } : { noCache: true }),
       messages,
     });
     /* A refused inference is not an answer, and must not be shown as one — the

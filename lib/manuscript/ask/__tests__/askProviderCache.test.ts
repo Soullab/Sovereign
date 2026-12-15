@@ -18,8 +18,9 @@ describe('askMaia and the provider cache', () => {
     await askMaia(arrival(true), history, 'q', { providerCache: true }).catch(() => undefined);
     expect(sent[0]?.noCache).toBe(true);
   });
-  it('declared ordinary: cache allowed (no noCache flag)', async () => {
+  it('declared ordinary: the request opts in to the cache', async () => {
     await askMaia(arrival(false), history, 'q', { providerCache: true }).catch(() => undefined);
     expect(sent[0]?.noCache).toBeUndefined();
+    expect(sent[0]?.providerCache).toBe(true);
   });
 });

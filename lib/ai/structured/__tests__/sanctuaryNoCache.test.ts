@@ -16,18 +16,24 @@ describe('Sanctuary requests are never cached at the provider', () => {
     expect(p.system).toBe(base.system);
     expect(p.messages).toEqual(base.messages);
   });
-  it('without it, a non-Sanctuary request is exactly as before (system breaks and the history marker)', () => {
-    const before = toAnthropicParams(base as never);
-    const explicitFalse = toAnthropicParams({ ...base, noCache: false } as never);
-    expect(JSON.stringify(explicitFalse)).toBe(JSON.stringify(before));
-    expect(JSON.stringify(before).match(/cache_control/g)).toHaveLength(3);
+  it('caching is opt-in (founder ruling "Yes, make it default"): absent, nothing is marked', () => {
+    expect(JSON.stringify(toAnthropicParams(base as never))).not.toContain('cache_control');
+    expect(JSON.stringify(toAnthropicParams({ ...base, providerCache: false } as never))).not.toContain('cache_control');
+  });
+  it('an opted-in ordinary request carries the system breaks and the history marker', () => {
+    const p = toAnthropicParams({ ...base, providerCache: true } as never);
+    expect(JSON.stringify(p).match(/cache_control/g)).toHaveLength(3);
+    expect(JSON.stringify(toAnthropicParams({ ...base, providerCache: true, noCache: false } as never))).toBe(JSON.stringify(p));
+  });
+  it('noCache wins over an opt-in', () => {
+    expect(JSON.stringify(toAnthropicParams({ ...base, providerCache: true, noCache: true } as never))).not.toContain('cache_control');
   });
   it('every Studio caller that knows its posture sends noCache in Sanctuary, and the metered path fails safe', () => {
     const root = process.cwd();
     const ask = fs.readFileSync(path.join(root, 'lib/manuscript/ask/askReader.ts'), 'utf8');
     expect(ask).toMatch(/const cacheOk = opts\.providerCache === true && \(ctx as \{ sanctuary\?: boolean \}\)\.sanctuary !== true;/);
     expect(ask).toMatch(/\.\.\.\(cacheOk && ctx\.kind === 'work' \? \{ cacheBreaks:/);
-    expect(ask).toMatch(/\.\.\.\(cacheOk \? \{\} : \{ noCache: true \}\)/);
+    expect(ask).toMatch(/\.\.\.\(cacheOk \? \{ providerCache: true \} : \{ noCache: true \}\)/);
     /* Every route that calls askMaia says whether the turn is DECLARED ordinary; nothing else may turn caching on. */
     const routes: Array<[string, RegExp]> = [
       ['app/api/sovereign/manuscripts/[id]/ask/route.ts', /\{ providerCache: postureDeclared && !turnPosture\.sanctuary \}/],

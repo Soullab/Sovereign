@@ -94,6 +94,11 @@ export function anthropicMessages(messages: StructuredRequest['messages']): Arra
   return out;
 }
 
+/** Founder ruling 2026-12-15 ("Yes, make it default"): caching only on the caller's explicit opt-in, and never with noCache. */
+function cacheAllowed(req: StructuredRequest): boolean {
+  return req.providerCache === true && req.noCache !== true;
+}
+
 /** Exported for the equivalence tests: the exact params that go up the wire. */
 export function toAnthropicParams(
   req: StructuredRequest,
@@ -101,8 +106,8 @@ export function toAnthropicParams(
   const params: Record<string, unknown> = {
     model: req.model,
     max_tokens: req.maxTokens,
-    system: req.noCache === true ? req.system : anthropicSystem(req.system, req.cacheBreaks),
-    messages: req.noCache === true ? req.messages.map((m) => ({ role: m.role, content: m.content })) : anthropicMessages(req.messages),
+    system: cacheAllowed(req) ? anthropicSystem(req.system, req.cacheBreaks) : req.system,
+    messages: cacheAllowed(req) ? anthropicMessages(req.messages) : req.messages.map((m) => ({ role: m.role, content: m.content })),
   };
   if (req.tools !== undefined) {
     params.tools = req.tools.map((t) => ({

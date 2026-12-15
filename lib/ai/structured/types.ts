@@ -62,6 +62,12 @@ export interface StructuredRequest {
    * message is marked. Absent or false changes nothing.
    */
   noCache?: boolean;
+  /**
+   * PROVIDER CACHE IS OPT-IN (founder ruling 2026-12-15, "Yes, make it default"): no cache marker of any kind is sent unless
+   * the caller sets this to true, which it may do only for a turn it knows is a declared, ordinary (non-Sanctuary) one.
+   * `noCache: true` still wins over it. Absent: nothing is cached.
+   */
+  providerCache?: boolean;
   messages: StructuredMessage[];
   maxTokens: number;
   /** Absent means absent — never an empty array, never a present-but-undefined key. */
