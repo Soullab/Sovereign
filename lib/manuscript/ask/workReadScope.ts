@@ -35,10 +35,17 @@ export function activeGrant(events: readonly ScopeEventRow[]): ActiveGrant | nul
 
 export interface SectionHeadLite { readonly id: string; readonly position: number; readonly heading: string | null }
 
+/** A deployment may raise a ceiling by setting its variable to a positive whole number; anything else keeps the default.
+    Founder 2026-12-15 ("Yes, whole book"): the local preview reads a whole book in one turn. Unset, nothing changes. */
+function ceilingFrom(name: string, fallback: number): number {
+  const raw = typeof process !== 'undefined' ? process.env?.[name] : undefined;
+  const n = raw && /^\d+$/.test(raw.trim()) ? Number(raw.trim()) : NaN;
+  return Number.isSafeInteger(n) && n > 0 ? n : fallback;
+}
 /** Host-side ceiling on how much saved text one answer may carry. */
-export const READ_CHAR_BUDGET = 60_000;
+export const READ_CHAR_BUDGET = ceilingFrom('WRITER_READ_CHAR_BUDGET', 60_000);
 /** Host-side ceiling on sections (and so receipts) per Ask. */
-export const MAX_READ_SECTIONS = 40;
+export const MAX_READ_SECTIONS = ceilingFrom('WRITER_READ_MAX_SECTIONS', 40);
 
 const WHOLE_WORK = /\b(whole|entire|full)\s+(book|manuscript|work|draft)\b|\bthroughout\b|\bacross\s+(the\s+)?(book|manuscript|work|chapters)\b|\boverall\b|\bfrom the (start|beginning)\b/i;
 
