@@ -216,7 +216,18 @@ export default function P4R1DevelopController() {
         return;
       }
       if (!response.ok) throw new Error('context');
-      const body = await response.json() as ContextPayload;
+      let body = await response.json() as ContextPayload;
+      /* Walk 2026-12-15 (F1): a Work opened in Develop first found no working draft and was told it was "not divided into sections".
+         Opening it is the same explicit member act as in Write, so Develop starts the verbatim working draft the same way. */
+      if (body.state === 'no_draft') {
+        const seed = await apiFetch('/api/sovereign/manuscripts/' + encodeURIComponent(manuscriptId) + '/draft', { method: 'POST' });
+        if (seed.status === 401) { setPhase('unauthorized'); return; }
+        if (!seed.ok && seed.status !== 409) throw new Error('draft seed');
+        const again = await apiFetch('/api/writers-studio/rebuild/context?manuscriptId=' + encodeURIComponent(manuscriptId));
+        if (again.status === 401) { setPhase('unauthorized'); return; }
+        if (!again.ok) throw new Error('context after draft seed');
+        body = await again.json() as ContextPayload;
+      }
       if (body.state !== 'section_aware') {
         setPhase('error');
         setMessage('This manuscript is not section-addressable yet. Develop will not guess at its structure.');

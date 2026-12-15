@@ -131,7 +131,10 @@ type ReadyReview = {
         && context.sections.some((section) => section.draftSectionId === availableRootId)
         ? availableRootId
         : context.sections[0]!.draftSectionId;
-    return chapterSpanFor(context.sections, sectionId);
+    /* Walk 2026-12-15 (F7): a six-chapter book whose headings carry no outline depth was told it was "not divided into chapters".
+       Without a confirmed chapter, Review looks again at the section the writer is at — never promoting a heading into a chapter. */
+    const section = context.sections.find((x) => x.draftSectionId === sectionId)!;
+    return chapterSpanFor(context.sections, sectionId) ?? { root: section, sections: [section] };
   }, [context, requestedSectionId, availableRootId]);
 
   useEffect(() => {
