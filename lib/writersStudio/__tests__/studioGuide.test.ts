@@ -82,10 +82,13 @@ describe('generated from the registries, so the guide cannot drift', () => {
     expect([...keys].filter((k) => !covered.has(k))).toEqual([]);
   });
 
-  it('a capability MAIA cannot offer is described as the writer\'s to choose (the lens defect stays visible)', () => {
-    const lens = STUDIO_CONTROLS.find((c) => c.develop?.includes('lenses'))!;
-    expect(DEVELOP_CAPABILITIES.find((c) => c.key === 'lenses')!.reach.kind).toBe('defect');
-    expect(lens.does).toContain('MAIA cannot open a lens for the writer');
+  it('a capability MAIA cannot offer is described as the writer\'s to choose (every open defect stays visible)', () => {
+    for (const c of DEVELOP_CAPABILITIES.filter((x) => x.reach.kind === 'defect')) {
+      const entry = STUDIO_CONTROLS.find((e) => e.develop?.includes(c.key))!;
+      expect(entry.does).toMatch(/yours to choose; MAIA does not offer it/);
+    }
+    /* The ways of seeing are ways of asking MAIA (founder "Build it", 2026-12-15, D3): the 2026-11-11 lens defect is closed. */
+    expect(DEVELOP_CAPABILITIES.find((c) => c.key === 'ways-of-seeing')!.reach.kind).toBe('conversation');
   });
 
   it('the view names are the Studio\'s own (STUDIO_DEPTH_LABEL)', () => {
