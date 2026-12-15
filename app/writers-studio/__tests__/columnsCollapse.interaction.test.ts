@@ -114,3 +114,29 @@ describe('WS-COLUMNS · the layout rules (static)', () => {
     expect(narrow).not.toMatch(/fr-collapse|fr-reopen/);
   });
 });
+
+describe('on a phone, MAIA is one tap away outside Write (founder 2026-12-14)', () => {
+  const asPhone = (on: boolean) => { (window as any).matchMedia = (q: string) => ({ matches: on && q === '(max-width: 720px)', addEventListener() {}, removeEventListener() {} }); };
+  afterEach(() => { delete (window as any).matchMedia; });
+  it('⭐ MUST FAIL IF the conversation sits down the page instead of behind one button', () => {
+    asPhone(true);
+    mount({ mode: 'develop' });
+    expect(shell().getAttribute('data-maia-sheet')).toBe('closed');
+    act(() => q('[data-maia-sheet-open]')!.click());
+    expect(shell().getAttribute('data-maia-sheet')).toBe('open');
+    expect(q('[data-maia-sheet-open]')).toBeNull();
+    act(() => q('.nb-sheet-close')!.click());
+    expect(shell().getAttribute('data-maia-sheet')).toBe('closed');
+  });
+  it('a room asking MAIA to show herself opens the sheet', () => {
+    asPhone(true);
+    mount({ mode: 'review' });
+    mount({ mode: 'review', maiaRevealRequest: 'fictional-ask-1' });
+    expect(shell().getAttribute('data-maia-sheet')).toBe('open');
+  });
+  it('wider screens and the notebook keep their own way', () => {
+    asPhone(false);
+    mount({ mode: 'develop' });
+    expect(shell().hasAttribute('data-maia-sheet')).toBe(false);
+  });
+});

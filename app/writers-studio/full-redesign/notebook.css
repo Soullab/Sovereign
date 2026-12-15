@@ -170,3 +170,17 @@ body:has(.fr-shell .nb-bar) .p4r1-beta-trigger { display: none !important; }
 .nb-rooms { border-top: 0; padding-top: 0; }
 .fr-root .nb-rooms .nb-item[aria-current='page'] { color: var(--fr-title); font-weight: 500; }
 .fr-root .nb-menu-body .fr-panel-controls { display: flex; flex-direction: column; align-items: stretch; gap: 0; }
+
+/* Phones, outside Write: MAIA rises from the foot of the screen when asked for (founder 2026-12-14). */
+@media (max-width: 720px) {
+  .fr-root .fr-shell[data-maia-sheet] .fr-maia { display: none; }
+  .fr-root .fr-shell[data-maia-sheet='open'] .fr-maia { display: block; position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; height: min(82dvh, calc(100dvh - 56px)); min-height: 0; margin: 0;
+    overflow-y: auto; overscroll-behavior: contain; visibility: visible; pointer-events: auto; border: 0; border-top: 1px solid var(--fr-line); border-radius: 18px 18px 0 0;
+    background: var(--fr-panel); box-shadow: 0 -14px 44px rgb(0 0 0 / .18); padding-bottom: env(safe-area-inset-bottom); }
+  .fr-root .fr-shell[data-maia-sheet='open'] .fr-maia > .nb-sheet-close { position: sticky; top: 4px; float: right; margin: 4px 6px 0 0; z-index: 2; background: var(--fr-panel); }
+  .fr-root .fr-shell[data-maia-sheet='open'] .fr-room { padding-bottom: 20px; }
+  .fr-root .fr-shell[data-maia-sheet='closed'] .fr-room { padding-bottom: 96px; }
+  .fr-root .nb-sheet-open { position: fixed; z-index: 30; left: 50%; bottom: max(16px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: calc(100vw - 40px); min-height: 52px;
+    padding: 0 22px; border: 1px solid var(--fr-line); border-radius: 26px; background: var(--fr-panel); color: var(--fr-muted); box-shadow: 0 8px 30px rgb(0 0 0 / .1);
+    font: 400 16px/1 var(--fr-sans-stack); text-align: left; cursor: pointer; }
+}

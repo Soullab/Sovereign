@@ -87,6 +87,7 @@ const CENTRE_MIN = 340;
    (full-redesign-review.css). Founder 2026-11-24: "the column needs to be movable! Too tight on right side" — so MAIA's
    divider shows in this band too, and once the writer has set a width it is kept instead of the 340px default cap. */
 const BESIDE_BAND = '(min-width: 721px) and (max-width: 1023px)';
+const PHONE = '(max-width: 720px)';
 const PANEL_STORAGE_KEY = (mode: StudioMode) => 'soullab.studio.panel-layout.v2.' + mode;
 /** v1 was saved by simply opening a room, so an open or closed panel there is nobody's choice and is not read. A width that is
  *  not the factory one can only have been dragged, so it is kept. */
@@ -130,6 +131,10 @@ export function Shell(props: ShellProps) {
   // True once the writer has set MAIA's width (drag, arrow keys, or a saved width that is not the default).
   const [rightChosen, setRightChosen] = useState(false);
   const [besideBand, setBesideBand] = useState(false);
+  /* Founder 2026-12-14: on a phone MAIA is one tap away without scrolling and without covering the page. Outside Write her
+     column becomes a sheet that rises from the foot of the screen when asked for, and goes when it is closed. */
+  const [phone, setPhone] = useState(false);
+  const [sheetOpen, setSheetOpen] = useState(false);
   const [readingSize, setReadingSize] = useState<StudioReadingSize>('large');
   // Do not let a render with the old mode/defaults overwrite the new mode's
   // saved widths before its hydration effect has completed.
@@ -138,6 +143,7 @@ export function Shell(props: ShellProps) {
   const hasLeft = !oneRoom && !canvas && props.manuscript !== undefined;
   const hasRight = !oneRoom && !canvas && props.maia !== undefined;
   const notebook = props.notebook;
+  const maiaSheet = phone && hasRight && !notebook;
   const leftVisible = hasLeft && (notebook ? notebook.outlineOpen : leftExpanded);
   const rightVisible = hasRight && (notebook ? notebook.companionOpen : rightExpanded);
 
@@ -188,15 +194,20 @@ export function Shell(props: ShellProps) {
     if (revealedRequest.current === props.maiaRevealRequest) return;
     revealedRequest.current = props.maiaRevealRequest;
     setRightExpanded(true);
+    setSheetOpen(true);
   }, [props.maiaRevealRequest, restoredKey, hydrationKey, hasRight]);
 
   useEffect(() => {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const small = window.matchMedia(PHONE);
+    const onSmall = () => setPhone(small.matches);
+    onSmall();
+    small.addEventListener?.('change', onSmall);
     const query = window.matchMedia(BESIDE_BAND);
     const update = () => setBesideBand(query.matches);
     update();
     query.addEventListener?.('change', update);
-    return () => query.removeEventListener?.('change', update);
+    return () => { query.removeEventListener?.('change', update); small.removeEventListener?.('change', onSmall); };
   }, []);
 
   const constrain = (side: Side, requested: number): number => {
@@ -302,6 +313,7 @@ export function Shell(props: ShellProps) {
       className="fr-shell"
       data-left-open={leftVisible ? 'true' : 'false'}
       data-right-open={rightVisible ? 'true' : 'false'}
+      data-maia-sheet={maiaSheet ? (sheetOpen ? 'open' : 'closed') : undefined}
       data-maia-width-chosen={rightChosen ? 'true' : 'false'}
       data-appearance={appearance}
       data-mode={mode}
@@ -496,10 +508,25 @@ export function Shell(props: ShellProps) {
                 <span aria-hidden="true">›</span>
               </button>
             ) : null}
+            {maiaSheet && sheetOpen ? (
+              <button type="button" className="nb-close nb-sheet-close" aria-label="Close MAIA" onClick={() => setSheetOpen(false)}>
+                <span aria-hidden="true">×</span>
+              </button>
+            ) : null}
             {props.maiaAbove ? <div className="fr-maia-above">{props.maiaAbove}</div> : null}
             {props.maia}
           </aside>
         )}
+        {maiaSheet && !sheetOpen ? (
+          <button type="button" className="nb-sheet-open" data-maia-sheet-open onClick={() => {
+            setSheetOpen(true);
+            /* Arrive at the newest turn and the place to write, not the top of a long conversation. */
+            window.requestAnimationFrame(() => {
+              const column = shellRef.current?.querySelector<HTMLElement>('.fr-maia');
+              if (column) column.scrollTop = column.scrollHeight;
+            });
+          }}>Talk with MAIA</button>
+        ) : null}
         {/* WS-COLUMNS: a hidden column leaves a visible way back at its edge. */}
         {!notebook && !oneRoom && !canvas && hasLeft && !leftVisible ? (
           <button type="button" className="fr-reopen fr-reopen-left" data-column-reopen="manuscript"
