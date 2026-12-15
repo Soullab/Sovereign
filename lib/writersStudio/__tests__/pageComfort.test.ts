@@ -25,7 +25,11 @@ test('the same control and preferences carry into Develop and Review; other room
   const shell = read('app/writers-studio/full-redesign/Shell.tsx');
   expect(shell).toMatch(/\{mode === 'write' \|\| mode === 'develop' \|\| mode === 'review' \? <PageComfort size=\{readingSize\} width=\{pageWidth\} \/> : null\}/);
   const css = read('app/dev/writers-studio-pc3-live/maia-atelier.css');
-  for (const mode of ['develop', 'review']) {
+  // Develop uses Write's own type and measure, so the same preferences reach it with no rules of its own.
+  const stage = read('app/dev/writers-studio-pc3-live/DevelopStage.tsx');
+  expect(stage).toContain("fontSize: 'var(--fr-reading-prose, 21px)'");
+  expect(stage).toContain("maxWidth: 'var(--nb-measure, 66ch)'");
+  for (const mode of ['review']) {
     for (const v of ["data-studio-reading-size='larger'", "data-studio-reading-size='largest'", "data-studio-page-width='wide'", "data-studio-page-width='wider'"]) {
       expect(css).toContain(`.fr-shell[data-mode='${mode}'][${v}]`);
     }

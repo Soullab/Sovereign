@@ -10,7 +10,7 @@ jest.mock('@/app/writers-studio/canvas/SettledDecisions', () => ({ __esModule: t
 jest.mock('@/lib/writersStudio/workKindClient', () => ({ setWorkKindClient: jest.fn(async (_w: string, k: unknown) => k) }));
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 
-import { DevelopStage, DevelopHoldings, DevelopCompanion } from '@/app/dev/writers-studio-pc3-live/DevelopStage';
+import { DevelopStage, DevelopHoldings, DevelopCompanion, WHOLE_INVITATIONS } from '@/app/dev/writers-studio-pc3-live/DevelopStage';
 
 const sections = [
   { draftSectionId: 's1', heading: 'Harbour', body: 'Harbour\n\nMarta held the key by the harbour. It was cold.', position: 0 },
@@ -63,10 +63,11 @@ test('shared attention: selected words are offered to MAIA exactly, and only whe
   expect(q('[data-develop-picked]')).toBeNull();
 });
 
-test('More leads back to the chapter', () => {
+test('founder 2026-12-15 ("the actual creative work has disappeared"): More opens beside the chapter, never instead of it', () => {
   mount();
   expect(q('[data-develop-more-panel]')).not.toBeNull();
-  expect(q('[data-develop-chapter]')!.hidden).toBe(true);
+  expect(q('[data-develop-chapter]')!.hidden).toBe(false);
+  expect(q('[data-develop-chapter]')!.textContent).toContain('Marta held the key by the harbour.');
   act(() => q('[data-develop-more]')!.click());
   expect(q('[data-develop-more-panel]')).toBeNull();
   expect(q('[data-develop-chapter]')!.hidden).toBe(false);
@@ -243,16 +244,25 @@ describe('density View on the stage (spec §10-§11, B3)', () => {
     expect(p.onStarter).not.toHaveBeenCalled(); expect(p.onMakePlan).not.toHaveBeenCalled();
   });
 
-  test('Quiet: the chapter is the face of the stage; the plan is one step away behind More', () => {
-    mount({ closed: true, view: 'focused', onView: jest.fn() });
-    expect(q('[data-develop-chapter="s1"]')!.hidden).toBe(false);
+  test('Quiet (founder 2026-12-15): the whole Work is the face; the chapter and passage are one step in; tools one quiet step away', () => {
+    const p = mount({ closed: true, view: 'focused', onView: jest.fn() });
+    expect(q('[data-develop-whole]')).not.toBeNull();
+    expect(q('[data-develop-whole-section="s1"]')!.getAttribute('data-here')).toBe('true');
     expect(q('[data-develop-plan]')).toBeNull();
-    expect(q('[data-develop-more]')).not.toBeNull();
-    /* Founder 2026-12-14: Quiet is really quiet. The chapter picker and one More; nothing else to operate. */
     expect(q('[data-develop-view]')).toBeNull();
     expect(q('[data-develop-ways]')).toBeNull();
     expect(q('[data-develop-edit-in-write]')).toBeNull();
-    expect(host.querySelectorAll('button').length).toBe(1);
+    expect(q('[data-develop-more]')!.textContent).toBe('Tools');
+    // nothing selected and no passage held: Passage waits
+    expect((q('[data-develop-scale="passage"]') as HTMLButtonElement).disabled).toBe(true);
+    // an invitation is the writer's own sentence to send: it is placed, never sent
+    act(() => (q('[data-develop-invitations="whole"] button') as HTMLButtonElement).click());
+    expect(p.onStarter).toHaveBeenCalledWith('What is the deeper significance of this story?');
+    // one step in: the chapter, in the writer's own words
+    act(() => q('[data-develop-whole-section="s2"] button')!.click());
+    expect(p.onSelect).toHaveBeenCalledWith('s2');
+    expect(q('[data-develop-scale="chapter"]')!.getAttribute('aria-pressed')).toBe('true');
+    expect(q('[data-develop-whole]')).toBeNull();
   });
 
   test('All tools: the plan and starters are open beside the chapter, not instead of it (falsifier a)', () => {
@@ -264,9 +274,11 @@ describe('density View on the stage (spec §10-§11, B3)', () => {
   });
 
   test('every control reachable in All tools is reachable from Quiet within one step (falsifier a)', () => {
-    const names = (root: HTMLElement) => [...root.querySelectorAll('button, select, textarea, input')]
+    const names = (root: HTMLElement) => [...root.querySelectorAll('button, select, textarea, input')].filter((el) => !el.closest('[data-develop-whole]'))
       .map((el) => el.getAttribute('data-develop-plan-start') ?? el.getAttribute('aria-label') ?? el.textContent?.trim() ?? '')
       /* layout controls, not capabilities: More / Back to the chapter, and the All-tools fold (founder 2026-11-12, resizable tools) */
+      /* navigation and invitations in Quiet's studio view are ways in, not capabilities All tools lacks */
+      .filter((n) => n && !WHOLE_INVITATIONS.includes(n))
       .filter((n) => n && n !== 'More' && n !== 'Back to the chapter' && n !== 'Hide tools' && n !== 'Show tools' && !n.startsWith('View:')).sort();
     mount({ closed: true, view: 'full', onView: jest.fn() });
     const all = names(host);

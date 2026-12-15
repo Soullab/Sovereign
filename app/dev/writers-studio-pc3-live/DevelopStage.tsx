@@ -216,7 +216,9 @@ export function DevelopStage(props: {
   const atRest = props.view === 'focused';
   /* Founder 2026-12-15: "Develop should feel like stepping back from the canvas to see the entire composition." "Change the scale of
      attention, not the quality of the environment." Develop opens on the whole Work; the chapter and the passage are one step in. */
-  const [scale, setScale] = useState<'whole' | 'chapter' | 'passage'>('whole');
+  const [scaleChosen, setScale] = useState<'whole' | 'chapter' | 'passage'>('whole');
+  /* The scale choice lives in Quiet, the studio view; Balanced and All tools keep the chapter as their face, as before. */
+  const scale = atRest ? scaleChosen : 'chapter';
   const heldPassage = props.cameFrom?.text?.trim() ? props.cameFrom : null;
   const [openExcerpt, setOpenExcerpt] = useState<string | null>(null);
   const [focusAnchor, setFocusAnchor] = useState<string | null>(null);

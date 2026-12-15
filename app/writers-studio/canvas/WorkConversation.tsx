@@ -1389,7 +1389,8 @@ function ScopedWorkConversation({
             <StudioText role="maiaReading" style={{ color: INK.secondary, opacity: 0.6 }}>
               {pending}
             </StudioText>
-            <StudioText role="metadata">…</StudioText>
+            {/* Founder 2026-12-15 (walk: "why is Send greyed out"): say plainly that the words arrived and MAIA is answering. */}
+            <StudioText role="metadata"><span data-maia-thinking="true">Sent. MAIA is answering; this can take up to a minute.</span></StudioText>
           </div>
         )}
 
@@ -1654,7 +1655,7 @@ function ScopedWorkConversation({
               color: INK.primary,
             }}
           >
-            <StudioText role="metadata" as="span">{localPresentationRequest ? 'Review change' : 'Send'}</StudioText>
+            <StudioText role="metadata" as="span">{localPresentationRequest ? 'Review change' : pending !== null ? 'MAIA is answering…' : 'Send'}</StudioText>
           </button>}
         </div>
       </div>
