@@ -18,6 +18,7 @@
  * be and where the author makes it, because the author makes it.
  */
 
+import { roomInstruction, type StudioRoom } from '@/lib/writersStudio/roomFraming';
 import { beginningTurnInstruction, type StudioIntent } from '@/lib/writersStudio/beginningTurn';
 import type { CarriedReading, CarriedSet } from './carriedReadings';
 import { createHash } from 'crypto';
@@ -373,6 +374,8 @@ export interface WorkContext {
   studioIntent?: StudioIntent;
   /** The conversation's room can carry out acting offers (today: the Develop stage). Absent ⇒ she is told only about buttons every room shows. */
   roomActs?: boolean;
+  /** Founder 2026-12-15: the Studio room the writer is in, declared by the surface. Absent ⇒ no room framing (as before). */
+  room?: StudioRoom;
 }
 
 export interface StandingRead {
@@ -716,6 +719,7 @@ export async function askMaia(
     ? arrivalFrame(ctx)
     : ctx.kind === 'work'
     ? [WORK_STANDING, '', WORK_LEVELS_RULES, '', WORK_CONVENTION_RULES, '', workIntegrityRules(history.length > 0), '',
+       ...(ctx.room ? [roomInstruction(ctx.room), ''] : []),
        ...(ctx.responseStyle ? [explanationInstruction(ctx.responseStyle), ''] : []),
        ...(ctx.teachingAnchor ? [teachingTurnInstruction(ctx.teachingAnchor), ''] : []),
        ...(ctx.studioIntent ? [beginningTurnInstruction(ctx.studioIntent), ''] : []),

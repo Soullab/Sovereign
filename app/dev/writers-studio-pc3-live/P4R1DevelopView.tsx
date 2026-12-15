@@ -3384,6 +3384,7 @@ export default function P4R1DevelopView(props: P4R1DevelopViewProps) {
             {stepBackBar}
             <WorkConversation
               onLatestReply={onLatestReply}
+              room="develop"
               /* Always on screen, so the key carries the Work: unsent words and starters never reach another Work. */
               key={`${props.work.id}:${workTalking ? attentionConversationDraft : ''}`}
               work={props.work}
@@ -3532,6 +3533,7 @@ export default function P4R1DevelopView(props: P4R1DevelopViewProps) {
             {stepBackBar}
             <WorkConversation
               onLatestReply={onLatestReply}
+              room="develop"
               key={`develop-stage-conversation:${props.work.id}`}
               placeDraft={stagePlaced}
               work={props.work}

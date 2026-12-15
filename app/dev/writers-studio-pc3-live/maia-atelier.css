@@ -169,7 +169,9 @@ html body .fr-shell[data-mode='develop'][data-right-open='true'][data-left-open=
   animation: maia-atelier-rise 0.45s cubic-bezier(0.4, 0, 0.2, 1);
 }
 html body .fr-shell[data-mode='develop'][data-right-open='true'][data-left-open='false'] .fr-room > .fr-maia .fr-mbody { min-height: 0; overflow: auto; }
-html body .fr-shell[data-mode='develop'][data-right-open='true'][data-left-open='false'] .fr-room > :not(.fr-maia) { padding-bottom: 50vh; }
+/* Walk 2026-12-15: "I should be able to scroll up and down on the text … behind the box". The words scroll in their own pane, so
+   that pane gains the room at its foot: every line can be brought clear above the card while the card stays. */
+html body .fr-shell[data-mode='develop'][data-right-open='true'][data-left-open='false'] [data-develop-chapter] { padding-bottom: 52vh !important; }
 html body .fr-shell[data-mode='develop'] .fr-room > main.fr-work { background: transparent; border: 0; box-shadow: none; }
 @media (max-width: 560px) {
   html body .fr-shell[data-mode='develop'][data-right-open='true'][data-left-open='false'] .fr-room > .fr-maia { bottom: 10px; width: calc(100vw - 16px); max-height: 56vh; }
@@ -215,3 +217,29 @@ html body .fr-shell[data-mode='develop'] .fr-room > .fr-maia textarea {
 html body .fr-shell[data-mode='develop'] .fr-room > .fr-maia textarea:focus { outline: none; border-color: rgba(224, 168, 74, 0.55); }
 /* With MAIA closed, the whole composition has the room to itself. */
 html body .fr-shell[data-mode='develop'][data-right-open='false'] .ws-develop-whole { max-width: max(var(--nb-measure, 660px), min(920px, calc(100% - 64px))); }
+/* Walk 2026-12-15: Tools sat clipped at the right edge, and a pale scrollbar showed in MAIA's card. */
+html body .fr-shell[data-mode='develop'] { color-scheme: dark; }
+html body .ws-develop-scale .ws-develop-tools { right: 28px; }
+
+/* Founder 2026-12-15: "keep that for all write, develop and review": Review's MAIA is the same card, box, shadow and Talk field. */
+html body .fr-shell[data-mode='review'] { color-scheme: dark; }
+html body .fr-shell[data-mode='review'][data-right-open='true'][data-left-open='false'] .fr-room { grid-template-columns: 0px minmax(0, 1fr) 0px; }
+html body .fr-shell[data-mode='review'][data-right-open='true'][data-left-open='false'] .fr-room > main.fr-work { grid-column: 2; grid-row: 1; padding-bottom: 52vh; }
+html body .fr-shell[data-mode='review'][data-right-open='true'][data-left-open='false'] .fr-room > .fr-maia {
+  position: fixed; z-index: 40; left: 50%; right: auto; top: auto; bottom: 22px; transform: translateX(-50%);
+  width: min(860px, calc(100vw - 40px)); height: auto; max-height: min(46vh, calc(100vh - 150px));
+  display: flex; flex-direction: column; overflow: hidden;
+  border: 1px solid rgba(243, 237, 228, 0.12); border-radius: 18px; background: rgba(22, 19, 26, 0.86);
+  -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+  animation: maia-atelier-rise 0.45s cubic-bezier(0.4, 0, 0.2, 1);
+}
+html body .fr-shell[data-mode='review'][data-right-open='true'][data-left-open='false'] .fr-room > .fr-maia .fr-mbody { min-height: 0; overflow: auto; }
+html body .fr-shell[data-mode='review'][data-right-open='true'][data-left-open='false'] .fr-room > .fr-panel-splitter { display: none; }
+html body .fr-shell[data-mode='review'] .fr-room > .fr-maia textarea {
+  font: 16px/1.5 var(--fr-serif, 'Iowan Old Style', Georgia, serif) !important; resize: none !important; min-height: 52px;
+  border-radius: 26px !important; padding: 14px 20px !important; border: 1px solid rgba(243, 237, 228, 0.14) !important; background: rgba(243, 237, 228, 0.04) !important; color: inherit !important;
+}
+html body .fr-shell[data-mode='review'] .fr-room > .fr-maia textarea:focus { outline: none; border-color: rgba(224, 168, 74, 0.55); }
+@media (max-width: 560px) {
+  html body .fr-shell[data-mode='review'][data-right-open='true'][data-left-open='false'] .fr-room > .fr-maia { bottom: 10px; width: calc(100vw - 16px); max-height: 56vh; }
+}

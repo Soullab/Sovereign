@@ -42,6 +42,7 @@
  * crossed, and the claim it accounts for was won long before it.
  */
 
+import { isStudioRoom, type StudioRoom } from '@/lib/writersStudio/roomFraming';
 import { isTeachingAnchor, type TeachingAnchor } from '@/lib/writersStudio/teachingTurn';
 import { isStudioIntent, type StudioIntent } from '@/lib/writersStudio/beginningTurn';
 import { isEditorialLatitude, type EditorialLatitude } from '@/lib/manuscript/editorialScope/contract';
@@ -308,6 +309,8 @@ async function postHandler(
   /* WS-STUDIO-GUIDE-WHOLE-01 (2026-11-12): the conversation says whether its room can carry out MAIA's acting offers, so she is told only
      about buttons that will appear. It changes what she may OFFER, never what anyone may do: every click is gated where it lands. */
   const roomActs = body.roomActs === true;
+  /* Founder 2026-12-15: the room the writer is in, declared by the surface (never inferred). Only a known room is carried. */
+  const room = isStudioRoom(body.room) ? body.room : undefined;
 
   const question = typeof body.question === 'string' ? body.question.trim() : '';
   if (!question) return NextResponse.json({ refusal: 'malformed', detail: 'question' }, { status: 400 });
@@ -460,7 +463,7 @@ async function postHandler(
   if (check.anchor.on === 'work') {
     return workTurn({ keep: studioPosture.witness, manuscriptId: id, memberId, anchor: check.anchor, existing,
                       question, sectionId: bodySectionId, carryScope, posture: turnPosture, postureKnown: postureDeclared,
-                      responseStyle, teachingAnchor, roomActs, studioIntent, exampleLatitude });
+                      responseStyle, teachingAnchor, roomActs, room, studioIntent, exampleLatitude });
   }
 
   if (!reading) {
@@ -636,6 +639,8 @@ async function workTurn(input: {
   carryScope?: CarryScope;
   /** The conversation's room can carry out MAIA's acting offers (the Develop stage). */
   roomActs?: boolean;
+  /** The Studio room the writer is in (founder 2026-12-15). Absent ⇒ no room framing. */
+  room?: StudioRoom;
   /** The writer's selected Revision latitude for examples (founder 2026-11-24); absent ⇒ the smallest. */
   exampleLatitude?: EditorialLatitude;
 }): Promise<NextResponse> {
@@ -805,6 +810,7 @@ async function workTurn(input: {
     ...(teachingAnchor ? { teachingAnchor } : {}),
     ...(input.studioIntent ? { studioIntent: input.studioIntent } : {}),
     ...(input.roomActs ? { roomActs: true } : {}),
+    ...(input.room ? { room: input.room } : {}),
     ...(programInstructions.length > 0 ? { programInstructions } : {}) };
   let outcome = await askMaia(workCtx, workHistory, question);
   /* ⭐ A2 · MECHANICAL QUOTE FIDELITY. A quotation must occur in text she was actually given this turn or in the
