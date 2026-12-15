@@ -1501,7 +1501,7 @@ function ScopedWorkConversation({
                  readings, which this chip does carry more fully but in amounts this line cannot state. Three earlier wordings
                  each claimed more than the code does (independent reviews 1, 2 and 3). */
               <StudioText role="metadata" tone="quiet" as="span" data-whole-book-on="true">
-                Your questions here are about {wholeScope} until you choose “where I am”. MAIA can read your other saved pages for them only if you have chosen “Let MAIA read my saved work”.
+                Your next question is about {wholeScope}. After MAIA answers, you return to where you are. She reads your other saved pages only after you choose “Let MAIA read my saved work”.
               </StudioText>
             ) : null}
             {offerWholeBook ? (
