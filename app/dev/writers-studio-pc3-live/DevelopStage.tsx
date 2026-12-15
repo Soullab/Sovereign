@@ -287,6 +287,13 @@ export function DevelopStage(props: {
     const t = window.setTimeout(() => rootRef.current?.querySelector(`[data-develop-place="${place}"]`)?.scrollIntoView?.({ block: 'start' }), 0);
     return () => window.clearTimeout(t);
   }, [props.openAt]);
+  /* Founder walk 2026-12-15: stepping back opened the whole partway down; open it at the section you came from. */
+  const cameFromId = props.cameFrom?.sectionId ?? null;
+  useEffect(() => {
+    if (scale !== 'whole' || !cameFromId) return;
+    const t = window.setTimeout(() => rootRef.current?.querySelector('[data-develop-whole-section][data-here="true"]')?.scrollIntoView?.({ block: 'center' }), 0);
+    return () => window.clearTimeout(t);
+  }, [scale, cameFromId]);
   const quiet = { background: 'none', border: 'none', color: 'inherit', textDecoration: 'underline', cursor: 'pointer', font: 'inherit', fontSize: 12, opacity: .85 } as const;
 
   /* Shared attention: the writer selects words in their chapter; one quiet offer appears to talk about exactly those words. Nothing is sent. */
