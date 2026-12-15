@@ -424,9 +424,11 @@ function generateRelationshipSummary(data: {
 
   // Relationship overview
   const userName = essence.userName || "this person";
+  // D7 (supersedes the 2026-08-14 raw-recurrence allowance): no conversation count or
+  // duration is stated. The line says only that this person has been met before.
   const encounterPhrase = totalEncounters === 1
     ? "First conversation"
-    : `${totalEncounters} conversations over ${relationshipDuration} days`;
+    : "Earlier exchanges on record";
 
   // Founder ruling, 2026-08-14: the raw recurrence fact (how many conversations,
   // over how many days) may be stated. The DERIVED relational label may not —

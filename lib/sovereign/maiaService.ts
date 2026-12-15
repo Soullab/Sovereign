@@ -2026,8 +2026,7 @@ async function corePathResponse(
     wisdomAdaptation: conversationContext.wisdomAdaptation,
     consciousnessInsights: {
       dominantElement: conversationContext.profile.dominantElement,
-      processingStrategy: 'core',
-      relationshipDepth: conversationContext.profile.relationshipDepth
+      processingStrategy: 'core'
     },
     mode: meta.mode as 'dialogue' | 'counsel' | 'scribe' | undefined,
     conversationContext: (meta as any).conversationContext as any,
@@ -2613,11 +2612,15 @@ The current user has not provided their name. Address them as "friend" or "there
     userId: userId ?? sessionId,  // prefer real userId, fallback to sessionId only if absent
     sessionContinuityAddendum: deepContinuityBlock || undefined,
     conversationHistory: effectiveHistory,
-    currentDepth: depthFromRelationship(conversationContext.profile.relationshipDepth),
+    // D7: no message or turn count sets depth, observer level or window. Constant for every member.
+    currentDepth: 'medium',
     elementalResonance: elementalTrendToResonance(conversationContext.profile.elementalTrend),
-    observerLevel: Math.max(1, Math.min(effectiveHistory.length + 1, 7)),
-    temporalWindow: conversationContext.profile.conversationPhase === 'transcending' ? 'eternal' : 'present',
-    metaAwareness: conversationContext.profile.conversationPhase === 'transcending' || conversationContext.profile.dominantElement === 'aether',
+    observerLevel: 3,
+    // 💫 RELATIONAL STANCE (D7): reaches the primary DEEP stage whether or not the optional
+    // consultation runs. Same for every member. Never in Sanctuary.
+    relationalStanceAddendum: isSanctuaryDeep ? undefined : buildRelationalStanceAddendum(),
+    temporalWindow: 'present',
+    metaAwareness: conversationContext.profile.dominantElement === 'aether',
     governedKnowledgeAddendum: (meta as any)?.governedKnowledgeAddendum as string | undefined,
     teachingIntelligenceAddendum: (meta as any)?.teachingIntelligenceAddendum as string | undefined,
     journalContextAddendum: (meta as any)?.journalContextAddendum as string | undefined,
@@ -2739,7 +2742,6 @@ The current user has not provided their name. Address them as "friend" or "there
           // length, saturating at 11). NOW authoritative completed exchanges on
           // record for this session. ⛔ Nothing widened to obtain it.
           turnCount: deepContinuity.depth,
-          relationshipDepth: conversationContext.profile.relationshipDepth,
           emotionalIntensity: conversationContext.profile.dominantElement === 'fire' ? 'high' :
                              conversationContext.profile.dominantElement === 'water' ? 'medium' : 'low',
           recentRuptures: meta.recentRuptures as boolean || false
@@ -2807,8 +2809,7 @@ The current user has not provided their name. Address them as "friend" or "there
         wisdomAdaptation: conversationContext.wisdomAdaptation,
         consciousnessInsights: {
           dominantElement: conversationContext.profile.dominantElement,
-          processingStrategy: 'deep',
-          relationshipDepth: conversationContext.profile.relationshipDepth
+          processingStrategy: 'deep'
         },
         mode: meta.mode as 'dialogue' | 'counsel' | 'scribe' | undefined,
         conversationContext: (meta as any).conversationContext as any,

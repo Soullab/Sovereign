@@ -669,7 +669,7 @@ Voice Adaptation for ${memberProfile.archetype}:
   }
 
   // 🧠 CONSCIOUSNESS INSIGHTS INTEGRATION
-  if (insights.dominantElement || insights.observerLevel || insights.processingStrategy) {
+  if (insights.dominantElement || insights.processingStrategy) {
     adaptedPrompt += `
 
 Consciousness Context:`;
@@ -678,17 +678,8 @@ Consciousness Context:`;
       adaptedPrompt += `\n- Current elemental resonance: ${insights.dominantElement}`;
     }
 
-    if (insights.observerLevel) {
-      adaptedPrompt += `\n- Observer awareness level: ${insights.observerLevel}/7`;
-    }
-
     if (insights.processingStrategy) {
       adaptedPrompt += `\n- Processing approach: ${insights.processingStrategy}`;
-    }
-
-    if (insights.relationshipDepth) {
-      const depthPercent = Math.round(insights.relationshipDepth * 100);
-      adaptedPrompt += `\n- Relationship depth: ${depthPercent}%`;
     }
   }
 

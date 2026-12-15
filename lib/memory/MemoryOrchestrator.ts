@@ -262,9 +262,6 @@ export class MemoryOrchestrator {
       if (ctx.consciousnessJourneyStage) {
         parts.push(`Journey stage: ${ctx.consciousnessJourneyStage}`);
       }
-      if (ctx.totalSessions) {
-        parts.push(`Sessions together: ${ctx.totalSessions}`);
-      }
 
       if (parts.length > 0) {
         sections.push(`RELATIONSHIP CONTEXT:\n${parts.join('\n')}`);

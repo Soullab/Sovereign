@@ -2297,14 +2297,9 @@ async function generateSpiralogicResponseWithLLM(
     ? `${conversationContext}\n\nUser: ${message}`
     : message;
 
-  // Determine max tokens based on conversation depth (MAIA-PAI pattern)
-  const maxTokens = conversationDepth === 0
-    ? 100  // ~15 words for first greeting
-    : conversationDepth <= 3
-    ? 150  // ~40-60 words for early conversation
-    : conversationDepth <= 10
-    ? 250  // ~60-100 words for building trust
-    : 400; // ~80-150 words for deep relationship
+  // D7: a ceiling, the same for every member at every point in a conversation. How much MAIA
+  // says is set by what the member brings, not by how many messages came before.
+  const maxTokens = 400;
 
   // ------------------------------------------------------------
   // AIN v2: Soft consultation (capability, not choreography)
@@ -2806,9 +2801,7 @@ This archetypal pattern suggests they may be exploring themes related to:
 ${getPhaseThemes(spiralogicCell.element, spiralogicCell.phase)}
 
 # Conversation Context (IMPLICIT)
-- Conversation Depth: ${conversationDepth} exchanges
-- Trust Level: ${(trustLevel * 100).toFixed(0)}%
-- Stage: ${conversationDepth === 0 ? 'First contact' : conversationDepth <= 3 ? 'Early connection' : conversationDepth <= 10 ? 'Building trust' : 'Deep relationship'}
+- Every encounter is received with the same attention; nothing about how many messages came before sets how deep you go.
 
 ${memoryContext ? memoryPalaceOrchestrator.generateMemoryContextPrompt(memoryContext) : ''}
 
@@ -2885,18 +2878,13 @@ The person seems to be experiencing shame about a parenting moment. This is an o
     }
   }
 
-  // Add depth-calibrated response guidelines
-  const responseCalibration = conversationDepth === 0
-    ? '8-15 words maximum. Simple, warm greeting only.'
-    : conversationDepth <= 3
-    ? '2-3 sentences maximum (~40-60 words). Stay close to what they said. Ask one gentle question if relevant.'
-    : conversationDepth <= 10
-    ? '2-4 sentences (~60-100 words). You can go a bit deeper now. Offer reflection and gentle invitation.'
-    : '3-5 sentences (~80-150 words). Trust is established - you can offer more nuanced reflections and deeper questions.';
+  // Response guidelines calibrated to the message, not to message counts (D7)
+  const responseCalibration =
+    'Match the length and depth of what they bring: a greeting gets a warm, brief greeting; a heavier message gets more room. Stay close to what they said. Ask one gentle question if relevant.';
 
   prompt += `\n# Your Response Guidelines
 
-1. **Calibrate to conversation depth**: ${responseCalibration}
+1. **Calibrate to what they bring**: ${responseCalibration}
 2. **Be genuinely present** - Respond to what they're actually saying and the feeling underneath
 3. **Stay conversational** - Don't be overly formal or clinical. You're a warm, wise presence, not a therapist giving interventions
 4. **Follow their lead** - If they're vulnerable, meet them there. If they're intellectual, honor that. If they're playful, match it.
@@ -2907,9 +2895,7 @@ The person seems to be experiencing shame about a parenting moment. This is an o
 9. **No emojis or excessive formatting** - Keep it warm but grounded and human
 10. **Match their symbolic capacity** - If they're speaking practically, stay practical. If they use metaphor/archetype, you can too.
 
-Remember: You are practicing sacred attending. The Spiralogic patterns and frameworks are YOUR context to inform your attunement, not content to deliver to the user.
-
-The conversation depth is ${conversationDepth}. Trust level is ${(trustLevel * 100).toFixed(0)}%. Calibrate your response length and depth accordingly.`;
+Remember: You are practicing sacred attending. The Spiralogic patterns and frameworks are YOUR context to inform your attunement, not content to deliver to the user.`;
 
   return prompt;
 }
