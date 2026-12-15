@@ -353,7 +353,8 @@ function askBesideArea(): { left: number; top: number } | null {
   const seenBottom = Math.min(box.bottom, window.innerHeight - 40, page && page.height > 0 ? page.bottom - 8 : Infinity);
   if (seenBottom - seenTop < 4) return null;
   const frame = area.getBoundingClientRect();
-  if (frame.right + 148 < (page?.right ?? window.innerWidth)) {
+  /* The chapter's text runs almost to the page's edge; the quiet field beyond it is the margin. */
+  if (frame.right + 148 < window.innerWidth) {
     return { left: Math.round(frame.right + 20), top: Math.round(Math.max(60, Math.min(seenBottom - 40, window.innerHeight - 140))) };
   }
   return {
