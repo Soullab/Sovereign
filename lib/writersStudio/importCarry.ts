@@ -10,6 +10,7 @@
  * decides whether the Work may join a program students may
  * use (age attestation, #1900); a refusal throws, and the caller tells the member plainly that the manuscript is saved.
  */
+import { declaredSanctuaryPosture } from '@/lib/sanctuary/currentClientPosture';
 export type ImportCarryFetch = (url: string, init?: RequestInit) => Promise<Response>;
 
 export interface ImportProgramChoice {
@@ -19,7 +20,7 @@ export interface ImportProgramChoice {
   revisionsPausedConfirmed: boolean;
 }
 
-type ImportCarryPatch = { purpose?: string; studioPath?: string; maiaRevisionsPaused?: true };
+type ImportCarryPatch = { purpose?: string; studioPath?: string; maiaRevisionsPaused?: true; carriedFrom?: 'opening'; sanctuary?: boolean | 'no_live_settings' };
 
 export function importCarryPatch(spark: string | null, choice: ImportProgramChoice): ImportCarryPatch | null {
   const patch: ImportCarryPatch = {};
@@ -36,9 +37,12 @@ export async function carryImportIntoWork(
   manuscriptId: string,
   spark: string | null,
   choice: ImportProgramChoice,
+  /** The spark came from New Work's conversation: the server keeps it only in Ordinary, asked again at this save. */
+  fromOpening = false,
 ): Promise<void> {
-  const patch = importCarryPatch(spark, choice);
-  if (!patch) return;
+  const base = importCarryPatch(spark, choice);
+  if (!base) return;
+  const patch: ImportCarryPatch = fromOpening && spark !== null ? { ...base, carriedFrom: 'opening', ...declaredSanctuaryPosture() } : base;
   const listing = await apiFetch('/api/sovereign/living-works');
   const body = await listing.json().catch(() => null) as { works?: { id: string; expressions?: { expressionId: string }[] }[] } | null;
   const work = body?.works?.find((w) => (w.expressions ?? []).some((e) => e.expressionId === manuscriptId));

@@ -54,7 +54,7 @@ describe('import carry', () => {
 
   it('the Home controller uses it with the program from the visit’s own link', () => {
     const src = require('fs').readFileSync(require('path').join(process.cwd(), 'app/dev/writers-studio-pc3-live/P4R1HomeController.tsx'), 'utf-8');
-    expect(src).toMatch(/carryImportIntoWork\(apiFetch, manuscriptId, spark, \{ programId: importPath, revisionsPausedConfirmed \}\)/);
+    expect(src).toMatch(/carryImportIntoWork\(apiFetch, manuscriptId, spark, \{ programId: importPath, revisionsPausedConfirmed \}, pendingSparkFromOpening\.current\)/);
     expect(src).toMatch(/const importPath = studioPath && importInProgram \? studioPath\.id : null/);
     // The member sees the program and its recommended setting on the import page; nothing joins unseen.
     expect(src).toMatch(/data-import-program=\{studioPath\.id\}/);
