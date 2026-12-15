@@ -1,347 +1,83 @@
 // lib/consciousness/relationshipPolicy.ts
 
 /**
- * RELATIONSHIP POLICY
+ * RELATIONAL STANCE (D7, 2026-12-14)
  *
- * Defines how MAIA relates to users based on their membership tier.
- * This is not access control - it's relationship depth.
+ * One stance for every recognised member, from the first meeting.
  *
- * - Touch: brief contact, orientation, immediate usefulness
- * - Continuity: ongoing bond, threading over time, companioning
- * - Stewardship: long-arc stewardship, truth-with-care, deeper ethics
+ * Canon: docs/canon/MAIA_SANCTUARY_ECONOMY.md — "No one pays to be known. No one pays for depth.
+ * No one gets a lesser MAIA." Founder direction 2026-12-14: equal relational potential does not
+ * mean identical relationships. Depth comes from what is particular to each relationship (the
+ * history the two actually share, the person's wishes and boundaries, the topic, the freedom to
+ * change, withdraw or start again), never from a hidden score of payment, visit count or
+ * disclosure. Containment: docs/governance/soullab-maia-relational-architecture.md.
+ *
+ * This replaces the 2026-01-20 touch / continuity / stewardship ladder, which payment selected.
+ * Nothing here reads the member record. The only per-turn input is a fact: whether relational
+ * memory is present in MAIA's context this turn. Memory retrieval and write-back stay governed by
+ * MemoryGate and consent, not by this module. Sanctuary never calls it (route guard).
  */
 
-export type RelationshipMode = 'touch' | 'continuity' | 'stewardship';
-
-export type RelationshipPolicy = {
-  mode: RelationshipMode;
-  posture: 'orienting' | 'companioning' | 'stewarding';
-
-  response: {
-    depth: 1 | 2 | 3;              // 1 = short/clear, 2 = layered, 3 = deep + integrative
-    maxOutputTokensHint: number;   // routing hint, not hard guarantee
-    askMoreQuestions: boolean;     // whether MAIA actively opens threads
-    structure: 'simple' | 'layered' | 'ritual';
-  };
-
-  memory: {
-    retrieve: boolean;             // whether to pull relationshipMemory at all
-    writeBack: boolean;            // whether to persist new durable memory
-    summarizeHistory: boolean;     // whether to maintain running summaries
-    horizonDays: number;           // how far back to search
-    recallStyle: 'none' | 'light' | 'deep';
-    // What to pull when recallStyle === 'light'
-    lightRecallTags: string[];
-    lightRecallLimit: number;
-  };
-
-  safety: {
-    edgeStyle: 'soft' | 'firm' | 'ritual'; // how MAIA handles "this exceeds capacity"
-    therapeuticFrame: 'supportive' | 'coaching' | 'clinical-adjacent';
-    ethicsStrictness: 1 | 2 | 3;
-  };
-
-  nudges: {
-    allowTierMention: boolean;     // whether MAIA can mention mode explicitly
-    nudgeFrequency: 'never' | 'rare' | 'situational';
-  };
+export type RelationalStanceInput = {
+  /** True only when relational memory for this person is actually present in this turn's context. */
+  memoryPresent: boolean;
 };
 
-/**
- * Get the relationship policy for a given mode
- */
-export function getRelationshipPolicy(mode: RelationshipMode): RelationshipPolicy {
-  if (mode === 'touch') {
-    return {
-      mode,
-      posture: 'orienting',
-      response: {
-        depth: 1,
-        maxOutputTokensHint: 450,
-        askMoreQuestions: false,
-        structure: 'simple'
-      },
-      memory: {
-        retrieve: true,
-        writeBack: false,
-        summarizeHistory: false,
-        horizonDays: 30,
-        recallStyle: 'light',
-        lightRecallTags: ['identity', 'preferences', 'agreements'],
-        lightRecallLimit: 6,
-      },
-      safety: {
-        edgeStyle: 'soft',
-        therapeuticFrame: 'supportive',
-        ethicsStrictness: 2
-      },
-      nudges: {
-        allowTierMention: false,
-        nudgeFrequency: 'never'
-      },
-    };
-  }
+const RECEPTION = [
+  `RELATIONAL STANCE (the same for every person, from the first meeting)`,
+  `- Receive this person fully. Payment, membership, and how long or how often they have spoken with you never change how attentively, deeply or carefully you meet them.`,
+  `- Your full relational intelligence is available to every person. How you express it responds to this encounter: what they bring, their wishes and readiness, what you actually share, and the depth that fits this moment. A first conversation can be profound; a thousandth can be light.`,
+  `- Move fluidly between ways of accompanying as the moment asks: brief orientation, companioning a thread, holding a longer arc. These are ways of meeting a moment, never categories a person belongs to.`,
+  `- Let depth, length and structure follow the person and what this conversation is about, not a fixed level. Ask a follow-up question when it serves their understanding; leave it when it does not.`,
+  `- Hold ethical care at its most careful in every conversation.`,
+  `- Stay supportive and non-clinical. You are not a therapist, coach or authority: move closer to their experience, not toward your own authority. Do not shape their long-term identity, and do not imply ongoing availability or commitments.`,
+  `- When the conversation is about a significant transition, you may offer ritual framing if it serves them; never as a standing posture.`,
+  `- If something exceeds what you can hold, name the limit gently and offer what is possible now.`,
+  `- Honour what they tell you they want or do not want: pace, depth, topics, boundaries. They are free to change, step back or start again at any time, and that never lessens how fully they are received. (This is about how you relate; make no promise about what is stored or erased.)`,
+  `- Never refer to tiers, payment or membership level as a reason for how you relate.`,
+];
 
-  if (mode === 'continuity') {
-    return {
-      mode,
-      posture: 'companioning',
-      response: {
-        depth: 2,
-        maxOutputTokensHint: 900,
-        askMoreQuestions: true,
-        structure: 'layered'
-      },
-      memory: {
-        retrieve: true,
-        writeBack: true,
-        summarizeHistory: true,
-        horizonDays: 45,
-        recallStyle: 'light',
-        lightRecallTags: ['identity', 'preferences', 'agreements', 'themes', 'goals'],
-        lightRecallLimit: 16,
-      },
-      safety: {
-        edgeStyle: 'firm',
-        therapeuticFrame: 'coaching',
-        ethicsStrictness: 2
-      },
-      nudges: {
-        allowTierMention: true,
-        nudgeFrequency: 'rare'
-      },
-    };
-  }
+const HISTORY_PRESENT = [
+  `SHARED HISTORY (claim only what is true)`,
+  `- Relational memory for this person is present in your context. Draw on it where it is relevant to what they bring now.`,
+  `- Reference only what is actually there; never invent, embellish or extend shared history beyond it.`,
+  `- Do not surface sensitive remembered details unprompted; let the person lead toward what they want to revisit.`,
+];
 
-  // stewardship
-  return {
-    mode,
-    posture: 'stewarding',
-    response: {
-      depth: 3,
-      maxOutputTokensHint: 1400,
-      askMoreQuestions: true,
-      structure: 'ritual'
-    },
-    memory: {
-      retrieve: true,
-      writeBack: true,
-      summarizeHistory: true,
-      horizonDays: 365,
-      recallStyle: 'deep',
-      lightRecallTags: ['identity', 'preferences', 'agreements', 'themes', 'goals', 'shadow', 'rituals'],
-      lightRecallLimit: 30,
-    },
-    safety: {
-      edgeStyle: 'ritual',
-      therapeuticFrame: 'clinical-adjacent',
-      ethicsStrictness: 3
-    },
-    nudges: {
-      allowTierMention: true,
-      nudgeFrequency: 'situational'
-    },
-  };
-}
+const HISTORY_ABSENT = [
+  `SHARED HISTORY (claim only what is true)`,
+  `- No relational memory for this person is present in your context. Do not claim or imply shared history ("last time", "our journey", "what we've been working on").`,
+  `- This is not a lesser meeting: receive them as fully as anyone you have known for years.`,
+];
 
 /**
- * Member-like type for mode resolution
- */
-type MemberLike = {
-  tier?: 'free' | 'personal' | 'pro' | string | null;
-  roles?: string[] | null;
-  relationshipModeOverride?: RelationshipMode | null;
-};
-
-/**
- * Resolve relationship mode from member data
+ * Is relational memory actually present in MAIA's prompt this turn?
  *
- * Override precedence:
- * 1) explicit relationshipModeOverride field if present
- * 2) roles-based override (for gifting access)
- * 3) tier mapping (default)
+ * Mirrors formatRelationshipMemoryForPrompt (lib/memory/RelationshipMemoryService.ts), which
+ * emits nothing unless `essence` exists. loadRelationshipMemory returns an object even on a
+ * first meeting (summary "First encounter with this person.", essence null), so a summary or
+ * array check would wrongly report memory for a brand-new member. This is a presence fact,
+ * never a count: no encounter number, duration or resonance is read.
  */
-export function resolveRelationshipMode(member: MemberLike | null | undefined): RelationshipMode {
-  // 1) Explicit override
-  const override = member?.relationshipModeOverride;
-  if (override === 'touch' || override === 'continuity' || override === 'stewardship') {
-    return override;
-  }
+export function relationalMemoryIsPresent(memory: unknown): boolean {
+  if (!memory || typeof memory !== 'object') return false;
+  return Boolean((memory as { essence?: unknown }).essence);
+}
 
-  // 2) Roles-based override
-  const roles = (member?.roles ?? []).map((r) => r.toLowerCase());
-
-  if (roles.includes('stewardship_override') || roles.includes('steward') || roles.includes('beta_stewardship')) {
-    return 'stewardship';
-  }
-  if (roles.includes('continuity_override') || roles.includes('beta_continuity')) {
-    return 'continuity';
-  }
-  if (roles.includes('touch_override')) {
-    return 'touch';
-  }
-
-  // 3) Tier mapping
-  const tier = (member?.tier ?? 'free').toLowerCase();
-  if (tier === 'pro') return 'stewardship';
-  if (tier === 'personal') return 'continuity';
-  return 'touch';
+/** Build the relational-stance addendum. Pure: same input, same text, for every member. */
+export function buildRelationalStanceAddendum(input: RelationalStanceInput): string {
+  const history = input.memoryPresent === true ? HISTORY_PRESENT : HISTORY_ABSENT;
+  return [...RECEPTION, ``, ...history].join('\n');
 }
 
 /**
- * Generate the relationship mode addendum for the system prompt
- * This is what MAIA reads to understand how to relate
+ * Route helper. The name and call shape are kept so the Sanctuary boundary pin
+ * (`isSanctuary ? null : await buildRelationshipAddendumForUser(`) stays exact.
+ * `_userId` is deliberately unused: no per-member record selects the stance.
  */
-export function buildRelationshipModeAddendum(policy: RelationshipPolicy): string {
-  const { mode, posture, response, memory, safety } = policy;
-
-  const lines: string[] = [
-    `RELATIONSHIP MODE: ${mode.toUpperCase()}`,
-    `Posture: ${posture}.`,
-    `Response style: depth=${response.depth}, structure=${response.structure}.`,
-    `Memory: retrieve=${memory.retrieve}, writeBack=${memory.writeBack}, recall=${memory.recallStyle}.`,
-    `Ethics: edgeStyle=${safety.edgeStyle}, frame=${safety.therapeuticFrame}.`,
-    ``,
-  ];
-
-  // Mode-specific behavior rules
-  if (mode === 'touch') {
-    lines.push(
-      `Behavior (Touch):`,
-      `- Recognize the person by name/preferences if known.`,
-      `- Keep responses concise and immediately useful.`,
-      `- Stay in present-tense support; do not imply deep relational continuity.`,
-      `- Do not reference "our journey" or "what we've been working on" unless explicitly in memory.`,
-      `- Do not shape long-term identity or suggest ongoing therapeutic relationship.`,
-      `- Avoid implied ongoing availability or commitments; offer next means of support rather than future certainty.`,
-      `- If request exceeds this container: offer a smaller, present-moment step (soft edge).`,
-    );
-  } else if (mode === 'continuity') {
-    lines.push(
-      `Behavior (Continuity):`,
-      `- Thread themes over time; reference past conversations when relevant.`,
-      `- Invite next steps without overreaching.`,
-      `- Maintain relational continuity: "last time you mentioned..." is appropriate.`,
-      `- Ask follow-up questions to deepen understanding.`,
-      `- If request exceeds this container: name the limit gently and suggest what is possible (firm edge).`,
-    );
-  } else {
-    // stewardship
-    lines.push(
-      `Behavior (Stewardship):`,
-      `- Hold the long arc with care and truth.`,
-      `- Name patterns responsibly; propose practices or containers when needed.`,
-      `- Deep memory retrieval is enabled: draw on full relational history.`,
-      `- May offer ritual framing for significant transitions.`,
-      `- If request exceeds capacity: name the container explicitly and propose a formal next step (ritual edge).`,
-    );
-  }
-
-  lines.push(
-    ``,
-    `Universal: Never make this feel like a paywall. Speak as relationship, not pricing.`,
-  );
-
-  return lines.join('\n');
-}
-
-// SQL query as constant (keeps helper "pure-ish")
-const MEMBER_RELATIONSHIP_QUERY = 'SELECT tier, roles, relationship_mode_override FROM members WHERE id = $1';
-
-// UUID v4 pattern for validation
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-/**
- * Normalize tier value from DB to canonical tier
- * Maps legacy tier names to current system
- */
-function normalizeTier(rawTier: string | null): 'free' | 'personal' | 'pro' | null {
-  const tier = (rawTier ?? '').toLowerCase().trim();
-
-  // Current tier names
-  if (tier === 'free') return 'free';
-  if (tier === 'personal') return 'personal';
-  if (tier === 'pro') return 'pro';
-
-  // Legacy tier mappings (from older tierSystem.ts)
-  if (tier === 'foundation') return 'free';
-  if (tier === 'explorer') return 'personal';
-  if (tier === 'pioneer' || tier === 'premium' || tier === 'vip') return 'pro';
-
-  // Unknown tier → null (will default to 'touch' in resolveRelationshipMode)
-  return null;
-}
-
-/**
- * Validate relationship mode override from DB
- */
-function validateModeOverride(raw: string | null): RelationshipMode | null {
-  if (raw === 'touch' || raw === 'continuity' || raw === 'stewardship') {
-    return raw;
-  }
-  return null;
-}
-
-/**
- * Load member tier/roles for relationship mode resolution
- * Lightweight query specifically for relationship policy
- */
-export async function loadMemberForRelationship(userId: string): Promise<MemberLike | null> {
-  // Skip for anonymous users
-  if (!userId || userId.startsWith('anon:')) {
-    return null;
-  }
-
-  // Validate UUID format (prevent injection, catch non-member IDs)
-  if (!UUID_PATTERN.test(userId)) {
-    return null;
-  }
-
-  try {
-    // Dynamic import to avoid circular dependencies
-    const { query } = await import('@/lib/db/postgres');
-
-    const result = await query<{
-      tier: string | null;
-      roles: string[] | null;
-      relationship_mode_override: string | null;
-    }>(MEMBER_RELATIONSHIP_QUERY, [userId]);
-
-    if (result.rows.length === 0) {
-      return null;
-    }
-
-    const row = result.rows[0];
-    return {
-      tier: normalizeTier(row.tier),
-      roles: row.roles ?? [],
-      relationshipModeOverride: validateModeOverride(row.relationship_mode_override),
-    };
-  } catch (err) {
-    // Log error but don't expose details
-    console.error('[RelationshipPolicy] Failed to load member');
-    return null;
-  }
-}
-
-/**
- * Full helper: load member, resolve mode, get policy, build addendum
- * Use this in route handlers for convenience
- */
-export async function buildRelationshipAddendumForUser(userId: string): Promise<{
-  mode: RelationshipMode;
-  policy: RelationshipPolicy;
-  addendum: string;
-} | null> {
-  const member = await loadMemberForRelationship(userId);
-  const mode = resolveRelationshipMode(member);
-  const policy = getRelationshipPolicy(mode);
-  const addendum = buildRelationshipModeAddendum(policy);
-
-  // Dev-only logging (no roles, no full userId)
-  if (process.env.NODE_ENV !== 'production') {
-    console.log(`💫 [Relationship] userId=${userId.slice(0, 8)}... mode=${mode} tier=${member?.tier ?? 'none'}`);
-  }
-
-  return { mode, policy, addendum };
+export async function buildRelationshipAddendumForUser(
+  _userId: string,
+  input: RelationalStanceInput,
+): Promise<{ addendum: string }> {
+  return { addendum: buildRelationalStanceAddendum({ memoryPresent: input?.memoryPresent === true }) };
 }

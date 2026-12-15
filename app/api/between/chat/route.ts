@@ -60,7 +60,7 @@ import { validateSocraticResponse, type SocraticValidationResult } from '@/lib/v
 import { makeCanonHeaders } from '@/lib/sovereign/http/canonHeaders';
 import { processNameChangeIfDetected } from '@/lib/consciousness/nameChangeDetection';
 import { decisionPreflight, buildGovernorAddendum, type DecisionPacket } from '@/lib/sovereign/decisionGovernor';
-import { buildRelationshipAddendumForUser } from '@/lib/consciousness/relationshipPolicy';
+import { buildRelationshipAddendumForUser, relationalMemoryIsPresent } from '@/lib/consciousness/relationshipPolicy';
 import { getCurrentSession } from '@/lib/auth/serverSessions';
 import { hasContinuityAccess, toMemberTier } from '@/lib/auth/tierAccess';
 import { normalizeConversationMode, isRelationshipMode, type ConversationMode } from '@/lib/api/conversationMode';
@@ -1801,9 +1801,10 @@ This user is in guest mode (no authenticated identity).
     // 🌀 DECISION GOVERNOR: Build addendum for system prompt injection
     const governorAddendum = buildGovernorAddendum(decision);
 
-    // 💫 RELATIONSHIP MODE: Tier-based relationship depth
+    // 💫 RELATIONAL STANCE (D7): one stance for every member; payment never selects depth.
+    // The only input is a fact: whether relational memory is present in this turn's context.
     // 🔒 SANCTUARY: relationship depth is drawn from memory; not read in Sanctuary.
-    const relationshipResult = isSanctuary ? null : await buildRelationshipAddendumForUser(effectiveUserId);
+    const relationshipResult = isSanctuary ? null : await buildRelationshipAddendumForUser(effectiveUserId, { memoryPresent: relationalMemoryIsPresent(relationshipMemory) });
     const relationshipModeAddendum = relationshipResult?.addendum ?? null;
 
     // ═══════════════════════════════════════════════════════════════════════════
