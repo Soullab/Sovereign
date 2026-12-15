@@ -108,7 +108,7 @@ describe('The held passage stays the centre of attention (founder walk 2026-12-1
   const ctl = fs.readFileSync(path.join(process.cwd(), 'app/dev/writers-studio-pc3-live/P4R1WriteEditController.tsx'), 'utf8');
   const css = fs.readFileSync(path.join(process.cwd(), 'app/writers-studio/full-redesign/notebook.css'), 'utf8');
   it('reveals the passage above the panel after a hold, a triple-click, and Take me there', () => {
-    expect(hold).toMatch(/Math\.min\(frame\.bottom, panelTop\)/);
+    expect(hold).toMatch(/Math\.min\(frame\.bottom, panelTop, barTop\)/);
     expect(hold).toMatch(/event\.detail < 3/);
     expect(ctl).toMatch(/revealPassageText\(d\.text\)/);
   });

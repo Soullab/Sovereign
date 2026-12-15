@@ -127,9 +127,19 @@ function revealBox(box: { top: number; bottom: number }, from: Element | null) {
   if (!scroller) return;
   const frame = scroller.getBoundingClientRect();
   const panel = document.querySelector<HTMLElement>('aside.fr-maia');
-  const panelTop = panel && getComputedStyle(panel).position === 'fixed' ? panel.getBoundingClientRect().top : Infinity;
+  const panelBox = panel && getComputedStyle(panel).position === 'fixed' ? panel.getBoundingClientRect() : null;
+  const panelTop = panelBox && panelBox.height > 0 && panelBox.top > frame.top ? panelBox.top : Infinity;
   const viewTop = frame.top + 56;
-  const viewBottom = Math.min(frame.bottom, panelTop) - 24;
+  /* The talk bar floats over the page's foot; the passage must clear it too. */
+  let barTop = Infinity;
+  for (const area of document.querySelectorAll<HTMLTextAreaElement>('textarea')) {
+    if (panel?.contains(area) || scroller.contains(area)) continue;
+    let el: HTMLElement | null = area;
+    while (el && getComputedStyle(el).position !== 'fixed') el = el.parentElement;
+    const box = el?.getBoundingClientRect();
+    if (box && box.height > 0 && box.top > frame.top + 100) barTop = Math.min(barTop, box.top);
+  }
+  const viewBottom = Math.min(frame.bottom, panelTop, barTop) - 24;
   let delta = 0;
   if (box.bottom - box.top > viewBottom - viewTop || box.top < viewTop) delta = box.top - viewTop;
   else if (box.bottom > viewBottom) delta = box.bottom - viewBottom;
