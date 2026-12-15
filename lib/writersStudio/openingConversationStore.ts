@@ -92,6 +92,12 @@ export async function saveOpeningConversation(input: {
   });
 }
 
+/** The only notes an opening conversation's deletion manifest may carry: fixed sentences, never anything said. */
+export const OPENING_NOTES = [
+  'Writer opening conversation deleted by verified member request',
+  'Writer opening conversation deleted with its Work, by verified member request',
+] as const;
+
 async function tombstone(tx: TransactionClient, threadIds: readonly string[], note: string): Promise<void> {
   if (threadIds.length === 0) return;
   const manifest = await tx.query<{ id: string }>(
@@ -116,7 +122,7 @@ export async function deleteOpeningConversation(memberId: string, manuscriptId: 
     const gone = await tx.query<{ id: string }>(
       `DELETE FROM ask_threads t WHERE t.id = $1 AND t.member_id = $2 AND t.manuscript_id = $3 AND ${IS_OPENING} RETURNING t.id`,
       [threadId, memberId, manuscriptId]);
-    await tombstone(tx, gone.rows.map((r) => r.id), 'Writer opening conversation deleted by verified member request');
+    await tombstone(tx, gone.rows.map((r) => r.id), OPENING_NOTES[0]);
     return gone.rows.length > 0;
   });
 }
@@ -128,5 +134,5 @@ export async function deleteOpeningConversationsOfWork(tx: TransactionClient, li
        SELECT 1 FROM ask_turns u WHERE u.thread_id = t.id AND u.speaker = 'maia'
           AND u.answer_provenance->'opening'->>'livingWorkId' = $1::uuid::text)
      RETURNING t.id`, [livingWorkId, memberId]);
-  await tombstone(tx, gone.rows.map((r) => r.id), 'Writer opening conversation deleted with its Work, by verified member request');
+  await tombstone(tx, gone.rows.map((r) => r.id), OPENING_NOTES[1]);
 }

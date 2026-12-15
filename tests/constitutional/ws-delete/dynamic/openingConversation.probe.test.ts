@@ -35,7 +35,8 @@ import { POST as arrivalPost } from '@/app/api/sovereign/writers-studio/arrival/
 import { POST as startWriting } from '@/app/api/sovereign/living-works/[id]/start-writing/route';
 import { POST as keepPost, DELETE as openingDelete } from '@/app/api/sovereign/manuscripts/[id]/opening-conversation/route';
 import { GET as askGet, POST as askPost } from '@/app/api/sovereign/manuscripts/[id]/ask/route';
-import { DELETE as deleteWorkRoute } from '@/app/api/sovereign/living-works/[id]/route';
+import { DELETE as deleteWorkRoute, PATCH as patchWork } from '@/app/api/sovereign/living-works/[id]/route';
+import { OPENING_NOTES } from '@/lib/writersStudio/openingConversationStore';
 import { DELETE as deleteManuscriptRoute } from '@/app/api/sovereign/manuscripts/[id]/route';
 import { closePool, query } from '@/lib/db/postgres';
 import { historyBefore } from '@/lib/writersStudio/openingHistory';
@@ -82,8 +83,22 @@ const keep = async (manuscriptId: string, openingId: string, exchanges: unknown,
 const turnsOf = async (memberId: string) => (await query<{ speaker: string; body: string }>(
   `SELECT u.speaker, u.body FROM ask_turns u JOIN ask_threads t ON t.id = u.thread_id WHERE t.member_id = $1 ORDER BY t.id, u.turn_index`, [memberId])).rows;
 const threads = async (memberId: string) => (await query(`SELECT id FROM ask_threads WHERE member_id = $1`, [memberId])).rows.length;
-const tombstoned = async (id: string) => (await query(
-  `SELECT 1 FROM provenance_tombstones WHERE object_kind = 'ask_threads' AND object_id = $1`, [id])).rows.length === 1;
+/* A tombstone holds nothing of what was said: the thread's id (a hash of member and opening), its kind, and a manifest whose
+   note is one of the fixed sentences below. Every column of both rows is checked for any word the writer or MAIA said. */
+const STATIC_NOTES = [
+  'Writer manuscript custody ended by verified member request',
+];
+const tombstoned = async (id: string) => {
+  const rows = (await query<{ t: unknown; m: unknown; note: string | null }>(
+    `SELECT row_to_json(p) AS t, row_to_json(d) AS m, d.note FROM provenance_tombstones p JOIN deletion_manifests d ON d.id = p.manifest_id
+      WHERE p.object_kind = 'ask_threads' AND p.object_id = $1`, [id])).rows;
+  if (rows.length !== 1) return false;
+  const all = JSON.stringify(rows[0]).toLowerCase();
+  for (const words of [...SAID, 'stand-in', 'fictional']) expect(all).not.toContain(words.toLowerCase().slice(0, 12));
+  expect(id).toMatch(/^[0-9a-f-]{36}$/);
+  expect([...STATIC_NOTES, ...OPENING_NOTES]).toContain(rows[0]!.note);
+  return true;
+};
 
 suite('New Work · the conversation stays with the Work', () => {
   let me: string; let workId: string; let manuscriptId: string; let openingId: string;
@@ -155,6 +170,18 @@ suite('New Work · the conversation stays with the Work', () => {
     expect(await threads(me)).toBe(0);
   });
 
+  it('the inspiration line carried from New Work is kept only in Ordinary, asked again by the server', async () => {
+    const purpose = async () => (await query<{ purpose: string | null }>(`SELECT purpose FROM living_works WHERE id = $1`, [workId])).rows[0]!.purpose;
+    const patch = async (body: object) => (await patchWork(req('/w', 'PATCH', body), on(workId))).status;
+    expect(await patch({ purpose: 'A fictional secret said in Sanctuary.', carriedFrom: 'opening', sanctuary: true })).toBe(409);
+    expect(await patch({ purpose: 'A fictional secret said in Sanctuary.', carriedFrom: 'opening' })).toBe(409); // undeclared
+    expect(await purpose()).toBeNull();
+    expect(await patch({ purpose: SAID[0], carriedFrom: 'opening', sanctuary: false })).toBe(200);
+    expect(await purpose()).toBe(SAID[0]);
+    // The writer typing it themselves (Work inspiration) is their own act and is not asked.
+    expect(await patch({ purpose: null })).toBe(200);
+  });
+
   it('never into another writer’s Work', async () => {
     const other = await member(); as(other);
     const said = await talk(openingId);
@@ -193,8 +220,11 @@ suite('New Work · the conversation stays with the Work', () => {
   it('deleting the writing leaves no opening turn behind', async () => {
     await keep(manuscriptId, openingId, await talk(openingId));
     expect((await turnsOf(me)).length).toBe(6);
+    const ids = (await query<{ id: string }>(`SELECT id FROM ask_threads WHERE member_id = $1`, [me])).rows.map((r) => r.id);
+    expect(ids).toHaveLength(1);
     const res = await deleteManuscriptRoute(req('/m', 'DELETE'), on(manuscriptId));
     expect(res.status).toBe(200);
     expect(await turnsOf(me)).toEqual([]);
+    expect(await tombstoned(ids[0]!)).toBe(true); // named, not only cascaded: a restore removes it again
   });
 });

@@ -25,7 +25,7 @@ import { useHouseStudioH1WorkClaim } from '@/app/writers-studio/useHouseStudioH1
 import { h1AdmissionNeeded, resolveH1Arrival, withoutStudioWork } from '@/app/writers-studio/h1Arrival';
 import { useWriterReleaseCapabilities } from '@/lib/writersStudio/useWriterReleaseCapabilities';
 import { reReadAll, runDeleteWork, runRemoveWork } from '@/lib/writersStudio/deleteWork';
-import { readCurrentSanctuaryPosture } from '@/lib/sanctuary/currentClientPosture';
+import { declaredSanctuaryPosture, readCurrentSanctuaryPosture } from '@/lib/sanctuary/currentClientPosture';
 import { CARRY_COPY, shouldShowInspirationDoor } from '@/lib/writersStudio/inspirationOpening';
 import { pathBeginPatch, pathFromParam } from '@/lib/writersStudio/studioPaths';
 import { keepOpeningConversation, type OpeningToKeep } from '@/lib/writersStudio/openingConversation';
@@ -104,11 +104,13 @@ export default function P4R1HomeController() {
 
   /* JARVIS-WRITERS-STUDIO-INSPIRATION-OPENING-01 — a held spark reaches the Work ONLY through the existing member-act
      PATCH, with the exact words the writer chose to hold (sparkCommitPlan decided that, never this function). */
-  const setPurpose = useCallback(async (workId: string, purpose: string) => {
+  /* `fromOpening`: the words come from New Work's conversation, so the server asks the posture again and keeps them only in
+     Ordinary. */
+  const setPurpose = useCallback(async (workId: string, purpose: string, fromOpening = false) => {
     const response = await apiFetch('/api/sovereign/living-works/' + workId, {
       method: 'PATCH',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ purpose }),
+      body: JSON.stringify(fromOpening ? { purpose, carriedFrom: 'opening', ...declaredSanctuaryPosture() } : { purpose }),
     });
     if (!response.ok) throw new Error('purpose:' + response.status);
   }, []);
@@ -167,6 +169,7 @@ export default function P4R1HomeController() {
   /* New Work's kept conversation, carried into "Bring what I've written" the same way. A reload forgets it, and it is never
      written to the browser. */
   const pendingOpening = useRef<OpeningToKeep | null>(null);
+  const pendingSparkFromOpening = useRef(false);
   const [sparkCarryFailed, setSparkCarryFailed] = useState<string | null>(null);
   /* C · Bring What You Carry (S4): the import asks MAIA's question before anyone reads a word. Optional, skippable. */
   const [carryStep, setCarryStep] = useState<'invite' | 'asking' | 'held' | 'not_held' | 'skipped'>('invite');
@@ -191,8 +194,9 @@ export default function P4R1HomeController() {
     const revisionsPausedConfirmed = importPath !== null && studioPath?.recommended.maiaRevisionsPaused === true && importRevisionsPaused;
     if (spark !== null || importPath !== null) {
       try {
-        await carryImportIntoWork(apiFetch, manuscriptId, spark, { programId: importPath, revisionsPausedConfirmed });
+        await carryImportIntoWork(apiFetch, manuscriptId, spark, { programId: importPath, revisionsPausedConfirmed }, pendingSparkFromOpening.current);
         pendingSpark.current = null;
+        pendingSparkFromOpening.current = false;
       } catch {
         // Told plainly, never silently dropped: the manuscript is saved; the spark is not yet.
         setSparkCarryFailed(manuscriptId);
@@ -263,7 +267,7 @@ export default function P4R1HomeController() {
   }, [navigateMode]);
 
   const [openingKeepFailed, setOpeningKeepFailed] = useState(false);
-  const onBegin = useCallback(async (title: string, spark: string | null = null, conversation: OpeningToKeep | null = null) => {
+  const onBegin = useCallback(async (title: string, spark: string | null = null, conversation: OpeningToKeep | null = null, fromOpening = false) => {
     if (busy) return;
     setBusy(true);
     setError(null);
@@ -274,7 +278,7 @@ export default function P4R1HomeController() {
         ?? idFrom(await post('/api/sovereign/living-works', title.trim() ? { title: title.trim() } : {}));
       if (!workId) throw new Error('work id');
       createdWorkForGesture.current.set(gesture, workId);
-      if (spark !== null) await setPurpose(workId, spark);
+      if (spark !== null) await setPurpose(workId, spark, fromOpening);
       const manuscriptId = await startWritingInWork(workId);
       /* In Ordinary the conversation stays with the Work (founder 2026-12-14). The writer is never moved on as if it were kept
          when it was not: on a failure they stay with it, and trying again reuses the same Work and the same blank page. */
@@ -297,7 +301,7 @@ export default function P4R1HomeController() {
 
   /* "I don't know yet — let me look around" with a held spark: the Work is begun (unnamed) so the spark the writer chose
      to hold has somewhere to live. Without a held spark nothing is created (HomeView sets the door aside instead). */
-  const onDoorLookWithSpark = useCallback(async (purpose: string) => {
+  const onDoorLookWithSpark = useCallback(async (purpose: string, fromOpening = false) => {
     if (busy) return;
     setBusy(true);
     setError(null);
@@ -306,7 +310,7 @@ export default function P4R1HomeController() {
       const workId = createdWorkForGesture.current.get(gesture) ?? idFrom(await post('/api/sovereign/living-works', {}));
       if (!workId) throw new Error('work id');
       createdWorkForGesture.current.set(gesture, workId);
-      await setPurpose(workId, purpose);
+      await setPurpose(workId, purpose, fromOpening);
       createdWorkForGesture.current.delete(gesture);
       await refresh();
     } catch (e) {
@@ -477,6 +481,7 @@ export default function P4R1HomeController() {
                 error={null}
                 onCarry={(purpose) => {
                   pendingSpark.current = purpose;
+                  pendingSparkFromOpening.current = false;
                   setCarryStep(purpose !== null ? 'held' : 'not_held');
                 }}
               />
@@ -520,7 +525,7 @@ export default function P4R1HomeController() {
             })()}</p>
             <div className="wsio-row">
               <button type="button" className="fr-home-primary" onClick={() => { const id = sparkCarryFailed; setSparkCarryFailed(null); void completeImport(id); }}>Try again</button>
-              <button type="button" className="fr-home-quiet" onClick={() => { const id = sparkCarryFailed; pendingSpark.current = null; pendingOpening.current = null; setSparkCarryFailed(null); open(id, undefined, true); }}>Open my manuscript without it</button>
+              <button type="button" className="fr-home-quiet" onClick={() => { const id = sparkCarryFailed; pendingSpark.current = null; pendingSparkFromOpening.current = false; pendingOpening.current = null; setSparkCarryFailed(null); open(id, undefined, true); }}>Open my manuscript without it</button>
             </div>
           </div>
         ) : undefined}
@@ -604,7 +609,7 @@ export default function P4R1HomeController() {
         pendingSpark.current = purpose;
         openImport();
       }}
-      onDoorLookWithSpark={(purpose) => void onDoorLookWithSpark(purpose)}
+      onDoorLookWithSpark={(purpose, fromOpening) => void onDoorLookWithSpark(purpose, fromOpening)}
       studioPath={studioPath}
       onPathBegin={(choice) => void onPathBegin(choice)}
       // A member who already has Works starts a program from Home, or arrives on a program link: the same door opens.
@@ -622,9 +627,10 @@ export default function P4R1HomeController() {
       onBeginWithSpark={(title, spark) => void onBegin(title, ordinaryNow() ? spark : null)}
       onSources={() => router.push('/writers-studio/sources')}
       onBeginFromConversation={(choice) => {
-        if (choice.destination === 'write') { void onBegin('', choice.spark, choice.conversation); return; }
+        if (choice.destination === 'write') { void onBegin('', choice.spark, choice.conversation, true); return; }
         // Bring what I've written: the spark and the conversation wait for the import's Work (completeImport).
         pendingSpark.current = choice.spark;
+        pendingSparkFromOpening.current = true;
         pendingOpening.current = choice.conversation;
         openImport();
       }}

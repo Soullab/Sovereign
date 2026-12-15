@@ -57,6 +57,7 @@ function install(world: World) {
       if (sql.includes('SELECT id FROM member_manuscripts')) return { rows: world.writingHeld ? [{ id: MS }] : [] };
       if (sql.includes('FROM manuscript_source_arrivals')) return { rows: world.arrivalRef ? [{ id: 'arr-1', artifact_ref: world.arrivalRef }] : [] };
       if (sql.includes('FROM writer_source_landing_intents')) return { rows: [] };
+      if (sql.includes('FROM ask_threads t')) return { rows: [] }; // New Work's kept conversation (none here)
       if (sql.includes('DELETE FROM member_manuscripts')) return { rows: [{ id: MS }] };
       if (sql.includes('DELETE FROM living_work_expressions')) return { rows: [] };
       if (sql.includes('SELECT storage_path FROM living_work_visuals')) return { rows: world.visualPath ? [{ storage_path: world.visualPath }] : [] };
