@@ -63,7 +63,14 @@ const getReq = (url: string) => {
 
 const params = { params: Promise.resolve({ slug: 'healer' }) };
 
+const originalCheckoutEnabled = process.env.CHECKOUT_ENABLED;
+afterAll(() => {
+  if (originalCheckoutEnabled === undefined) delete process.env.CHECKOUT_ENABLED;
+  else process.env.CHECKOUT_ENABLED = originalCheckoutEnabled;
+});
+
 beforeEach(() => {
+  process.env.CHECKOUT_ENABLED = '1';
   state = emptyState();
   state.members[ALICE] = member(ALICE);
   state.members[MALLORY] = member(MALLORY);
