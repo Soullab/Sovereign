@@ -100,7 +100,9 @@ export interface AcceptedStudioSource {
 
 function displayName(name: string): string {
   // eslint-disable-next-line no-control-regex
-  const cleaned = name.replace(/[\u0000-\u001f\u007f/\\]/g, ' ').trim().slice(0, 200);
+  // Control characters, path separators and bidirectional overrides (which can disguise a name) are removed.
+  const cleaned = name.replace(/[\u0000-\u001f\u007f/\\]/g, ' ').replace(/[\u202a-\u202e\u2066-\u2069\u200e\u200f]/g, '')
+    .trim().slice(0, 200);
   return cleaned || 'Untitled source';
 }
 
@@ -114,7 +116,8 @@ export async function acceptStudioSource(input: {
   if (!writerSourceKeyProviderConfigured()) throw new StudioSourceRefused('not_configured');
   if (input.bytes.length === 0) throw new StudioSourceRefused('empty');
   if (input.bytes.length > STUDIO_SOURCE_MAX_BYTES) throw new StudioSourceRefused('too_large');
-  const ext = (input.name.split('.').pop() ?? '').toLowerCase();
+  const dot = input.name.lastIndexOf('.');
+  const ext = dot > 0 ? input.name.slice(dot + 1).toLowerCase() : '';
   const admitted = EXTENSIONS[ext];
   if (!admitted) throw new StudioSourceRefused('unsupported_type');
   if (!contentAgrees(ext, input.bytes)) throw new StudioSourceRefused('content_mismatch');

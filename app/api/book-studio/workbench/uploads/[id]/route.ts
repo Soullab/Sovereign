@@ -40,7 +40,7 @@ export async function GET(_req: NextRequest, { params }: RouteParams) {
             transcription_status, transcription_draft, transcription_reviewed,
             sanctuary, error_message, created_at, updated_at
      FROM workbench_uploads
-     WHERE id = $1 AND arranger_id = $2`,
+     WHERE id = $1 AND arranger_id = $2 AND source_envelope IS NULL`,
     [id, auth.memberId],
   );
   if (result.rows.length === 0) {
@@ -65,6 +65,16 @@ export async function PATCH(req: NextRequest, { params }: RouteParams) {
 
   const sets: string[] = [];
   const queryParams: unknown[] = [];
+
+  // A sealed Writer's Studio Source is not this workbench's to change: its words never get a plaintext copy on disk, and
+  // it is erased only through its own route, which destroys the sealed original with it.
+  const plaintextRow = await query<{ id: string }>(
+    `SELECT id FROM workbench_uploads WHERE id = $1 AND arranger_id = $2 AND source_envelope IS NULL`,
+    [id, auth.memberId],
+  );
+  if (plaintextRow.rows.length === 0) {
+    return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  }
 
   if (typeof body.transcription_reviewed === 'string') {
     queryParams.push(body.transcription_reviewed);
@@ -106,7 +116,7 @@ export async function DELETE(_req: NextRequest, { params }: RouteParams) {
 
   // Verify ownership and existence.
   const existing = await query<{ id: string }>(
-    `SELECT id FROM workbench_uploads WHERE id = $1 AND arranger_id = $2`,
+    `SELECT id FROM workbench_uploads WHERE id = $1 AND arranger_id = $2 AND source_envelope IS NULL`,
     [id, auth.memberId],
   );
   if (existing.rows.length === 0) {

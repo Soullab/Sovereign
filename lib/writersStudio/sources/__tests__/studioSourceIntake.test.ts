@@ -113,7 +113,26 @@ describe('refusals happen before anything is kept', () => {
   it('a kind of file not on the list', () => refused({ name: 'tool.exe' }, 'unsupported_type'));
   it('a file whose contents do not match its name', () => refused({ name: 'photo.png', bytes: TEXT }, 'content_mismatch'));
   it('an empty file', () => refused({ bytes: Buffer.alloc(0) }, 'empty'));
+  it('a name with no extension, even one spelled like a type', () => refused({ name: 'txt' }, 'unsupported_type'));
 });
+
+describe('names', () => {
+  it('bidirectional overrides are removed, so a name cannot disguise itself', async () => {
+    const s = await acceptStudioSource({ memberId: MEMBER, sanctuary: false, name: 'invoice\u202Etxt.md', bytes: TEXT });
+    expect(s.originalName).toBe('invoicetxt.md');
+  });
+});
+
+async function formRequest(bytes: Buffer, name: string): Promise<Request> {
+  const form = new FormData();
+  form.append('file', new File([bytes], name));
+  const encoded = new Response(form);
+  const body = Buffer.from(await encoded.arrayBuffer());
+  return new Request('http://localhost/api/writers-studio/sources', {
+    method: 'POST', body,
+    headers: { 'x-maia-sanctuary': 'false', 'content-type': encoded.headers.get('content-type')!, 'content-length': String(body.length) },
+  });
+}
 
 describe('the request side', () => {
   const trap = (headers: Record<string, string>) => {
@@ -128,13 +147,13 @@ describe('the request side', () => {
   it('asks for a posture when none is stated, without reading the body', async () => {
     expect((await receiveStudioSource(trap({}), MEMBER)).status).toBe(428);
   });
+  it('refuses a body of undeclared length (chunked) without reading it', async () => {
+    const res = await receiveStudioSource(trap({ 'x-maia-sanctuary': 'false' }), MEMBER);
+    expect(res.status).toBe(411);
+    expect(allVaultFiles()).toEqual([]);
+  });
   it('accepts an ordinary upload end to end', async () => {
-    const form = new FormData();
-    form.append('file', new File([PNG], 'page.png', { type: 'image/png' }));
-    const res = await receiveStudioSource(
-      new Request('http://localhost/api/writers-studio/sources', { method: 'POST', body: form, headers: { 'x-maia-sanctuary': 'false' } }),
-      MEMBER,
-    );
+    const res = await receiveStudioSource(await formRequest(PNG, 'page.png'), MEMBER);
     expect(res.status).toBe(201);
     expect(allVaultFiles()).toHaveLength(1);
   });
@@ -166,5 +185,23 @@ describe('deleting a Source', () => {
     writeFileSync(path.join(vault, 'manuscript-sources', 'm.source.enc'), 'x');
     await expect(eraseStudioSourceBytes('manuscript-sources/m.source.enc')).rejects.toThrow('studio_source_ref_refused');
     expect(existsSync(path.join(vault, 'manuscript-sources', 'm.source.enc'))).toBe(true);
+  });
+});
+
+describe('the founder workbench leaves sealed Sources alone', () => {
+  it('its edit and delete find no sealed row, so they write no plaintext copy and strand no ciphertext', () => {
+    const src = readFileSync(path.join(process.cwd(), 'app/api/book-studio/workbench/uploads/[id]/route.ts'), 'utf8');
+    const lookups = src.match(/FROM workbench_uploads WHERE id = \$1 AND arranger_id = \$2[^`]*`/g) ?? [];
+    expect(lookups.length).toBeGreaterThanOrEqual(2);
+    for (const q of lookups) expect(q).toContain('source_envelope IS NULL');
+    expect(src.indexOf('source_envelope IS NULL')).toBeLessThan(src.indexOf('writeReviewed('));
+  });
+});
+
+describe('serving a Source', () => {
+  it('runs nothing it serves, and downloads documents rather than opening them in the app', () => {
+    const src = readFileSync(path.join(process.cwd(), 'app/api/writers-studio/sources/[id]/file/route.ts'), 'utf8');
+    expect(src).toContain("'Content-Security-Policy': \"sandbox;");
+    expect(src).toMatch(/'inline' : 'attachment'/);
   });
 });

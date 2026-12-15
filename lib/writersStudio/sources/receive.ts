@@ -45,8 +45,15 @@ export async function receiveStudioSource(request: Request, memberId: string): P
   if (TurnPosture.resolve({ sanctuary: claim === 'true' }).sanctuary) return refuse('sanctuary');
   if (!writerSourceKeyProviderConfigured()) return refuse('not_configured');
 
-  const declared = Number(request.headers.get('content-length') ?? '0');
-  if (Number.isFinite(declared) && declared > STUDIO_SOURCE_MAX_BYTES + 64 * 1024) return refuse('too_large');
+  // The body is buffered by formData(), so its size must be known and bounded first. A request without a declared length
+  // (chunked) is refused rather than read; browsers always declare it for a form upload.
+  const raw = request.headers.get('content-length');
+  const declared = raw !== null && /^\d+$/.test(raw) ? Number(raw) : NaN;
+  if (!Number.isFinite(declared)) {
+    return NextResponse.json({ error: 'Upload size unknown. Nothing was saved.', code: 'length_required' },
+      { status: 411, headers: NO_STORE });
+  }
+  if (declared > STUDIO_SOURCE_MAX_BYTES + 64 * 1024) return refuse('too_large');
 
   let file: File | null = null;
   try {

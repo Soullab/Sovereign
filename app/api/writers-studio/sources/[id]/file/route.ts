@@ -32,7 +32,9 @@ export async function GET(request: NextRequest, { params }: Ctx) {
     return new NextResponse(new Uint8Array(buf), {
       headers: {
         'Content-Type': row.mime_type || 'application/octet-stream',
-        'Content-Disposition': `inline; filename="${encodeURIComponent(row.original_name)}"`,
+        // Images and plain text open in place; documents download. Nothing served here may run script or load anything.
+        'Content-Disposition': `${/^(image\/|text\/plain)/.test(row.mime_type) ? 'inline' : 'attachment'}; filename="${encodeURIComponent(row.original_name)}"`,
+        'Content-Security-Policy': "sandbox; default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'",
         'Cache-Control': 'private, no-store',
         'X-Content-Type-Options': 'nosniff',
       },
