@@ -90,13 +90,16 @@ export default function ReadScopeControl({ manuscriptId, compact = false, status
       <div data-read-scope-control="status" data-read-scope-state={level ?? 'off'}
         style={{ fontSize: 12, display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 6 }}>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-          <span>{READ_SCOPE_STATUS_LABEL} <strong data-read-scope-status="true">{state}</strong></span>
+          {/* Walk 2026-12-15 (V4): "Saved Work reading: Allowed · Stop" read like stopping MAIA mid-reply. Same facts, plain words. */}
+          {level === 'work'
+            ? <span data-read-scope-plain="true"><strong data-read-scope-status="true">MAIA reads your whole book</strong></span>
+            : <span>{READ_SCOPE_STATUS_LABEL} <strong data-read-scope-status="true">{state}</strong></span>}
           <button type="button" disabled={busy} style={btn} aria-expanded={chooserOpen} data-read-scope-change="true"
             onClick={() => { setChanging((v) => !v); setOfferDeclined(true); }}>Change</button>
           {active ? (
             /* ⭐ An active permission always carries its one-action Stop in plain sight. */
             <button type="button" disabled={busy} style={btn} data-read-scope-stop="true"
-              onClick={() => { setChanging(false); void change({ action: 'revoke' }); }}>Stop</button>
+              onClick={() => { setChanging(false); void change({ action: 'revoke' }); }}>Stop sharing</button>
           ) : null}
         </div>
         {active && postureNote ? <span data-read-scope-posture-note="true" role="status">{postureNote}</span> : null}
@@ -130,10 +133,12 @@ export default function ReadScopeControl({ manuscriptId, compact = false, status
         style={{ flex: '0 0 auto', fontSize: 12, display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 6 }}>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
           <span title={scope.level === 'work' ? 'MAIA may read your saved work when your question needs it. You can stop this any time.' : 'MAIA may read the saved version of the passage you are in. You can stop this any time.'}>
-            {READ_SCOPE_STATUS_LABEL} <strong data-read-scope-status="true">{scope.level === 'work' ? 'Allowed' : 'This passage’s saved version'}</strong>
+            {scope.level === 'work'
+              ? <strong data-read-scope-status="true">MAIA reads your whole book</strong>
+              : <>{READ_SCOPE_STATUS_LABEL} <strong data-read-scope-status="true">This passage’s saved version</strong></>}
           </span>
           {/* ⭐ An active permission always carries its one-action Stop in plain sight. */}
-          <button type="button" disabled={busy} style={btn} data-read-scope-stop="true" onClick={() => change({ action: 'revoke' })}>Stop</button>
+          <button type="button" disabled={busy} style={btn} data-read-scope-stop="true" onClick={() => change({ action: 'revoke' })}>Stop sharing</button>
         </div>
         {postureNote ? <span data-read-scope-posture-note="true" role="status">{postureNote}</span> : null}
         {!posture.resolved ? <SessionPostureChoice compact onChosen={() => { setNote(null); setPostureTick((t) => t + 1); }} /> : null}

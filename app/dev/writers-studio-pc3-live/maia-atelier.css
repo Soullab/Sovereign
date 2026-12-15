@@ -221,6 +221,28 @@ html body .fr-shell[data-mode='develop'][data-right-open='false'] .ws-develop-wh
 html body .fr-shell[data-mode='develop'] { color-scheme: dark; }
 html body .ws-develop-scale .ws-develop-tools { right: 28px; }
 
+/* ⭐ Complete Develop Experience (founder "Build it" on the accepted mock-up, 2026-12-15): the book is the page. On desktop and iPad MAIA
+   sits in a column beside it, never over it; on iPhone she is a sheet at the foot that leaves the words in view. Write keeps its card. */
+@media (min-width: 768px) {
+  html body .fr-shell[data-mode='develop'][data-right-open='true'][data-left-open='false'] .fr-room {
+    grid-template-columns: 0px minmax(0, 1fr) clamp(340px, 32vw, 460px);
+  }
+  html body .fr-shell[data-mode='develop'][data-right-open='true'][data-left-open='false'] .fr-room > .fr-maia {
+    position: relative; left: auto; bottom: auto; transform: none; grid-column: 3; grid-row: 1;
+    width: auto; height: 100%; max-height: none; border-radius: 0; box-shadow: none;
+    border: 0; border-left: 1px solid rgba(243, 237, 228, 0.09); background: rgba(22, 19, 26, 0.55);
+    -webkit-backdrop-filter: none; backdrop-filter: none; animation: none;
+  }
+  html body .fr-shell[data-mode='develop'][data-right-open='true'][data-left-open='false'] [data-develop-chapter] { padding-bottom: 18vh !important; }
+}
+@media (max-width: 767px) {
+  html body .fr-shell[data-mode='develop'][data-right-open='true'][data-left-open='false'] .fr-room > .fr-maia {
+    left: 0; right: 0; bottom: 0; transform: none; width: 100vw; max-height: 44vh;
+    border-radius: 22px 22px 0 0; border-bottom: 0;
+  }
+  html body .fr-shell[data-mode='develop'][data-right-open='true'][data-left-open='false'] [data-develop-chapter] { padding-bottom: 48vh !important; }
+}
+
 /* Founder 2026-12-15: "keep that for all write, develop and review": Review's MAIA is the same card, box, shadow and Talk field. */
 html body .fr-shell[data-mode='review'] { color-scheme: dark; }
 html body .fr-shell[data-mode='review'][data-right-open='true'][data-left-open='false'] .fr-room { grid-template-columns: 0px minmax(0, 1fr) 0px; }

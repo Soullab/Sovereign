@@ -56,10 +56,10 @@ describe('reading permission, compact', () => {
     setReadScope.mockResolvedValue(null);
     await scope({ compact: true, brief: true });
     const line = q('[data-read-scope-control="brief"]')!;
-    expect(line.textContent).toContain('Saved Work reading: Allowed');
+    expect(line.textContent).toContain('MAIA reads your whole book');
     expect(line.textContent).not.toContain(LONG);
     const stop = q('[data-read-scope-stop]') as HTMLButtonElement;
-    expect(stop.textContent).toBe('Stop');
+    expect(stop.textContent).toBe('Stop sharing');
     await act(async () => { stop.click(); await Promise.resolve(); });
     expect(setReadScope).toHaveBeenCalledWith('m1', { action: 'revoke' });
     await flush();
