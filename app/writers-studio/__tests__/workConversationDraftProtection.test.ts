@@ -188,7 +188,8 @@ it('does not clear text authored while a previous request is in flight', async (
   let resolve!: (value: typeof response) => void;
   mockAsk.mockImplementation(() => new Promise((done) => { resolve = done; }));
   await mount('First submitted question'); await click('Send');
-  expect(input().value).toBe('First submitted question');
+  /* Founder walk 2026-12-15: the box clears as the question is shown as sent; it returns only if not answered. */
+  expect(input().value).toBe('');
   await type('A new question\nwritten while waiting.'); await act(async () => resolve(response));
   expect(input().value).toBe('A new question\nwritten while waiting.'); expect(mockAsk).toHaveBeenCalledTimes(1);
 });
@@ -258,7 +259,7 @@ it('synchronously rejects duplicate Send events before React can rerender', asyn
   await mount('Only one pending request');
   await act(async () => { button('Send').click(); button('Send').click(); });
   expect(mockAsk).toHaveBeenCalledTimes(1);
-  expect(input().value).toBe('Only one pending request');
+  expect(input().value).toBe('');
   await act(async () => resolve(response));
 });
 

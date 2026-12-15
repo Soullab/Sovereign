@@ -715,6 +715,7 @@ function ScopedWorkConversation({
         setThread(t);   // her question (and, if it exists, her answer) is shown as the server holds it
       }
       if (delivery === 'answered') {
+        answered = true;
         if (!pressed) setDraft((current) => draftRevisionRef.current === submittedRevision ? '' : current);
         setDeliveryNote(DELIVERED_AFTER_DROP);
         return;
@@ -731,6 +732,12 @@ function ScopedWorkConversation({
     setRefusal(null);
     setDeliveryNote(null);
     setPending(question);
+    /* Founder walk 2026-12-15: "It should clear the question or comment out of the text field once it is received and registered."
+       The words leave the box as they are shown as sent; if they are not answered, and the writer has typed nothing since, they
+       come back to the box exactly as before, so nothing is ever lost. */
+    let answered = false;
+    const sentDraft = draft;
+    if (!pressed) setDraft('');
     try {
       const r = manuscriptId
         ? await ask({
@@ -762,6 +769,7 @@ function ScopedWorkConversation({
         return;
       }
       if (r.ok) {
+        answered = true;
         if (intent) setIntentOffered(false);
         /* Founder 2026-12-15: "one intentional whole-book inquiry first, then continue the conversation around whatever emerges.
            There is no need to resend the entire manuscript with every follow-up." The whole book is chosen per question. */
@@ -794,6 +802,7 @@ function ScopedWorkConversation({
     } finally {
       inFlightRef.current = false;
       setPending(null);
+      if (!pressed && !answered) setDraft((current) => (draftRevisionRef.current === submittedRevision && current === '' ? sentDraft : current));
     }
   };
 
