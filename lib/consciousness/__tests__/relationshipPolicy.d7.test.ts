@@ -15,10 +15,15 @@
  * builder takes no input, so no member attribute can reach the text — and the route call site is
  * pinned in comment-stripped source (same method as the Sanctuary boundary test).
  */
+const mockQuery = jest.fn();
+jest.mock('@/lib/db/postgres', () => ({ query: (...a: unknown[]) => mockQuery(...a) }));
+jest.mock('@/lib/memory/ConsciousnessMemoryLattice', () => ({ lattice: {} }));
+
 import { readFileSync } from 'fs';
 import { join } from 'path';
 
 import { buildRelationalStanceAddendum, buildRelationshipAddendumForUser } from '../relationshipPolicy';
+import { loadRelationshipMemory, formatRelationshipMemoryForPrompt } from '@/lib/memory/RelationshipMemoryService';
 
 const POLICY_SRC = readFileSync(join(__dirname, '..', 'relationshipPolicy.ts'), 'utf8');
 const ROUTE_SRC = readFileSync(join(__dirname, '../../..', 'app/api/between/chat/route.ts'), 'utf8');
@@ -125,5 +130,46 @@ describe('D7 · history claims are grounded in what MAIA can actually see', () =
 
   it('does not surface sensitive memories unprompted', () => {
     expect(text).toMatch(/do not surface sensitive remembered details unprompted/i);
+  });
+});
+
+describe('D7 · behaviour: account data cannot reach the stance', () => {
+  beforeEach(() => mockQuery.mockReset());
+
+  it.each([
+    { tier: 'pro', roles: ['steward', 'admin'], is_beta: true },
+    { tier: 'free', roles: [], is_beta: false },
+  ])('a database that would answer %p is never consulted, and the text is unchanged', async (row) => {
+    mockQuery.mockResolvedValue({ rows: [row] });
+    const { addendum } = await buildRelationshipAddendumForUser(MEMBER_A);
+    expect(mockQuery).not.toHaveBeenCalled();
+    expect(addendum).toBe(buildRelationalStanceAddendum());
+  });
+});
+
+describe('D7 · behaviour: a failed or empty memory load injects nothing', () => {
+  beforeEach(() => mockQuery.mockReset());
+
+  it('when every memory query fails, the prompt receives no memory block', async () => {
+    mockQuery.mockRejectedValue(new Error('db down'));
+    const memory = await loadRelationshipMemory(MEMBER_A);
+    expect(memory.essence).toBeNull();
+    expect(formatRelationshipMemoryForPrompt(memory)).toBe('');
+  });
+
+  it('a first meeting (no stored essence) injects no memory block, so nothing implies familiarity', async () => {
+    mockQuery.mockResolvedValue({ rows: [] });
+    const memory = await loadRelationshipMemory(MEMBER_B);
+    expect(memory.summary).toBe('First encounter with this person.');
+    expect(formatRelationshipMemoryForPrompt(memory)).toBe('');
+  });
+
+  it('either load failing changes nothing the stance says: it asserts no memory state of its own', async () => {
+    mockQuery.mockRejectedValue(new Error('db down'));
+    const afterFailure = (await buildRelationshipAddendumForUser(MEMBER_A)).addendum;
+    mockQuery.mockResolvedValue({ rows: [] });
+    const afterEmpty = (await buildRelationshipAddendumForUser(MEMBER_A)).addendum;
+    expect(afterFailure).toBe(afterEmpty);
+    expect(mockQuery).not.toHaveBeenCalled();
   });
 });
