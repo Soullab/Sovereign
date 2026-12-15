@@ -121,3 +121,31 @@ html body .ws-step-back-bar button {
   flex: none; cursor: pointer; padding: 6px 12px; border-radius: 999px; font-size: 0.82rem;
   background: rgba(224, 168, 74, 0.16); border: 1px solid rgba(224, 168, 74, 0.45); color: inherit;
 }
+
+/* Founder 2026-12-15: text size and page width on the page ("Aa" beside •••). */
+.fr-root .fr-bar .nb-comfort { position: absolute; right: 64px; top: 4px; margin: 0; z-index: 30; }
+.fr-root .fr-bar .nb-comfort > summary {
+  display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%;
+  background: transparent; color: var(--fr-muted); font: 500 15px/1 var(--fr-serif, Georgia, serif); cursor: pointer; list-style: none;
+}
+.fr-root .fr-bar .nb-comfort > summary::-webkit-details-marker { display: none; }
+.fr-root .fr-bar .nb-comfort > summary:hover, .fr-root .fr-bar .nb-comfort[open] > summary { color: var(--fr-title); background: var(--fr-panel-soft); }
+.fr-root .fr-bar .nb-comfort-body {
+  position: absolute; right: 0; top: 48px; width: 300px; max-width: calc(100vw - 32px);
+  display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 14px;
+  background: var(--fr-panel); border: 1px solid var(--fr-line, rgba(255,255,255,0.1)); box-shadow: 0 12px 32px rgba(0,0,0,0.35);
+}
+.fr-root .nb-comfort-row { display: flex; align-items: center; gap: 6px; }
+.fr-root .nb-comfort-label { width: 40px; font-size: 13px; color: var(--fr-muted); }
+.fr-root .nb-comfort-value { flex: 1; text-align: center; font-size: 13px; color: var(--fr-title); }
+.fr-root .nb-comfort-row button {
+  min-height: 36px; padding: 4px 10px; border-radius: 999px; cursor: pointer; font-size: 13px;
+  background: transparent; color: var(--fr-title); border: 1px solid var(--fr-line, rgba(255,255,255,0.16));
+}
+.fr-root .nb-comfort-row button[aria-pressed='true'] { background: var(--fr-panel-soft); border-color: rgba(224, 168, 74, 0.55); }
+.fr-root .nb-comfort-row button:disabled { opacity: 0.35; cursor: default; }
+.fr-root .nb-comfort-row button:focus-visible, .fr-root .nb-comfort > summary:focus-visible { outline: 2px solid var(--fr-action); outline-offset: 2px; }
+/* The page, and the Talk line under it, spread together. */
+.fr-root:has(.fr-shell[data-studio-page-width='wide']) { --nb-measure: 860px; }
+.fr-root:has(.fr-shell[data-studio-page-width='wider']) { --nb-measure: 1080px; }
+@media (max-width: 560px) { .fr-root .fr-bar .nb-comfort { right: 56px; } }

@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { isCabinOrigin, cabinReturnPath } from '@/lib/cabin/doorway';
+import { readStudioPageWidth, subscribeStudioPageWidth, type StudioPageWidth } from '@/lib/writersStudio/pageWidthPreference';
+import PageComfort from './PageComfort';
 import { isStudioReadingSize, readStudioReadingSize, setStudioReadingSize, subscribeStudioReadingSize, type StudioReadingSize } from '@/lib/writersStudio/readingSizePreference';
 import { appearanceVars, geometryVars } from './tokens';
 import { PRIMARY_MODES, type Appearance, type ShellGeometry, type StudioMode } from './types';
@@ -136,6 +138,7 @@ export function Shell(props: ShellProps) {
   const [phone, setPhone] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [readingSize, setReadingSize] = useState<StudioReadingSize>('large');
+  const [pageWidth, setPageWidth] = useState<StudioPageWidth>('standard');
   // Do not let a render with the old mode/defaults overwrite the new mode's
   // saved widths before its hydration effect has completed.
   const hydrationKey = `${mode}:${geometry.manuscriptWidth}:${geometry.maiaWidth}:${rightInitiallyExpanded}`;
@@ -150,6 +153,10 @@ export function Shell(props: ShellProps) {
   useEffect(() => {
     setReadingSize(readStudioReadingSize());
     return subscribeStudioReadingSize(setReadingSize);
+  }, []);
+  useEffect(() => {
+    setPageWidth(readStudioPageWidth());
+    return subscribeStudioPageWidth(setPageWidth);
   }, []);
 
   useEffect(() => {
@@ -340,6 +347,7 @@ export function Shell(props: ShellProps) {
       data-world-priority={scene.priority}
       data-maia-presence={scene.maia}
       data-studio-reading-size={readingSize}
+      data-studio-page-width={pageWidth}
       data-work-panel={geometry.workPanel ? 'framed' : 'ground'}
       data-notebook={notebook ? 'true' : undefined}
       data-canvas={props.canvas === undefined ? undefined : canvas ? 'full' : 'resting'}
@@ -423,6 +431,7 @@ export function Shell(props: ShellProps) {
               </a>
             </>
           ) : <span className="nb-work">{props.workTitle ?? ''}</span>}
+          {mode === 'write' ? <PageComfort size={readingSize} width={pageWidth} /> : null}
           <details className="fr-view-menu nb-menu" ref={viewMenuRef} data-studio-view-menu>
             <summary aria-label="Rooms, tools and settings"><span aria-hidden="true">•••</span></summary>
             <div className="fr-view-menu-body nb-menu-body" onClick={(event) => {
