@@ -1,5 +1,6 @@
 'use client';
 
+import { ParagraphHold } from './ParagraphHold';
 import { conversationIsAbout } from '@/lib/writersStudio/conversationPassage';
 import { TRY_EXAMPLE_WORDS } from '@/lib/writersStudio/exampleOrigin';
 import type { ExampleOriginRef } from '@/lib/writersStudio/exampleOrigin';
@@ -322,17 +323,21 @@ const pageOf = (range: Range): HTMLElement | null => {
 /* "Ask MAIA" stands in the margin beside the marked words, so it covers none of them. Where there is no margin it stands just
    below them (a phone's own menu stands above). It goes when the words have scrolled off the page. */
 function askPlace(rect: DOMRect, range: Range): { left: number; top: number } | null {
-  if (rect.bottom < 40 || rect.top > window.innerHeight - 40) return null;
   const page = pageOf(range)?.getBoundingClientRect();
-  if (page && page.height > 0 && (rect.bottom < page.top + 8 || rect.bottom > page.bottom - 8)) return null;
+  /* A held passage can be taller than the page (founder walk 2026-12-15: a whole run of paragraphs offered no "Ask MAIA").
+     Stand beside the part of it that is in view; go only when none of it is. */
+  const seenTop = Math.max(rect.top, 40, page && page.height > 0 ? page.top + 8 : 0);
+  const seenBottom = Math.min(rect.bottom, window.innerHeight - 40, page && page.height > 0 ? page.bottom - 8 : Infinity);
+  if (seenBottom - seenTop < 4) return null;
+  const seen = { left: rect.left, width: rect.width, bottom: seenBottom };
   const at = range.startContainer instanceof Element ? range.startContainer : range.startContainer.parentElement;
   const text = at?.closest<HTMLElement>('[data-write-editor]')?.getBoundingClientRect();
   if (text && text.width > 0 && text.right + 148 < (page?.right ?? window.innerWidth)) {
-    return { left: Math.round(text.right + 20), top: Math.round(Math.max(60, Math.min(rect.bottom - 40, window.innerHeight - 140))) };
+    return { left: Math.round(text.right + 20), top: Math.round(Math.max(60, Math.min(seen.bottom - 40, window.innerHeight - 140))) };
   }
   return {
-    left: Math.round(Math.max(12, Math.min(rect.left + rect.width / 2 - 54, window.innerWidth - 120))),
-    top: Math.round(Math.max(60, Math.min(rect.bottom + 10, window.innerHeight - 140))),
+    left: Math.round(Math.max(12, Math.min(seen.left + seen.width / 2 - 54, window.innerWidth - 120))),
+    top: Math.round(Math.max(60, Math.min(seen.bottom + 10, window.innerHeight - 140))),
   };
 }
 
@@ -2324,6 +2329,9 @@ const NO_WORK_NOTICE = 'I work with you inside a Living Work, and this manuscrip
           } : undefined}
         />
 
+      {mounted && notebookOn && !isolatedEditorial && !blankArrivalVisible ? (
+        <ParagraphHold onGesture={() => { selectedByHand.current = true; }} style={appearanceVars(props.appearance) as CSSProperties} />
+      ) : null}
       {mounted && notebookOn && !isolatedEditorial && picked && askAt ? (
         <button type="button" className="nb-ask" data-ask-maia style={{ ...appearanceVars(props.appearance), ...askAt } as CSSProperties}
           onPointerDown={(event) => event.preventDefault()} onMouseDown={(event) => event.preventDefault()} onClick={askMaiaAboutPicked}>
