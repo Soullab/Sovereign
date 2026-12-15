@@ -6,6 +6,7 @@ import { apiFetch, getValidMemberId } from '@/lib/http/apiBase';
 import { resolveSessionSanctuaryForMember } from '@/lib/settings/sessionSanctuaryInit';
 import { relationshipGateCopy } from '@/lib/writersStudio/relationshipGateCopy';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { asksToUseExample } from '@/lib/writersStudio/exampleOrigin';
 import { chooseReplyLength } from '@/lib/writersStudio/replyLengthPreference';
 import { parseAnswerChoices } from '@/lib/writersStudio/answerChoices';
 import {
@@ -85,6 +86,9 @@ export interface EditorialDancePanelProps {
   onSend: (text?: string, options?: { proposalPolicy?: 'allow' | 'reply_only'; proposalRequested?: boolean; teachingAnchor?: TeachingAnchor; turnShape?: TurnShape; passageAct?: PassageActId; origin?: ArrivalOriginRef; exampleOrigin?: ExampleOriginRef }) => void | Promise<boolean>;
   onSaveMember: (draft: MemberRevisionDraft) => Promise<boolean>;
   onApply: () => void;
+  /** Founder 2026-12-15: the writer's own typed "use that" in this passage conversation. The panel answers whether it
+   *  acted (placed the latest version, or asked which one); the controller then sends nothing to MAIA. */
+  registerUseByWords?: (handler: ((typed: string) => boolean) | null) => void;
   onUndo?: () => void;
   /**
    * The Living Work this passage belongs to. Present → the passage room may offer to keep a
@@ -318,6 +322,13 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
   const workingRef = useRef<HTMLTextAreaElement | null>(null);
   const stageComposerRef = useRef<HTMLTextAreaElement | null>(null);
   const stageEndRef = useRef<HTMLDivElement | null>(null);
+  const useByWordsRef = useRef<((typed: string) => boolean) | null>(null);
+  const registerUseByWords = props.registerUseByWords;
+  useEffect(() => {
+    if (!registerUseByWords) return;
+    registerUseByWords((typed) => useByWordsRef.current?.(typed) ?? false);
+    return () => registerUseByWords(null);
+  }, [registerUseByWords]);
   const [stageChangeFor, setStageChangeFor] = useState<string | null>(null);
   const [stageWhyFor, setStageWhyFor] = useState<number | null>(null);
   const [stageUsing, setStageUsing] = useState<string | null>(null);
@@ -923,6 +934,8 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
      about or undo; gates are MAIA speaking, with their buttons; the box to
      answer her is always at the bottom. Every act below is the same act the
      Focus layout used: nothing here sends, saves or applies on its own. */
+  /* Only the Conversation Stage below answers a typed "use that"; any other layout leaves it to MAIA. */
+  useByWordsRef.current = null;
   if (props.stage) {
     const turns = props.thread?.turns ?? [];
     const versionById = new Map(versions.map((v) => [v.id, v] as const));
@@ -989,6 +1002,30 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
       ].join('\n'), { proposalPolicy: 'allow' });
       void version;
     };
+    /* ⭐ "Use that", typed by the writer as their own message, is the same act as pressing Use it / Use my version on the
+       LATEST suggestion in THIS conversation. ⛔ Not in Sanctuary, not in a reopened earlier conversation, not when the
+       place is unconfirmed, not while MAIA is answering. When it is unclear which wording is meant (the writer is editing
+       an older suggestion), the Studio asks and changes nothing. Anything else goes to MAIA as an ordinary message. */
+    useByWordsRef.current = (typed: string): boolean => {
+      if (!asksToUseExample(typed)) return false;
+      if (props.busy || stageUsing || postureBlocksEditorial || placeUnconfirmedNow || props.reopenedEarlier === true) return false;
+      const latestVersionTurn = [...turns].reverse().find((t) => {
+        const adj = (t as { adjunct?: { kind: string; id: string } | null }).adjunct;
+        return t.speaker === 'maia' && adj?.kind === 'version' && versionById.has(adj.id);
+      });
+      const latestId = (latestVersionTurn as { adjunct?: { id: string } } | undefined)?.adjunct?.id;
+      const latest = latestId ? versionById.get(latestId) : undefined;
+      if (!latest) return false;
+      if (stageEdit && stageEdit.id !== latest.id && stageEdit.text.trim() !== (versionById.get(stageEdit.id)?.wording ?? '').trim()) {
+        setLocalMessage('Which one do you mean: your edited version, or MAIA’s latest suggestion? Use the button under the one you want.');
+        return true;
+      }
+      const alreadyOn = appliedWording !== null && (appliedWording === latest.wording || appliedWording === usedOwn[latest.id]);
+      if (alreadyOn) { setLocalMessage('That version is already in your copy.'); return true; }
+      const own = stageEdit?.id === latest.id && stageEdit.text.trim() !== latest.wording.trim() ? stageEdit.text : undefined;
+      void useVersion(latest, own);
+      return true;
+    };
     const talkAbout = () => {
       stageComposerRef.current?.focus();
       stageComposerRef.current?.setAttribute('placeholder', 'What do you think of this option?');
@@ -996,6 +1033,7 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
     const sendStage = () => {
       const q = startPrompt.trim();
       if (!q || props.busy) return;
+      if (useByWordsRef.current?.(q)) { setStartPrompt(''); return; }
       if (postureBlocksEditorial || relationshipBlocks || choiceBlocks) {
         ownWordsRef.current.add(q);
         setHeldAct({ label: q.length > 40 ? q.slice(0, 40) + '…' : q, prompt: q, options: { turnShape: 'conversation' } });

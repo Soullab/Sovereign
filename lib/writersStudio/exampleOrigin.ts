@@ -76,11 +76,12 @@ const USE_EXAMPLE_PHRASES = new Set([
   'go with that', 'go with that one', 'try that on my page', 'try it on my page', 'try this on my page', 'try that example on my page',
   'i ll take it', 'i ll take that', 'let s use that', 'let s use it', 'let s try it on the page',
 ]);
+/* Founder 2026-12-15: "That's it. Use that." counts; "I like that" is appreciation, never permission (not in the set). */
 export function asksToUseExample(message: string): boolean {
   if (message.length > 80 || message.includes('?')) return false;
   const words = message.normalize('NFKC').toLowerCase()
     .replace(/[‘’']/g, ' ').replace(/[^a-z ]+/g, ' ').replace(/\s+/g, ' ').trim()
-    .replace(/^(?:(?:ok|okay|yes|yeah|great|lovely|perfect|good|please)\s+)+/, '')
+    .replace(/^(?:(?:ok|okay|yes|yeah|great|lovely|perfect|good|please|that s it|that s the one|that s right)\s+)+/, '')
     .replace(/(?:\s+(?:please|thanks|thank you))+$/, '').trim();
   return USE_EXAMPLE_PHRASES.has(words);
 }

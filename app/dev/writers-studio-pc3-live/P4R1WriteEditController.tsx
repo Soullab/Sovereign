@@ -341,6 +341,9 @@ export default function FlagshipWriteEditController() {
   const goFurtherOfferRef = useRef<{ text: string; options: { proposalPolicy?: ProposalPolicy; proposalRequested?: boolean; displayText?: string; teachingAnchor?: TeachingAnchor; turnShape?: TurnShape; passageAct?: PassageAct; origin?: ArrivalOriginRef; exampleOrigin?: ExampleOriginRef } | undefined; needed: EditorialLatitude; focusId: string; threadId: string | null } | null>(null);
   /** Typed "go back" (founder 2026-12-15): set after undoSuggested is defined, read by every send box. */
   const goBackByWordsRef = useRef<((typed: string) => boolean) | null>(null);
+  /* Founder 2026-12-15: typed "use that" in a passage conversation; the passage panel registers who answers it. */
+  const useByWordsRef = useRef<((typed: string) => boolean) | null>(null);
+  const registerUseByWords = useCallback((handler: ((typed: string) => boolean) | null) => { useByWordsRef.current = handler; }, []);
   const focusInsightConsumed = useRef<string | null>(null);
   const autoProposalKey = useRef<string | null>(null);
   const workspaceReturn = useRef<{
@@ -1677,6 +1680,7 @@ export default function FlagshipWriteEditController() {
     const typed = (requestText ?? editorialDraft).trim();
     if (!typed) return false;
     /* Founder 2026-12-15: "Actually, go back." runs the same Undo as the button (see goBackByWords). */
+    if (!requestOptions && useByWordsRef.current?.(typed)) { goFurtherOfferRef.current = null; setEditorialDraft(''); return true; }
     if (!requestOptions && goBackByWordsRef.current?.(typed)) {
       goFurtherOfferRef.current = null;
       if (requestText === undefined) setEditorialDraft('');
@@ -3164,6 +3168,7 @@ export default function FlagshipWriteEditController() {
             // application. It must never use a stale Work A authorization.
             onUndo={() => void undoSuggested()}
             onGoBackWords={(typed) => goBackByWordsRef.current?.(typed) ?? false}
+            registerUseByWords={registerUseByWords}
             onSaveMember={saveMemberRevision}
             onUseVersion={useVersionNow}
             onSaveWorking={saveWorkingRevision}

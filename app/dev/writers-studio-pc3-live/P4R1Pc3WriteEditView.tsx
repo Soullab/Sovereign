@@ -218,6 +218,8 @@ export type P4R1Pc3WriteEditViewProps = {
   onUndo?: () => void;
   /** Founder 2026-12-15: typed "go back" in MAIA's conversation runs the same Undo. */
   onGoBackWords?: (typed: string) => boolean;
+  /** Founder 2026-12-15: typed "use that" in a passage conversation (see EditorialDancePanel). */
+  registerUseByWords?: (handler: ((typed: string) => boolean) | null) => void;
   onSaveMember: (draft: MemberRevisionDraft) => Promise<boolean>;
   /** Step 3: "Use this" saves MAIA's wording as the writer's version and applies it. */
   onUseVersion?: (draft: MemberRevisionDraft) => Promise<boolean>;
@@ -1548,6 +1550,7 @@ const NO_WORK_NOTICE = 'I work with you inside a Living Work, and this manuscrip
       </header>
 
       <EditorialDancePanel
+        registerUseByWords={props.registerUseByWords}
         livingWorkId={props.livingWorkId ?? null}
         notYetCopy={workStudioCopy?.notYet}
         stage
@@ -2057,6 +2060,7 @@ const NO_WORK_NOTICE = 'I work with you inside a Living Work, and this manuscrip
 
   const passagePanel = (
       <EditorialDancePanel
+        registerUseByWords={props.registerUseByWords}
         livingWorkId={props.livingWorkId ?? null}
         notYetCopy={workStudioCopy?.notYet}
         stage
