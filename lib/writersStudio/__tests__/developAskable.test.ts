@@ -28,6 +28,9 @@ const NOT_CONTROLS = new Set([
   /* Write's companion column (2026-12-14): a hint line, MAIA's resting line, and the group holding data-resume. */
   'data-composer-hint', 'data-maia-at-rest', 'data-other-conversations',
   'data-example-set-aside', 'data-resume-title', 'data-resume-context', 'data-situated-label',
+  /* Complete Develop Experience (2026-12-15): containers and read-only displays of the manuscript-centred stage. */
+  'data-develop-scale-bar', 'data-develop-whole', 'data-develop-passage-scale', 'data-develop-held-in-place', 'data-here',
+  'data-lens-chapter', 'data-maia-thinking', 'data-opening-kept-line', 'data-example-written-for',
 ]);
 
 it('every control on the Develop stage and in its conversation is classified against the rule', () => {
