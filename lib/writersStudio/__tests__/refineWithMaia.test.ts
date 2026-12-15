@@ -133,4 +133,9 @@ describe('Refine with MAIA security review fixes (2026-12-15)', () => {
     const src = require('fs').readFileSync(require('path').join(process.cwd(), 'app/dev/writers-studio-pc3-live/P4R1Pc3WriteEditView.tsx'), 'utf8');
     expect(src).toMatch(/if \(!props\.held\) \{ setPassageNotice\(TRY_NEEDS_HOLD_NOTICE\); return; \}/);
   });
+
+  it('the passage box keeps its size for a long passage (founder walk 2026-12-15)', () => {
+    const css = require('fs').readFileSync(require('path').join(process.cwd(), 'app/writers-studio/full-redesign/notebook.css'), 'utf8');
+    expect(css).toMatch(/\.p4r1-editorial \.ws-stage-passage > p:not\(\.ws-stage-studio-note\) \{ max-height: 26vh; overflow-y: auto;/);
+  });
 });

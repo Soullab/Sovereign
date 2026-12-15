@@ -229,3 +229,9 @@ html body .fr-root .p4r1-root .fr-maia [data-develop-companion] [data-maia-compo
 .ws-refine-bar button:disabled { opacity: .45; cursor: default; }
 .ws-refine-bar [data-refine-next] { background: rgba(217,164,65,.22); }
 .ws-refine-note { position: fixed; top: 100px; left: 50%; transform: translateX(-50%); z-index: 30; max-width: min(720px, 92vw); font-size: 12.5px; margin: 0 0 6px; padding: 0 12px; opacity: .8; }
+
+/* Founder walk 2026-12-15 ("why is it all the way to the top and fully over the underlying text?"): a long passage in the
+   passage box (a whole section) made the box thousands of pixels tall over the page. The passage and MAIA's suggestion each
+   scroll inside a bounded area, so the box keeps its size and the conversation and Send stay in reach. */
+.fr-root .p4r1-editorial .ws-stage-passage > p:not(.ws-stage-studio-note) { max-height: 26vh; overflow-y: auto; overscroll-behavior: contain; }
+.fr-root .p4r1-editorial .ws-stage-option-words, .fr-root .p4r1-editorial .wsi-current { max-height: 30vh; overflow-y: auto; overscroll-behavior: contain; }
