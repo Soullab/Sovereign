@@ -125,7 +125,12 @@ describe('the existing plain-text seam is untouched', () => {
 const ORIGINAL_SEAM_MERGE = '8b31d931c2ca4349b08fa49428b2e93508f47613';
 
 /**
- * The ACTIVE pin. Founder-authorized 2026-12-15 ("Yes, allow it"), conversation-history caching: when a request carries
+ * The ACTIVE pin. Founder-authorized 2026-12-15 ("Yes, skip caching"): Sanctuary turns carry no provider cache marker.
+ * types.ts gains the optional `noCache` flag; the adapter sends neither system breaks nor the history marker when it is
+ * true (sanctuaryNoCache.test.ts). Absent or false, every request is byte-for-byte as under the prior pin. policy.ts and
+ * router.ts are unchanged. Prior governed baseline: 661d8c037a8c16b0f801658944ea5c81690a9724 (2026-12-15).
+ *
+ * Previous pin's note, kept: founder-authorized 2026-12-15 ("Yes, allow it"), conversation-history caching: when a request carries
  * earlier turns, the adapter marks its last message cacheable (the words unchanged); a single-message request goes up the
  * wire exactly as before (anthropicHistoryCache.test.ts). This amendment changed only anthropicStructuredAdapter.ts; the
  * other three seam files are byte-identical to the prior pin. Prior governed baseline:
@@ -148,7 +153,7 @@ const ORIGINAL_SEAM_MERGE = '8b31d931c2ca4349b08fa49428b2e93508f47613';
  * carries witness-side work, and no unrelated file gains constitutional status
  * by having travelled in the same commit — this guard resolves four paths.
  */
-const GOVERNED_SEAM_BASELINE = '661d8c037a8c16b0f801658944ea5c81690a9724';
+const GOVERNED_SEAM_BASELINE = 'f43528843a00b99e029f2f9ea23d2f4981d7871e';
 
 describe('callers bend to the seam, never the seam to a caller', () => {
   it.each([
