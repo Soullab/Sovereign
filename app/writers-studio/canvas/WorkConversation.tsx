@@ -1571,17 +1571,18 @@ function ScopedWorkConversation({
             ) : null}
             {scopeAsk && offerWholeBook ? (
               <span data-whole-book-ask="true" role="group" aria-label="How far should MAIA read for this question?"
-                style={{ display: 'inline-flex', gap: 8, alignItems: 'baseline', flexWrap: 'wrap' }}>
-                <StudioText role="metadata" as="span">Read {wholeScope} for this question?</StudioText>
+                style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', width: '100%', marginTop: 4 }}>
+                {/* Founder walk 2026-12-15: two equal, plainly named choices; the first cut's small underlined "Just here" was unreadable. */}
+                <StudioText role="metadata" as="span">How much should MAIA read for this question?</StudioText>
                 <button type="button" data-whole-book-ask-yes="true"
                   onClick={() => { setScopeAsk(false); setSendWhenWhole(true); void readWholeBook().then(() => { /* a refusal leaves its note */ }); }}
-                  style={{ fontSize: 12, padding: '2px 8px', border: `1px solid ${RULE.soft}`, borderRadius: RADIUS.sm, background: 'transparent', color: INK.primary, cursor: 'pointer' }}>
-                  Yes, read it
+                  style={{ fontSize: 13, padding: '6px 14px', border: `1px solid ${RULE.soft}`, borderRadius: 999, background: 'transparent', color: INK.primary, cursor: 'pointer' }}>
+                  The whole book
                 </button>
                 <button type="button" data-whole-book-ask-here="true"
                   onClick={() => { setScopeAsk(false); setHereChosenFor(draft.trim()); setSendHere(true); }}
-                  style={{ fontSize: 12, padding: '2px 8px', border: 'none', background: 'transparent', color: INK.secondary, textDecoration: 'underline', cursor: 'pointer' }}>
-                  Just here
+                  style={{ fontSize: 13, padding: '6px 14px', border: `1px solid ${RULE.soft}`, borderRadius: 999, background: 'transparent', color: INK.primary, cursor: 'pointer' }}>
+                  Only where I am
                 </button>
               </span>
             ) : null}
