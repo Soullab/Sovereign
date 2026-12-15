@@ -177,3 +177,10 @@ describe('D7 · truthful memory references: only real remembered content signals
   });
 });
 
+describe('D7 · no conversation-count ranking on between/chat', () => {
+  it('the encounter-count awareness level is gone from the route', () => {
+    const route = code(ROUTE_SRC);
+    expect(route).not.toMatch(/inferAwarenessFromRelationship/);
+    expect(route).not.toMatch(/\.awarenessLevel\s*=\s*awarenessLevel/);
+  });
+});

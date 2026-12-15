@@ -26,7 +26,6 @@ import { getConversationHistory, getUserConversationHistory, initializeSessionTa
 import { ensureSchemaReady } from '@/lib/db/schemaGate';
 import { loadRelationshipMemory } from '@/lib/memory/RelationshipMemoryService';
 import { loadSignificantMoments, formatSignificantMomentsAddendum } from '@/lib/memory/SignificantMomentsService';
-import { inferAwarenessFromRelationship, type AwarenessLevel } from '@/lib/consciousness/awareness-levels';
 import { scoreKnowledgeGate, type SourceContribution, type KnowledgeGateInput } from '@/lib/ain/knowledge-gate';
 import { getAwarenessLevelDescription } from '@/lib/ain/awareness-levels';
 import { buildGateContext, recommendConsultation, type GateContext } from '@/lib/ain/gates';
@@ -1165,20 +1164,9 @@ This user is in guest mode (no authenticated identity).
       }
     }
 
-    // 🎭 AWARENESS LEVEL: Infer developmental stage for voice tier selection
-    let awarenessLevel: AwarenessLevel = 1; // Default: Newcomer
-    if (relationshipMemory) {
-      awarenessLevel = inferAwarenessFromRelationship({
-        totalEncounters: relationshipMemory.totalEncounters,
-        relationshipDuration: relationshipMemory.relationshipDuration,
-        relationshipPhase: relationshipMemory.relationshipPhase,
-        trustLevel: relationshipMemory.trustLevel,
-        breakthroughCount: relationshipMemory.breakthroughs?.length || 0
-      });
-      console.log(`[Chat API] 🎭 Awareness level: ${awarenessLevel} (based on ${relationshipMemory.totalEncounters} encounters, phase: ${relationshipMemory.relationshipPhase})`);
-    }
-    // Add awarenessLevel to meta for Opus/Sonnet routing
-    (normalizedMeta as Record<string, unknown>).awarenessLevel = awarenessLevel;
+    // D7 (2026-12-14): the encounter-count "awareness level" that used to be inferred here
+    // was removed. Nothing consumed it for model choice (selectClaudeModel ignores it), and a
+    // visit count must not rank a member. Depth responds to the encounter, not the account.
 
     // 🚪 AIN KNOWLEDGE GATE: Score 5 wells × awareness level (local regex, zero latency)
     // Sanctuary suppression: no meta overlays in sanctuary for visual clarity
