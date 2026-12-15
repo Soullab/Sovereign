@@ -2111,6 +2111,13 @@ export default function P4R1DevelopView(props: P4R1DevelopViewProps) {
   const [maiaMoreWorkId, setMaiaMoreWorkId] = useState<string | null>(null);
   const maiaMoreOpen = maiaMoreWorkId !== null && maiaMoreWorkId === (props.work?.id ?? null);
   const [maiaExpanded, setMaiaExpanded] = useState(false);
+  /* MAIA's column is moved and blurred with CSS, which would hold a fixed panel inside it; while larger, the column lets go. */
+  useEffect(() => {
+    const root = typeof document === 'undefined' ? null : document.querySelector('.fr-root');
+    if (!root) return;
+    if (maiaExpanded) root.setAttribute('data-maia-expanded', 'true'); else root.removeAttribute('data-maia-expanded');
+    return () => root.removeAttribute('data-maia-expanded');
+  }, [maiaExpanded]);
   const livePathname = usePathname() ?? '/dev/writers-studio-p4r1';
   const liveSearchParams = useSearchParams();
   const liveSearch = liveSearchParams?.toString() ?? '';
