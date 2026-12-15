@@ -71,7 +71,7 @@ export const DEVELOP_CAPABILITIES: readonly DevelopCapability[] = [
   { key: 'examples', what: 'answer an example MAIA gave: Lighter / Deeper (pressed words only), Try this on my page (she proposes it as a passage edit the writer applies), Not this one (sends nothing)',
     controls: ['data-example-lighter', 'data-example-deeper', 'data-example-try-on-page', 'data-example-set-aside-button', 'data-example-bring-back'], reach: { kind: 'conversation' } },
   { key: 'delete-kept-conversation', what: 'Delete a kept opening conversation (Write only; the writing stays)', controls: ['data-delete-opening', 'data-delete-opening-confirm'],
-    reach: { kind: 'defect', note: 'Classified 2026-12-15: deleting a kept conversation is the writer’s own act over their own record and MAIA cannot offer it. Awaiting a founder ruling on whether it is exempt like Keep my words.' } },
+    reach: { kind: 'authorship', ruling: 'Founder ruling 2026-12-15 (Kelly, in session: "Yes, exempt"): deleting a kept conversation is the writer’s own act over their own record and is exempt from the ask-MAIA rule, like Keep my words. MAIA neither offers nor performs it.' } },
   { key: 'keep-my-words', what: 'Add to manuscript: the writer’s own message goes onto their page, exactly as written', controls: ['data-keep-words-button'],
     reach: { kind: 'authorship', ruling: 'Founder ruling 2026-12-01 (Kelly, in session: "Yes, exempt"): Keep my words is the writer’s own act of authorship and is exempt from the ask-MAIA rule. MAIA neither offers nor performs it.' } },
   { key: 'more', what: 'the one quiet More on the stage and in the conversation', controls: ['data-develop-more', 'data-conversation-more'], reach: { kind: 'doorway' } },
