@@ -156,12 +156,43 @@ function opsPaths(env = process.env, home = os.homedir()) {
     monitor: path.join(dir, 'storage-health-monitor.sh'),
     lifecycle: path.join(dir, 'checkout-lifecycle.sh'),
     trends: path.join(path.dirname(dir), 'logs', 'storage-trends.csv'),
+    cleanup_log: path.join(path.dirname(dir), 'logs', 'storage-cleanup.log'),
   };
 }
 
 function tail(text, n = OUTPUT_TAIL_LINES) {
   const lines = String(text || '').split('\n');
   return lines.slice(-n).join('\n');
+}
+
+// storage-health-monitor.sh sends the lifecycle --apply output to its own log,
+// not stdout, so what was removed is read from the bytes appended to that log
+// during this run. Never guessed: if the log cannot be read, `removed` is null.
+function logSize(fs, p) { try { return fs.statSync(p).size; } catch { return null; } }
+function readAppended(fs, p, offset) {
+  if (offset === null) return null;
+  try {
+    const size = fs.statSync(p).size;
+    if (size < offset) return null; // rotated or truncated: cannot attribute
+    const fd = fs.openSync(p, 'r');
+    try {
+      const buf = Buffer.alloc(size - offset);
+      fs.readSync(fd, buf, 0, buf.length, offset);
+      return buf.toString('utf8');
+    } finally { fs.closeSync(fd); }
+  } catch { return null; }
+}
+const REMOVED_RE = /^\s{2}RECLAIM\s+(\S+)\s+(.+)$\n\s+(removed.*|COULD NOT REMOVE.*)$/gm;
+function parseRemoved(text) {
+  return [...String(text).matchAll(REMOVED_RE)].map((m) => ({ size: m[1], name: m[2].trim(), result: m[3].trim() }));
+}
+// The monitor returns its post-cleanup disk level: 0 ok, 1 warning, 2 still critical.
+// Exit 2 means the cleanup RAN and the disk is still above 90% — not that it failed.
+function exitMeaning(code) {
+  if (code === 0) return 'Cleanup ran. Disk is now below the warning level.';
+  if (code === 1) return 'Cleanup ran. Disk is still at warning level.';
+  if (code === 2) return 'Cleanup ran. Disk is still above 90% used (critical). This is the monitor\'s disk-level code, not a failure.';
+  return `Cleanup stopped with code ${code}.`;
 }
 
 /**
@@ -212,13 +243,17 @@ async function runCleanup({ dryRun, confirmed, paths, fs, spawnFile, readDisk, n
   if (confirmed !== true) return { ok: false, refused: 'Cleanup needs explicit confirmation.' };
   if (inFlight) inFlight.value = true;
   try {
+    const logBefore = paths.cleanup_log ? logSize(fs, paths.cleanup_log) : null;
     const r = await spawnFile(paths.monitor, ['cleanup'], { timeoutMs: 30 * 60 * 1000 });
-    const removed = [...String(r.stdout).matchAll(/^\s{2}RECLAIM\s+(\S+)\s+(.+)$\n\s+(removed.*|COULD NOT REMOVE.*)$/gm)]
-      .map((m) => ({ size: m[1], name: m[2].trim(), result: m[3].trim() }));
+    const logText = paths.cleanup_log ? readAppended(fs, paths.cleanup_log, logBefore) : null;
+    const fromStdout = parseRemoved(r.stdout);
+    const removed = logText !== null ? parseRemoved(logText) : (fromStdout.length ? fromStdout : null);
     return {
-      ok: r.code === 0, dry_run: false, command: `${paths.monitor} cleanup`, exit_code: r.code,
+      ok: r.code === 0 || r.code === 1 || r.code === 2, dry_run: false, command: `${paths.monitor} cleanup`, exit_code: r.code,
+      exit_meaning: exitMeaning(r.code),
       started_at: startedAt, finished_at: now(), free_before: before,
-      removed, output_tail: tail(r.stdout + (r.stderr ? `\n[stderr]\n${r.stderr}` : '')),
+      removed, removed_known: removed !== null, cleanup_log: paths.cleanup_log || null,
+      output_tail: tail((logText !== null ? `${logText}\n` : '') + r.stdout + (r.stderr ? `\n[stderr]\n${r.stderr}` : '')),
       recheck_after_ms: RECHECK_MS,
       recheck_at: now() + RECHECK_MS,
       note: 'Free space is re-read after about 3 minutes — APFS reclaims late, so an immediate read would look like nothing was freed.',
@@ -245,5 +280,5 @@ async function composeStatus({ readDisk, readTrends, nowMs = Date.now() }) {
 module.exports = {
   DATA_VOLUME, NOTICE_PCT, URGENT_PCT, RECHECK_MS,
   parseDf, diskState, parseTrends, parseLifecycleReport, sizeToKb,
-  cacheTargets, opsPaths, cleanupPreflight, runCleanup, composeStatus, tail,
+  cacheTargets, opsPaths, cleanupPreflight, runCleanup, composeStatus, tail, parseRemoved, exitMeaning,
 };

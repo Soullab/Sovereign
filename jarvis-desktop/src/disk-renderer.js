@@ -96,7 +96,9 @@
     if (run && !busy) {
       if (run.refused) out += `<div class="callout ${run.refused === 'Cancelled.' ? 'slate' : 'bad'}">${esc(run.refused)}</div>`;
       else {
-        out += `<div class="callout ${run.ok ? '' : 'bad'}"><b>${run.ok ? 'Cleanup finished' : `Cleanup exited with code ${esc(run.exit_code)}`}.</b> ${run.removed && run.removed.length ? `Removed: ${esc(run.removed.map((i) => `${i.name} (${i.size})`).join(', '))}.` : 'No worktrees were removed.'}
+        const rem = run.removed_known === false ? 'Could not read the cleanup log, so what was removed is unknown — check the output below.'
+          : (run.removed && run.removed.length ? `Removed: ${esc(run.removed.map((i) => `${i.name} (${i.size})`).join(', '))}.` : 'No worktrees were removed.');
+        out += `<div class="callout ${run.ok ? '' : 'bad'}"><b>${esc(run.exit_meaning || (run.ok ? 'Cleanup finished.' : `Cleanup exited with code ${run.exit_code}.`))}</b> ${rem}
           <div class="mono" style="font-size:11px">${esc(run.command)}</div></div>
           <details class="technicalDetails"><summary>What it printed</summary><div><pre style="white-space:pre-wrap;margin:0">${esc(run.output_tail)}</pre></div></details>`;
         if (rc) out += `<div class="callout slate" data-disk-recheck>${rc.done ? esc(rc.done) : `Re-reading free space in <b>${esc(rc.left)}</b> — APFS reclaims late, so reading now would look like nothing was freed. Before: ${esc(rc.before_gb)} GB free.`}</div>`;

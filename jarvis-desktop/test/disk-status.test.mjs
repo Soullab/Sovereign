@@ -157,3 +157,30 @@ test('allowlist: jarvis:disk is ratified and preload exposes one fixed-verb func
   assert.equal((src.match(/spawnFile\(/g) || []).length, 2); // report-mode lifecycle + the monitor
   assert.ok(!/['"`]--apply['"`]/.test(src));
 });
+
+// ---- the real monitor sends lifecycle output to its log, not stdout; exit 2 = still critical ----
+test('removed items are read from the cleanup log the monitor appends to; exit 2 is not "failed"', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'disk-ops-log-'));
+  const logFile = path.join(dir, 'storage-cleanup.log');
+  fs.writeFileSync(logFile, '  RECLAIM   100M  old-earlier-run\n            removed\n'); // pre-existing: must NOT count
+  const mk = (n, b) => { const p = path.join(dir, n); fs.writeFileSync(p, `#!/bin/bash\n${b}\n`, { mode: 0o755 }); return p; };
+  const monitor = mk('storage-health-monitor.sh', `printf '  RECLAIM   804M  release-2646\\n            removed\\n  RECLAIM   50M  kept-one\\n            COULD NOT REMOVE: busy\\n' >> "${logFile}"; echo "CRITICAL still"; exit 2`);
+  const lifecycle = mk('checkout-lifecycle.sh', 'exit 0');
+  const paths = { scripts_dir: dir, monitor, lifecycle, cleanup_log: logFile };
+  const r = await D.runCleanup({ dryRun: false, confirmed: true, paths, fs, spawnFile: (c, a) => new Promise((res) => execFile(c, a, (e, so, se) => res({ code: e ? e.code : 0, stdout: so, stderr: se }))), readDisk });
+  assert.equal(r.exit_code, 2);
+  assert.equal(r.ok, true);                         // it ran; 2 is the disk level
+  assert.match(r.exit_meaning, /still above 90%/);
+  assert.equal(r.removed_known, true);
+  assert.deepEqual(r.removed.map((i) => i.name), ['release-2646', 'kept-one']);
+  assert.match(r.removed[1].result, /COULD NOT REMOVE/);
+});
+
+test('unreadable cleanup log is reported as unknown, never as "none removed"', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'disk-ops-nolog-'));
+  const mk = (n, b) => { const p = path.join(dir, n); fs.writeFileSync(p, `#!/bin/bash\n${b}\n`, { mode: 0o755 }); return p; };
+  const paths = { scripts_dir: dir, monitor: mk('storage-health-monitor.sh', 'echo hi'), lifecycle: mk('checkout-lifecycle.sh', 'exit 0'), cleanup_log: path.join(dir, 'missing.log') };
+  const r = await D.runCleanup({ dryRun: false, confirmed: true, paths, fs, spawnFile, readDisk });
+  assert.equal(r.removed_known, false);
+  assert.equal(r.removed, null);
+});
