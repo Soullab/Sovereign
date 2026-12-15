@@ -195,3 +195,5 @@ html body .ws-develop-passage { margin: 14px 0 0; padding: 0 0 0 18px; border-le
 html body .ws-develop-quiet { opacity: 0.6; font-style: italic; }
 html body .fr-root .fr-bar .nb-back-to-write { position: absolute; left: 16px; top: 12px; background: none; border: 0; color: var(--fr-muted); font: 13px/1 var(--fr-sans-stack, system-ui); padding: 8px 6px; cursor: pointer; }
 html body .fr-root .fr-bar .nb-back-to-write:hover { color: var(--fr-title); }
+html body .fr-shell[data-mode='develop'][data-right-open='true'][data-left-open='false'] .fr-room > main.fr-work { grid-column: 2; grid-row: 1; }
+html body .fr-shell[data-mode='develop'][data-right-open='true'][data-left-open='false'] .fr-room > .fr-panel-splitter { display: none; }
