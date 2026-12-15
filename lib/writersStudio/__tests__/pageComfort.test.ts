@@ -21,6 +21,20 @@ test('the Aa control sits in the Write bar and uses the one reading-size prefere
   expect(comfort).not.toMatch(/localStorage/);
 });
 
+test('the same control and preferences carry into Develop and Review; other rooms are untouched', () => {
+  const shell = read('app/writers-studio/full-redesign/Shell.tsx');
+  expect(shell).toMatch(/\{mode === 'write' \|\| mode === 'develop' \|\| mode === 'review' \? <PageComfort size=\{readingSize\} width=\{pageWidth\} \/> : null\}/);
+  const css = read('app/dev/writers-studio-pc3-live/maia-atelier.css');
+  for (const mode of ['develop', 'review']) {
+    for (const v of ["data-studio-reading-size='larger'", "data-studio-reading-size='largest'", "data-studio-page-width='wide'", "data-studio-page-width='wider'"]) {
+      expect(css).toContain(`.fr-shell[data-mode='${mode}'][${v}]`);
+    }
+    // Standard is never restyled: the accepted look of each room stays as it was.
+    expect(css).not.toContain(`.fr-shell[data-mode='${mode}'][data-studio-reading-size='large']`);
+    expect(css).not.toContain(`.fr-shell[data-mode='${mode}'][data-studio-page-width='standard']`);
+  }
+});
+
 test('a wider page widens the Talk line with it (one measure)', () => {
   const css = read('app/dev/writers-studio-pc3-live/maia-atelier.css');
   expect(css).toMatch(/\.fr-root:has\(\.fr-shell\[data-studio-page-width='wide'\]\) \{ --nb-measure: 860px; \}/);
