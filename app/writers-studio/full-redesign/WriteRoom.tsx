@@ -964,6 +964,10 @@ const Editor = memo(function Editor({
   );
 });
 
+/* Founder walk 2026-12-15: "Preserve the writer's position when the Outline is closed and reopened." The rail unmounts
+   when closed, so what was open and how far it was scrolled live here, per Work, for the page's lifetime. */
+const outlineMemory = new Map<string, { open: string[]; scroll: number }>();
+
 /** The manuscript context at rest: the whole Work, hierarchically navigable. */
 export function WriteManuscriptRail({
   fixture,
@@ -984,9 +988,37 @@ export function WriteManuscriptRail({
     return null;
   };
   const currentOwner = chapterOwnerOf(fixture.currentChapterId);
-  const [openChapters, setOpenChapters] = useState<ReadonlySet<string>>(
-    () => new Set(currentOwner ? [currentOwner] : []),
-  );
+  const memoryKey = fixture.chapters[0]?.id ?? fixture.heading;
+  const [openChapters, setOpenChapters] = useState<ReadonlySet<string>>(() => {
+    const kept = outlineMemory.get(memoryKey)?.open ?? [];
+    return new Set(currentOwner ? [...kept, currentOwner] : kept);
+  });
+  const railRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const kept = outlineMemory.get(memoryKey);
+    outlineMemory.set(memoryKey, { open: [...openChapters], scroll: kept?.scroll ?? 0 });
+  }, [memoryKey, openChapters]);
+  /* On opening: return to where the writer left the Outline; if their current place is out of view, bring it in. */
+  useEffect(() => {
+    const rail = railRef.current;
+    if (!rail) return;
+    const kept = outlineMemory.get(memoryKey);
+    if (kept && kept.scroll > 0) rail.scrollTop = kept.scroll;
+    const here = rail.querySelector<HTMLElement>('[aria-current="true"]');
+    if (here) {
+      const r = here.getBoundingClientRect();
+      const box = rail.getBoundingClientRect();
+      const head = rail.querySelector<HTMLElement>('.fr-write-rail-head')?.offsetHeight ?? 0;
+      if (r.top < box.top + head || r.bottom > box.bottom) here.scrollIntoView({ block: 'center' });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [memoryKey]);
+  const keepScroll = () => {
+    const rail = railRef.current;
+    if (!rail) return;
+    const kept = outlineMemory.get(memoryKey);
+    outlineMemory.set(memoryKey, { open: kept?.open ?? [...openChapters], scroll: rail.scrollTop });
+  };
 
   useEffect(() => {
     if (!currentOwner) return;
@@ -1035,7 +1067,7 @@ export function WriteManuscriptRail({
   const structured = fixture.chapters.some((c) => c.role === 'part' || c.role === 'chapter');
   if (!structured) {
     return (
-      <div className="fr-write-rail">
+      <div className="fr-write-rail" ref={railRef} onScroll={keepScroll}>
         <p className="fr-write-rail-head">{fixture.heading}</p>
         <ol className="fr-write-chapters">
           {fixture.chapters.map((c) => <li key={c.id}>{navButton(c)}</li>)}
@@ -1060,11 +1092,15 @@ export function WriteManuscriptRail({
         end += 1;
       }
       const children = fixture.chapters.slice(i + 1, end);
-      const open = openChapters.has(item.id);
+      const open = openChapters.has(item.id) && children.length > 0;
+      /* The writer's place inside a folded chapter still shows, on the chapter itself. */
+      const holdsCurrent = !open && children.some((child) => child.id === fixture.currentChapterId);
       rows.push(
-        <li key={item.id} className="fr-write-chapter-group" data-open={open ? 'true' : 'false'}>
+        <li key={item.id} className="fr-write-chapter-group" data-open={open ? 'true' : 'false'}
+          data-holds-current={holdsCurrent ? 'true' : undefined}>
           <div className="fr-write-chapter-row">
-            <button
+            {/* An arrow only where there is something to open (founder walk 2026-12-15). */}
+            {children.length === 0 ? <span className="fr-write-chapter-toggle" data-no-children aria-hidden="true" /> : <button
               type="button"
               className="fr-write-chapter-toggle"
               aria-label={`${open ? 'Collapse' : 'Expand'} ${item.label}${item.title ? ` — ${item.title}` : ''}`}
@@ -1078,7 +1114,7 @@ export function WriteManuscriptRail({
               })}
             >
               <span aria-hidden="true">{open ? '⌄' : '›'}</span>
-            </button>
+            </button>}
             {navButton(item, 'fr-write-chapter-nav')}
           </div>
           {open && children.length > 0 ? (
@@ -1096,7 +1132,7 @@ export function WriteManuscriptRail({
   }
 
   return (
-    <div className="fr-write-rail" data-manuscript-hierarchy="parts-chapters-sections">
+    <div className="fr-write-rail" data-manuscript-hierarchy="parts-chapters-sections" ref={railRef} onScroll={keepScroll}>
       <p className="fr-write-rail-head">{fixture.heading}</p>
       <ol className="fr-write-chapters">{rows}</ol>
     </div>

@@ -243,3 +243,26 @@ html body .fr-shell[data-mode='review'] .fr-room > .fr-maia textarea:focus { out
 @media (max-width: 560px) {
   html body .fr-shell[data-mode='review'][data-right-open='true'][data-left-open='false'] .fr-room > .fr-maia { bottom: 10px; width: calc(100vw - 16px); max-height: 56vh; }
 }
+
+/* ── Outline (founder walk 2026-12-15, Elemental Alchemy) ──────────────────────────────────────────────────────────
+   The heading and its close stay put while the chapters scroll; hover is quiet; the writer's place is unmistakable,
+   and a folded chapter that holds it carries the mark. */
+html body .fr-shell[data-mode='write'] .fr-manuscript .fr-write-rail { padding-top: 0; }
+html body .fr-shell[data-mode='write'] .fr-manuscript .fr-write-rail-head {
+  position: sticky; top: 0; z-index: 2; margin: 0 0 4px; padding: 28px 56px 12px 24px;
+  background: var(--fr-field, rgb(23, 30, 48));
+}
+html body .fr-shell[data-mode='write'] .fr-manuscript > .nb-close { z-index: 3; }
+html body .fr-shell[data-mode='write'] .fr-write-chapters button:hover:not([aria-current='true']) {
+  background: rgba(255, 255, 255, 0.035);
+}
+html body .fr-shell[data-mode='write'] .fr-write-chapters button[aria-current='true'] {
+  background: var(--fr-action-soft); border-left: 3px solid var(--fr-action);
+}
+html body .fr-shell[data-mode='write'] .fr-write-chapters button[aria-current='true'] .fr-write-ch-no,
+html body .fr-shell[data-mode='write'] .fr-write-chapters button[aria-current='true'] .fr-write-ch-title { color: var(--fr-title); }
+html body .fr-shell[data-mode='write'] .fr-write-chapters button[aria-current='true'] .fr-write-ch-no { font-weight: 600; }
+html body .fr-shell[data-mode='write'] .fr-write-chapter-group[data-holds-current='true'] > .fr-write-chapter-row .fr-write-chapter-nav {
+  border-left: 3px solid var(--fr-action);
+}
+html body .fr-shell[data-mode='write'] .fr-write-chapter-toggle[data-no-children] { visibility: hidden; pointer-events: none; }
