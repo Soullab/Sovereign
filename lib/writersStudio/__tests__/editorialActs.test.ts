@@ -63,6 +63,9 @@ describe('wiring', () => {
     expect(route).toMatch(/resolveActs\(outcome\.acts \?\? \[\], built\.facts\.locus\?\.sectionId \?\? null, built\.facts\.locus\?\.body \?\? null\)/);
     expect(route.indexOf('resolveActs(')).toBeGreaterThan(route.indexOf('if (!storing)'));
   });
+  it('the browser client forwards refine to the server (it was dropped before)', () => {
+    expect(read('lib/writersStudio/askClient.ts')).toMatch(/\.\.\.\(input\.refine \? \{ refine: true \} : \{\}\)/);
+  });
   it('the conversation follows the act and routes "Use that" to the offer before the old example path', () => {
     const w = read('app/writers-studio/canvas/WorkConversation.tsx');
     expect(w).toMatch(/const act = leadingAct\(t\.acts \?\? \[\]\);\s*if \(act\) onEditorialAct\(act\);/);
