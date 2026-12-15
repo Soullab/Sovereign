@@ -50,7 +50,7 @@ import { setReadScope, getReadScope } from '@/lib/writersStudio/readScopeClient'
 import { settleDecisionNote } from '@/lib/writersStudio/decisionClient';
 import { encodePassageHandoff, PASSAGE_HANDOFF_EVENT, PASSAGE_HANDOFF_KEY } from '@/lib/writersStudio/passageHandoff';
 import { decodeStepBack, encodeStepBackReturn, STEP_BACK_KEY, STEP_BACK_RETURN_KEY, stepBackDraft, type StepBack } from '@/lib/writersStudio/stepBack';
-import { HANDOFF_REFUSAL_COPY, PLAN_HANDOFF_KEY, PLAN_HANDOFF_EVENT } from '@/lib/writersStudio/developmentPlan';
+import { HANDOFF_REFUSAL_COPY, PLAN_HANDOFF_KEY, PLAN_HANDOFF_EVENT, locateAnchor } from '@/lib/writersStudio/developmentPlan';
 import { startersFor, type WorkKind } from '@/lib/writersStudio/workKindShared';
 import { getWorkKindClient } from '@/lib/writersStudio/workKindClient';
 import { fetchPlan, makePlanClient, editPlanClient, type PlanView, deletePlanClient } from '@/lib/writersStudio/planClient';
@@ -2242,6 +2242,33 @@ export default function P4R1DevelopView(props: P4R1DevelopViewProps) {
       const r = await settleDecisionNote(props.work.id, act.words, { room: 'develop' });
       return r.ok ? { ok: true, text: 'Noted, in your words. You can see or withdraw it under More → What you have settled.' }
         : { ok: false, message: keepRefusalCopy(r.refusal) ?? 'That could not be noted just now. Nothing was recorded.' };
+    }
+    /* Founder walk 2026-12-15: "Take me there." The words MAIA quoted must occur exactly once in that chapter, or nothing moves and
+       the writer is asked; then the whole paragraph around them is held in Write with what she found carried as a draft there.
+       Nothing in the book changes until the writer accepts a revision on the page. */
+    if (act.id === 'go-passage') {
+      const sec = props.sections.find((x) => x.draftSectionId === act.sectionId);
+      if (!sec) return { ok: false, message: 'That passage is not in a chapter of this Work. Ask MAIA which chapter she means. Nothing was changed.' };
+      const body = sec.body ?? '';
+      const at = locateAnchor(body, act.words);
+      const where = sec.heading?.trim() || 'that chapter';
+      if (!at.ok) return { ok: false, message: at.reason === 'ambiguous'
+        ? `Those words appear more than once in ${where}. Ask MAIA for a longer quotation so the right passage is found. Nothing was changed.`
+        : `Those exact words were not found in ${where}. Ask MAIA to quote the passage again. Nothing was changed.` };
+      const from = Math.max(body.lastIndexOf('\n', at.start - 1) + 1, 0);
+      const endNl = body.indexOf('\n', at.end);
+      const paragraph = body.slice(from, endNl < 0 ? body.length : endNl).trim();
+      const held = paragraph && locateAnchor(body, paragraph).ok ? paragraph : at.text;
+      try {
+        window.sessionStorage.setItem(PASSAGE_HANDOFF_KEY(stageManuscriptId), encodePassageHandoff({ sectionId: sec.draftSectionId, text: held }));
+        if (act.carry.trim()) window.sessionStorage.setItem(STEP_BACK_RETURN_KEY(stageManuscriptId), encodeStepBackReturn({ discovery: act.carry, at: Date.now() }));
+        window.sessionStorage.removeItem(STEP_BACK_KEY(stageManuscriptId));
+      } catch { return { ok: false, message: 'The passage could not be opened just now. Nothing was changed.' }; }
+      try { window.dispatchEvent(new Event(PASSAGE_HANDOFF_EVENT)); } catch { /* a fresh mount reads the key */ }
+      setStepBack(null);
+      if (props.onReturnToPassage) props.onReturnToPassage({ sectionId: sec.draftSectionId, editorialThread: null, relationship: null });
+      else navigateMode('write');
+      return { ok: true, text: `Taking you to ${where}.` };
     }
     // open-desk: navigation only. The exact words go to Write, which holds them only if they occur once in the saved chapter.
     const sid = stageSection?.draftSectionId ?? props.currentSectionId;

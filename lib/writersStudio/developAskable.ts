@@ -40,7 +40,7 @@ export const DEVELOP_CAPABILITIES: readonly DevelopCapability[] = [
   { key: 'editorial-pass', what: 'the whole-book editorial pass, started and followed from the stage', controls: ['data-develop-pass', 'data-develop-pass-progress', 'data-develop-pass-go', 'data-develop-pass-cancel'], reach: { kind: 'offer', action: 'editorial-pass' } },
   { key: 'lenses', what: 'open a lens (arc, structure, voice …) from the ways row; it opens beside the chapter, with Back to the reading', controls: ['data-develop-ways', 'data-develop-way', 'data-lens-chapter', 'data-lens-back'],
     reach: { kind: 'defect', note: 'MAIA cannot yet offer a specific lens page as a clickable action; the ways row is the only route (2026-11-11).' } },
-  { key: 'whole-book-scope', what: 'ask about where I am, or about the whole book', controls: ['data-carry-scope', 'data-whole-book-offer', 'data-whole-book-on'], reach: { kind: 'conversation' } },
+  { key: 'whole-book-scope', what: 'ask about where I am, or about the whole book', controls: ['data-carry-scope', 'data-whole-book-offer', 'data-whole-book-on', 'data-whole-book-read', 'data-whole-book-note', 'data-whole-book-ask', 'data-whole-book-ask-yes', 'data-whole-book-ask-here'], reach: { kind: 'conversation' } },
   { key: 'grant-reading', what: 'let MAIA read saved chapter / work', controls: ['data-develop-holdings'], reach: { kind: 'offer', action: 'grant-reading' } },
   { key: 'make-plan', what: 'make a plan', controls: ['data-develop-plan-start'], reach: { kind: 'offer', action: 'make-plan' } },
   { key: 'note-settled', what: 'note a settled decision', controls: ['data-note-settled', 'data-note-settled-confirm'], reach: { kind: 'offer', action: 'note-settled' } },

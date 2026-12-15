@@ -60,6 +60,19 @@ const LEADS = [
   'let s look at the whole', 'let s see the whole', 'show me the whole', 'see it in the whole', 'let s zoom out', 'zoom out',
 ];
 
+/* Founder walk 2026-12-15: "Use that. Let's move on." Moving on is stepping back to the whole book, where MAIA carries what was
+   decided and offers the next passage on her list. */
+const MOVE_ON_LEADS = ['let s move on', 'let us move on', 'move on', 'let s go on', 'on to the next', 'let s go to the next one', 'next passage'];
+export const MOVE_ON_QUESTION = 'We have worked on this passage. Carry what we decided, and take me to the next passage on your list.';
+
+/** "Use that. Let's move on." → the use phrase and the move-on, or null. Only when the message is exactly those two parts. */
+export function splitUseThenMoveOn(message: string): { use: string } | null {
+  if (message.length > 120) return null;
+  const m = message.trim().match(/^(.+?)(?:[.,;!—–-]+\s*|\s+and\s+)((?:let[’']?s|let us|now)?\s*(?:move on|go on|on to the next(?: one)?|next passage)[.!]*)$/i);
+  if (!m || !m[1].trim()) return null;
+  return { use: m[1].trim() };
+}
+
 /**
  * The writer's own message asks to step back to the whole Work. Returns their question (what follows the lead), or null.
  * ⛔ Only when the message BEGINS with one of these leads; "don't step back" or a passing mention stays with MAIA.
@@ -69,6 +82,11 @@ export function asksToStepBack(message: string): { question: string } | null {
   const norm = message.normalize('NFKC').toLowerCase().replace(/[‘’']/g, ' ').replace(/\s+/g, ' ').trim();
   const bare = norm.replace(/[^a-z ]+/g, ' ').replace(/\s+/g, ' ').trim()
     .replace(/^(?:(?:ok|okay|yes|hmm|now|so|alright)\s+)+/, '');
+  const moveOn = MOVE_ON_LEADS.find((l) => bare === l || bare.startsWith(l + ' '));
+  if (moveOn) {
+    const rest = bare.slice(moveOn.length).trim();
+    return { question: rest ? `${MOVE_ON_QUESTION} ${message.trim()}` : MOVE_ON_QUESTION };
+  }
   const lead = LEADS.find((l) => bare === l || bare.startsWith(l + ' '));
   if (!lead) return null;
   // Keep the writer's own wording of the question: drop the lead (and its punctuation) from the original text.

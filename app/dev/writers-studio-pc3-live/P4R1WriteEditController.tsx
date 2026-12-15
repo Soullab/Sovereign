@@ -98,7 +98,7 @@ async function sha256Hex(text: string): Promise<string> {
 }
 import { decideHandoff, HANDOFF_REFUSAL_COPY, PLAN_HANDOFF_KEY, PLAN_HANDOFF_EVENT } from '@/lib/writersStudio/developmentPlan';
 import { decidePassageHandoff, decodePassageHandoff, PASSAGE_HANDOFF_EVENT, PASSAGE_HANDOFF_KEY, PASSAGE_HANDOFF_REFUSAL_COPY } from '@/lib/writersStudio/passageHandoff';
-import { asksToStepBack, decodeStepBackReturn, discoveryDraft, encodeStepBack, STEP_BACK_KEY, STEP_BACK_RETURN_KEY } from '@/lib/writersStudio/stepBack';
+import { asksToStepBack, decodeStepBackReturn, discoveryDraft, encodeStepBack, splitUseThenMoveOn, STEP_BACK_KEY, STEP_BACK_RETURN_KEY } from '@/lib/writersStudio/stepBack';
 import { P4R1Pc3WriteEditView, UNDO_RESTORED_MESSAGES, type Pc3HeldPassage } from './P4R1Pc3WriteEditView';
 import StudioSignedOut from './StudioSignedOut';
 import { acceptsGoFurther, asksToGoBack, editFurtherOffer, editTooStrongNoFitMessage, GO_BACK_ELSEWHERE } from '@/lib/writersStudio/editStrength';
@@ -1688,6 +1688,9 @@ export default function FlagshipWriteEditController() {
       if (stepping && stepBackRef.current?.(stepping.question)) { goFurtherOfferRef.current = null; setEditorialDraft(''); return true; }
     }
     if (!requestOptions && useByWordsRef.current?.(typed)) { goFurtherOfferRef.current = null; setEditorialDraft(''); return true; }
+    /* "Use that. Let's move on." The example goes to the page for the writer to accept there; "Let's move on" waits in the box. */
+    const both = !requestOptions ? splitUseThenMoveOn(typed) : null;
+    if (both && useByWordsRef.current?.(both.use)) { goFurtherOfferRef.current = null; setEditorialDraft('Let’s move on'); return true; }
     if (!requestOptions && goBackByWordsRef.current?.(typed)) {
       goFurtherOfferRef.current = null;
       if (requestText === undefined) setEditorialDraft('');

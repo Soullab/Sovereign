@@ -285,10 +285,12 @@ export type StudioAct =
   | { id: 'note-settled'; words: string }
   | { id: 'open-desk'; words: string | null }
   | { id: 'show'; place: ShowPlace }
-  | { id: 'go-chapter'; sectionId: string };
+  | { id: 'go-chapter'; sectionId: string }
+  /* Founder walk 2026-12-15: MAIA takes the writer to a passage she found; `carry` is her reply, carried to the passage as a draft. */
+  | { id: 'go-passage'; sectionId: string; words: string; carry: string };
 
 /* Offers the host performs (absent host → no button). The conversation's own controls (keeps, focus, close, open in MAIA) it does itself. */
-const ACTING = new Set(['grant-reading', 'make-plan', 'note-settled', 'open-desk', 'show', 'go-chapter']);
+const ACTING = new Set(['grant-reading', 'make-plan', 'note-settled', 'open-desk', 'show', 'go-chapter', 'go-passage']);
 const NAVIGATES = new Set(['show', 'go-chapter']);   // navigation within Develop: nothing is written, so no posture gate
 /** The writer's own words in their latest question, minus the "About “…”:" frame the stage places for a selection. */
 export function latestAuthorWords(turns: readonly { speaker: string; body: string }[]): { question: string; passage: string | null } {
@@ -1231,6 +1233,7 @@ function ScopedWorkConversation({
               if (ACTING.has(offered.id) && !onStudioAct) return null;   // a room that cannot honour it shows no button
               const chapterName = offered.id === 'go-chapter' && parsed.target ? chapterLabel?.(parsed.target) ?? null : null;
               if (offered.id === 'go-chapter' && !chapterName) return null;   // ⛔ an id not in this Work is no button
+              if (offered.id === 'go-passage' && !(parsed.target && parsed.words && chapterLabel?.(parsed.target))) return null;
               if ((offered.id === 'show-keeps' || offered.id === 'open-in-maia' || offered.id === 'teach-me') && !manuscriptId) return null;
               if (offered.id === 'teach-me' && !sectionId) return null;   // review: a passage teaching turn needs a passage in view
               const mine = latestAuthorWords(thread?.turns ?? []);
@@ -1241,6 +1244,7 @@ function ScopedWorkConversation({
                 if (offered.id === 'open-desk') { if (requestConversationDeparture()) void performAct({ id: 'open-desk', words: mine.passage }); return; }
                 if (offered.id === 'show' && parsed.target) { void performAct({ id: 'show', place: parsed.target as ShowPlace }); return; }
                 if (offered.id === 'go-chapter' && parsed.target) { void performAct({ id: 'go-chapter', sectionId: parsed.target }); return; }
+                if (offered.id === 'go-passage' && parsed.target && parsed.words) { if (requestConversationDeparture()) void performAct({ id: 'go-passage', sectionId: parsed.target, words: parsed.words, carry: parsed.text }); return; }
                 if (offered.id === 'show-keeps') { setMoreOpen(true); setShowKeeps(true); return; }
                 if (offered.id === 'focus') { setFocusMode(true); return; }
                 if (offered.id === 'close-conversation') { if (requestConversationDeparture()) onClose(); return; }
