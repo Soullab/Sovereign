@@ -34,7 +34,8 @@ describe('standing reading scope · decision', () => {
       .toEqual(['s1']);
     // Benchmark 01 S5: "the whole book" selected, wording that names no scope -> every section.
     expect(selectSections({ level: 'work', scope: 'whole_book', question: "What am I missing? Tell me something about this book I haven't seen yet.", locusId: 's3', sections: secs, sizes }).ids)
-      .toEqual(['s3', 's1', 's2']);
+      .toEqual(['s1', 's2', 's3']);
+    // When the whole book fits it goes in manuscript order, identical every turn, so the provider cache holds it (founder "Build it", 2026-12-15).
   });
   it('WS-STEP4 A3/S2: under the whole book, a named chapter only sets priority, and omissions are exact', () => {
     const tight = new Map([['s1', 30_000], ['s2', 30_000], ['s3', 30_000]]);

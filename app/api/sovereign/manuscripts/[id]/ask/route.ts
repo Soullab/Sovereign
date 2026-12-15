@@ -870,7 +870,8 @@ async function workTurn(input: {
 
   /* EDITORIAL ACTS: her declarations are resolved here, deterministically, against the chapter she was given this turn. Only the
      writer's own words, standing exactly once, survive; stored with her answer so the page (and a reload) can follow them. */
-  const acts = resolveActs(outcome.acts ?? [], built.facts.locus?.sectionId ?? null, built.facts.locus?.body ?? null);
+  const acts = resolveActs(outcome.acts ?? [], built.facts.locus?.sectionId ?? null, built.facts.locus?.body ?? null,
+    standingRead?.sections.map((x) => ({ id: x.id, body: x.body })) ?? []);
   const maiaIndex = await appendTurn({ keep,
     threadId: liveThreadId, memberId, speaker: 'maia', body: outcome.answer,
     /* ⭐ PROVENANCE IS PART OF THE ANSWER. What she was supplied and which readings she was given are saved in THIS row, atomically

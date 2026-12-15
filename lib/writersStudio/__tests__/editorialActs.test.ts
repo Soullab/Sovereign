@@ -58,14 +58,22 @@ describe('resolving her words against the chapter', () => {
 });
 
 describe('wiring', () => {
-  it('askMaia sends the acts only in Refine, Chapter 1, not Sanctuary, with examples allowed; route resolves and stores them', () => {
+  it('askMaia sends the acts in Refine, any chapter, never in Sanctuary; wording only outside Develop and Review; route resolves against every supplied section', () => {
     const ask = read('lib/manuscript/ask/askReader.ts');
-    expect(ask).toMatch(/ctx\.kind === 'work' && ctx\.refine === true && ctx\.sanctuary !== true\s*&& isChapterOne\(ctx\.facts\.locus\?\.label\);/);
-    expect(ask).toMatch(/const offerAllowed = actsAllowed && ctx\.kind === 'work' && examplesAllowed\(ctx\.programInstructions \?\? \[\]\);/);
+    expect(ask).toMatch(/const actsAllowed = ctx\.kind === 'work' && ctx\.refine === true && ctx\.sanctuary !== true;/);
+    expect(ask).toMatch(/const offerAllowed = actsAllowed && ctx\.kind === 'work' && ctx\.room !== 'develop' && ctx\.room !== 'review'\s*&& examplesAllowed/);
     expect(ask).toMatch(/toolChoice: \{ type: 'tool' as const, name: STUDIO_REPLY_TOOL_NAME \}/);
     const route = read('app/api/sovereign/manuscripts/[id]/ask/route.ts');
-    expect(route).toMatch(/resolveActs\(outcome\.acts \?\? \[\], built\.facts\.locus\?\.sectionId \?\? null, built\.facts\.locus\?\.body \?\? null\)/);
+    expect(route).toMatch(/resolveActs\(outcome\.acts \?\? \[\], built\.facts\.locus\?\.sectionId \?\? null, built\.facts\.locus\?\.body \?\? null,\s*standingRead\?\.sections/);
     expect(route.indexOf('resolveActs(')).toBeGreaterThan(route.indexOf('if (!storing)'));
+  });
+  it('a passage resolves in another supplied section, never ambiguously; wording only where the writer is', () => {
+    const raw = [{ name: 'take_writer_to_passage', input: { words: 'the tide came in' } }];
+    expect(resolveActs(raw, 'here', 'Nothing about water.', [{ id: 'ch5', body: 'At last the tide came in slowly.' }]))
+      .toEqual([{ kind: 'focus', sectionId: 'ch5', exact: 'the tide came in' }]);
+    expect(resolveActs(raw, 'here', 'x', [{ id: 'a', body: 'the tide came in' }, { id: 'b', body: 'and the tide came in' }])).toEqual([]);
+    const offer = [{ name: 'offer_wording', input: { original: 'the tide came in', replacement: 'the sea returned' } }];
+    expect(resolveActs(offer, 'here', 'Nothing about water.', [{ id: 'ch5', body: 'the tide came in' }])).toEqual([]);
   });
   it('the browser client forwards refine to the server (it was dropped before)', () => {
     expect(read('lib/writersStudio/askClient.ts')).toMatch(/\.\.\.\(input\.refine \? \{ refine: true \} : \{\}\)/);

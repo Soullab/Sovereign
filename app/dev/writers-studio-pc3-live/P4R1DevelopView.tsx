@@ -2307,6 +2307,9 @@ export default function P4R1DevelopView(props: P4R1DevelopViewProps) {
   /* The stage conversation has turns on screen: the notices above it go to one line each so MAIA's words have the room (2026-12-03). */
   const [stageTalking, setStageTalking] = useState(false);
   const [stageOpenAt, setStageOpenAt] = useState<{ place: string; n: number } | null>(null);
+  /* Complete Develop Experience (founder "Build it", 2026-12-15): the passage MAIA's reply turns on, anywhere in the book. The stage
+     opens its chapter and lights it; the writer never has to find it. */
+  const [stageLight, setStageLight] = useState<{ sectionId: string; exact: string; n: number } | null>(null);
   const [railSelectionId, setRailSelectionId] = useState<string | null>(null);
   const [stubDismissedFor, setStubDismissedFor] = useState<string | null>(null);
 
@@ -3511,6 +3514,7 @@ export default function P4R1DevelopView(props: P4R1DevelopViewProps) {
       onDeletePlan={deletePlan}
       onAskAbout={(words) => placeInStageConversation(`About “${words}”: `)}
       openAt={stageOpenAt}
+      light={stageLight}
       view={developView}
       onView={chooseDevelopView}
       ways={DEVELOP_FIELDS.filter((f) => f !== 'overview').map((f) => ({ key: f, label: NAV_LABEL[f] }))}
@@ -3605,6 +3609,11 @@ export default function P4R1DevelopView(props: P4R1DevelopViewProps) {
               onHasTurns={setStageTalking}
               onReadChapter={props.onCommissionChapterReading}
               onStudioAct={studioAct}
+              onEditorialAct={(act) => {
+                if (act.kind !== 'focus') return;
+                if (act.sectionId !== props.currentSectionId) selectManuscriptLocus(act.sectionId);
+                setStageLight((was) => ({ sectionId: act.sectionId, exact: act.exact, n: (was?.n ?? 0) + 1 }));
+              }}
               chapterLabel={(id) => { const sec = props.sections.find((x) => x.draftSectionId === id); return sec ? (sec.heading?.trim() || `Section ${sec.position + 1}`) : null; }}
               onClose={() => setAttentionConversationDraft('')}
             />

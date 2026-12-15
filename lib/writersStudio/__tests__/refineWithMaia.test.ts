@@ -19,7 +19,7 @@ describe('Refine with MAIA — a conversation the page follows', () => {
     expect(asksForWalk('Find passages where agency reads as control, and take me through them one at a time.')).toBe(true);
     expect(asksForWalk('Walk me through the weak quotes')).toBe(true);
     expect(asksForWalk('What do you think of this paragraph?')).toBe(false);
-    expect(read('lib/manuscript/ask/askReader.ts')).toMatch(/ctx\.refine === true && ctx\.sanctuary !== true && isChapterOne\(ctx\.facts\.locus\?\.label\) && asksForWalk\(question\)/);
+    expect(read('lib/manuscript/ask/askReader.ts')).toMatch(/ctx\.refine === true && ctx\.sanctuary !== true && ctx\.room !== 'develop' && ctx\.room !== 'review' && isChapterOne\(ctx\.facts\.locus\?\.label\) && asksForWalk\(question\)/);
   });
 
   it('Try this on my page goes only to words the writer holds (founder walk 2026-12-15)', () => {

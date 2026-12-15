@@ -3,7 +3,6 @@
 import { asksToUseExample } from '@/lib/writersStudio/exampleOrigin';
 import { splitUseThenMoveOn } from '@/lib/writersStudio/stepBack';
 import { ParagraphHold, textareaSelectionBox } from './ParagraphHold';
-import { isChapterOne, REFINE_CHAPTER_ONE_NOTE } from '@/lib/writersStudio/refineWithMaia';
 import type { EditorialAct } from '@/lib/writersStudio/editorialActs';
 import { PassageLight } from './PassageLight';
 import { conversationIsAbout } from '@/lib/writersStudio/conversationPassage';
@@ -493,7 +492,7 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
      controller. A stale browser selection can no longer pull the page back: the hand flag is cleared, so only the writer's next
      real gesture changes focus again. */
   const followAct = (act: EditorialAct) => {
-    if (!isChapterOne(props.context.sections.find((x) => x.draftSectionId === act.sectionId)?.heading ?? null)) { setRefineNote(REFINE_CHAPTER_ONE_NOTE); return; }
+    /* Any chapter (founder "Build it", 2026-12-15): the controller opens the section MAIA names. */
     setRefineNote(null);
     selectedByHand.current = false;
     props.onMaiaAct?.(act);

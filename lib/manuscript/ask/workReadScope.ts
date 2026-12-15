@@ -100,10 +100,19 @@ export function selectSections(input: {
   const ordered: string[] = [];
   const add = (id: string) => { if (known.has(id) && !ordered.includes(id)) ordered.push(id); };
 
-  if (locusId) add(locusId);
-  if (level === 'work' && scope === 'whole_book') {
-    for (const id of sectionsNamedIn(question, sections)) add(id);
-    for (const s of sections) add(s.id);
+  const whole = level === 'work' && scope === 'whole_book';
+  /* Complete Develop Experience (founder "Build it", 2026-12-15): when the whole book fits, it goes in manuscript order, the
+     same bytes every turn, so the provider cache holds it between questions. Only when it does not fit does the priority
+     order (where the writer is, then sections the question names, then the rest) decide what is supplied. */
+  const total = sections.reduce((n, s) => n + (sizes.get(s.id) ?? 0), 0);
+  if (whole && total <= READ_CHAR_BUDGET && sections.length <= MAX_READ_SECTIONS) {
+    for (const s of [...sections].sort((a, b) => a.position - b.position)) add(s.id);
+  } else {
+    if (locusId) add(locusId);
+    if (whole) {
+      for (const id of sectionsNamedIn(question, sections)) add(id);
+      for (const s of sections) add(s.id);
+    }
   }
 
   const ids: string[] = [];

@@ -57,8 +57,9 @@ export function readStudioReply(input: unknown): { reply: string; acts: RawAct[]
 const ACTS_ORDER = 'Answer through studio_reply every time: your whole reply to the writer goes in reply.';
 
 export const EDITORIAL_FOCUS_ONLY_INSTRUCTION = [
-  'You can act on the writer\'s page, not only describe it. Whenever the conversation turns to a particular passage, put its exact',
-  'words, copied character for character, in take_to_passage: the page brings it into view for both of you.',
+  'You can act on the writer\'s page, not only describe it. Whenever the conversation turns to a particular passage, in any section',
+  'whose text you were given, put its exact words, copied character for character, in take_to_passage: the page opens that place and',
+  'lights it for both of you. Choose the one passage your reply most turns on. Never tell the writer which control to use or where to go.',
   'Never ask the writer to select text or press a button to bring a passage to you.',
   ACTS_ORDER,
 ].join(' ');
@@ -117,19 +118,30 @@ export function resolveWords(body: string, words: string): string | null {
 }
 
 /** Resolve her raw tool calls against the chapter she was given. Unknown, malformed, unresolvable or no-op acts are dropped. */
-export function resolveActs(raw: readonly RawAct[], sectionId: string | null, body: string | null): EditorialAct[] {
-  if (!sectionId || typeof body !== 'string' || body.length === 0) return [];
+export function resolveActs(
+  raw: readonly RawAct[], sectionId: string | null, body: string | null,
+  /** Complete Develop Experience (founder "Build it", 2026-12-15): every other section whose saved text she was supplied this turn.
+      A passage she names may be in any of them; wording is still offered only where the writer is. */
+  supplied: readonly { readonly id: string; readonly body: string }[] = [],
+): EditorialAct[] {
+  const here = sectionId && typeof body === 'string' && body.length > 0 ? { id: sectionId, body } : null;
+  const places = [...(here ? [here] : []), ...supplied.filter((x) => x.id !== here?.id && x.body.length > 0)];
+  if (places.length === 0) return [];
   const out: EditorialAct[] = [];
   for (const a of raw) {
     const input = (a.input ?? {}) as Record<string, unknown>;
     if (a.name === 'take_writer_to_passage' && typeof input.words === 'string') {
-      const exact = resolveWords(body, input.words);
-      if (exact) out.push({ kind: 'focus', sectionId, exact });
+      /* The writer's place first; else the one supplied section where the words stand exactly once. */
+      const hits = places.map((pl) => ({ id: pl.id, exact: resolveWords(pl.body, input.words as string) })).filter((h) => h.exact);
+      const pick = hits.find((h) => h.id === here?.id) ?? (hits.length === 1 ? hits[0] : null);
+      if (pick?.exact) out.push({ kind: 'focus', sectionId: pick.id, exact: pick.exact });
+    } else if (!here) {
+      continue;
     } else if (a.name === 'offer_wording' && typeof input.original === 'string' && typeof input.replacement === 'string') {
-      const exact = resolveWords(body, input.original);
+      const exact = resolveWords(here.body, input.original);
       const replacement = input.replacement.trim();
       if (exact && replacement.length > 0 && replacement.length <= MAX_ACT_WORDS && replacement !== exact) {
-        out.push({ kind: 'offer', sectionId, exact, replacement });
+        out.push({ kind: 'offer', sectionId: here.id, exact, replacement });
       }
     }
   }

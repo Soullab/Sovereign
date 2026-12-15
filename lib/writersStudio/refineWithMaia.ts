@@ -44,5 +44,5 @@ export function isChapterOne(heading: string | null | undefined): boolean {
 export const REFINE_CHAPTER_ONE_NOTE = 'Refine with MAIA is open in Chapter 1 for now.';
 
 /** Outside Chapter 1, in place of REFINE_INSTRUCTION: she says so plainly and keeps working in conversation. */
-export const REFINE_ELSEWHERE_INSTRUCTION = 'REFINE WITH MAIA: walking through passages one at a time is open in Chapter 1 only for now. If the writer asks for it here, say so plainly in one sentence, and offer to look at passages here together in conversation instead. Do not use take_writer_to_passage outside Chapter 1.';
+export const REFINE_ELSEWHERE_INSTRUCTION = 'REFINE WITH MAIA: walking through passages one at a time is open in Chapter 1 only for now. If the writer asks for it here, say so plainly in one sentence, and offer to look at passages here together in conversation instead. You can still bring any passage into view with take_to_passage.';
 

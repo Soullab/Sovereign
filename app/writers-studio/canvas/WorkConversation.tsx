@@ -440,6 +440,10 @@ function ScopedWorkConversation({
   /* Held in component state only: this surface reads and writes no browser storage (identity-is-server-truth law). It lasts while the
      conversation is open and resets to "where I am" when it is reopened. */
   const [carryScope, setCarryScope] = useState<'here' | 'whole_book'>('here');
+  /* Complete Develop Experience (founder "Build it", 2026-12-15, superseding the per-question choice): once the writer has let
+     MAIA read the saved work, every question reads the whole book, held in the provider cache between turns. Read from the
+     server's own grant, never stored here. */
+  const [bookAllowed, setBookAllowed] = useState(false);
   /* Founder 2026-12-15: "If I ask MAIA to explore a connection across my book, she should understand the intention." */
   const acrossTitle = (work.title ?? '').trim();
   const offerWholeBook = carryScope === 'here' && (WHOLE_BOOK_OFFER.test(draft)
@@ -481,6 +485,17 @@ function ScopedWorkConversation({
     if (sendWhenWhole && carryScope === 'whole_book') { setSendWhenWhole(false); void send(); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sendWhenWhole, carryScope]);
+  useEffect(() => {
+    if (!manuscriptId || !companion) return;
+    let live = true;
+    void getReadScope(manuscriptId).then((now) => {
+      if (!live) return;
+      const allowed = Boolean(now && typeof now === 'object' && 'level' in now && now.level === 'work');
+      setBookAllowed(allowed);
+      setCarryScope(allowed ? 'whole_book' : 'here');
+    }).catch(() => {});
+    return () => { live = false; };
+  }, [manuscriptId, companion, readScopeTick]);
   /* A new `placeDraft.n` offers its text as the suggestion; it never touches the composer, so a late or placed text can neither
      reset the conversation nor alter the writer's unsent words (founder P0 direction 2026-11-11 still holds). */
   const placedRef = useRef(placeDraft?.n ?? 0);
@@ -828,7 +843,7 @@ function ScopedWorkConversation({
         if (intent) setIntentOffered(false);
         /* Founder 2026-12-15: "one intentional whole-book inquiry first, then continue the conversation around whatever emerges.
            There is no need to resend the entire manuscript with every follow-up." The whole book is chosen per question. */
-        if (carryScope === 'whole_book') setCarryScope('here');
+        if (carryScope === 'whole_book' && !bookAllowed) setCarryScope('here');
         // Text can be edited away and retyped identically. Compare edit
         // ownership, not string equality; read the live ref in the updater.
         if (!pressed) setDraft((current) => draftRevisionRef.current === submittedRevision ? '' : current);

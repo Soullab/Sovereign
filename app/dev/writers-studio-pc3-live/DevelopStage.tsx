@@ -205,6 +205,8 @@ export function DevelopStage(props: {
   holdings?: ReactNode;
   /** MAIA's "show" offer, clicked by the writer: open More at this place (`data-develop-place`). */
   openAt?: { place: string; n: number } | null;
+  /** The passage MAIA's reply turns on: its chapter opens and the words are lit (founder "Build it", 2026-12-15). */
+  light?: { sectionId: string; exact: string; n: number } | null;
   /** The writer's View (density spec §10-§11): presentation only; never what MAIA reads or does.
    * All tools opens what Quiet and Balanced keep one step away, beside the chapter, not instead of it. */
   view?: StudioDepth;
@@ -287,6 +289,22 @@ export function DevelopStage(props: {
     const t = window.setTimeout(() => rootRef.current?.querySelector(`[data-develop-place="${place}"]`)?.scrollIntoView?.({ block: 'start' }), 0);
     return () => window.clearTimeout(t);
   }, [props.openAt]);
+  useEffect(() => {
+    if (!props.light) return;
+    const first = props.light.exact.split(/\n+/).map((x) => x.trim()).find((x) => x.length > 0) ?? '';
+    if (!first) return;
+    if (scaleChosen === 'whole') setScale('chapter');
+    setFocusAnchor(first);
+    let tries = 0;
+    const seek = () => {
+      const m = rootRef.current?.querySelector('mark');
+      if (m) { m.scrollIntoView?.({ block: 'center', behavior: 'smooth' }); return; }
+      if ((tries += 1) < 20) t = window.setTimeout(seek, 100);
+    };
+    let t = window.setTimeout(seek, 60);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [props.light?.n]);
   /* Founder walk 2026-12-15: stepping back opened the whole partway down; open it at the section you came from. */
   const cameFromId = props.cameFrom?.sectionId ?? null;
   useEffect(() => {
