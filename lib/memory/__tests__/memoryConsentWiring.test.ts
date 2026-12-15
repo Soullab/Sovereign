@@ -68,6 +68,15 @@ describe('every gated module calls the consent check', () => {
     expect(fn.slice(0, fn.indexOf('\n}\n'))).toMatch(/return isRecallPermitted\(userId\);/);
   });
 
+  it('maiaService keeps an exchange as a semantic vector only with consent', () => {
+    const src = code('lib/sovereign/maiaService.ts');
+    const at = src.indexOf('INSERT INTO semantic_memory_vectors');
+    expect(at).toBeGreaterThan(-1);
+    const before = src.slice(Math.max(0, at - 2500), at);
+    expect(before).toMatch(/const consentToKeep = await isCollectionPermitted\(memoryKey\);/);
+    expect(before).toMatch(/if \(!consentToKeep\) \{/);
+  });
+
   it('the consent endpoint clears the cached answer when the member changes it', () => {
     expect(code('app/api/members/recall-preferences/route.ts')).toMatch(/invalidateMemoryConsent\(memberId\)/);
   });

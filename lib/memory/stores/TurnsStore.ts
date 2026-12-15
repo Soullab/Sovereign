@@ -115,8 +115,13 @@ export const TurnsStore = {
    * Get turns for a specific session
    */
   async getSessionTurns(
-    sessionId: string
+    sessionId: string,
+    userId?: string
   ): Promise<Array<{ role: 'user' | 'assistant'; content: string; createdAt: string }>> {
+    // MEMBER ISOLATION (2026-12-14): when the caller names the member, the session's
+    // turns are read ONLY if they are that member's. A session id is client-chosen on
+    // the chat routes; without this bound a foreign session id would return another
+    // member's conversation into this member's prompt.
     const result = await query<{ role: 'user' | 'assistant'; content: string; createdAt: string }>(
       `
       SELECT
@@ -124,10 +129,10 @@ export const TurnsStore = {
         content,
         created_at as "createdAt"
       FROM conversation_turns
-      WHERE session_id = $1
+      WHERE session_id = $1${userId ? ' AND user_id = $2' : ''}
       ORDER BY created_at ASC, seq ASC
       `,
-      [sessionId]
+      userId ? [sessionId, userId] : [sessionId]
     );
 
     return result.rows ?? [];

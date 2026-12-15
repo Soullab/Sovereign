@@ -165,6 +165,15 @@ describe('recall OFF keeps the current conversation', () => {
     expect(JSON.stringify(b)).toContain('current-session turn');
     expect(has(b)).toBe(false);
   });
+
+  it('the current-session read is bound to the member (a foreign sessionId yields nothing)', async () => {
+    reset(false);
+    const { MemoryBundleService } = await import('../MemoryBundle');
+    await MemoryBundleService.build({ userId: MEMBER, currentInput: 'hello', sessionId: 'current-session', traceId: 't', scope: 'cross_session', maxBullets: 5, recordRetrievedCandidates: false } as any);
+    const sessionReads = reads.filter((r) => CURRENT_SESSION_READ.test(r));
+    expect(sessionReads.length).toBeGreaterThan(0);
+    for (const r of sessionReads) expect(r).toMatch(/AND user_id = \$2/i);
+  });
 });
 
 // The lattice summarises rows into a field rather than echoing them, so its control

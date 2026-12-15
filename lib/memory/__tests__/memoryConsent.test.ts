@@ -43,6 +43,14 @@ describe('loadMemoryConsent', () => {
     expect(c.source).toBe(source);
   });
 
+  it.each([
+    ['no member row', () => { rows.value = null; }],
+    ['database error', () => { rows.throws = true; }],
+  ])('a member-shaped id whose lookup fails defaults an undeclared turn to Sanctuary (%s)', async (_n, arrange) => {
+    arrange();
+    expect((await loadMemoryConsent(M)).sanctuaryDefault).toBe(true);
+  });
+
   it.each([[undefined], [null], [''], ['anon:abc'], ['not-a-uuid']])('refuses anonymous or malformed id %p without a query', async (id) => {
     const c = await loadMemoryConsent(id as any);
     expect(c).toMatchObject({ recall: false, collect: false, source: 'anonymous' });

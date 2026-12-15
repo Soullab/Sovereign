@@ -47,10 +47,14 @@ export interface MemoryConsent {
   source: 'member' | 'anonymous' | 'no_member_row' | 'lookup_failed';
 }
 
+// A member-shaped id whose consent cannot be read is held in Sanctuary for an
+// undeclared turn: refusing recall but running the turn as Ordinary would let every
+// Sanctuary-keyed path proceed for a member whose default may be Sanctuary.
+// Anonymous callers have no account default, so they stay Ordinary.
 const REFUSED = (source: MemoryConsent['source']): MemoryConsent => ({
   recall: false,
   collect: false,
-  sanctuaryDefault: false,
+  sanctuaryDefault: source === 'lookup_failed' || source === 'no_member_row',
   source,
 });
 
@@ -81,7 +85,7 @@ async function lookup(memberId: string): Promise<MemoryConsent> {
       source: 'member',
     };
   } catch (err) {
-    console.warn(`[MemoryConsent] lookup failed for ${memberRef(memberId)}; refusing recall and collection`, err);
+    console.warn(`[MemoryConsent] lookup failed for ${memberRef(memberId)}; refusing recall and collection`, (err as any)?.code ?? 'error');
     return REFUSED('lookup_failed');
   }
 }

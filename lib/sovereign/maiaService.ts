@@ -4136,6 +4136,10 @@ export async function getMaiaResponse(req: MaiaRequest): Promise<MaiaResponse> {
 
           const { generateLocalEmbedding } = await import('../memory/embeddings');
           const { query: dbQuery } = await import('../db/postgres');
+          // MEMORY-CONSENT (founder ruling 2026-12-14): the exchange becomes durable,
+          // recallable memory only with the member's memory switch on.
+          const { isCollectionPermitted } = await import('../memory/memoryConsent');
+          const consentToKeep = await isCollectionPermitted(memoryKey);
 
           // Create semantic text from conversation exchange
           const semanticText = `User: ${input}\n\nMAIA: ${text.substring(0, 1000)}`;
@@ -4144,14 +4148,16 @@ export async function getMaiaResponse(req: MaiaRequest): Promise<MaiaResponse> {
             console.log(`[SEMANTIC] Generating embedding for ${semanticText.length} chars...`);
           }
 
-          const embedding = await generateLocalEmbedding(semanticText);
+          const embedding = consentToKeep ? await generateLocalEmbedding(semanticText) : null;
 
           if (DEBUG_SEMANTIC) {
             console.log(`[SEMANTIC] Embedding generated: ${embedding?.length || 0} dims`);
           }
 
           // Validate embedding before insert
-          if (embedding && embedding.length === 768) {
+          if (!consentToKeep) {
+            // Memory switch off: nothing is kept. Metadata-free skip.
+          } else if (embedding && embedding.length === 768) {
             // Prepare metadata with context
             const metadata = {
               facet: atlasResult?.facet || null,
