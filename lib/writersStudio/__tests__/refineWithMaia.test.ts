@@ -47,6 +47,9 @@ describe('Refine with MAIA (founder 2026-12-15)', () => {
     expect(REFINE_INSTRUCTION).toMatch(/what you did not examine/);
     expect(REFINE_INSTRUCTION).toMatch(/say plainly when it is already right/);
     expect(REFINE_INSTRUCTION).toMatch(/The writer decides/);
+    /* Founder walk 2026-12-15: she walked conversationally and listed nothing, under the single-marker limit. */
+    expect(REFINE_INSTRUCTION).toMatch(/one exception to the single-marker limit/);
+    expect(REFINE_INSTRUCTION).toMatch(/do not begin on the first passage/);
   });
 
   it('only the room that walks says so, and nothing reaches the page by itself', () => {

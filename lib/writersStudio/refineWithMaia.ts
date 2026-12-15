@@ -97,6 +97,7 @@ export function writeRefinement(manuscriptId: string, r: Refinement | null): voi
 /** The instruction MAIA receives in the Work conversation (an addition to the Studio action instructions). */
 export const REFINE_INSTRUCTION = [
   'REFINE WITH MAIA: when the writer asks to work through a chapter or the book for a focus (an issue, a quality, a thread), one passage at a time, or when you see a pattern worth following and the writer agrees, list the passages that bear on that focus, in the order you would take them, most important first.',
+  'This is the one exception to the single-marker limit above, and in that case the markers are required: without them the Studio cannot take the writer from passage to passage. In that reply, do not begin on the first passage; give the brief account and the list. The Studio then brings the writer to the first passage and asks you about it there.',
   'Write one marker per passage, each on its own line at the end of your reply: [[studio:walk:SECTIONID|an exact sentence from that passage]], with the section id from the text you were given and words copied exactly from it. Add one line [[studio:walk-focus:a short name for the focus]].',
   'Only list passages whose words you can see in the text supplied this turn. If you have not been given the text the writer means, say what you would need to read instead of listing.',
   'Before the markers, say briefly what you looked for, how many passages you found, and what you did not examine. Name a focus the work itself suggests when the writer leaves it open.',
