@@ -432,7 +432,8 @@ export function Shell(props: ShellProps) {
               </a>
             </>
           ) : <span className="nb-work">{props.workTitle ?? ''}</span>}
-          {mode === 'write' ? <PageComfort size={readingSize} width={pageWidth} /> : null}
+          {/* Founder 2026-12-15: the same view preferences carry across Write, Develop and Review. */}
+          {mode === 'write' || mode === 'develop' || mode === 'review' ? <PageComfort size={readingSize} width={pageWidth} /> : null}
           <details className="fr-view-menu nb-menu" ref={viewMenuRef} data-studio-view-menu>
             <summary aria-label="Rooms, tools and settings"><span aria-hidden="true">•••</span></summary>
             <div className="fr-view-menu-body nb-menu-body" onClick={(event) => {

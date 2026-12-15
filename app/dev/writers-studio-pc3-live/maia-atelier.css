@@ -149,3 +149,14 @@ html body .ws-step-back-bar button {
 .fr-root:has(.fr-shell[data-studio-page-width='wide']) { --nb-measure: 860px; }
 .fr-root:has(.fr-shell[data-studio-page-width='wider']) { --nb-measure: 1080px; }
 @media (max-width: 560px) { .fr-root .fr-bar .nb-comfort { right: 56px; } }
+
+/* Founder 2026-12-15: the same Text and Page preferences in Develop and Review. Standard stays exactly as it was;
+   the larger steps scale each room's own reading size, and a wider page widens each room's own column. */
+html body .fr-shell[data-mode='develop'][data-studio-reading-size='larger'] [data-develop-section] p { font-size: 21.5px !important; }
+html body .fr-shell[data-mode='develop'][data-studio-reading-size='largest'] [data-develop-section] p { font-size: 25px !important; }
+html body .fr-shell[data-mode='develop'][data-studio-page-width='wide'] [data-develop-chapter] > div { max-width: 86ch !important; }
+html body .fr-shell[data-mode='develop'][data-studio-page-width='wider'] [data-develop-chapter] > div { max-width: 108ch !important; }
+html body .fr-shell[data-mode='review'][data-studio-reading-size='larger'] .fr-rev p { font-size: 17.5px; line-height: 1.65; }
+html body .fr-shell[data-mode='review'][data-studio-reading-size='largest'] .fr-rev p { font-size: 20px; line-height: 1.68; }
+html body .fr-shell[data-mode='review'][data-studio-page-width='wide'] .fr-rev > * { max-width: 860px; }
+html body .fr-shell[data-mode='review'][data-studio-page-width='wider'] .fr-rev > * { max-width: 1080px; }
