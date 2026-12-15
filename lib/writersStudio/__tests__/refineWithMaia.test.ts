@@ -111,4 +111,10 @@ describe('Refine with MAIA — a conversation the page follows', () => {
     expect(view).toMatch(/findPassageInReply\(move\.reply, body\)/);
     expect(read('app/writers-studio/canvas/WorkConversation.tsx')).toMatch(/else if \(sectionId\) onWalkAt\(\{ sectionId, at: 0, of: null, words: '', reply: t\.body \}\);/);
   });
+
+  it('MAIA brings the passage; the writer never fetches it (founder walk 2026-12-15)', () => {
+    const ask = read('lib/manuscript/ask/askReader.ts');
+    expect(ask).toMatch(/you bring the passage; the writer never fetches it/);
+    expect(ask).toMatch(/Never ask the writer to select words, press "Ask MAIA"/);
+  });
 });
