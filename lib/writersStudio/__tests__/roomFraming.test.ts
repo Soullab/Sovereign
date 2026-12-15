@@ -18,6 +18,10 @@ test('in Develop she is a developmental companion, in the writer\'s own language
   expect(t).toMatch(/Do not continue line editing here/);
   expect(t).toMatch(/unless they ask you for wording/);
   expect(t).toMatch(/Never settle it for them/);
+  // Founder 2026-12-15: her creative judgment shapes the reply; no set number of possibilities, no obligatory question.
+  expect(t).toMatch(/your own creative judgment/);
+  expect(t).toMatch(/not every reply needs one/);
+  expect(t).not.toMatch(/two or three directions|one or two real questions/);
 });
 
 test('the room is declared by the surface, end to end, and only Develop declares one', () => {
