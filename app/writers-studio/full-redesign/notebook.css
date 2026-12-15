@@ -197,3 +197,7 @@ body:has(.fr-shell .nb-bar) .p4r1-beta-trigger { display: none !important; }
 .fr-root .fr-shell[data-appearance='night'] .fr-write-scroll { color-scheme: dark; }
 .fr-root .fr-shell[data-appearance='evening'] [data-whole-manuscript],
 .fr-root .fr-shell[data-appearance='night'] [data-whole-manuscript] { color-scheme: dark; }
+
+/* Founder walk 2026-12-15: in Develop the pinned MAIA composer was see-through, so the buttons scrolling beneath it
+   (settled notes, "Where are we?", "Focus") lay over the About choice and the text box. It stands on the panel's own ground. */
+.fr-root [data-develop-companion] [data-maia-composer='true'] { background: var(--fr-panel, rgb(23,23,30)) !important; box-shadow: 0 -10px 14px -6px var(--fr-panel, rgb(23,23,30)); }
