@@ -21,7 +21,7 @@ describe('MAIA takes the writer to a passage she found (founder walk 2026-12-15)
   test('MAIA is told to quote exactly or ask, and to offer the next passage one at a time', () => {
     const say = studioActionsInstruction('work-conversation', { roomActs: true });
     expect(say).toContain('[[studio:go-passage:ID|exact sentence]]');
-    expect(say).toContain('if you cannot quote them exactly, say which passage you mean and ask');
+    expect(say).toContain('words you already quoted from the text earlier in this conversation'); expect(say).toContain('If you have neither, say which passage you mean and ask');
     expect(say).toContain('offer the next passage on your list the same way, one at a time');
   });
   test('"Let\'s move on" steps back with the move-on question', () => {

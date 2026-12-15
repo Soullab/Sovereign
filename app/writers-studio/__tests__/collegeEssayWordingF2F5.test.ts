@@ -29,7 +29,7 @@ describe('F2 · the conversation names the whole Work in the program’s words',
   });
   test('the chip, the on-notice and the offer all use the same program-aware phrase; an ordinary Work keeps "the whole book"', () => {
     expect(src).toContain("studioPathById(work.studioPath ?? null)?.studioCopy.wholeScope ?? 'the whole book'");
-    expect(src).toContain("{s === 'here' ? 'where I am' : wholeScope}");
+    expect(src).toContain(": 'where I am') : wholeScope}");
     expect(src).toContain('Your next question is about {wholeScope}. After MAIA answers, you return to where you are.');
     /* The on-notice must be true in every reading state (F1, 2026-12-01). Four wordings claimed more than the code does:
        "Every question here is about …" (read as what MAIA had been given); "It does not change what MAIA may read" (false under

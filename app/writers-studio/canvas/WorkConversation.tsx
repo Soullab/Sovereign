@@ -1545,7 +1545,8 @@ function ScopedWorkConversation({
                   border: `1px solid ${carryScope === s ? INK.primary : RULE.soft}`,
                   background: carryScope === s ? GROUND.base : 'transparent', color: INK.primary,
                   fontWeight: carryScope === s ? 600 : 400 }}>
-                {s === 'here' ? 'where I am' : wholeScope}
+                {/* Stable place (founder walk 2026-12-15): the writer always sees which chapter "where I am" means. */}
+                {s === 'here' ? (sectionId && chapterLabel?.(sectionId) ? `where I am: ${chapterLabel(sectionId)}` : 'where I am') : wholeScope}
               </button>
             ))}
             {carryScope === 'whole_book' ? (
