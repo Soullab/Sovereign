@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getMemberIdFromRequest } from '@/lib/auth/getMemberFromRequest';
 import { query, transaction } from '@/lib/db/postgres';
 import { deleteUpload, writeReviewed } from '@/lib/workbench/storage';
+import { eraseStudioSourceBytes } from '@/lib/writersStudio/sources/intake';
 
 export const dynamic = 'force-dynamic';
 
@@ -47,13 +48,15 @@ export async function PATCH(request: NextRequest, { params }: Ctx) {
   if (body.transcription.length > MAX_TRANSCRIPTION_CHARS) {
     return NextResponse.json({ error: 'transcription is too large' }, { status: 413 });
   }
-  const owned = await query<{ id: string }>(
-    `SELECT id FROM workbench_uploads WHERE id = $1 AND arranger_id = $2 AND sanctuary = FALSE`,
+  const owned = await query<{ id: string; encrypted: boolean }>(
+    `SELECT id, source_envelope IS NOT NULL AS encrypted
+       FROM workbench_uploads WHERE id = $1 AND arranger_id = $2 AND sanctuary = FALSE`,
     [id, memberId],
   );
   if (!owned.rows[0]) return NextResponse.json({ error: 'Not found' }, { status: 404 });
 
-  await writeReviewed(memberId, id, body.transcription);
+  // An encrypted Source keeps the writer's words in its row only: no second plaintext copy on disk.
+  if (!owned.rows[0].encrypted) await writeReviewed(memberId, id, body.transcription);
   const updated = await query<{ id: string; updated_at: string }>(
     `UPDATE workbench_uploads
         SET transcription_reviewed = $1, transcription_status = 'reviewed', updated_at = NOW()
@@ -76,14 +79,17 @@ export async function DELETE(request: NextRequest, { params }: Ctx) {
   if (!memberId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   const { id } = await params;
 
-  const owned = await query<{ id: string }>(
-    `SELECT id FROM workbench_uploads WHERE id = $1 AND arranger_id = $2`,
+  const owned = await query<{ id: string; storage_path: string; encrypted: boolean }>(
+    `SELECT id, storage_path, source_envelope IS NOT NULL AS encrypted
+       FROM workbench_uploads WHERE id = $1 AND arranger_id = $2`,
     [id, memberId],
   );
   if (!owned.rows[0]) return NextResponse.json({ error: 'Not found' }, { status: 404 });
 
   try {
-    await deleteUpload(memberId, id);
+    // The sealed original is erased and its absence confirmed before the row (which holds its wrapped key) goes.
+    if (owned.rows[0].encrypted) await eraseStudioSourceBytes(owned.rows[0].storage_path);
+    else await deleteUpload(memberId, id);
     await transaction(async (client) => {
       await client.query(
         `DELETE FROM living_work_materials m

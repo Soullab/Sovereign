@@ -1,0 +1,10 @@
+-- Rollback for 20261214000001_studio_source_envelope.sql. Refuses while any encrypted Source row exists, so a rollback
+-- can never strand a sealed original without its wrapped key.
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM workbench_uploads WHERE source_envelope IS NOT NULL) THEN
+    RAISE EXCEPTION 'encrypted Sources exist; erase them through the app before rolling back';
+  END IF;
+END $$;
+ALTER TABLE workbench_uploads DROP CONSTRAINT IF EXISTS workbench_uploads_envelope_ref_ck;
+ALTER TABLE workbench_uploads DROP COLUMN IF EXISTS source_envelope;
