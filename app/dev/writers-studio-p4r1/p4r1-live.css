@@ -1835,14 +1835,13 @@
 .p4r1-root .p4r1-dance-posture{
   width:100%;
   margin-top:16px;
-  padding:14px 15px;
+  padding:0;
   display:flex;
-  align-items:center;
-  justify-content:space-between;
-  gap:16px;
-  border:1px solid var(--fr-action-line);
-  border-radius:10px;
-  background:color-mix(in srgb,var(--fr-action-soft) 56%,var(--fr-panel));
+  flex-direction:column;
+  align-items:stretch;
+  gap:12px;
+  border:0;
+  background:none;
 }
 .p4r1-root .p4r1-dance-notice{
   margin:0 0 12px;
@@ -1853,8 +1852,8 @@
   font:12.5px/1.5 var(--fr-sans-stack);
 }
 .p4r1-root .p4r1-dance-posture--nudge{
-  border-color:var(--fr-gold);
-  box-shadow:0 0 0 2px color-mix(in srgb,var(--fr-gold) 35%,transparent);
+  border-left:2px solid var(--fr-gold);
+  padding-left:12px;
 }
 .p4r1-root .p4r1-dance-posture [data-posture-nudge]{
   color:var(--fr-gold);
@@ -1866,31 +1865,32 @@
   min-width:0;
 }
 .p4r1-root .p4r1-dance-posture b{
-  font:600 12px/1.35 var(--fr-sans-stack);
+  font:400 18px/1.45 var(--fr-serif-stack);
   color:var(--fr-title);
 }
 .p4r1-root .p4r1-dance-posture span{
-  font:11.5px/1.45 var(--fr-sans-stack);
+  font:13px/1.5 var(--fr-sans-stack);
   color:var(--fr-muted);
 }
 .p4r1-root .p4r1-dance-posture-actions{
   display:flex;
-  flex:0 0 auto;
-  gap:7px;
+  flex-wrap:wrap;
+  gap:8px;
 }
+.p4r1-root .p4r1-dance-posture-actions{column-gap:18px;row-gap:6px}
 .p4r1-root .p4r1-dance-posture-actions button{
-  border:1px solid var(--fr-action-line);
-  border-radius:999px;
-  background:var(--fr-panel);
-  color:var(--fr-title);
-  padding:7px 10px;
-  font:600 10.5px var(--fr-sans-stack);
+  border:0;
+  background:none;
+  padding:2px 0;
+  color:var(--fr-muted);
+  font:13px/1.5 var(--fr-sans-stack);
+  text-decoration:underline;
+  text-underline-offset:3px;
+  text-decoration-color:color-mix(in srgb,currentColor 45%,transparent);
   cursor:pointer;
 }
-.p4r1-root .p4r1-dance-posture-actions button:first-child{
-  background:var(--fr-action-soft);
-  color:var(--fr-action-deep);
-}
+.p4r1-root .p4r1-dance-posture-actions button:first-child{color:var(--fr-title)}
+.p4r1-root .p4r1-dance-posture-actions button:hover,.p4r1-root .p4r1-dance-posture-actions button:focus-visible{color:var(--fr-title);text-decoration-color:currentColor}
 
 @media(max-width:900px){
   .p4r1-root .p4r1-dance-start-actions{

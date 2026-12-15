@@ -218,12 +218,12 @@ describe('RENDERED: what MAIA promises before the writer starts with her (review
   });
   it('questions-only ON: the relationship card promises questions and no rewrite', () => {
     const text = render(React.createElement(MaiaRelationshipPromise, { paused: true }));
-    expect(text).toContain('I won’t rewrite it: every sentence stays yours.');
-    expect(text).not.toMatch(/suggest edits/);
+    expect(text).toContain('Every sentence stays yours to write.');
+    expect(text).not.toMatch(/shape it together|suggest edits/);
   });
   it('NEGATIVE, questions-only OFF: the relationship card offers edits', () => {
     const text = render(React.createElement(MaiaRelationshipPromise, { paused: false }));
-    expect(text).toContain('suggest edits');
-    expect(text).not.toMatch(/won’t rewrite/);
+    expect(text).toContain('shape it together');
+    expect(text).not.toMatch(/stays yours to write|won’t rewrite/);
   });
 });
