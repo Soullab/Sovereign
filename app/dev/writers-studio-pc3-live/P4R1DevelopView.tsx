@@ -2116,7 +2116,14 @@ export default function P4R1DevelopView(props: P4R1DevelopViewProps) {
     const root = typeof document === 'undefined' ? null : document.querySelector('.fr-root');
     if (!root) return;
     if (maiaExpanded) root.setAttribute('data-maia-expanded', 'true'); else root.removeAttribute('data-maia-expanded');
-    return () => root.removeAttribute('data-maia-expanded');
+    const column = root.querySelector<HTMLElement>('.fr-maia');
+    if (maiaExpanded && column) {
+      for (const p of ['transform', 'backdrop-filter', '-webkit-backdrop-filter', 'filter']) column.style.setProperty(p, 'none', 'important');
+    }
+    return () => {
+      root.removeAttribute('data-maia-expanded');
+      if (column) for (const p of ['transform', 'backdrop-filter', '-webkit-backdrop-filter', 'filter']) column.style.removeProperty(p);
+    };
   }, [maiaExpanded]);
   const livePathname = usePathname() ?? '/dev/writers-studio-p4r1';
   const liveSearchParams = useSearchParams();
@@ -3515,7 +3522,7 @@ export default function P4R1DevelopView(props: P4R1DevelopViewProps) {
        the conversation over most of the window; the same press, or Escape, returns it to its column. */
     <div className="fr-maia-inner" data-maia-expanded={maiaExpanded ? 'true' : 'false'}
       onKeyDown={(e) => { if (e.key === 'Escape' && maiaExpanded) { e.stopPropagation(); setMaiaExpanded(false); } }}
-      style={maiaExpanded ? { position: 'fixed', inset: '4vh 5vw', zIndex: 60, display: 'flex', flexDirection: 'column', minHeight: 0,
+      style={maiaExpanded ? { position: 'fixed', inset: '4vh 5vw', height: 'auto', maxHeight: 'none', width: 'auto', zIndex: 60, display: 'flex', flexDirection: 'column', minHeight: 0,
         background: 'var(--fr-panel, rgb(23,23,30))', borderRadius: 16, padding: '14px 18px', boxShadow: '0 24px 80px rgba(0,0,0,.55)' } : undefined}>
       <div className="fr-maia-head">
         <div className="fr-orb" aria-hidden="true" />
