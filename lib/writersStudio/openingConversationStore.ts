@@ -16,6 +16,7 @@ import { canonicalFingerprint } from '@/lib/manuscript/structure/canonicalFinger
 import { takeRecoveryCaptureLock } from '@/lib/manuscript/source/workDeletionRecord';
 import type { KeepWitness } from '@/lib/sanctuary/studioPosture';
 import { readOpeningReceipt } from './openingReceipt';
+import { historyBefore } from './openingHistory';
 
 export interface OpeningExchange { words: string; reply: string; receipt: string }
 export type SaveOpeningResult =
@@ -36,7 +37,8 @@ export async function saveOpeningConversation(input: {
   const provenances: unknown[] = [];
   for (const [i, x] of exchanges.entries()) {
     const read = readOpeningReceipt(x.receipt, {
-      memberId, openingId, seq: i, previous: i === 0 ? null : exchanges[i - 1]!.receipt, words: x.words, reply: x.reply,
+      memberId, openingId, seq: i, previous: i === 0 ? null : exchanges[i - 1]!.receipt,
+      history: historyBefore(exchanges, i), words: x.words, reply: x.reply,
     });
     if (!read) return { ok: false, refusal: 'not_genuine' };
     provenances.push(read.provenance);
@@ -50,6 +52,8 @@ export async function saveOpeningConversation(input: {
   });
 
   return transaction(async (tx): Promise<SaveOpeningResult> => {
+    // The same order as Remove and the writing's Delete (the recovery-capture lock, then the Work row), so none can deadlock.
+    await takeRecoveryCaptureLock(tx);
     /* The Work row is the lock: Remove takes it before it deletes the Work's opening conversation, so a save cannot slip in
        behind a removal. It also makes two retries wait for one another. */
     const work = await tx.query<{ id: string }>(

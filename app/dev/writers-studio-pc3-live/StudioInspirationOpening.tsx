@@ -31,6 +31,12 @@ import { arrivalHistoryWindow, newOpeningId, type KeptExchange, type OpeningToKe
 // Styles: inspiration-opening.css, imported by the Studio pages beside the other Studio stylesheets.
 
 export type DoorDestination = 'write' | 'import' | 'look';
+/**
+ * New Work, from "Where would you like to begin?". `conversation`: the whole Ordinary conversation, to be kept with the Work
+ * (null in Sanctuary, or when it cannot be kept). `spark`: the writer's own first answer, exactly as written, for the Work's
+ * "What's calling this one" line (null if they weren't sure, or it was said in Sanctuary). Never MAIA's words.
+ */
+export type NewWorkBegin = { destination: DoorDestination; conversation: OpeningToKeep | null; spark: string | null };
 
 /** `ordinary`: this was said, and answered, in a readable Ordinary session. Only such turns may ever leave this view. */
 type Turn = { speaker: 'author' | 'maia'; body: string; ordinary: boolean };
@@ -67,7 +73,7 @@ export default function StudioInspirationOpening(props: {
    * New Work from Home (a writer who already has Works): an open conversation. When the writer is ready they go straight to the
    * page, and in Ordinary the whole conversation stays with the Work (founder 2026-12-14). `null`: there is nothing to keep.
    */
-  onReady?: (conversation: OpeningToKeep | null) => void;
+  onReady?: (choice: NewWorkBegin) => void;
   /** The last try to keep the conversation failed. The writer may try again, or begin without keeping it. */
   keepFailed?: boolean;
   /** New Work only: the writer leaves the conversation without beginning anything. */
@@ -211,9 +217,16 @@ export default function StudioInspirationOpening(props: {
 
   /* Every Ordinary exchange has its receipt, so the whole conversation can be kept. Never a part of it passed off as the whole. */
   const canKeep = kept.length > 0 && kept.length === history.filter((t) => t.ordinary && t.speaker === 'author').length;
-  /* The writer says they are ready: straight to the page. The setting is read again here, as the server does at the save. */
-  const ready = (keep = true) => props.onReady?.(
-    keep && canKeep && readPosture() === 'ordinary' ? { openingId, exchanges: kept } : null);
+  /* New Work, from "Where would you like to begin?". The setting is read again here, as the server does at the save:
+     beginning with Sanctuary on carries nothing, not even what was said earlier in Ordinary. */
+  const beginNewWork = (destination: DoorDestination, keep = true) => {
+    const ordinaryNow = readPosture() === 'ordinary';
+    props.onReady?.({
+      destination,
+      conversation: keep && ordinaryNow && canKeep ? { openingId, exchanges: kept } : null,
+      spark: ordinaryNow && !unsure && history[0]?.ordinary === true && answer.trim() && answer.length <= MAX_SPARK_CHARS ? answer : null,
+    });
+  };
 
   const heard = (value: HeardAnswer) => {
     setUnderstood(value);
@@ -239,6 +252,7 @@ export default function StudioInspirationOpening(props: {
   });
 
   const begin = (destination: DoorDestination) => {
+    if (newWork) { beginNewWork(destination); return; }
     props.onBegin?.(destination, planNow().purpose);
   };
 
@@ -437,8 +451,13 @@ export default function StudioInspirationOpening(props: {
           ))}
         </div>
         <p className="wsio-note">{C.facetNote}</p>
-        {hold === 'own' && posture === 'ordinary' && !unsure ? (
+        {newWork ? (
+          posture === 'ordinary' && canKeep ? <p className="wsio-note wsio-held" data-begin-kept>Our conversation will stay with the Work you begin.</p> : null
+        ) : hold === 'own' && posture === 'ordinary' && !unsure ? (
           <p className="wsio-note wsio-held">Your spark will be kept with the Work you begin.</p>
+        ) : null}
+        {newWork && props.keepFailed ? (
+          <button type="button" className="wsio-link" disabled={props.busy} onClick={() => beginNewWork('write', false)}>Write without keeping our conversation</button>
         ) : null}
       </>
     );
@@ -460,10 +479,7 @@ export default function StudioInspirationOpening(props: {
             {asking ? 'MAIA is listening…' : 'Send'}
           </button>
           <button type="button" className="fr-home-quiet" disabled={asking || props.busy}
-            onClick={() => (newWork ? ready() : setStep('begin'))}>{newWork && props.busy ? 'Opening your page…' : 'I’m ready to begin'}</button>
-          {newWork && props.keepFailed ? (
-            <button type="button" className="wsio-link" disabled={asking || props.busy} onClick={() => ready(false)}>Begin without keeping it</button>
-          ) : null}
+            onClick={() => setStep('begin')}>I’m ready to begin</button>
         </div>
         <p className="wsio-note" data-opening-kept={newWork && posture === 'ordinary' && canKeep}>{!newWork || posture !== 'ordinary' ? 'This conversation isn’t kept.'
           : canKeep && history.some((t) => !t.ordinary) ? 'What you said in Ordinary will stay with your Work. The rest won’t. You can delete it any time.'

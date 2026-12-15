@@ -165,6 +165,9 @@ export default function P4R1HomeController() {
 
   /* A spark held at the door and carried into "Bring what I've written". Held in this view only; a reload forgets it. */
   const pendingSpark = useRef<string | null>(null);
+  /* New Work's kept conversation, carried into "Bring what I've written" the same way. A reload forgets it, and it is never
+     written to the browser. */
+  const pendingOpening = useRef<OpeningToKeep | null>(null);
   const [sparkCarryFailed, setSparkCarryFailed] = useState<string | null>(null);
   /* C · Bring What You Carry (S4): the import asks MAIA's question before anyone reads a word. Optional, skippable. */
   const [carryStep, setCarryStep] = useState<'invite' | 'asking' | 'held' | 'not_held' | 'skipped'>('invite');
@@ -197,7 +200,17 @@ export default function P4R1HomeController() {
         return;
       }
     }
-    open(manuscriptId, undefined, true);
+    const opening = pendingOpening.current;
+    if (opening) {
+      try {
+        await keepOpeningConversation(manuscriptId, opening);
+        pendingOpening.current = null;
+      } catch {
+        setSparkCarryFailed(manuscriptId);
+        return;
+      }
+    }
+    open(manuscriptId, undefined, true, opening !== null);
   }, [refresh, open, studioPath, importInProgram, importRevisionsPaused]);
 
   /* H1-R2 — a mode request with no Work carried. A single manuscript (in the
@@ -269,7 +282,7 @@ export default function P4R1HomeController() {
       if (conversation) {
         try { await keepOpeningConversation(manuscriptId, conversation); } catch {
           setOpeningKeepFailed(true);
-          setError('Your conversation couldn’t be kept just now. It’s still here. Press “I’m ready to begin” to try again.');
+          setError('Your conversation couldn’t be kept just now. It’s still here. Choose “Write the first page” to try again.');
           return;
         }
       }
@@ -502,12 +515,13 @@ export default function P4R1HomeController() {
             <p>{(() => {
               const program = studioPath && importInProgram ? 'your ' + studioPath.name.toLowerCase() : null;
               const spark = pendingSpark.current !== null ? 'the spark you chose to hold' : null;
-              const missing = [spark, program ? 'its place in ' + program : null].filter(Boolean).join(' and ');
+              const talk = pendingOpening.current !== null ? 'our conversation' : null;
+              const missing = [spark, talk, program ? 'its place in ' + program : null].filter(Boolean).join(' and ');
               return 'Your manuscript is saved. ' + missing.charAt(0).toUpperCase() + missing.slice(1) + ' could not be added just now.';
             })()}</p>
             <div className="wsio-row">
               <button type="button" className="fr-home-primary" onClick={() => { const id = sparkCarryFailed; setSparkCarryFailed(null); void completeImport(id); }}>Try again</button>
-              <button type="button" className="fr-home-quiet" onClick={() => { const id = sparkCarryFailed; pendingSpark.current = null; setSparkCarryFailed(null); open(id, undefined, true); }}>Open my manuscript without it</button>
+              <button type="button" className="fr-home-quiet" onClick={() => { const id = sparkCarryFailed; pendingSpark.current = null; pendingOpening.current = null; setSparkCarryFailed(null); open(id, undefined, true); }}>Open my manuscript without it</button>
             </div>
           </div>
         ) : undefined}
@@ -608,7 +622,13 @@ export default function P4R1HomeController() {
       // Q3: the one-line spark on a later new Work is kept only in a readable Ordinary session, never in Sanctuary.
       onBeginWithSpark={(title, spark) => void onBegin(title, ordinaryNow() ? spark : null)}
       onSources={() => router.push('/writers-studio/sources')}
-      onBeginFromConversation={(conversation) => void onBegin('', null, conversation)}
+      onBeginFromConversation={(choice) => {
+        if (choice.destination === 'write') { void onBegin('', choice.spark, choice.conversation); return; }
+        // Bring what I've written: the spark and the conversation wait for the import's Work (completeImport).
+        pendingSpark.current = choice.spark;
+        pendingOpening.current = choice.conversation;
+        openImport();
+      }}
       openingKeepFailed={openingKeepFailed}
     />
   );

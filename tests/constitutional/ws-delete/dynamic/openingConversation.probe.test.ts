@@ -38,6 +38,7 @@ import { GET as askGet, POST as askPost } from '@/app/api/sovereign/manuscripts/
 import { DELETE as deleteWorkRoute } from '@/app/api/sovereign/living-works/[id]/route';
 import { DELETE as deleteManuscriptRoute } from '@/app/api/sovereign/manuscripts/[id]/route';
 import { closePool, query } from '@/lib/db/postgres';
+import { historyBefore } from '@/lib/writersStudio/openingHistory';
 
 const suite = process.env.WS_DELETE_DYNAMIC === 'fictional-only' ? describe : describe.skip;
 jest.setTimeout(60_000);
@@ -63,10 +64,10 @@ async function newWork(memberId: string) {
   return { workId, manuscriptId: (body.manuscriptId ?? body.manuscript?.id ?? body.id) as string };
 }
 /** Talk through the real arrival route, as the page does. */
-async function talk(openingId: string, said = SAID): Promise<Exchange[]> {
+async function talk(openingId: string, said = SAID, extra: { speaker: 'author' | 'maia'; body: string }[] = []): Promise<Exchange[]> {
   const out: Exchange[] = [];
   for (const words of said) {
-    const res = await arrivalPost(req('/arrival', 'POST', { answer: words, history: [], sanctuary: false,
+    const res = await arrivalPost(req('/arrival', 'POST', { answer: words, history: [...historyBefore(out, out.length), ...extra], sanctuary: false,
       opening: { id: openingId, seq: out.length, previous: out[out.length - 1]?.receipt ?? null } }));
     const b = await res.json() as any;
     expect(typeof b.receipt).toBe('string');
@@ -146,6 +147,12 @@ suite('New Work · the conversation stays with the Work', () => {
     expect((await keep(theirs.manuscriptId, openingId, said)).status).toBe(422);
     expect((await keep(manuscriptId, openingId, said)).status).toBe(422);
     expect(await threads(me) + await threads(other)).toBe(0);
+  });
+
+  it('a reply MAIA gave after being handed a Sanctuary turn cannot be kept, even with a genuine receipt', async () => {
+    const said = await talk(openingId, SAID.slice(0, 2), [{ speaker: 'author', body: 'A fictional secret said in Sanctuary.' }]);
+    expect((await keep(manuscriptId, openingId, said)).status).toBe(422);
+    expect(await threads(me)).toBe(0);
   });
 
   it('never into another writer’s Work', async () => {

@@ -190,7 +190,7 @@ describe('New Work · the receipt an Ordinary exchange needs before it can be ke
 
   it('is given to a declared Ordinary exchange, and is for this member, place and words only', async () => {
     const receipt = await receiptFor({ sanctuary: false, opening });
-    const at = { memberId: ME, openingId: opening.id, seq: 0, previous: null, words: 'a garden', reply: 'I hear a garden. Am I hearing that right?' };
+    const at = { memberId: ME, openingId: opening.id, seq: 0, previous: null, history: [], words: 'a garden', reply: 'I hear a garden. Am I hearing that right?' };
     expect(readOpeningReceipt(receipt, at)).not.toBeNull();
     expect(readOpeningReceipt(receipt, { ...at, words: 'a desert' })).toBeNull();
   });

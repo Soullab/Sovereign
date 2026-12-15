@@ -14,7 +14,7 @@ import {
   manuscriptsForWork,
   manuscriptsInOrder,
 } from '@/app/writers-studio/homeState';
-import type { OpeningToKeep } from '@/lib/writersStudio/openingConversation';
+import type { NewWorkBegin } from './StudioInspirationOpening';
 import type { SectionActivity } from '@/lib/writersStudio/sectionActivity';
 import type { MarkedLine } from '@/app/writers-studio/useMarkedLines';
 import type { StudioAct } from '@/app/writers-studio/studioHistory';
@@ -391,7 +391,7 @@ export interface P4R1HomeViewProps {
   /** Q3: later new Works carry one optional line, "What's calling this one?". */
   onBeginWithSpark?: (title: string, spark: string) => void;
   /** New Work's conversation is done and the writer goes to the page; `null` when there is nothing to keep (Sanctuary). */
-  onBeginFromConversation?: (conversation: OpeningToKeep | null) => void;
+  onBeginFromConversation?: (choice: NewWorkBegin) => void;
   openingKeepFailed?: boolean;
   onImport: () => void;
   onSources: () => void;
@@ -804,7 +804,15 @@ export default function P4R1HomeView(props: P4R1HomeViewProps) {
               busy={props.busy}
               error={props.error}
               keepFailed={props.openingKeepFailed}
-              onReady={(conversation) => (props.onBeginFromConversation ? props.onBeginFromConversation(conversation) : props.onBegin(''))}
+              onReady={(choice) => {
+                // "I don't know yet": as on the first-visit door, only a spark gives the Work somewhere to live; nothing else is kept.
+                if (choice.destination === 'look') {
+                  if (choice.spark !== null && props.onDoorLookWithSpark) props.onDoorLookWithSpark(choice.spark);
+                  setBeginning(false);
+                } else if (props.onBeginFromConversation) props.onBeginFromConversation(choice);
+                else if (choice.destination === 'write') props.onBegin('');
+                else props.onImport();
+              }}
               onLeave={() => setBeginning(false)}
               onJustWrite={() => props.onBegin('')}
               onHavePages={props.onImport}

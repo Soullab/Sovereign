@@ -105,8 +105,18 @@ async function say(text: string) {
   await type(first ? '#wsio-answer' : '#wsio-talk', text);
   await click(first ? 'Tell MAIA' : 'Send');
 }
-type Handed = { openingId: string; exchanges: { words: string; reply: string; receipt: string }[] } | null;
-const handed = () => cb.onBeginFromConversation.mock.calls[0]![0] as Handed;
+type Conversation = { openingId: string; exchanges: { words: string; reply: string; receipt: string }[] } | null;
+type Begun = { destination: string; conversation: Conversation; spark: string | null };
+const begun = (n = 0) => cb.onBeginFromConversation.mock.calls[n]![0] as Begun;
+const handed = (n = 0) => begun(n).conversation;
+/* "I'm ready to begin" opens "Where would you like to begin?" (kept: founder, "this is really good"); nothing begins until a choice. */
+async function begin(choice = 'Write the first page') {
+  await click('I’m ready to begin');
+  expect(host.textContent).toContain('Where would you like to begin?');
+  expect(host.querySelector('#wsio-bring')).toBeNull(); // the "Keep these words" form is gone
+  expect(cb.onBeginFromConversation).not.toHaveBeenCalled();
+  await click(choice);
+}
 
 it('New Work opens the conversation with MAIA, not the one-line form', async () => {
   await render();
@@ -118,7 +128,7 @@ it('New Work opens the conversation with MAIA, not the one-line form', async () 
   nothingOpenedWrite();
 });
 
-it('many turns, no limit, no automatic Write; "I’m ready to begin" goes straight to the page with the whole conversation', async () => {
+it('many turns, no limit, no automatic Write; ready → "Where would you like to begin?" → the page, with the whole conversation and the writer’s own words', async () => {
   await render();
   await click('New Work');
   await say('A lighthouse keeper who stops lighting the lamp.');
@@ -134,26 +144,31 @@ it('many turns, no limit, no automatic Write; "I’m ready to begin" goes straig
   expect(last.opening).toMatchObject({ seq: 12, previous: 'receipt-11' });
 
   await click('I’m ready to begin');
-  // One press: no form in between, and every word of both sides, in order.
+  expect(host.querySelector('[data-begin-kept]')!.textContent).toBe('Our conversation will stay with the Work you begin.');
+  await click('Keep talking'); // back to the same conversation
+  expect(host.textContent).toContain('Fictional thought 11');
+  await begin();
+  // Every word of both sides, in order, and the writer's own first answer, exactly, as the Work's inspiration line.
   expect(cb.onBeginFromConversation).toHaveBeenCalledTimes(1);
-  expect(host.querySelector('#wsio-bring')).toBeNull();
+  expect(begun().destination).toBe('write');
+  expect(begun().spark).toBe('A lighthouse keeper who stops lighting the lamp.');
   expect(handed()!.exchanges).toHaveLength(13);
   expect(handed()!.exchanges[0]).toEqual({
     words: 'A lighthouse keeper who stops lighting the lamp.', reply: 'Stand-in MAIA 1: what is it about that?', receipt: 'receipt-0' });
   expect(handed()!.openingId).toBe(sent[0]!.opening!.id);
 });
 
-it('if it could not be kept, the conversation is still there: try again, or begin without keeping it', async () => {
+it('if it could not be kept, the writer is still at the begin screen: try again, or write without keeping it', async () => {
   await render();
   await click('New Work');
   await say('A lighthouse keeper.');
+  await begin();
   await render({ openingKeepFailed: true, error: 'Your conversation couldn’t be kept just now.' });
-  expect(host.textContent).toContain('Stand-in MAIA 1');
   expect(host.textContent).toContain('couldn’t be kept just now');
-  await click('Begin without keeping it');
-  expect(cb.onBeginFromConversation).toHaveBeenLastCalledWith(null);
-  await click('I’m ready to begin');
-  expect((cb.onBeginFromConversation.mock.calls[1]![0] as Handed)!.exchanges).toHaveLength(1);
+  await click('Write without keeping our conversation');
+  expect(handed(1)).toBeNull();
+  await click('Write the first page');
+  expect(handed(2)!.exchanges).toHaveLength(1);
 });
 
 it('if the server gives no receipt, the page never says it will be kept', async () => {
@@ -162,7 +177,7 @@ it('if the server gives no receipt, the page never says it will be kept', async 
   await click('New Work');
   await say('A lighthouse keeper.');
   expect(note()).toContain('can’t be kept just now');
-  await click('I’m ready to begin');
+  await begin();
   expect(handed()).toBeNull();
 });
 
@@ -190,8 +205,10 @@ it('Sanctuary: nothing is kept, and the page says so', async () => {
   await say('A fictional secret.');
   expect(sent[0]!.opening).toBeUndefined();
   expect(note()).toBe('This conversation isn’t kept.');
-  await click('I’m ready to begin');
+  await begin();
   expect(handed()).toBeNull();
+  expect(begun().spark).toBeNull();
+  expect(host.querySelector('[data-begin-kept]')).toBeNull();
 });
 
 it('switching part-way: only the Ordinary exchanges are kept, and MAIA is never handed the Sanctuary ones in Ordinary', async () => {
@@ -205,7 +222,7 @@ it('switching part-way: only the Ordinary exchanges are kept, and MAIA is never 
   await say('Ordinary two.');
   expect(JSON.stringify(sent[2])).not.toContain('secret');
   expect(note()).toBe('What you said in Ordinary will stay with your Work. The rest won’t. You can delete it any time.');
-  await click('I’m ready to begin');
+  await begin();
   expect(handed()!.exchanges.map((x) => x.words)).toEqual(['Ordinary one.', 'Ordinary two.']);
   expect(JSON.stringify(handed())).not.toContain('secret');
 });
@@ -219,7 +236,7 @@ it('turning Sanctuary on while MAIA is answering: that exchange is not kept', as
   await say('Said as it changed.');
   whileAnswering = null;
   await act(async () => setSanctuary(false));
-  await click('I’m ready to begin');
+  await begin();
   expect(handed()!.exchanges.map((x) => x.words)).toEqual(['Ordinary one.']);
 });
 
@@ -230,7 +247,7 @@ it('beginning with Sanctuary on keeps nothing, even what was said in Ordinary', 
   await say('Ordinary one.');
   await act(async () => setSanctuary(true));
   expect(note()).toBe('This conversation isn’t kept.');
-  await click('I’m ready to begin');
+  await begin();
   expect(handed()).toBeNull();
 });
 
@@ -241,6 +258,39 @@ it.each([['sanctuary', true], ['continuity', false], [null, undefined]] as const
     await click('New Work');
     await say('A fictional thought.');
     expect(sent[0]!.sanctuary).toBe(sanctuary);
-    await click('I’m ready to begin');
+    await begin();
     if (mode === 'continuity') expect(handed()!.exchanges).toHaveLength(1); else expect(handed()).toBeNull();
   });
+
+it('the writer’s own first answer becomes the Work’s inspiration line, never MAIA’s words; “not sure” gives none', async () => {
+  await render();
+  await click('New Work');
+  await say('A fictional orchard nobody tends.');
+  await say('And the gate is always open.');
+  await begin();
+  expect(begun().spark).toBe('A fictional orchard nobody tends.');
+  expect(begun().spark).not.toContain('Stand-in MAIA');
+  act(() => root.unmount()); root = createRoot(host); cb.onBeginFromConversation.mockClear();
+  await render();
+  await click('New Work');
+  await click('I don’t know yet');
+  await say('Something about rivers.');
+  await begin();
+  expect(begun().spark).toBeNull();
+});
+
+it('Bring what I’ve written carries the conversation and the words too; I don’t know yet keeps only the words', async () => {
+  await render();
+  await click('New Work');
+  await say('A fictional orchard.');
+  await begin('Bring what I’ve written');
+  expect(begun()).toMatchObject({ destination: 'import', spark: 'A fictional orchard.' });
+  expect(handed()!.exchanges).toHaveLength(1);
+  act(() => root.unmount()); root = createRoot(host);
+  await render();
+  await click('New Work');
+  await say('A fictional orchard.');
+  await click('I’m ready to begin');
+  await click('I don’t know yet');
+  expect(cb.onDoorLookWithSpark).toHaveBeenCalledWith('A fictional orchard.');
+});

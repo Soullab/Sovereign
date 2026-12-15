@@ -42,12 +42,4 @@ export async function deleteOpeningConversation(manuscriptId: string, threadId: 
   } catch { return false; }
 }
 
-/**
- * The arrival route accepts at most 20 prior turns. A conversation has no question limit, so a long one sends its
- * opening exchange (what's calling them) and the most recent turns, never a refusal.
- */
-export const ARRIVAL_HISTORY_WINDOW = 20;
-export function arrivalHistoryWindow<T>(turns: readonly T[]): T[] {
-  if (turns.length <= ARRIVAL_HISTORY_WINDOW) return [...turns];
-  return [...turns.slice(0, 2), ...turns.slice(turns.length - (ARRIVAL_HISTORY_WINDOW - 2))];
-}
+export { ARRIVAL_HISTORY_WINDOW, arrivalHistoryWindow } from './openingHistory';

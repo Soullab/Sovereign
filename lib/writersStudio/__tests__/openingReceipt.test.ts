@@ -1,7 +1,8 @@
 /** The receipt an Ordinary exchange needs before it can be kept with its Work. Fictional text. */
 import { OPENING_RECEIPT_TTL_MS, issueOpeningReceipt, readOpeningReceipt } from '../openingReceipt';
 
-const at = { memberId: 'm1', openingId: 'o1', seq: 1, previous: 'before', words: 'A fictional lamp.', reply: 'What does it want?' };
+const at = { memberId: 'm1', openingId: 'o1', seq: 1, previous: 'before', words: 'A fictional lamp.', reply: 'What does it want?',
+  history: [{ speaker: 'author', body: 'First.' }, { speaker: 'maia', body: 'Reply.' }] };
 const T = 1_800_000_000_000;
 const was = process.env.JWT_SECRET;
 beforeEach(() => { process.env.JWT_SECRET = 'fictional-test-secret-'.repeat(3); });
@@ -15,6 +16,7 @@ it('reads back in its own place until it expires', () => {
 it.each([
   ['member', { memberId: 'm2' }], ['opening', { openingId: 'o2' }], ['place', { seq: 2 }], ['previous', { previous: 'other' }],
   ['no previous', { previous: null }], ['words', { words: 'Another lamp.' }], ['reply', { reply: 'Other.' }],
+  ['history', { history: [{ speaker: 'author', body: 'A fictional secret.' }] }], ['empty history', { history: [] }],
 ])('refuses another %s', (_why, change) => { expect(readOpeningReceipt(issue(), { ...at, ...change }, T)).toBeNull(); });
 it('refuses a changed byte, another secret, and rubbish', () => {
   const r = issue();

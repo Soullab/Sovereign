@@ -143,7 +143,7 @@ export async function POST(req: NextRequest) {
   }
   // Still stores nothing. An exchange DECLARED Ordinary gets a receipt, without which it can never be kept; Sanctuary gets none.
   const receipt = opening && (await resolveStudioPosture(memberId, body)).keep
-    ? issueOpeningReceipt({ ...opening, memberId, words: body.answer, reply: outcome.answer, provenance: outcome.provenance })
+    ? issueOpeningReceipt({ ...opening, memberId, history, words: body.answer, reply: outcome.answer, provenance: outcome.provenance })
     : null;
   return NextResponse.json({ reply: outcome.answer, ...(receipt ? { receipt } : {}) }, { status: 200, headers: privateHeaders });
 }
