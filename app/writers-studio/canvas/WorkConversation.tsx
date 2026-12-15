@@ -413,6 +413,11 @@ function ScopedWorkConversation({
     || /\bacross\s+(my|the|this)\s+(book|manuscript|work|chapters)\b/i.test(draft)
     || (acrossTitle.length > 2 && draft.toLowerCase().includes(`across ${acrossTitle.toLowerCase()}`)));
   const [wholeBookNote, setWholeBookNote] = useState<string | null>(null);
+  /* Founder walk 2026-12-15: a question across the book was sent while the offer stood unpressed, so she read only the passage.
+     Sending such a question now asks once, plainly; "Just here" sends it as it is. */
+  const [scopeAsk, setScopeAsk] = useState(false);
+  const [hereChosenFor, setHereChosenFor] = useState<string | null>(null);
+  const [sendWhenWhole, setSendWhenWhole] = useState(false);
   const [readScopeTick, setReadScopeTick] = useState(0);
   /* One plain question instead of settings: the writer's press is the permission, as the full control's own button is. */
   const readWholeBook = async () => {
@@ -432,6 +437,10 @@ function ScopedWorkConversation({
     setReadScopeTick((t) => t + 1);
     setCarryScope('whole_book');
   };
+  useEffect(() => {
+    if (sendWhenWhole && carryScope === 'whole_book') { setSendWhenWhole(false); void send(); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sendWhenWhole, carryScope]);
   /* A new `placeDraft.n` offers its text as the suggestion; it never touches the composer, so a late or placed text can neither
      reset the conversation nor alter the writer's unsent words (founder P0 direction 2026-11-11 still holds). */
   const placedRef = useRef(placeDraft?.n ?? 0);
@@ -656,6 +665,8 @@ function ScopedWorkConversation({
     const latitudeForTurn: EditorialLatitude = example ? example.latitude : exampleLatitude;
     // Synchronous guard: two send events can fire before pending state renders.
     if (!question || pending !== null || inFlightRef.current) return;
+    if (companion && !pressed && offerWholeBook && hereChosenFor !== question) { setScopeAsk(true); return; }
+    setScopeAsk(false);
     /* Co-writing (founder ruling 2026-12-14): the writer's own "use that", right after MAIA's example, takes it to the page as
        "Try this on my page" does. The page shows the change; the writer still accepts it there. */
     /* Security review 2026-12-15: never in Sanctuary (the same reading as this conversation's own sends: a writer who never set
@@ -1535,6 +1546,22 @@ function ScopedWorkConversation({
                 <button type="button" data-whole-book-read="true" onClick={() => { void readWholeBook(); }}
                   style={{ fontSize: 12, padding: '2px 8px', border: `1px solid ${RULE.soft}`, borderRadius: RADIUS.sm, background: 'transparent', color: INK.primary, cursor: 'pointer' }}>
                   Let MAIA read {wholeScope}
+                </button>
+              </span>
+            ) : null}
+            {scopeAsk && offerWholeBook ? (
+              <span data-whole-book-ask="true" role="group" aria-label="How far should MAIA read for this question?"
+                style={{ display: 'inline-flex', gap: 8, alignItems: 'baseline', flexWrap: 'wrap' }}>
+                <StudioText role="metadata" as="span">Read {wholeScope} for this question?</StudioText>
+                <button type="button" data-whole-book-ask-yes="true"
+                  onClick={() => { setScopeAsk(false); setSendWhenWhole(true); void readWholeBook().then(() => { /* a refusal leaves its note */ }); }}
+                  style={{ fontSize: 12, padding: '2px 8px', border: `1px solid ${RULE.soft}`, borderRadius: RADIUS.sm, background: 'transparent', color: INK.primary, cursor: 'pointer' }}>
+                  Yes, read it
+                </button>
+                <button type="button" data-whole-book-ask-here="true"
+                  onClick={() => { setScopeAsk(false); setHereChosenFor(draft.trim()); }}
+                  style={{ fontSize: 12, padding: '2px 8px', border: 'none', background: 'transparent', color: INK.secondary, textDecoration: 'underline', cursor: 'pointer' }}>
+                  Just here
                 </button>
               </span>
             ) : null}

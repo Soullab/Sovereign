@@ -70,3 +70,15 @@ describe('Develop stays a conversation (founder 2026-12-15, "restore the quiet c
     expect(conv).toContain('draft.toLowerCase().includes(`across ${acrossTitle.toLowerCase()}`)');
   });
 });
+
+describe('Room to read, and no silent narrowing (founder walk 2026-12-15)', () => {
+  const conv = read('app/writers-studio/canvas/WorkConversation.tsx');
+  const dev = read('app/dev/writers-studio-pc3-live/P4R1DevelopView.tsx');
+  test('a whole-book question sent with the offer unpressed asks once, instead of quietly reading only the passage', () => {
+    expect(conv).toContain('if (companion && !pressed && offerWholeBook && hereChosenFor !== question) { setScopeAsk(true); return; }');
+    expect(conv).toContain('Read {wholeScope} for this question?');
+  });
+  test('while talking, her chapter reading waits behind •••', () => {
+    expect(dev).toContain("reading={stageReading.status === 'ready' && stageTalking && !maiaMoreOpen ? null");
+  });
+});

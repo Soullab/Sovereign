@@ -3521,7 +3521,9 @@ export default function P4R1DevelopView(props: P4R1DevelopViewProps) {
           coverage={<CoverageLine manuscriptId={props.manuscriptId}
             refreshKey={`${props.chapterReview?.commissionedAt ?? ''}:${props.attentionMap?.commissionedAt ?? ''}`}
             labelOf={(id) => { const sec = props.sections.find((x) => x.draftSectionId === id); return sec ? (sec.heading?.trim() || `Section ${sec.position + 1}`) : 'a section'; }} />}
-          reading={stageReading.status === 'ready' ? (
+          /* Founder walk 2026-12-15 ("this space is far too small to read any of this"): once the writer is talking, her chapter
+             reading steps behind ••• so the conversation has the room; at rest, and with ••• open, it is shown as before. */
+          reading={stageReading.status === 'ready' && stageTalking && !maiaMoreOpen ? null : stageReading.status === 'ready' ? (
             <StageReadingCard key={stageReading.chapterLabel} reading={stageReading}
               onWorkTowardRevision={() => makePlan(`Help me work toward a revision of ${stageChapterLabel}, starting from what you noticed when you read it.`)} />
           ) : stageReading.status === 'idle' && !maiaMoreOpen ? null : (
