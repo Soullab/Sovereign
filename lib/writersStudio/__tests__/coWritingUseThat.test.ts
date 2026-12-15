@@ -19,21 +19,23 @@ describe('asksToUseExample', () => {
 
 describe('the conversation wiring', () => {
   const src = fs.readFileSync(path.join(process.cwd(), 'app/writers-studio/canvas/WorkConversation.tsx'), 'utf8');
-  const at = src.indexOf('!pressed && asksToUseExample(question)');
+  const at = src.indexOf('!pressed && asksToUseExample(useAsk)');
   const block = src.slice(at, at + 700);
 
   it('acts only on a typed message, after an example that is still standing, through the existing page path', () => {
     expect(at).toBeGreaterThan(0);
-    expect(block).toMatch(/!pressed && asksToUseExample\(question\)/);
-    expect(block).toMatch(/containsExample\(lastMaia\.body\)/);
-    expect(block).toMatch(/!setAsideExamples\.has\(lastMaia\.index\)/);
-    expect(block).toMatch(/onTryExampleOnPage\(\{ askThreadId: thread\.id, turnIndex: lastMaia\.index \}\)/);
+    expect(block).toMatch(/!pressed && asksToUseExample\(useAsk\)/);
+    expect(block).toMatch(/containsExample\(t\.body\)/);
+    expect(block).toMatch(/!setAsideExamples\.has\(exampleTurn\.index\)/);
+    expect(block).toMatch(/onTryExampleOnPage\(\{ askThreadId: thread\.id, turnIndex: exampleTurn\.index \}\)/);
   });
 
-  it('is not taken in Sanctuary, and only when the example is the latest turn (security review 2026-12-15)', () => {
+  /* Widened on the founder walk 2026-12-15 ("Yes, finish them"): from "the latest turn" to an example within the last four
+     turns, so "use that" reaches the wording the writer and MAIA just agreed. The page still shows it for the writer to accept. */
+  it('is not taken in Sanctuary, and only for an example in the last four turns', () => {
     const guard = src.slice(src.indexOf('const useThatPosture'), at + 400);
     expect(guard).toMatch(/!\(useThatPosture\.resolved && useThatPosture\.sanctuary\) && sanctuaryTurns\.length === 0/);
-    expect(guard).toMatch(/thread\.turns\[thread\.turns\.length - 1\]\?\.speaker === 'maia'/);
+    expect(guard).toMatch(/thread\.turns\.slice\(-4\)/);
   });
 
   it('never applies anything itself: no save, apply or editorial send in the branch', () => {

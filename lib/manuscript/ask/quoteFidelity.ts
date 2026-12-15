@@ -37,7 +37,9 @@ export function checkQuoteFidelity(answer: string, sources: readonly string[]): 
     const n = norm(span).replace(/^\.\.\.|\.\.\.$/g, '').trim();
     if (n.length < QUOTE_FLOOR) continue;
     // an ellipsis inside a quote splits it into fragments, each of which must be grounded
-    const parts = n.split(/\s*\.\.\.\s*/).filter((p) => p.length >= QUOTE_FLOOR);
+    /* Founder walk 2026-12-15: a quotation that stops mid-sentence ends with MAIA's own full stop or comma, where the text
+       goes on; edge punctuation is not wording, so it is set aside before the match. Every word must still be found. */
+    const parts = n.split(/\s*\.\.\.\s*/).map((p) => p.replace(/^[\s.,;:!?'"]+|[\s.,;:!?'"]+$/g, '')).filter((p) => p.length >= QUOTE_FLOOR);
     if (parts.some((p) => !hay.includes(p))) ungrounded.push(span);
   }
   return { ok: ungrounded.length === 0, ungrounded };

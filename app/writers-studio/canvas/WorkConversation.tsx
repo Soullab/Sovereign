@@ -41,6 +41,7 @@ import { TEACHING_ANCHORS, teachingQuestion, type TeachingAnchor } from '@/lib/w
 import { BEGINNING_WORDS, type StudioIntent } from '@/lib/writersStudio/beginningTurn';
 import { DEEPER_EXAMPLE_WORDS, LIGHTER_EXAMPLE_WORDS, containsExample, stepLatitude } from '@/lib/writersStudio/exampleLevel';
 import { EXAMPLE_REPLY_MAX, asksToUseExample, type ExampleOriginRef } from '@/lib/writersStudio/exampleOrigin';
+import { splitUseThenMoveOn } from '@/lib/writersStudio/stepBack';
 import { DEFAULT_EDITORIAL_LATITUDE, LATITUDE_BANDS, type EditorialLatitude } from '@/lib/manuscript/editorialScope/contract';
 import { readStoredLatitude, writeStoredLatitude } from '@/lib/writersStudio/editingLatitude';
 import {
@@ -682,16 +683,21 @@ function ScopedWorkConversation({
     /* Co-writing (founder ruling 2026-12-14): the writer's own "use that", right after MAIA's example, takes it to the page as
        "Try this on my page" does. The page shows the change; the writer still accepts it there. */
     /* Security review 2026-12-15: never in Sanctuary (the same reading as this conversation's own sends: a writer who never set
-       the toggle has no stored posture and is not in Sanctuary; the page path's own gates refuse Sanctuary again), and only when MAIA's example is the latest turn of all (nothing the
-       writer said since). Otherwise the words go to MAIA as an ordinary message, never silently swallowed. */
+       the toggle has no stored posture and is not in Sanctuary; the page path's own gates refuse Sanctuary again), and only for an example in the last four turns (widened from "the latest turn" on the
+       founder walk 2026-12-15; the page still shows the change for the writer to accept). Otherwise the words go to MAIA as an ordinary message, never silently swallowed. */
     const useThatPosture = readCurrentSanctuaryPosture();
-    if (!pressed && asksToUseExample(question) && onTryExampleOnPage && manuscriptId && thread?.id && mode.kind !== 'blocked'
+    /* Founder walk 2026-12-15: the agreed wording is often MAIA's example from a turn or two back (the writer tried it in the
+       conversation and she affirmed it), and "Use that. Let's move on." is one breath. So "use that" takes the latest
+       example within the last four turns, still never set aside, and "Let's move on" waits in the box for the writer. */
+    const useSplit = !pressed ? splitUseThenMoveOn(question) : null;
+    const useAsk = useSplit ? useSplit.use : question;
+    if (!pressed && asksToUseExample(useAsk) && onTryExampleOnPage && manuscriptId && thread?.id && mode.kind !== 'blocked'
       && !(useThatPosture.resolved && useThatPosture.sanctuary) && sanctuaryTurns.length === 0) {
-      const lastMaia = thread.turns[thread.turns.length - 1]?.speaker === 'maia' ? thread.turns[thread.turns.length - 1] : undefined;
-      if (lastMaia && containsExample(lastMaia.body) && !setAsideExamples.has(lastMaia.index)
-        && lastMaia.body.length <= EXAMPLE_REPLY_MAX) {
-        setDraft('');
-        onTryExampleOnPage({ askThreadId: thread.id, turnIndex: lastMaia.index });
+      const lastFourTurns = thread.turns.slice(-4);
+      const exampleTurn = [...lastFourTurns].reverse().find((t) => t.speaker === 'maia' && containsExample(t.body));
+      if (exampleTurn && !setAsideExamples.has(exampleTurn.index) && exampleTurn.body.length <= EXAMPLE_REPLY_MAX) {
+        setDraft(useSplit ? 'Let’s move on' : '');
+        onTryExampleOnPage({ askThreadId: thread.id, turnIndex: exampleTurn.index });
         return;
       }
     }
@@ -1124,7 +1130,7 @@ function ScopedWorkConversation({
                     }}
                     style={{ background: 'transparent', border: `1px solid ${RULE.soft}`, borderRadius: RADIUS.sm,
                       padding: `${SPACE.hairline}px ${SPACE.tight}px`, cursor: 'pointer', color: INK.secondary }}>
-                    <StudioText role="metadata" as="span">Insert into manuscript</StudioText>
+                    <StudioText role="metadata" as="span">Add to manuscript</StudioText>
                   </button>
                   {keepWordsNote?.key === keepKey(t.index) ? (
                     <StudioText role="metadata" tone="secondary" as="p" data-keep-words-note="true">{keepWordsNote.text}</StudioText>

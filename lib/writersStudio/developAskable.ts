@@ -67,7 +67,7 @@ export const DEVELOP_CAPABILITIES: readonly DevelopCapability[] = [
   { key: 'suggested-start', what: 'a suggested start beside the message box: Use this puts it in the box, unsent; Not now removes it', controls: ['data-composer-starter-use', 'data-composer-starter-dismiss'], reach: { kind: 'conversation' } },
   { key: 'examples', what: 'answer an example MAIA gave: Lighter / Deeper (pressed words only), Try this on my page (she proposes it as a passage edit the writer applies), Not this one (sends nothing)',
     controls: ['data-example-lighter', 'data-example-deeper', 'data-example-try-on-page', 'data-example-set-aside-button'], reach: { kind: 'conversation' } },
-  { key: 'keep-my-words', what: 'Insert into manuscript: the writer’s own message goes onto their page, exactly as written', controls: ['data-keep-words-button'],
+  { key: 'keep-my-words', what: 'Add to manuscript: the writer’s own message goes onto their page, exactly as written', controls: ['data-keep-words-button'],
     reach: { kind: 'authorship', ruling: 'Founder ruling 2026-12-01 (Kelly, in session: "Yes, exempt"): Keep my words is the writer’s own act of authorship and is exempt from the ask-MAIA rule. MAIA neither offers nor performs it.' } },
   { key: 'more', what: 'the one quiet More on the stage and in the conversation', controls: ['data-develop-more', 'data-conversation-more'], reach: { kind: 'doorway' } },
   { key: 'tools-size', what: 'resize or fold the All-tools panel under the chapter (layout only; reveals nothing new)', controls: ['data-develop-tools-splitter', 'data-develop-tools-fold'], reach: { kind: 'doorway' } },
