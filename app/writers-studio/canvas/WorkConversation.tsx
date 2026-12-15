@@ -251,6 +251,8 @@ export interface WorkConversationProps {
   /** Whether this conversation has any turn on screen (a count's truth only, never content). The Develop stage uses it to give the
    *  conversation room: its notices go to one line each once there is something to read (founder go-ahead 2026-12-03). */
   onHasTurns?: (has: boolean) => void;
+  /** Founder 2026-12-15 (step back): MAIA's latest KEPT reply, so the writer can carry it back to the passage. Never a Sanctuary exchange. */
+  onLatestReply?: (text: string | null) => void;
   /** G4: MAIA offered "Read this chapter" and the writer clicked it. Absent → no such button. Only the click starts a reading. */
   onReadChapter?: (lens: DevelopmentalLens) => Promise<{ ok: true; label: string } | { ok: false; message: string }>;
   /** Design 1B amendment 2: the acting controls MAIA may offer (grant reading, make a plan, note a decision, open the desk). Absent →
@@ -304,7 +306,7 @@ export default function WorkConversation(props: WorkConversationProps) {
 }
 
 function ScopedWorkConversation({
-  work, manuscriptId, sectionId, initialDraft = '', startIntent, placeDraft, onClose, onStudioPlace, hideHoldings = false, quiet: quietProp = false, companion = false, more = false, onRead, onHasTurns, onReadChapter, onStudioAct, chapterLabel, identity, startFresh: freshForNewTopic = false, onKeepWords, onTryExampleOnPage, onGoBackWords, asked, onAskedReturned, onBusy,
+  work, manuscriptId, sectionId, initialDraft = '', startIntent, placeDraft, onClose, onStudioPlace, hideHoldings = false, quiet: quietProp = false, companion = false, more = false, onRead, onHasTurns, onLatestReply, onReadChapter, onStudioAct, chapterLabel, identity, startFresh: freshForNewTopic = false, onKeepWords, onTryExampleOnPage, onGoBackWords, asked, onAskedReturned, onBusy,
 }: WorkConversationProps & { identity: ReturnType<typeof useMemberIdentity> }) {
   /* A program Work (e.g. a college essay) names its whole-Work scope in its own words; an ordinary Work keeps "the whole book". */
   const wholeScope = studioPathById(work.studioPath ?? null)?.studioCopy.wholeScope ?? 'the whole book';
@@ -327,6 +329,8 @@ function ScopedWorkConversation({
   /* Is there anything on screen to read? Kept turns or this moment's Sanctuary exchanges. Only the yes/no leaves this component. */
   const hasTurns = (thread?.turns.length ?? 0) > 0 || sanctuaryTurns.length > 0;
   useEffect(() => { onHasTurns?.(hasTurns); }, [hasTurns, onHasTurns]);
+  const latestKeptReply = (() => { const t = thread?.turns ?? []; const last = t[t.length - 1]; return last && last.speaker === 'maia' ? last.body : null; })();
+  useEffect(() => { onLatestReply?.(latestKeptReply); }, [latestKeptReply, onLatestReply]);
   /* D3: which saved sections the server handed MAIA for her latest answer (ids + headings, never text), tied to the conversation
      generation and the turn count it arrived with, so it is never shown under a different answer or conversation. */
   const [answerRead, setAnswerRead] = useState<{ gen: number; turns: number; read: readonly { sectionId: string; label: string | null }[] } | null>(null);

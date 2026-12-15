@@ -101,3 +101,23 @@ html body .ws-stage-option-edit {
   resize: vertical;
 }
 html body .ws-stage-option-edit:focus { outline: none; border-color: rgba(224, 168, 74, 0.8); }
+
+/* Founder 2026-12-15, Write ↔ Develop: the quiet way to step back, and the way home. */
+html body .ws-stage-step-back { margin: 10px 0 4px; text-align: right; }
+html body .ws-stage-step-back button {
+  background: none; border: 0; padding: 2px 0; cursor: pointer;
+  font-size: 0.82rem; letter-spacing: 0.02em; color: rgba(224, 168, 74, 0.85);
+  text-decoration: underline; text-underline-offset: 3px; text-decoration-color: rgba(224, 168, 74, 0.35);
+}
+html body .ws-stage-step-back button:hover { color: rgba(240, 190, 110, 1); }
+html body .ws-step-back-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  margin: 0 0 12px; padding: 10px 14px; border-radius: 10px;
+  background: rgba(224, 168, 74, 0.08); border: 1px solid rgba(224, 168, 74, 0.28);
+  font-size: 0.86rem; line-height: 1.45;
+}
+html body .ws-step-back-bar em { font-family: var(--fr-serif, Georgia, serif); font-style: italic; }
+html body .ws-step-back-bar button {
+  flex: none; cursor: pointer; padding: 6px 12px; border-radius: 999px; font-size: 0.82rem;
+  background: rgba(224, 168, 74, 0.16); border: 1px solid rgba(224, 168, 74, 0.45); color: inherit;
+}

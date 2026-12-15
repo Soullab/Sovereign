@@ -1792,6 +1792,13 @@ export default function P4R1DevelopController() {
       onField={onField}
       onIntent={onIntent}
       onMode={onMode}
+      onReturnToPassage={(to) => updateQuery((query) => {
+        /* Founder 2026-12-15 (crossing 2): back to the same words and the same passage conversation. */
+        query.set('mode', 'write'); query.set('s', to.sectionId);
+        query.delete('developField'); query.delete('developIntent'); query.delete('r');
+        if (to.editorialThread) query.set('editorialThread', to.editorialThread); else query.delete('editorialThread');
+        if (to.relationship) query.set('relationship', to.relationship); else query.delete('relationship');
+      })}
       onSection={onSection}
       onReading={onReading}
       onScope={setScope}

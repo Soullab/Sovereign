@@ -49,6 +49,7 @@ import type { StudioAct } from '@/app/writers-studio/canvas/WorkConversation';
 import { setReadScope, getReadScope } from '@/lib/writersStudio/readScopeClient';
 import { settleDecisionNote } from '@/lib/writersStudio/decisionClient';
 import { encodePassageHandoff, PASSAGE_HANDOFF_EVENT, PASSAGE_HANDOFF_KEY } from '@/lib/writersStudio/passageHandoff';
+import { decodeStepBack, encodeStepBackReturn, STEP_BACK_KEY, STEP_BACK_RETURN_KEY, stepBackDraft, type StepBack } from '@/lib/writersStudio/stepBack';
 import { HANDOFF_REFUSAL_COPY, PLAN_HANDOFF_KEY, PLAN_HANDOFF_EVENT } from '@/lib/writersStudio/developmentPlan';
 import { startersFor, type WorkKind } from '@/lib/writersStudio/workKindShared';
 import { getWorkKindClient } from '@/lib/writersStudio/workKindClient';
@@ -253,6 +254,8 @@ export interface P4R1DevelopViewProps {
   onField: (field: DevelopField) => void;
   onIntent: (intent: DevelopIntentKey, field: Exclude<DevelopField, 'overview'>) => void;
   onMode: (mode: 'home' | 'write' | 'develop' | 'review' | 'publish' | 'listen') => void;
+  /** Founder 2026-12-15 (crossing 2): back to the passage and its conversation. */
+  onReturnToPassage?: (to: { sectionId: string; editorialThread: string | null; relationship: string | null }) => void;
   onSection: (sectionId: string) => void;
   onReading: (readingId: string) => void;
   onScope: (scope: DevelopScopeChoice) => void;
@@ -2295,6 +2298,48 @@ export default function P4R1DevelopView(props: P4R1DevelopViewProps) {
      own explicit choice: it is NOT inferred from the depth preference, so a writer whose preference is already "Full" still opens on the work. */
   const [leftStage, setLeftStage] = useState(false);
   const [stagePlaced, setStagePlaced] = useState<{ text: string; n: number }>({ text: '', n: 0 });
+
+  /* ⭐ WRITE ↔ DEVELOP (founder 2026-12-15, lib/writersStudio/stepBack.ts). Arriving from a passage: the Work conversation opens
+     with THEIR passage and question as a draft they send. "Back to my passage" returns to the same words and conversation, with
+     MAIA's latest kept reply carried as a draft there. ⛔ Nothing is sent, saved or read wider by the crossing itself. */
+  const [stepBack, setStepBack] = useState<StepBack | null>(null);
+  const latestReplyRef = useRef<string | null>(null);
+  const onLatestReply = useCallback((text: string | null) => { latestReplyRef.current = text; }, []);
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    let raw: string | null = null;
+    try { raw = window.sessionStorage.getItem(STEP_BACK_KEY(stageManuscriptId)); } catch { /* none */ }
+    const sb = decodeStepBack(raw);
+    if (!sb) { try { window.sessionStorage.removeItem(STEP_BACK_KEY(stageManuscriptId)); } catch { /* ignore */ } return; }
+    setStepBack(sb);
+    if (sb.question !== '__placed__') {
+      const draft = stepBackDraft(sb.text, sb.question);
+      setStagePlaced((p) => ({ text: draft, n: p.n + 1 }));
+      setWorkConversationState({ scope: workConversationScope, open: true, starter: draft });
+      /* Offer the draft once; a reload keeps the way back but does not offer it again. */
+      try { window.sessionStorage.setItem(STEP_BACK_KEY(stageManuscriptId), JSON.stringify({ ...sb, question: '__placed__' })); } catch { /* ignore */ }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stageManuscriptId]);
+  const returnToPassage = () => {
+    if (!stepBack || !requestConversationDeparture()) return;
+    try {
+      window.sessionStorage.setItem(PASSAGE_HANDOFF_KEY(stageManuscriptId), encodePassageHandoff({ sectionId: stepBack.sectionId, text: stepBack.text }));
+      const found = latestReplyRef.current;
+      if (found && found.trim()) window.sessionStorage.setItem(STEP_BACK_RETURN_KEY(stageManuscriptId), encodeStepBackReturn({ discovery: found, at: Date.now() }));
+      window.sessionStorage.removeItem(STEP_BACK_KEY(stageManuscriptId));
+    } catch { /* Write then opens the chapter only */ }
+    try { window.dispatchEvent(new Event(PASSAGE_HANDOFF_EVENT)); } catch { /* a fresh mount reads the key */ }
+    const to = { sectionId: stepBack.sectionId, editorialThread: stepBack.editorialThread, relationship: stepBack.relationship };
+    setStepBack(null);
+    if (props.onReturnToPassage) props.onReturnToPassage(to); else props.onMode('write');
+  };
+  const stepBackBar = stepBack ? (
+    <div className="ws-step-back-bar" data-step-back-bar role="note">
+      <span>You stepped back from <em>“{stepBack.text.length > 60 ? `${stepBack.text.slice(0, 60).replace(/\s+\S*$/, '')}…` : stepBack.text}”</em></span>
+      <button type="button" data-step-back-return onClick={returnToPassage}>Back to my passage</button>
+    </div>
+  ) : null;
   /* MAIA reads the opened chapter by herself — under the writer's standing read permission only (see stageReading below). */
   const autoReadAsked = useRef<Set<string>>(new Set());
   const latestReview = useRef({ review: props.chapterReview, busy: props.chapterReviewBusy, error: props.chapterReviewError });
@@ -3335,7 +3380,9 @@ export default function P4R1DevelopView(props: P4R1DevelopViewProps) {
           </div>
         ) : props.work ? (
           <div className="p4r1-work-conversation" data-write-conversation-beside="true">
+            {stepBackBar}
             <WorkConversation
+              onLatestReply={onLatestReply}
               /* Always on screen, so the key carries the Work: unsent words and starters never reach another Work. */
               key={`${props.work.id}:${workTalking ? attentionConversationDraft : ''}`}
               work={props.work}
@@ -3379,6 +3426,7 @@ export default function P4R1DevelopView(props: P4R1DevelopViewProps) {
      saved reading of the same draft is reused rather than read again. The writer's place, focus, selection and conversation are untouched. */
   /* One conversation on the stage, never re-created: starters and selected words are placed into its composer (P0 direction 2026-11-11). */
   const placeInStageConversation = (words: string) => setStagePlaced((p) => ({ text: words, n: p.n + 1 }));
+
   const stageChapterLabel = props.chapterScope?.label ?? stageLabel;
   const stageChapterWords = chapterWordCount(props.sections, props.chapterScope?.fromSectionId ?? null, props.chapterScope?.toSectionId ?? null);
   const stageReading: StageReading = {
@@ -3478,8 +3526,10 @@ export default function P4R1DevelopView(props: P4R1DevelopViewProps) {
               needsCheckpoint={props.chapterNeedsCheckpoint} brief={stageTalking}
               onRead={props.onReadChapter} onCheckpointAndRead={props.onCheckpointAndReadChapter} />
           )}
-          conversation={(
+          conversation={(<>
+            {stepBackBar}
             <WorkConversation
+              onLatestReply={onLatestReply}
               key={`develop-stage-conversation:${props.work.id}`}
               placeDraft={stagePlaced}
               work={props.work}
@@ -3496,7 +3546,7 @@ export default function P4R1DevelopView(props: P4R1DevelopViewProps) {
               chapterLabel={(id) => { const sec = props.sections.find((x) => x.draftSectionId === id); return sec ? (sec.heading?.trim() || `Section ${sec.position + 1}`) : null; }}
               onClose={() => setAttentionConversationDraft('')}
             />
-          )}
+          </>)}
         />
       </div>
     </div>

@@ -89,6 +89,8 @@ export interface EditorialDancePanelProps {
   /** Founder 2026-12-15: the writer's own typed "use that" in this passage conversation. The panel answers whether it
    *  acted (placed the latest version, or asked which one); the controller then sends nothing to MAIA. */
   registerUseByWords?: (handler: ((typed: string) => boolean) | null) => void;
+  /** Founder 2026-12-15: "See it in the whole" — the same crossing as typing "let's step back". */
+  onStepBack?: () => boolean;
   onUndo?: () => void;
   /**
    * The Living Work this passage belongs to. Present → the passage room may offer to keep a
@@ -1323,6 +1325,11 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
             </li>
           ) : null}
         </ol>
+        {props.onStepBack && props.thread && !props.busy ? (
+          <p className="ws-stage-step-back" data-stage-step-back>
+            <button type="button" onClick={() => { props.onStepBack?.(); }}>See it in the whole</button>
+          </p>
+        ) : null}
         <div ref={stageEndRef} />
 
         {props.deeper && deeperOpen ? (

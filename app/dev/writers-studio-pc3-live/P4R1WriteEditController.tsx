@@ -98,6 +98,7 @@ async function sha256Hex(text: string): Promise<string> {
 }
 import { decideHandoff, HANDOFF_REFUSAL_COPY, PLAN_HANDOFF_KEY, PLAN_HANDOFF_EVENT } from '@/lib/writersStudio/developmentPlan';
 import { decidePassageHandoff, decodePassageHandoff, PASSAGE_HANDOFF_EVENT, PASSAGE_HANDOFF_KEY, PASSAGE_HANDOFF_REFUSAL_COPY } from '@/lib/writersStudio/passageHandoff';
+import { asksToStepBack, decodeStepBackReturn, discoveryDraft, encodeStepBack, STEP_BACK_KEY, STEP_BACK_RETURN_KEY } from '@/lib/writersStudio/stepBack';
 import { P4R1Pc3WriteEditView, UNDO_RESTORED_MESSAGES, type Pc3HeldPassage } from './P4R1Pc3WriteEditView';
 import StudioSignedOut from './StudioSignedOut';
 import { acceptsGoFurther, asksToGoBack, editFurtherOffer, editTooStrongNoFitMessage, GO_BACK_ELSEWHERE } from '@/lib/writersStudio/editStrength';
@@ -343,6 +344,8 @@ export default function FlagshipWriteEditController() {
   const goBackByWordsRef = useRef<((typed: string) => boolean) | null>(null);
   /* Founder 2026-12-15: typed "use that" in a passage conversation; the passage panel registers who answers it. */
   const useByWordsRef = useRef<((typed: string) => boolean) | null>(null);
+  /* Founder 2026-12-15: step back from the passage to the whole Work (lib/writersStudio/stepBack.ts). Set after onMode exists. */
+  const stepBackRef = useRef<((question: string) => boolean) | null>(null);
   const registerUseByWords = useCallback((handler: ((typed: string) => boolean) | null) => { useByWordsRef.current = handler; }, []);
   const focusInsightConsumed = useRef<string | null>(null);
   const autoProposalKey = useRef<string | null>(null);
@@ -1680,6 +1683,10 @@ export default function FlagshipWriteEditController() {
     const typed = (requestText ?? editorialDraft).trim();
     if (!typed) return false;
     /* Founder 2026-12-15: "Actually, go back." runs the same Undo as the button (see goBackByWords). */
+    if (!requestOptions) {
+      const stepping = asksToStepBack(typed);
+      if (stepping && stepBackRef.current?.(stepping.question)) { goFurtherOfferRef.current = null; setEditorialDraft(''); return true; }
+    }
     if (!requestOptions && useByWordsRef.current?.(typed)) { goFurtherOfferRef.current = null; setEditorialDraft(''); return true; }
     if (!requestOptions && goBackByWordsRef.current?.(typed)) {
       goFurtherOfferRef.current = null;
@@ -2980,6 +2987,33 @@ export default function FlagshipWriteEditController() {
     router.push(`${pathname}${query ? `?${query}` : ''}`);
   }, [params, pathname, router, context?.manuscriptId]);
 
+  /* Founder 2026-12-15 (Write ↔ Develop, crossing 1): carry the held passage, its question and this passage conversation's
+     address to Develop. Only with a held passage; nothing is sent or saved by the crossing. */
+  stepBackRef.current = (question: string): boolean => {
+    const held = selectedPassageRef.current;
+    const mid = context?.manuscriptId;
+    if (!held || !mid || typeof window === 'undefined') return false;
+    const live = new URLSearchParams(window.location.search);
+    try {
+      window.sessionStorage.setItem(STEP_BACK_KEY(mid), encodeStepBack({
+        sectionId: held.draftSectionId, text: held.text, question,
+        editorialThread: live.get('editorialThread'), relationship: live.get('relationship'), at: Date.now(),
+      }));
+    } catch { return false; }
+    onMode('develop');
+    return true;
+  };
+
+  /* Crossing 3: what the writer found in Develop arrives as a draft in the passage conversation, theirs to keep, change or clear. */
+  useEffect(() => {
+    const mid = context?.manuscriptId;
+    if (!mid || typeof window === 'undefined') return;
+    let raw: string | null = null;
+    try { raw = window.sessionStorage.getItem(STEP_BACK_RETURN_KEY(mid)); window.sessionStorage.removeItem(STEP_BACK_RETURN_KEY(mid)); } catch { /* none */ }
+    const back = decodeStepBackReturn(raw);
+    if (back) setEditorialDraft((d) => (d.trim() ? d : discoveryDraft(back.discovery)));
+  }, [context?.manuscriptId]);
+
   /* Design 1B: MAIA offered a Develop place and the writer clicked it. This only
      navigates: Develop → Overview for the same Work, scrolled to the control.
      Nothing is pressed there. */
@@ -3169,6 +3203,7 @@ export default function FlagshipWriteEditController() {
             onUndo={() => void undoSuggested()}
             onGoBackWords={(typed) => goBackByWordsRef.current?.(typed) ?? false}
             registerUseByWords={registerUseByWords}
+            onStepBack={() => stepBackRef.current?.('') ?? false}
             onSaveMember={saveMemberRevision}
             onUseVersion={useVersionNow}
             onSaveWorking={saveWorkingRevision}
