@@ -18,6 +18,7 @@
  * be and where the author makes it, because the author makes it.
  */
 
+import { EDITORIAL_ACT_TOOLS, EDITORIAL_ACTS_INSTRUCTION, type RawAct } from '@/lib/writersStudio/editorialActs';
 import { asksForWalk, isChapterOne, REFINE_ELSEWHERE_INSTRUCTION, REFINE_INSTRUCTION, REFINE_START_INSTRUCTION } from '@/lib/writersStudio/refineWithMaia';
 import { roomInstruction, type StudioRoom } from '@/lib/writersStudio/roomFraming';
 import { beginningTurnInstruction, type StudioIntent } from '@/lib/writersStudio/beginningTurn';
@@ -288,6 +289,8 @@ export interface AskAnswerProvenance {
 export type AskOutcome =
   /** `seen` is EVERYTHING she was handed (system prompt + messages) — the exact grounding set for the quote-existence gate. */
   | { ok: true; answer: string; provenance: AskAnswerProvenance; seen?: string;
+      /** Her typed editorial acts this turn (unresolved; the route resolves them against the chapter she was given). */
+      acts?: RawAct[];
       /** What may GROUND a quotation of the writing: the system prompt and the writer's own messages, never her earlier answers. */
       seenForQuotes?: string }
   /** `answer_incomplete`: the provider stopped at the token ceiling. A cut answer is not one of hers — it is never stored or shown as final. */
@@ -787,15 +790,21 @@ export async function askMaia(
     { role: 'user' as const, content: question },
   ];
 
+  /* EDITORIAL ACTS (founder "build it", 2026-12-15): in Refine with MAIA, Chapter 1, an ordinary (non-Sanctuary) turn of a Work that
+     allows examples, she may declare where the page should be and what wording she offers. Two declarations, no reads, no apply. */
+  const actsAllowed = ctx.kind === 'work' && ctx.refine === true && ctx.sanctuary !== true
+    && isChapterOne(ctx.facts.locus?.label) && examplesAllowed(ctx.programInstructions ?? []);
+  const systemWithActs = actsAllowed ? `${system}\n\n${EDITORIAL_ACTS_INSTRUCTION}` : system;
   try {
-    /* NO `tools` KEY. See the header: the capability is absent, not disabled.
+    /* NO READ TOOL. See the header: the capability is absent, not disabled.
        The field is OMITTED rather than set to undefined, so no `tools` key
        reaches the wire at all — there is nothing for a provider to enable.
        No `execution` either: an ordinary completion, as this has always been. */
     const outcome = await runStructured({
       model,
       maxTokens: opts.maxTokens ?? ASK_MAX_TOKENS,
-      system,
+      system: systemWithActs,
+      ...(actsAllowed ? { tools: EDITORIAL_ACT_TOOLS, toolChoice: { type: 'auto' as const } } : {}),
       /* Founder ruling 2026-12-15 ("Yes, skip caching"): cached only on a declared ordinary turn; every other turn, of every
          kind (Work, proposal, arrival), sends no cache marker at all. Unknown fails safe to no cache. */
       ...(cacheOk && ctx.kind === 'work' ? { cacheBreaks: workCacheBreaks(system, ctx) } : {}),
@@ -814,6 +823,9 @@ export async function askMaia(
     const text = outcome.result.content
       .filter((b): b is Extract<StructuredBlock, { type: 'text' }> => b.type === 'text')
       .map((b) => b.text).join('').trim();
+    const acts: RawAct[] = actsAllowed ? outcome.result.content
+      .filter((b): b is Extract<StructuredBlock, { type: 'tool_use' }> => b.type === 'tool_use')
+      .map((b) => ({ name: b.name, input: b.input })) : [];
     if (!text) return { ok: false, refusal: 'empty_answer' };
     /* #2398 review (Low 1): checked in code, not only asked for. A Work conversation that was not given the example
        allowance (MAIA asks, never rewrites; a program; anything uncertain) never shows a marked example. */
@@ -822,6 +834,7 @@ export async function askMaia(
     return {
       ok: true,
       answer,
+      ...(acts.length > 0 ? { acts } : {}),
       seen: [system, ...messages.map((m) => (typeof m.content === 'string' ? m.content : JSON.stringify(m.content)))].join('\n'),
       seenForQuotes: [system, ...messages.filter((m) => m.role === 'user').map((m) => (typeof m.content === 'string' ? m.content : JSON.stringify(m.content)))].join('\n'),
       provenance: {

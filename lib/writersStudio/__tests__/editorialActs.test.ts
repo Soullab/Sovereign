@@ -1,0 +1,100 @@
+/**
+ * The editorial instrument (founder "build it", 2026-12-15): MAIA's typed acts, resolved only against the writer's own words;
+ * one focus owner; "Use that" applies her exact wording with no model call; a scroll never re-holds a stale selection.
+ */
+import { readFileSync } from 'fs';
+import { join } from 'path';
+import { actsOf, EDITORIAL_ACT_TOOLS, leadingAct, resolveActs, resolveWords } from '../editorialActs';
+
+const read = (p: string) => readFileSync(join(process.cwd(), p), 'utf8');
+const CHAPTER = [
+  '“Hope is the thing with feathers that perches in the soul and never stops singing.” — Emily Dickinson',
+  'Every evening the keeper climbed the hundred and nine steps, counting them aloud.',
+  'The lantern burned. The lantern burned.',
+  '“Who looks outside, dreams; who looks inside, awakes.” — C. G. Jung',
+].join('\n\n');
+
+describe('resolving her words against the chapter', () => {
+  it('returns the writer’s exact words, whatever quote, dash, case or spacing style she used', () => {
+    expect(resolveWords(CHAPTER, '"hope is the thing with feathers that perches in the soul and never stops singing." - Emily Dickinson'))
+      .toBe('“Hope is the thing with feathers that perches in the soul and never stops singing.” — Emily Dickinson');
+    expect(resolveWords(CHAPTER, 'Every evening the keeper   climbed')).toBe('Every evening the keeper climbed');
+  });
+  it('refuses absent and ambiguous words instead of guessing', () => {
+    expect(resolveWords(CHAPTER, 'The soul should always stand ajar')).toBeNull();
+    expect(resolveWords(CHAPTER, 'The lantern burned.')).toBeNull();
+    expect(resolveWords(CHAPTER, 'abc')).toBeNull();
+  });
+  it('keeps only resolvable, well-formed acts; drops unknown tools and no-op offers', () => {
+    const acts = resolveActs([
+      { name: 'take_writer_to_passage', input: { words: 'Who looks outside, dreams' } },
+      { name: 'offer_wording', input: { original: 'never stops singing', replacement: 'never stops at all' } },
+      { name: 'offer_wording', input: { original: 'nowhere in the text', replacement: 'x' } },
+      { name: 'offer_wording', input: { original: 'counting them aloud', replacement: 'counting them aloud' } },
+      { name: 'apply_edit', input: { words: 'Every evening' } },
+    ], 'S1', CHAPTER);
+    expect(acts).toEqual([
+      { kind: 'focus', sectionId: 'S1', exact: 'Who looks outside, dreams' },
+      { kind: 'offer', sectionId: 'S1', exact: 'never stops singing', replacement: 'never stops at all' },
+    ]);
+    expect(leadingAct(acts)?.kind).toBe('offer');
+    expect(resolveActs([{ name: 'take_writer_to_passage', input: { words: 'Every evening' } }], null, CHAPTER)).toEqual([]);
+  });
+  it('reads stored acts back defensively', () => {
+    expect(actsOf({ acts: [{ kind: 'focus', sectionId: 'S', exact: 'x' }, { kind: 'bogus' }] })).toEqual([{ kind: 'focus', sectionId: 'S', exact: 'x' }]);
+    expect(actsOf(null)).toEqual([]);
+  });
+  it('the tool set is fixed, declares only, and carries no manuscript text', () => {
+    expect(EDITORIAL_ACT_TOOLS.map((t) => t.name)).toEqual(['take_writer_to_passage', 'offer_wording']);
+    expect(EDITORIAL_ACT_TOOLS.every((t) => t.schemaEnforcement === 'required')).toBe(true);
+    expect(JSON.stringify(EDITORIAL_ACT_TOOLS)).not.toMatch(/Dickinson|keeper/);
+  });
+});
+
+describe('wiring', () => {
+  it('askMaia sends the acts only in Refine, Chapter 1, not Sanctuary, with examples allowed; route resolves and stores them', () => {
+    const ask = read('lib/manuscript/ask/askReader.ts');
+    expect(ask).toMatch(/ctx\.kind === 'work' && ctx\.refine === true && ctx\.sanctuary !== true\s*&& isChapterOne\(ctx\.facts\.locus\?\.label\) && examplesAllowed/);
+    expect(ask).toMatch(/toolChoice: \{ type: 'auto' as const \}/);
+    const route = read('app/api/sovereign/manuscripts/[id]/ask/route.ts');
+    expect(route).toMatch(/resolveActs\(outcome\.acts \?\? \[\], built\.facts\.locus\?\.sectionId \?\? null, built\.facts\.locus\?\.body \?\? null\)/);
+    expect(route.indexOf('resolveActs(')).toBeGreaterThan(route.indexOf('if (!storing)'));
+  });
+  it('the conversation follows the act and routes "Use that" to the offer before the old example path', () => {
+    const w = read('app/writers-studio/canvas/WorkConversation.tsx');
+    expect(w).toMatch(/const act = leadingAct\(t\.acts \?\? \[\]\);\s*if \(act\) onEditorialAct\(act\);/);
+    expect(w.indexOf('onUseAgreed()')).toBeLessThan(w.indexOf('onTryExampleOnPage({ askThreadId: thread.id, turnIndex: exampleTurn.index })'));
+    expect(w).not.toMatch(/parseWalkAt|findPassageInReply/);
+  });
+  it('"Use that" saves her exact wording and applies it through the existing path, with no model call', () => {
+    const c = read('app/dev/writers-studio-pc3-live/P4R1WriteEditController.tsx');
+    const use = c.slice(c.indexOf('const useAgreedWording'), c.indexOf('const agreedApplication'));
+    expect(use).toMatch(/saveWorkingRevision\(\{/);
+    expect(use).toMatch(/text: offer\.replacement/);
+    expect(use).toMatch(/applyVersionById\(suggestedVersionId\)/);
+    expect(use).not.toMatch(/sendEditorial|editorial\/turn|runPassageAct/);
+    const follow = c.slice(c.indexOf('const followMaiaAct'), c.indexOf('const pendingAgreedApply'));
+    expect(follow).toMatch(/holdPassage\(section, found\.start, found\.end, found\.text\)/);
+    expect(follow).not.toMatch(/openWorkspace|setDeskForPassage/);
+  });
+  it('a scroll never re-holds a stale selection; MAIA’s act clears the hand flag', () => {
+    const v = read('app/dev/writers-studio-pc3-live/P4R1Pc3WriteEditView.tsx');
+    expect(v).toMatch(/!talkingAboutPassage\.current && !byScroll\) props\.onHoldPassage/);
+    expect(v).toMatch(/selectedByHand\.current = false;\s*props\.onMaiaAct\?\.\(act\)/);
+  });
+  it('the light is announced and not colour alone; motion respects reduced-motion', () => {
+    const l = read('app/dev/writers-studio-pc3-live/PassageLight.tsx');
+    expect(l).toMatch(/aria-live="polite"/);
+    const css = read('app/writers-studio/full-redesign/notebook.css');
+    expect(css).toMatch(/\.ws-light\{[^}]*inset 2px 0 0/);
+    expect(css).toMatch(/prefers-reduced-motion:reduce\)\{\.ws-light,\.ws-offer\{animation:none\}/);
+  });
+});
+
+describe('exact placement', () => {
+  it('places wording containing $ sequences exactly as written', () => {
+    const { applyExactlyOnce } = require('../../manuscript/exactText');
+    const r = applyExactlyOnce('It cost a price.', 'a price', 'exactly $& and $$5');
+    expect(r).toEqual({ ok: true, applied: 'It cost exactly $& and $$5.' });
+  });
+});

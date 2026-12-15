@@ -111,9 +111,17 @@ describe('the Ask runtime cannot write to the Work', () => {
        would be a read-request path with a different name. */
     for (const f of ['askReader.ts', 'developmentalAskReader.ts']) {
       const reader = stripComments(readFileSync(join(ASK_LIB, f), 'utf8'));
-      expect(`${f}: ${/\btools\s*:/.test(reader)}`).toBe(`${f}: false`);
+      /* Founder "build it" 2026-12-15 (editorial instrument): the Work conversation may send exactly the two DECLARATION tools
+         (focus a passage, offer wording) and nothing else. Neither reads: the route resolves them against text she was already
+         given, and there is still no read-request path and no apply tool. */
+      const toolLines = reader.split('\n').filter((l) => /\btools\s*:/.test(l));
+      expect(`${f}: ${toolLines.every((l) => /tools: EDITORIAL_ACT_TOOLS\b/.test(l))}`).toBe(`${f}: true`);
       expect(`${f}: ${reader.includes('request_sections')}`).toBe(`${f}: false`);
     }
+    const acts = readFileSync(join(ASK_LIB, '..', '..', 'writersStudio', 'editorialActs.ts'), 'utf8');
+    const names = [...acts.matchAll(/name: '([a-z_]+)'/g)].map((m) => m[1]).sort();
+    expect(names).toEqual(['offer_wording', 'take_writer_to_passage']);
+    expect(/request_sections|apply|adopt|save/i.test(names.join(' '))).toBe(false);
   });
 
   /* ── BUILD-07E ───────────────────────────────────────────────────────── */

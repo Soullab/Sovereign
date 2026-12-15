@@ -34,6 +34,8 @@ export interface AskTurnView {
   staleness: StalenessState;
   /** Package C: what MAIA read for THIS answer, as the server projected it (no ids, digests, model or hash). MAIA turns only. */
   receipt?: ReadingReceipt;
+  /** MAIA's resolved editorial acts on this turn (focus / offered wording), when she made any. */
+  acts?: import('./editorialActs').EditorialAct[];
 }
 
 export interface AskThreadView {

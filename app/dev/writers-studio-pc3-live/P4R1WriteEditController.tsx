@@ -98,6 +98,8 @@ async function sha256Hex(text: string): Promise<string> {
 }
 import { decideHandoff, HANDOFF_REFUSAL_COPY, PLAN_HANDOFF_KEY, PLAN_HANDOFF_EVENT } from '@/lib/writersStudio/developmentPlan';
 import { revealPassageText } from './ParagraphHold';
+import { locateAnchor } from '@/lib/writersStudio/developmentPlan';
+import type { EditorialAct } from '@/lib/writersStudio/editorialActs';
 import { decidePassageHandoff, decodePassageHandoff, PASSAGE_HANDOFF_EVENT, PASSAGE_HANDOFF_KEY, PASSAGE_HANDOFF_REFUSAL_COPY } from '@/lib/writersStudio/passageHandoff';
 import { asksToStepBack, decodeStepBackReturn, discoveryDraft, encodeStepBack, splitUseThenMoveOn, STEP_BACK_KEY, STEP_BACK_RETURN_KEY } from '@/lib/writersStudio/stepBack';
 import { P4R1Pc3WriteEditView, UNDO_RESTORED_MESSAGES, type Pc3HeldPassage } from './P4R1Pc3WriteEditView';
@@ -2630,6 +2632,67 @@ export default function FlagshipWriteEditController() {
      act. It saves MAIA's wording as the writer's own version (the version applied is
      always the writer's) and applies that exact version, without waiting for a
      re-render in between. Each half keeps all of its own gates and read-backs. */
+  /* ⭐ EDITORIAL INSTRUMENT (founder "build it", 2026-12-15). ONE place where MAIA's declared act meets the page: the passage she
+     names becomes THE held passage (the single focus), shown lit, with the Work conversation staying beside the page. No desk
+     opens, nothing is written. Her offered wording waits beside it until the writer says "Use that". */
+  type AgreedPhase = 'offered' | 'applying' | 'applied' | 'refused';
+  const [maiaAct, setMaiaAct] = useState<{ act: EditorialAct; phase: AgreedPhase; note?: string; seq: number } | null>(null);
+  const maiaActSeq = useRef(0);
+  const followMaiaAct = useCallback((act: EditorialAct): boolean => {
+    if (!context || workReentryRequired.current) return false;
+    const section = context.sections.find((x) => x.draftSectionId === act.sectionId);
+    const body = writingRef.current?.bodyOf(act.sectionId);
+    if (!section || body === undefined) return false;
+    const found = locateAnchor(body, act.exact);
+    if (!found.ok) {
+      setMaiaAct({ act, phase: 'refused', seq: ++maiaActSeq.current,
+        note: found.reason === 'ambiguous' ? 'Those words appear more than once in the chapter, so the page stays where it is.'
+          : 'That passage has changed since MAIA read it, so the page stays where it is.' });
+      return false;
+    }
+    if (focusId !== act.sectionId) focusWritingSection(act.sectionId);
+    holdPassage(section, found.start, found.end, found.text);
+    setMaiaAct({ act, phase: 'offered', seq: ++maiaActSeq.current });
+    window.setTimeout(() => revealPassageText(found.text), 120);
+    return true;
+  }, [context, focusId, holdPassage]);
+  /* "Use that": her exact agreed wording, saved as the writer's version of the held passage and then applied through the one
+     exact-placement path (adoption → recovery, exact Undo). ⛔ No model call: nothing is regenerated. */
+  const pendingAgreedApply = useRef<string | null>(null);
+  const useAgreedWording = useCallback(async (): Promise<boolean> => {
+    const current = maiaAct;
+    if (!current || current.act.kind !== 'offer' || current.phase === 'applying' || current.phase === 'applied') return false;
+    const offer = current.act;
+    if (!followMaiaAct(offer)) return false;
+    const body = writingRef.current?.bodyOf(offer.sectionId);
+    const found = body === undefined ? null : locateAnchor(body, offer.exact);
+    if (!found || !found.ok) return false;
+    setMaiaAct({ ...current, phase: 'applying', seq: ++maiaActSeq.current });
+    const ok = await saveWorkingRevision({
+      held: { draftSectionId: offer.sectionId, start: found.start, end: found.end, text: found.text,
+        revisionNumber: writingRef.current?.currentRevisionId() ?? context?.version ?? 0 },
+      threadId: null, supersedes: null, text: offer.replacement,
+    });
+    if (!ok) {
+      setMaiaAct({ ...current, phase: 'refused', seq: ++maiaActSeq.current, note: 'The wording could not be placed just now. Your text is unchanged.' });
+      return false;
+    }
+    pendingAgreedApply.current = offer.replacement;
+    return true;
+  }, [maiaAct, followMaiaAct, saveWorkingRevision, context]);
+  useEffect(() => {
+    if (!pendingAgreedApply.current || !suggestedVersionId || !scopedEditorialThread) return;
+    pendingAgreedApply.current = null;
+    void applyVersionById(suggestedVersionId).then(() => {
+      setMaiaAct((was) => was && was.act.kind === 'offer' ? { ...was, phase: 'applied', seq: ++maiaActSeq.current } : was);
+    });
+  }, [suggestedVersionId, scopedEditorialThread, applyVersionById]);
+  const agreedApplication = scopedEditorialThread?.application ?? null;
+  const undoAgreedWording = useCallback(async () => {
+    await undoSuggested();
+    setMaiaAct((was) => was ? { ...was, phase: 'offered', seq: ++maiaActSeq.current } : was);
+  }, [undoSuggested]);
+
   const useVersionNow = useCallback(async (draft: MemberRevisionDraft): Promise<boolean> => {
     const savedId = await saveMemberRevisionForId(draft);
     if (!savedId) return false;
@@ -3126,6 +3189,11 @@ export default function FlagshipWriteEditController() {
             held={selectedPassage}
             onFocusSection={focusWritingSection}
             onHoldPassage={holdPassage}
+            maiaAct={maiaAct}
+            onMaiaAct={followMaiaAct}
+            onUseAgreedWording={useAgreedWording}
+            onUndoAgreedWording={undoAgreedWording}
+            agreedCanUndo={Boolean(agreedApplication && !agreedApplication.undone && agreedApplication.canUndo)}
             onMode={onMode}
             onStudioPlace={onStudioPlace}
             onOpenPassIssue={onOpenPassIssue}

@@ -19,7 +19,7 @@ describe('asksToUseExample', () => {
 
 describe('the conversation wiring', () => {
   const src = fs.readFileSync(path.join(process.cwd(), 'app/writers-studio/canvas/WorkConversation.tsx'), 'utf8');
-  const at = src.indexOf('!pressed && asksToUseExample(useAsk)');
+  const at = src.indexOf('!pressed && asksToUseExample(useAsk) && onTryExampleOnPage');
   const block = src.slice(at, at + 700);
 
   it('acts only on a typed message, after an example that is still standing, through the existing page path', () => {

@@ -1,8 +1,9 @@
 'use client';
 
 import { ParagraphHold, textareaSelectionBox } from './ParagraphHold';
-import { findPassageInReply, isChapterOne, moveFound, REFINE_CHAPTER_ONE_NOTE, type WalkMove } from '@/lib/writersStudio/refineWithMaia';
-import { encodePassageHandoff, PASSAGE_HANDOFF_EVENT, PASSAGE_HANDOFF_KEY } from '@/lib/writersStudio/passageHandoff';
+import { isChapterOne, REFINE_CHAPTER_ONE_NOTE } from '@/lib/writersStudio/refineWithMaia';
+import type { EditorialAct } from '@/lib/writersStudio/editorialActs';
+import { PassageLight } from './PassageLight';
 import { conversationIsAbout } from '@/lib/writersStudio/conversationPassage';
 import { TRY_EXAMPLE_WORDS } from '@/lib/writersStudio/exampleOrigin';
 import type { ExampleOriginRef } from '@/lib/writersStudio/exampleOrigin';
@@ -138,6 +139,12 @@ export type P4R1Pc3WriteEditViewProps = {
   held: Pc3HeldPassage | null;
   onFocusSection: (id: string) => void;
   onHoldPassage: (section: RebuildSection, start: number, end: number, text: string) => void;
+  /** Editorial instrument: MAIA's latest declared act and where it stands; the one place it meets the page is the controller. */
+  maiaAct?: { act: EditorialAct; phase: 'offered' | 'applying' | 'applied' | 'refused'; note?: string; seq: number } | null;
+  onMaiaAct?: (act: EditorialAct) => boolean;
+  onUseAgreedWording?: () => Promise<boolean>;
+  onUndoAgreedWording?: () => Promise<void>;
+  agreedCanUndo?: boolean;
   onMode: (mode: 'home' | 'write' | 'develop' | 'review' | 'publish' | 'listen') => void;
 
   workspaceOpen: boolean;
@@ -477,24 +484,21 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
   /* Refine with MAIA (founder direction 2026-12-15, "it doesn't focus me, guide me, direct me"): MAIA leads one passage at a
      time in conversation; when she deliberately moves on, the page goes to that passage and holds it in amber, so the writer never
      searches or selects. Nothing reaches the page by itself; "Use that" lands on the held words through the acceptance path. */
-  const refineMs = props.context.manuscriptId;
   const [refineNote, setRefineNote] = useState<string | null>(null);
-  const followWalk = (incoming: WalkMove) => {
-    let move = incoming;
-    /* Founder ruling 2026-12-15 ("Yes, lock it"): the page moves only to passages in Chapter 1. */
-    if (!isChapterOne(props.context.sections.find((x) => x.draftSectionId === move.sectionId)?.heading ?? null)) { setRefineNote(REFINE_CHAPTER_ONE_NOTE); return; }
-    /* Without her marker, the passage her reply names, found in the writer's own text; with none, the page stays quietly. */
-    if (move.reply !== undefined) {
-      const body = props.writing.bodyOf(move.sectionId);
-      const found = body === undefined ? null : findPassageInReply(move.reply, body);
-      if (!found) return;
-      move = { ...move, words: found };
-    } else if (!moveFound(move, (id) => props.writing.bodyOf(id))) { setRefineNote('That passage has changed since MAIA read it, so the page stays where it is.'); return; }
+  /* ⭐ EDITORIAL INSTRUMENT (founder "build it", 2026-12-15): MAIA's declared act moves the ONE focus (the held passage) through the
+     controller. A stale browser selection can no longer pull the page back: the hand flag is cleared, so only the writer's next
+     real gesture changes focus again. */
+  const followAct = (act: EditorialAct) => {
+    if (!isChapterOne(props.context.sections.find((x) => x.draftSectionId === act.sectionId)?.heading ?? null)) { setRefineNote(REFINE_CHAPTER_ONE_NOTE); return; }
     setRefineNote(null);
-    try {
-      window.sessionStorage.setItem(PASSAGE_HANDOFF_KEY(refineMs), encodePassageHandoff({ sectionId: move.sectionId, text: move.words }));
-      window.dispatchEvent(new Event(PASSAGE_HANDOFF_EVENT));
-    } catch { /* the conversation still carries the passage */ }
+    selectedByHand.current = false;
+    props.onMaiaAct?.(act);
+  };
+  const useAgreed = (): boolean => {
+    const m = props.maiaAct;
+    if (!m || m.act.kind !== 'offer' || m.phase === 'applying' || m.phase === 'applied' || !props.onUseAgreedWording) return false;
+    void props.onUseAgreedWording();
+    return true;
   };
   const lastPassageWords = useRef<string | null>(null);
   const [passageNotice, setPassageNotice] = useState<string | null>(null);
@@ -958,8 +962,10 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
   }, []);
 
   useEffect(() => {
-    const inspect = () => {
+    const inspect = (event?: Event) => {
       if (!selectedByHand.current) return;
+      /* A scroll is not a gesture: it repositions, never re-holds (it used to pull the page back to a stale selection). */
+      const byScroll = event?.type === 'scroll';
       // Typing to MAIA in the door moves focus out of the manuscript, which drops the
       // browser's text selection. The passage is already held; the door must stay open.
       if (typeof document !== 'undefined'
@@ -986,7 +992,7 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
       if (!talkingAboutPassage.current) markWords(picked.range);
       /* While a conversation about other words is open, selecting (to edit, copy or read) leaves it alone. It moves to these
          words only when the writer asks about them. */
-      if (!talkingAboutPassage.current) props.onHoldPassage(section, located.start, located.end, located.text);
+      if (!talkingAboutPassage.current && !byScroll) props.onHoldPassage(section, located.start, located.end, located.text);
     };
 
     document.addEventListener('selectionchange', inspect);
@@ -1504,7 +1510,8 @@ const NO_WORK_NOTICE = 'I work with you inside a Living Work, and this manuscrip
           label: 'Try this on my page', prompt: TRY_EXAMPLE_WORDS,
           options: { proposalPolicy: 'allow', proposalRequested: true, passageAct: 'revise', exampleOrigin },
         }); }}
-        onWalkAt={followWalk}
+        onEditorialAct={followAct}
+        onUseAgreed={useAgreed}
         onClose={() => {
           setWorkConversationOpen(false);
           setWorkConversationStarter('');
@@ -2413,6 +2420,10 @@ const NO_WORK_NOTICE = 'I work with you inside a Living Work, and this manuscrip
         <ParagraphHold onGesture={() => { selectedByHand.current = true; }} style={appearanceVars(props.appearance) as CSSProperties} />
       ) : null}
       {mounted && notebookOn && !isolatedEditorial ? refineBar : null}
+      {mounted && notebookOn && props.maiaAct ? (
+        <PassageLight maiaAct={props.maiaAct} canUndo={props.agreedCanUndo === true}
+          onUse={() => { void props.onUseAgreedWording?.(); }} onUndo={() => { void props.onUndoAgreedWording?.(); }} />
+      ) : null}
       {mounted && notebookOn && !isolatedEditorial && picked && askAt ? (
         <button type="button" className="nb-ask" data-ask-maia style={{ ...appearanceVars(props.appearance), ...askAt } as CSSProperties}
           onPointerDown={(event) => event.preventDefault()} onMouseDown={(event) => event.preventDefault()} onClick={askMaiaAboutPicked}>

@@ -3,7 +3,8 @@
 /** A note carried back from Develop (stepBackDraft) holds MAIA's words, so it is never placed on the page as the writer's own. */
 const isCarriedNote = (body: string): boolean => /^\s*Coming back from the whole Work, with this:/.test(body);
 
-import { isRequestToMaia, parseWalkAt, type WalkMove } from '@/lib/writersStudio/refineWithMaia';
+import { isRequestToMaia } from '@/lib/writersStudio/refineWithMaia';
+import { leadingAct, type EditorialAct } from '@/lib/writersStudio/editorialActs';
 import { deleteOpeningConversation } from '@/lib/writersStudio/openingConversation';
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import ReadScopeControl from './ReadScopeControl';
@@ -233,7 +234,10 @@ export interface WorkConversationProps {
   asked?: { n: number; words: string; intent?: StudioIntent } | null;
   onAskedReturned?: (words: string) => void;
   /** Refine with MAIA (founder 2026-12-15): MAIA deliberately moved to a passage in a reply that arrived here. Absent ⇒ no walk. */
-  onWalkAt?: (move: WalkMove) => void;
+  /** Refine with MAIA: the page follows her declared act (focus, or offered wording) on a reply that arrives while open. */
+  onEditorialAct?: (act: EditorialAct) => void;
+  /** "Use that": place her offered wording on the held passage. False when there is no offer to use. */
+  onUseAgreed?: () => boolean;
   onBusy?: (busy: boolean) => void;
   /**
    * The draft opens a NEW topic the writer brought from elsewhere (e.g. "Show MAIA this note" from a College Essay stage). When the
@@ -324,7 +328,7 @@ export default function WorkConversation(props: WorkConversationProps) {
 }
 
 function ScopedWorkConversation({
-  work, manuscriptId, sectionId, initialDraft = '', startIntent, placeDraft, onClose, onStudioPlace, hideHoldings = false, quiet: quietProp = false, companion = false, more = false, onRead, onHasTurns, onLatestReply, room, onReadChapter, onStudioAct, chapterLabel, identity, startFresh: freshForNewTopic = false, onKeepWords, onTryExampleOnPage, onGoBackWords, asked, onAskedReturned, onBusy, onWalkAt,
+  work, manuscriptId, sectionId, initialDraft = '', startIntent, placeDraft, onClose, onStudioPlace, hideHoldings = false, quiet: quietProp = false, companion = false, more = false, onRead, onHasTurns, onLatestReply, room, onReadChapter, onStudioAct, chapterLabel, identity, startFresh: freshForNewTopic = false, onKeepWords, onTryExampleOnPage, onGoBackWords, asked, onAskedReturned, onBusy, onEditorialAct, onUseAgreed,
 }: WorkConversationProps & { identity: ReturnType<typeof useMemberIdentity> }) {
   /* A program Work (e.g. a college essay) names its whole-Work scope in its own words; an ordinary Work keeps "the whole book". */
   const wholeScope = studioPathById(work.studioPath ?? null)?.studioCopy.wholeScope ?? 'the whole book';
@@ -352,18 +356,17 @@ function ScopedWorkConversation({
   /* Refine with MAIA: a move is taken only from a reply that arrives while this conversation is open, never from an older one. */
   const refineFrom = useRef<{ id: string; count: number } | null>(null);
   useEffect(() => {
-    if (!onWalkAt || !thread) return;
+    if (!onEditorialAct || !thread) return;
     const turns = thread.turns;
     if (!refineFrom.current || refineFrom.current.id !== thread.id) { refineFrom.current = { id: thread.id, count: turns.length }; return; }
     const fresh = turns.slice(refineFrom.current.count);
     refineFrom.current = { id: thread.id, count: turns.length };
     for (const t of fresh) {
       if (t.speaker !== 'maia') continue;
-      const move = parseWalkAt(t.body);
-      if (move) onWalkAt(move);
-      else if (sectionId) onWalkAt({ sectionId, at: 0, of: null, words: '', reply: t.body });
+      const act = leadingAct(t.acts ?? []);
+      if (act) onEditorialAct(act);
     }
-  }, [thread, onWalkAt]);
+  }, [thread, onEditorialAct]);
   /* D3: which saved sections the server handed MAIA for her latest answer (ids + headings, never text), tied to the conversation
      generation and the turn count it arrived with, so it is never shown under a different answer or conversation. */
   const [answerRead, setAnswerRead] = useState<{ gen: number; turns: number; read: readonly { sectionId: string; label: string | null }[] } | null>(null);
@@ -717,6 +720,12 @@ function ScopedWorkConversation({
        example within the last four turns, still never set aside, and "Let's move on" waits in the box for the writer. */
     const useSplit = !pressed ? splitUseThenMoveOn(question) : null;
     const useAsk = useSplit ? useSplit.use : question;
+    /* EDITORIAL INSTRUMENT: when MAIA has offered wording on the page, "Use that" places exactly that wording (no second call). */
+    if (!pressed && asksToUseExample(useAsk) && onUseAgreed && !(useThatPosture.resolved && useThatPosture.sanctuary)
+      && sanctuaryTurns.length === 0 && onUseAgreed()) {
+      setDraft(useSplit ? 'Let’s move on' : '');
+      return;
+    }
     if (!pressed && asksToUseExample(useAsk) && onTryExampleOnPage && manuscriptId && thread?.id && mode.kind !== 'blocked'
       && !(useThatPosture.resolved && useThatPosture.sanctuary) && sanctuaryTurns.length === 0) {
       const lastFourTurns = thread.turns.slice(-4);
@@ -798,7 +807,7 @@ function ScopedWorkConversation({
             /* Only a room that can carry out her acting offers (onStudioAct) says so; elsewhere she is told only about buttons shown here. */
             ...(onStudioAct ? { roomActs: true } : {}),
             /* Refine with MAIA: only the room that walks the writer through passages says so. */
-            ...(onWalkAt ? { refine: true } : {}),
+            ...(onEditorialAct ? { refine: true } : {}),
             ...(room ? { room } : {}),
             exampleLatitude: latitudeForTurn,
             /* The member's CURRENT posture, read at this gesture. Unresolved ⇒ omitted, and the server then withholds the standing read. */
