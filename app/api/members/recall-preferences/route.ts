@@ -3,7 +3,7 @@ export const dynamic = 'force-dynamic';
 
 import { NextRequest, NextResponse } from 'next/server';
 import { query } from '@/lib/db/postgres';
-import { getCurrentSession } from '@/lib/auth/serverSessions';
+import { getMemberIdFromRequest } from '@/lib/auth/getMemberFromRequest';
 import { invalidateMemoryConsent } from '@/lib/memory/memoryConsent';
 
 /**
@@ -34,8 +34,8 @@ import { invalidateMemoryConsent } from '@/lib/memory/memoryConsent';
  *     naming + cultural defense — this endpoint is the member-facing
  *     surface that completes "culturally defended")
  *
- * Authentication: session cookie primary, ?memberId fallback (legacy parity
- * with /api/members/settings).
+ * Authentication: verified session only (cookie or verified header session).
+ * No query-string member id is accepted.
  */
 
 // Known consent-gate columns. Adding a new layer's gate requires one line here
@@ -54,10 +54,13 @@ function isKnownKey(key: string): key is RecallPreferenceKey {
   return (RECALL_PREFERENCE_COLUMNS as readonly string[]).includes(key);
 }
 
+// IDENTITY (2026-12-14): the member is taken ONLY from verified credentials
+// (session cookie, or the verified header session for the native app). The
+// former `?memberId=` query-string fallback let a caller without a session
+// select any member's consent row. A consent switch that someone else can
+// read or flip is not the member's consent.
 async function resolveMemberId(request: NextRequest): Promise<string | null> {
-  const session = await getCurrentSession();
-  if (session?.memberId) return session.memberId;
-  return request.nextUrl.searchParams.get('memberId');
+  return getMemberIdFromRequest(request);
 }
 
 export async function GET(request: NextRequest) {
