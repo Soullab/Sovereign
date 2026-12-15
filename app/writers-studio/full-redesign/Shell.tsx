@@ -363,6 +363,12 @@ export function Shell(props: ShellProps) {
       ) : notebook ? (
         <header className="fr-bar nb-bar" data-region="topbar" data-notebook-bar="">
           <span className="nb-work">{notebook.workNameOnPage ? '' : props.workTitle ?? ''}</span>
+          {mode === 'write' && props.onSelectMode ? (
+            /* Founder 2026-12-15 (walk: "I can't get back to home"): the way out of Write, visible, as Develop's "Back to Write". */
+            <button type="button" className="nb-back-to-write" data-back-to-works onClick={() => selectMode('home')}>
+              <span aria-hidden="true">&larr;</span> All my Works
+            </button>
+          ) : null}
           {mode === 'write' ? <PageComfort size={readingSize} width={pageWidth} /> : null}
           <details className="fr-view-menu nb-menu" ref={viewMenuRef} data-studio-view-menu>
             <summary aria-label="Outline, tools and settings"><span aria-hidden="true">•••</span></summary>

@@ -44,3 +44,8 @@ test('a wider page widens the Talk line with it (one measure)', () => {
   expect(css).toMatch(/\.fr-root:has\(\.fr-shell\[data-studio-page-width='wide'\]\) \{ --nb-measure: 860px; \}/);
   expect(css).toMatch(/\.fr-root:has\(\.fr-shell\[data-studio-page-width='wider'\]\) \{ --nb-measure: 1080px; \}/);
 });
+
+test('Write shows a visible way home, beside the same Aa control', () => {
+  const shell = read('app/writers-studio/full-redesign/Shell.tsx');
+  expect(shell).toMatch(/mode === 'write' && props\.onSelectMode \? \([\s\S]{0,200}data-back-to-works onClick=\{\(\) => selectMode\('home'\)\}>[\s\S]{0,60}All my Works/);
+});
