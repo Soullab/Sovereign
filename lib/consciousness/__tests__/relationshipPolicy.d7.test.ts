@@ -10,6 +10,13 @@
  * touch / continuity / stewardship, and told free members "do not imply continuity" and
  * "writeBack=false" even when their memory was loaded.
  *
+ * What is and is not proven here: account independence is proven structurally — the policy
+ * module imports nothing (comment-stripped source pin), so no member attribute can reach its
+ * text. Mock-based 'never consulted' checks were removed as vacuous (independent review
+ * 2026-12-14). NOTE: on /api/between/chat this stance is NOT yet delivered to the model —
+ * maiaService builds its own MaiaContext and does not copy relationshipModeAddendum — so no
+ * test here claims it reaches the prompt.
+ *
  * Why these tests are structural: the route handler cannot run without its full runtime, so tier
  * and role independence is proven by construction — the policy module imports nothing and its
  * builder takes no input, so no member attribute can reach the text — and the route call site is
@@ -51,18 +58,7 @@ describe('D7 · no account attribute can reach the stance (structural)', () => {
     expect(policy).not.toMatch(/FROM\s+members/i);
   });
 
-  it('the builder takes no input, so it cannot vary by member, visit count or disclosure', () => {
-    expect(buildRelationalStanceAddendum.length).toBe(0);
-  });
 
-  it('different members receive byte-identical text', async () => {
-    const a = (await buildRelationshipAddendumForUser(MEMBER_A)).addendum;
-    const b = (await buildRelationshipAddendumForUser(MEMBER_B)).addendum;
-    const anon = (await buildRelationshipAddendumForUser('anon:xyz')).addendum;
-    expect(a).toBe(b);
-    expect(a).toBe(anon);
-    expect(a).toBe(buildRelationalStanceAddendum());
-  });
 });
 
 describe('D7 · route call site (comment-stripped source pins)', () => {
@@ -74,7 +70,7 @@ describe('D7 · route call site (comment-stripped source pins)', () => {
     expect(route).toMatch(/isSanctuary\s*\?\s*null\s*:\s*await buildRelationshipAddendumForUser\(effectiveUserId\)/);
   });
 
-  it('its text flows to the prompt unmodified: assigned once, from the builder only', () => {
+  it('the route assigns it once, from the builder only (route-local; delivery to the model is not wired)', () => {
     expect(route.match(/\brelationshipModeAddendum\s*=/g)).toHaveLength(1);
     expect(route).toMatch(/const relationshipModeAddendum = relationshipResult\?\.addendum \?\? null;/);
     expect(route.match(/\brelationshipResult\s*=/g)).toHaveLength(1);
@@ -133,19 +129,6 @@ describe('D7 · history claims are grounded in what MAIA can actually see', () =
   });
 });
 
-describe('D7 · behaviour: account data cannot reach the stance', () => {
-  beforeEach(() => mockQuery.mockReset());
-
-  it.each([
-    { tier: 'pro', roles: ['steward', 'admin'], is_beta: true },
-    { tier: 'free', roles: [], is_beta: false },
-  ])('a database that would answer %p is never consulted, and the text is unchanged', async (row) => {
-    mockQuery.mockResolvedValue({ rows: [row] });
-    const { addendum } = await buildRelationshipAddendumForUser(MEMBER_A);
-    expect(mockQuery).not.toHaveBeenCalled();
-    expect(addendum).toBe(buildRelationalStanceAddendum());
-  });
-});
 
 describe('D7 · behaviour: a failed or empty memory load injects nothing', () => {
   beforeEach(() => mockQuery.mockReset());
@@ -164,12 +147,4 @@ describe('D7 · behaviour: a failed or empty memory load injects nothing', () =>
     expect(formatRelationshipMemoryForPrompt(memory)).toBe('');
   });
 
-  it('either load failing changes nothing the stance says: it asserts no memory state of its own', async () => {
-    mockQuery.mockRejectedValue(new Error('db down'));
-    const afterFailure = (await buildRelationshipAddendumForUser(MEMBER_A)).addendum;
-    mockQuery.mockResolvedValue({ rows: [] });
-    const afterEmpty = (await buildRelationshipAddendumForUser(MEMBER_A)).addendum;
-    expect(afterFailure).toBe(afterEmpty);
-    expect(mockQuery).not.toHaveBeenCalled();
-  });
 });
