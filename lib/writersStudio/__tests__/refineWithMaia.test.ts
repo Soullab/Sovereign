@@ -118,4 +118,14 @@ describe('Refine with MAIA security review fixes (2026-12-15)', () => {
     expect((cleanFocus('a'.repeat(200)) ?? '').length).toBeLessThanOrEqual(60);
     expect(cleanFocus('!!')).toBeNull();
   });
+
+  it('the turn that asks for a walk ends with the demand for the list (founder walk 2026-12-15)', () => {
+    const { asksForWalk, REFINE_START_INSTRUCTION } = require('../refineWithMaia');
+    expect(asksForWalk("Find passages where agency reads as control, and take me through them one at a time.")).toBe(true);
+    expect(asksForWalk('Walk me through the weak quotes')).toBe(true);
+    expect(asksForWalk('What do you think of this paragraph?')).toBe(false);
+    expect(REFINE_START_INSTRUCTION).toMatch(/even if earlier in this conversation/);
+    const src = require('fs').readFileSync(require('path').join(process.cwd(), 'lib/manuscript/ask/askReader.ts'), 'utf8');
+    expect(src).toMatch(/ctx\.refine === true && ctx\.sanctuary !== true && isChapterOne\(ctx\.facts\.locus\?\.label\) && asksForWalk\(question\)/);
+  });
 });

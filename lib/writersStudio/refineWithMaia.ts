@@ -76,6 +76,16 @@ export function asksForNext(message: string): boolean {
   return /^(?:ok(?:ay)?[, ]+|good[, ]+|great[, ]+|thanks[, ]+)?(?:next|next one|next passage|let's move on|let us move on|move on|go on|on to the next(?: one)?)$/.test(t);
 }
 
+/** Founder walk 2026-12-15: the writer asks to be taken through passages for a focus ("one at a time", "take me through"). */
+export function asksForWalk(message: string): boolean {
+  const t = message.normalize('NFKC').toLowerCase();
+  return /\bone (?:at a time|by one)\b|\b(?:take|walk|lead|guide) me through\b|\bgo through (?:them|each|every|all)\b/.test(t);
+}
+
+/** Closes the prompt on the turn where the writer asks for a walk, so the list arrives on THIS reply, whatever came before. */
+export const REFINE_START_INSTRUCTION =
+  'THIS TURN STARTS REFINE WITH MAIA. The writer has asked to be taken through passages one at a time. This reply must carry the [[studio:walk-focus:…]] marker and one [[studio:walk:…]] marker for every passage you will take them through, in order, with exact words from the chapter, even if earlier in this conversation you were discussing passages without markers. Give a brief account of what you looked for and how many you found, and do not begin on the first passage: the Studio brings the writer there.';
+
 export function readRefinement(manuscriptId: string): Refinement | null {
   try {
     const raw = window.sessionStorage.getItem(REFINE_KEY(manuscriptId));

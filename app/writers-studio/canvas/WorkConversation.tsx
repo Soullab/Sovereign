@@ -542,7 +542,8 @@ function ScopedWorkConversation({
 
   useEffect(() => {
     /* The column is always on screen beside the page, so following the conversation must never scroll the page itself. */
-    const scroller = companion ? endRef.current?.parentElement : null;
+    /* Founder walk 2026-12-15: the newest answer was left below the fold; the end marker's parent is not the scrolling box. */
+    const scroller = companion ? ((endRef.current?.closest('.nb-companion-body') as HTMLElement | null) ?? endRef.current?.parentElement) : null;
     if (scroller) scroller.scrollTop = scroller.scrollHeight;
     else endRef.current?.scrollIntoView({ block: 'end' });
   }, [thread, pending, companion]);

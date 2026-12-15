@@ -18,7 +18,7 @@
  * be and where the author makes it, because the author makes it.
  */
 
-import { isChapterOne, REFINE_ELSEWHERE_INSTRUCTION, REFINE_INSTRUCTION } from '@/lib/writersStudio/refineWithMaia';
+import { asksForWalk, isChapterOne, REFINE_ELSEWHERE_INSTRUCTION, REFINE_INSTRUCTION, REFINE_START_INSTRUCTION } from '@/lib/writersStudio/refineWithMaia';
 import { roomInstruction, type StudioRoom } from '@/lib/writersStudio/roomFraming';
 import { beginningTurnInstruction, type StudioIntent } from '@/lib/writersStudio/beginningTurn';
 import type { CarriedReading, CarriedSet } from './carriedReadings';
@@ -767,6 +767,10 @@ export async function askMaia(
        /* The Work's own rules come after every general instruction above, so a general allowance (illustrative wording, "your
           manuscript", the Studio guide's vocabulary) never outranks the writer's stated limit or the program's posture. */
        ...((ctx.programInstructions ?? []).flatMap((p) => ['', p])),
+       /* Founder walk 2026-12-15: with a conversation already under way she kept walking in prose and never sent the list. The
+          turn that asks for a walk ends with the plain demand for it. Chapter 1 only, never in Sanctuary. */
+       ...(ctx.refine === true && ctx.sanctuary !== true && isChapterOne(ctx.facts.locus?.label) && asksForWalk(question)
+         ? ['', REFINE_START_INSTRUCTION] : []),
        ...(opts.correction ? ['', opts.correction] : [])].join('\n')
     : [STANDING, '', '--- THE READING YOU MADE ---', readingSays(ctx), '',
        '--- WHAT THEY ARE POINTING AT ---', anchorSays(ctx), '',
