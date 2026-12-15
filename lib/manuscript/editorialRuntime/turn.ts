@@ -84,6 +84,7 @@ import {
 import {
   REPLY_ONLY_REFUSAL_DETAIL,
   SEQUENCE_REFUSAL_DETAIL,
+  passageRangeInstruction,
   availableOutcomeKinds,
   proposalPolicyInstruction,
   sequenceGateActive,
@@ -519,6 +520,9 @@ export async function runEditorialTurn(
       latitudeInstruction(scope),
       sequenceInstruction(gated),
       proposalPolicyInstruction(proposalPolicy),
+      // Founder 2026-12-15: range when invited (reframes, versions, the subject's nature, questions). Never on a Work that
+      // keeps every sentence the writer's (paused or under a program), where the questions-only posture stands alone.
+      !workPaused && !workPath && !workProgramUncertain && !input.teachingAnchor ? passageRangeInstruction() : '',
       // Work-wide "MAIA asks, never rewrites": no wording in any channel (2026-11-15).
       workPaused ? workQuestionsOnlyInstruction() : '',
       // The writer's own "Use it" stands on the page: stay in the conversation; a further edit replaces it (2026-12-02).

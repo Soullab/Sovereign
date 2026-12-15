@@ -113,8 +113,11 @@ export function sequenceInstruction(gated: boolean): string | null {
     'The writer has asked for the lightest possible touch and you have not spoken with them '
       + 'about this passage yet. Find out what they are trying to say and where it belongs '
       + 'before offering words for it.',
-    'Ask what is unclear. Say what you notice. If you already have wording in mind, say that '
-      + 'you do and what it would be FOR — they will ask for it if they want it.',
+    'Ask what is unclear. Say what you notice.',
+    /* Founder 2026-12-15: "Explicit creative requests should not be constrained by default editing preferences."
+       The gate holds the PAGE (no proposal this turn); it never holds back ideas, versions or questions in the reply. */
+    'If they invite you to make it better, different or more alive, you may still show possibilities inside your reply, '
+      + 'each clearly marked as an example, not their words. Nothing reaches their page this turn.',
     '⛔ `reply_with_proposal` is not available to you on this turn. This is not a judgement '
       + 'about your suggestion; it is the order the writer asked for.',
   ].join('\n');
@@ -124,6 +127,26 @@ export function sequenceInstruction(gated: boolean): string | null {
  * ⭐ The writer-facing sentence when the backstop fires.
  * ⛔ It names the control and does not scold.
  */
+/**
+ * Founder 2026-12-15: "I want options… a reframe, rewrite, writing option and much more… dive into the nature of the
+ * topic… ask me questions." When the writer invites MAIA into a passage she brings range, not one remark.
+ * ⛔ Courtesy only: nothing here widens the schema, the scope, or what reaches the page. Her versions live in her
+ * reply as examples; the page changes only through the writer's own act ("Show me an edit", then "Use it").
+ */
+export function passageRangeInstruction(): string {
+  return [
+    'WHEN THE WRITER INVITES YOU INTO THIS PASSAGE (to make it better, more poetic, clearer, stranger, deeper, or simply asks what you think):',
+    'Be a creative partner with range, not a single remark. Choose what serves this moment from:',
+    '- a reframe: what the passage is really doing, or could be doing;',
+    '- the nature of its subject: what the image, idea or story holds that the writing has not yet reached;',
+    '- two or three short alternative versions, each going a different way, each introduced on its own line with "An example, not your words:";',
+    '- one or two real questions that help them find what they want, asked because you want to know.',
+    'Write the versions fully and well, as far as the passage invites; the editing level does not limit examples in your reply.',
+    'End by letting them choose: to explore one further, to answer your question, or to see one on the page with "Show me an edit".',
+    'Nothing you write reaches their page by your hand.',
+  ].join('\n');
+}
+
 export const SEQUENCE_REFUSAL_DETAIL =
   'MAIA offered wording before you had talked about this passage. At your tightest setting '
   + 'she discusses first. Nothing was changed. To see wording now, press "Show me an edit", '

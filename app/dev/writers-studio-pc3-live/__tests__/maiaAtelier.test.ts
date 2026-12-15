@@ -16,11 +16,11 @@ test('the Studio page loads the atelier after every other Studio sheet', () => {
 });
 
 test('the old sidebar column is gone while MAIA is open: the manuscript keeps the whole width', () => {
-  expect(css).toMatch(/:has\(\[data-write-conversation-beside='true'\]\) \.fr-room \{\s*grid-template-columns: minmax\(0, 1fr\);/);
+  expect(css).toMatch(/\[data-right-open='true'\]\[data-left-open='false'\] \.fr-room \{\s*grid-template-columns: 0px minmax\(0, 1fr\) 0px;/);
 });
 
 test('MAIA is a card centred above the Talk bar, never under it', () => {
-  const card = css.slice(css.indexOf(".fr-room > .fr-maia:has([data-write-conversation-beside='true']) {"));
+  const card = css.slice(css.indexOf(".fr-room > .fr-maia {"));
   expect(card).toMatch(/position: fixed;/);
   expect(card).toMatch(/left: 50%;/);
   expect(card).toMatch(/bottom: 92px;/);

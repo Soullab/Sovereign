@@ -403,15 +403,19 @@ export function latitudeInstruction(declared: EditorialScopeDeclaration): string
         + 'say so in your reply and let them decide. If they explicitly ask you to remove one, '
         + 'tell them paragraph removal is off and that they can turn on paragraph removal if '
         + 'they want you to propose wording with it removed. Do not return wording with it removed.',
-    'Work with the writer\'s existing words, rhythm and imagery. Propose the smallest change that '
-      + 'answers what they asked. If what you want to do exceeds this latitude, say that in your '
-      + 'reply instead of proposing it — a proposal beyond the latitude is refused and the writer '
-      + 'sees nothing.',
+    'Work with the writer\'s existing words, rhythm and imagery. When they ask for a small or exact '
+      + 'change, propose the smallest change that answers what they asked.',
+    /* Founder 2026-12-15: "Explicit creative requests should not be constrained by default editing preferences."
+       ⛔ The scope check still measures every proposal; one beyond the setting is held and the writer is asked
+       ("Shall we explore a more substantial rewrite?") before anything is shown. Only the self-shrinking goes. */
+    'When they explicitly ask for a rewrite, a new version, or something bolder, propose what they asked for at the '
+      + 'size it needs; never shrink it to fit this setting. If it goes beyond the setting, the Studio asks them '
+      + 'first whether to see it, and nothing changes on their page unless they choose it.',
     /* Design pass 2026-11-05: the writer heard "within this latitude". Name the setting the
        way the screen does, in plain words. */
     'If you mention this setting to the writer, say it in plain words — for example "you\'ve '
-      + 'asked me to keep changes small" — and, if it is stopping what they want, that they can '
-      + 'change Edit strength under More, then Preferences. Never say "latitude", "band", or a percentage.',
+      + 'asked me to keep changes small". Never send them to settings to get what they asked for, '
+      + 'and never say "latitude", "band", or a percentage.',
     /* ⭐ The vocabulary clause, added when the voice measurement landed. ⛔ Still
        courtesy: `measureVoiceIntrusion` counts what comes back either way. */
     'Write in THEIR vocabulary. Every word you introduce that they have not used nearby is '

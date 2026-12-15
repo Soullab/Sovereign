@@ -72,6 +72,6 @@ describe('Writer Studio editorial latitude experience', () => {
        writer's own "yes" asks again (editFurtherOffer.test.ts). */
     expect(controller).toContain('editFurtherOffer(latitudeForTurn, outcome.scope.wouldPassAtLatitude)');
     expect(controller).toContain('Nothing was changed.');
-    expect(scope).toContain('proposal beyond the latitude is refused');
+    expect(scope).toContain('the Studio asks them first whether to see it'); // the scope check still holds it; the writer is asked
   });
 });

@@ -2,6 +2,9 @@
  * MAIA's atelier (founder 2026-12-15, accepted journey mock-up, "MAIA B"): "Conversation opens as a card above the bar,
  * never beside the page." "The popup should be a creative atelier within the Studio, not another chat window."
  *
+ * Founder 2026-12-15 (walk): it must hold every MAIA conversation in Write, the Work conversation and a selected
+ * passage alike, so it keys on MAIA's region being open, not on one conversation. With the left panel open the old
+ * layout stands.
  * Only the PLACE changes. The conversation inside (WorkConversation: Use that, go further, go back, Undo, every
  * safeguard) is exactly the same component, the same thread. When MAIA's conversation is open in Write:
  *   - the manuscript keeps the whole width (no column for MAIA);
@@ -10,11 +13,11 @@
  *   - closing it (the same ×) returns the page exactly as it was.
  * Selectors repeat the live grid rules' own shape with `html body` in front, so they win without !important.
  */
-html body .fr-shell[data-mode='write']:has([data-write-conversation-beside='true']) .fr-room {
-  grid-template-columns: minmax(0, 1fr);
+html body .fr-shell[data-mode='write'][data-right-open='true'][data-left-open='false'] .fr-room {
+  grid-template-columns: 0px minmax(0, 1fr) 0px;
 }
 
-html body .fr-shell[data-mode='write'] .fr-room > .fr-maia:has([data-write-conversation-beside='true']) {
+html body .fr-shell[data-mode='write'][data-right-open='true'][data-left-open='false'] .fr-room > .fr-maia {
   position: fixed;
   z-index: 40;
   left: 50%;
@@ -23,9 +26,10 @@ html body .fr-shell[data-mode='write'] .fr-room > .fr-maia:has([data-write-conve
   /* Above the Talk bar (22px from the foot, 56px tall), never under it: the bar is the card's own input. */
   bottom: 92px;
   transform: translateX(-50%);
-  width: min(680px, calc(100vw - 40px));
+  width: min(860px, calc(100vw - 40px));
   height: auto;
-  max-height: min(calc(100vh - 160px), 58vh, 640px);
+  /* Founder 2026-12-15 (walk): "a popup with more space". */
+  max-height: calc(100vh - 150px);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -38,23 +42,23 @@ html body .fr-shell[data-mode='write'] .fr-room > .fr-maia:has([data-write-conve
   animation: maia-atelier-rise 0.45s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
-html body .fr-shell[data-mode='write'] .fr-room > .fr-maia:has([data-write-conversation-beside='true']) .fr-mbody,
-html body .fr-shell[data-mode='write'] .fr-room > .fr-maia:has([data-write-conversation-beside='true']) .nb-companion {
+html body .fr-shell[data-mode='write'][data-right-open='true'][data-left-open='false'] .fr-room > .fr-maia .fr-mbody,
+html body .fr-shell[data-mode='write'][data-right-open='true'][data-left-open='false'] .fr-room > .fr-maia .nb-companion {
   min-height: 0;
   overflow: auto;
 }
 
 /* The Talk bar stays where the mock-up puts it: centred at the foot, the same width as the card, not in the old column. */
-html body .fr-capture-frame:has([data-write-conversation-beside='true']) > form.nb-talk {
+html body .fr-capture-frame:has(.fr-shell[data-mode='write'][data-right-open='true'][data-left-open='false']) > form.nb-talk {
   left: 50%;
   right: auto;
   transform: translateX(-50%);
-  width: min(680px, calc(100vw - 40px));
+  width: min(860px, calc(100vw - 40px));
 }
 
 /* The words stay reachable: the page can scroll its last lines above the card. */
-html body .fr-shell[data-mode='write']:has([data-write-conversation-beside='true']) .fr-room > :not(.fr-maia) {
-  padding-bottom: min(60vh, 660px);
+html body .fr-shell[data-mode='write'][data-right-open='true'][data-left-open='false'] .fr-room > :not(.fr-maia) {
+  padding-bottom: 70vh;
 }
 
 @keyframes maia-atelier-rise {
@@ -63,11 +67,11 @@ html body .fr-shell[data-mode='write']:has([data-write-conversation-beside='true
 }
 
 @media (prefers-reduced-motion: reduce) {
-  html body .fr-shell[data-mode='write'] .fr-room > .fr-maia:has([data-write-conversation-beside='true']) { animation: none; }
+  html body .fr-shell[data-mode='write'][data-right-open='true'][data-left-open='false'] .fr-room > .fr-maia { animation: none; }
 }
 
 @media (max-width: 560px) {
-  html body .fr-shell[data-mode='write'] .fr-room > .fr-maia:has([data-write-conversation-beside='true']) {
+  html body .fr-shell[data-mode='write'][data-right-open='true'][data-left-open='false'] .fr-room > .fr-maia {
     bottom: 84px;
     width: calc(100vw - 16px);
     max-height: 58vh;
