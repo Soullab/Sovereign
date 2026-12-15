@@ -799,6 +799,10 @@ function ScopedWorkConversation({
     );
   };
   const latestMaiaIndex = [...turns].reverse().find((x) => x.speaker === 'maia')?.index ?? null;
+  /* Quieter conversation (founder control rule, 2026-12-14): the per-turn offers sit under the latest turn only, not under
+     every turn. Nothing is removed: the latest of the writer's own messages can still be kept, and MAIA's latest reply can
+     still be corrected, until the conversation itself can carry both ("use that", "that's not right"). */
+  const latestAuthorIndex = [...turns].reverse().find((x) => x.speaker === 'author')?.index ?? null;
 
   return (
     <div
@@ -1010,7 +1014,8 @@ function ScopedWorkConversation({
             >
               {t.speaker === 'maia' ? parseStudioActions(t.body, 'work-conversation').text : t.body}
             </StudioText>
-            {t.speaker === 'author' && onKeepWords && t.body.trim() && !isPressedButtonWords(t.body) ? (
+            {t.speaker === 'author' && onKeepWords && t.body.trim() && !isPressedButtonWords(t.body)
+              && (t.index === latestAuthorIndex || keptToPage.has(keepKey(t.index))) ? (
               keptToPage.has(keepKey(t.index)) ? (
                 /* Says what happened (placed), never "saved": the page's own status line is the authority on saving. */
                 <StudioText role="metadata" tone="quiet" as="p" data-keep-words-done={t.index}>Placed on your page, exactly as you wrote it. It saves like anything you type.</StudioText>
@@ -1224,7 +1229,7 @@ function ScopedWorkConversation({
                 </div>
               );
             })()}
-            {t.speaker === 'maia' && threadId ? (
+            {t.speaker === 'maia' && threadId && (t.index === latestMaiaIndex || correctingTurn === t.index) ? (
               <div style={{ marginTop: SPACE.tight }} data-maia-correction={t.index}>
                 {correctingTurn !== t.index ? (
                   <button

@@ -120,3 +120,19 @@ test('no host, no button', async () => {
   await mount(); await say(WRITER_WORDS);
   expect(keepButtons()).toHaveLength(0);
 });
+
+test('in a longer conversation the offers sit under the latest turn only: Keep my words under the writer, Correct MAIA under MAIA', async () => {
+  const longer = { ok: true, threadId: 'thread-long', thread: {
+    id: 'thread-long', anchor: { on: 'work' }, openedAt: '2026-11-23T10:00:00Z',
+    turns: [
+      { index: 0, speaker: 'author', body: 'An earlier thought of mine.', staleness: 'current' },
+      { index: 1, speaker: 'maia', body: 'An earlier reply.', staleness: 'current' },
+      { index: 2, speaker: 'author', body: WRITER_WORDS, staleness: 'current' },
+      { index: 3, speaker: 'maia', body: 'The latest reply.', staleness: 'current' },
+    ],
+  } };
+  mockAsk.mockResolvedValue(longer);
+  await mount(jest.fn(async () => true)); await say(WRITER_WORDS);
+  expect(keepButtons().map((b) => b.getAttribute('data-keep-words-button'))).toEqual(['2']);
+  expect(Array.from(host.querySelectorAll('[data-maia-correction]')).map((e) => e.getAttribute('data-maia-correction'))).toEqual(['3']);
+});

@@ -89,7 +89,10 @@ export function projectPc3LiveWrite(input: {
   const statuses = ordered.map((s) => input.statusOf(s.draftSectionId));
   const identity = input.workTitle ?? input.manuscriptTitle ?? '';
   const place = active.heading?.trim() || unheaded(active.position);
-  const title = place;
+  // A single piece with no heading of the writer's own is just the page: no invented "Section 1" above it
+  // (founder ruling 2026-12-14: no chapter or section wording on a new Work). A Studio program's own names still show.
+  const loneUnheaded = !input.names && navigable.length === 1 && !active.heading?.trim();
+  const title = loneUnheaded ? '' : place;
   const canonicalBody = input.bodyOf(active.draftSectionId);
 
   return {
@@ -98,7 +101,7 @@ export function projectPc3LiveWrite(input: {
       heading: input.names?.heading ?? 'Manuscript',
       chapters,
       currentChapterId: active.draftSectionId,
-      place: place ?? '',
+      place: loneUnheaded ? '' : place ?? '',
       title: title ?? '',
       paragraphs: pc3Paragraphs(canonicalBody),
       blocks: typesetManuscriptBody(canonicalBody),

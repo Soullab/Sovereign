@@ -283,7 +283,8 @@ export function WriteRoom({ fixture, copy, canvas, onCanvasChange, onAct, live, 
             {words} words
           </span>
         )}
-        {canvas ? null : (
+        {/* Nowhere to go either way (a single piece): no Previous / Next at all. */}
+        {canvas || (live?.hasPrevious === false && live?.hasNext === false) ? null : (
           <nav className="fr-write-move" aria-label="Move through the manuscript">
             <button
               type="button"
@@ -336,8 +337,7 @@ export function WriteRoom({ fixture, copy, canvas, onCanvasChange, onAct, live, 
         </div>
         <nav className="fr-write-crumb" aria-label="Place in the Work">
           <span>{fixture.work}</span>
-          <Chevron />
-          <span aria-current="location">{fixture.place}</span>
+          {fixture.place ? <><Chevron /><span aria-current="location">{fixture.place}</span></> : null}
         </nav>
         <div className="fr-write-right">
           <div className="fr-write-state" data-write-state="" role="status" aria-live="polite">
@@ -370,7 +370,7 @@ export function WriteRoom({ fixture, copy, canvas, onCanvasChange, onAct, live, 
               What’s calling this one: “{spark.trim()}”
             </p>
           ) : null}
-          <h1 className="fr-write-title">{fixture.title}</h1>
+          {fixture.title ? <h1 className="fr-write-title">{fixture.title}</h1> : null}
           {fixture.activeStatus === 'conflict' ? (
             <p className="fr-write-ch-title" data-conflict-marker-section role="note">
               Needs attention — this section was changed elsewhere. What you wrote here is kept on this page and has not been saved.
