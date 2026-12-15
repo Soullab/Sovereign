@@ -363,6 +363,7 @@ export function Shell(props: ShellProps) {
       ) : notebook ? (
         <header className="fr-bar nb-bar" data-region="topbar" data-notebook-bar="">
           <span className="nb-work">{notebook.workNameOnPage ? '' : props.workTitle ?? ''}</span>
+          {mode === 'write' ? <PageComfort size={readingSize} width={pageWidth} /> : null}
           <details className="fr-view-menu nb-menu" ref={viewMenuRef} data-studio-view-menu>
             <summary aria-label="Outline, tools and settings"><span aria-hidden="true">•••</span></summary>
             <div className="fr-view-menu-body nb-menu-body" onClick={(event) => {
