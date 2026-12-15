@@ -1,17 +1,27 @@
 /**
- * D7 — message counts within a conversation do not set processing depth.
- * Founder ruling 2026-12-14: replace the counts with what each message needs.
+ * D7 — message counts and past-turn scores do not set processing depth.
+ * Founder rulings 2026-12-14/15: each message gets the depth it needs; DEEP follows an
+ * explicit invitation in the message itself.
  */
-jest.mock('../cognitiveProfileService', () => ({ getCognitiveProfile: jest.fn(async () => null) }));
+const mockProfile = jest.fn();
+jest.mock('../cognitiveProfileService', () => ({ getCognitiveProfile: (...a: unknown[]) => mockProfile(...a) }));
 
 import { maiaConversationRouter } from '../processingProfiles';
 
-const route = async (message: string, turnCount: number) =>
-  (await maiaConversationRouter.chooseProcessingProfile({ message, turnCount })).profile;
+const route = async (message: string, turnCount: number, userId?: string) =>
+  (await maiaConversationRouter.chooseProcessingProfile({ message, turnCount, userId })).profile;
 
 const TURNS = [1, 2, 3, 4, 5, 50];
 const filler = 'I have been sitting with this for a long while and it will not settle. '.repeat(12);
 const WOUND = `${filler}It is the pattern that keeps repeating.`;
+const LONG_ORDINARY = `${'Something happened at work and I keep turning it over in my mind. '.repeat(8)}Can you help me think it through?`;
+
+const FIELD_SAFE = { rollingAverage: 4.4, stability: 'ascending', bypassingFrequency: { spiritual: 0.1, intellectual: 0.1 }, communityCommonsEligible: true, deepWorkRecommended: true, fieldWorkSafe: true, window: 20, totalTurns: 40, turnsWithCognitiveTracking: 40 };
+
+beforeEach(() => {
+  mockProfile.mockReset();
+  mockProfile.mockResolvedValue(null);
+});
 
 describe('D7 · the same message gets the same depth at any point in a conversation', () => {
   it.each([
@@ -32,5 +42,53 @@ describe('D7 · the same message gets the same depth at any point in a conversat
 
   it('DEEP is not reached by a long disclosure alone, however long the conversation', async () => {
     expect(await route(WOUND, 500)).toBe('CORE');
+  });
+});
+
+describe('D7 · a score built from past turns does not raise a message to DEEP', () => {
+  it('the mocked field-safe profile is actually read for a member id (so the test is not vacuous)', async () => {
+    mockProfile.mockResolvedValue(FIELD_SAFE);
+    await route(LONG_ORDINARY, 3, 'member-1');
+    expect(mockProfile).toHaveBeenCalledWith('member-1');
+  });
+
+  it('a field-safe member sending a long ordinary message stays on CORE', async () => {
+    expect(LONG_ORDINARY.length).toBeGreaterThan(400);
+    mockProfile.mockResolvedValue(FIELD_SAFE);
+    for (const turn of TURNS) expect(await route(LONG_ORDINARY, turn, 'member-1')).toBe('CORE');
+  });
+
+  it('a field-safe member and a member with no profile get the same depth', async () => {
+    mockProfile.mockResolvedValue(FIELD_SAFE);
+    const withScore = await route(LONG_ORDINARY, 10, 'member-1');
+    mockProfile.mockResolvedValue(null);
+    expect(await route(LONG_ORDINARY, 10, 'member-2')).toBe(withScore);
+  });
+
+  it('an explicit invitation still reaches DEEP for a field-safe member', async () => {
+    mockProfile.mockResolvedValue(FIELD_SAFE);
+    expect(await route('Will you take me deeper?', 2, 'member-1')).toBe('DEEP');
+  });
+});
+
+describe('D7 · a refusal is not an invitation', () => {
+  it.each([
+    "I don't want to do shadow work",
+    'I do not want to do shadow work right now',
+    "I'm not ready for shadow work",
+    "I won't go deep with you today",
+    "please don't take me deeper",
+    "I'd rather not go deep with me today",
+  ])('%s does not reach DEEP', async (message) => {
+    expect(await route(message, 5)).not.toBe('DEEP');
+  });
+
+  it.each([
+    'I want to do shadow work',
+    "I'm ready for shadow work",
+    "I don't know where to start. Take me deeper.",
+    "I don't have much time but go deep with me",
+  ])('%s still invites DEEP', async (message) => {
+    expect(await route(message, 5)).toBe('DEEP');
   });
 });

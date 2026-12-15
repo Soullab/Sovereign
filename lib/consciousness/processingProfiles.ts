@@ -118,7 +118,19 @@ export class MaiaConversationRouter implements ConversationRouter {
         'initiation work',
       ];
 
-      const wantsDeep = explicitDeepPhrases.some((phrase) => text.includes(phrase));
+      // A refusal is not an invitation: "I don't want to do shadow work" declines DEEP.
+      const refusesDeep =
+        /\b(?:don'?t|do not|doesn'?t|does not|won'?t|will not|not ready|no|never|rather not|not want(?:ing)? to|stop|no more)\b(?:(?!\b(?:but|however|though|yet)\b)[^.!?\n]){0,40}$/;
+      const invitesDeep = (phrase: string): boolean => {
+        let from = 0;
+        for (;;) {
+          const at = text.indexOf(phrase, from);
+          if (at === -1) return false;
+          if (!refusesDeep.test(text.slice(Math.max(0, at - 45), at))) return true;
+          from = at + phrase.length;
+        }
+      };
+      const wantsDeep = explicitDeepPhrases.some(invitesDeep);
 
       // A long message in process language is a core-wound disclosure: it is held on CORE at
       // any point in a conversation. DEEP follows an explicit invitation (D7: no message counts).
@@ -255,13 +267,8 @@ export class MaiaConversationRouter implements ConversationRouter {
         console.log(`🧠 [Router] UP-REGULATED FAST→CORE (high cognitive altitude + ascending)`);
       }
 
-      // UP-REGULATE: Field-safe users with complex input → allow DEEP
-      if (cognitiveProfile.fieldWorkSafe && textLength > 400 && profile === 'CORE') {
-        profile = 'DEEP';
-        estimatedTime = 15000;
-        reasoning = `Field-safe cognitive profile (avg ${avg.toFixed(2)}) + complex input - full consciousness orchestration`;
-        console.log(`🧠 [Router] UP-REGULATED CORE→DEEP (field-safe + complex)`);
-      }
+      // D7: a score built from past turns no longer raises a message to DEEP. DEEP follows an
+      // explicit invitation in the message itself.
     }
 
     return {
