@@ -125,7 +125,12 @@ describe('the existing plain-text seam is untouched', () => {
 const ORIGINAL_SEAM_MERGE = '8b31d931c2ca4349b08fa49428b2e93508f47613';
 
 /**
- * The ACTIVE pin. Founder-authorized 2026-10-02 (editorial disclosure repair).
+ * The ACTIVE pin. Founder-authorized 2026-12-15 ("Yes, move it"), Writer's Studio prompt caching: the request may carry
+ * optional `cacheBreaks` (character offsets into `system`; the text sent is unchanged) and the result's usage may report
+ * cached input tokens. The founder was told this also accepts the router state from 1103bcdfc (2026-10-26), which had
+ * already left the prior pin. Prior governed baseline: 8ea119d52cbf0d79ab641943930cf0b294bbfbb1 (2026-10-02).
+ *
+ * Previous pin's note, kept: founder-authorized 2026-10-02 (editorial disclosure repair).
  * The governed amendment extends the shared structured-inference result with a
  * dispatch observation and preserves the adapter wrapper that classifies whether
  * a provider response was observed. The router carries that fact without vendor
@@ -137,7 +142,7 @@ const ORIGINAL_SEAM_MERGE = '8b31d931c2ca4349b08fa49428b2e93508f47613';
  * carries witness-side work, and no unrelated file gains constitutional status
  * by having travelled in the same commit — this guard resolves four paths.
  */
-const GOVERNED_SEAM_BASELINE = '8ea119d52cbf0d79ab641943930cf0b294bbfbb1';
+const GOVERNED_SEAM_BASELINE = '47c5dd2cd19e18cbd88198d825bf7ff497ee0402';
 
 describe('callers bend to the seam, never the seam to a caller', () => {
   it.each([
