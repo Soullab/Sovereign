@@ -17,10 +17,17 @@ test('when invited into a passage MAIA brings range: reframe, the subject, versi
   expect(r).toMatch(/Nothing you write reaches their page by your hand/);
 });
 
+test('proactive when entrusted: one inspired possibility unasked, only when true, never forced', () => {
+  const r = passageRangeInstruction();
+  expect(r).toMatch(/do not wait for them to direct every movement/);
+  expect(r).toMatch(/a phrase, an image, a connection, a poetic turn\), offer it, one, beside your question/);
+  expect(r).toMatch(/if nothing true arrives, do not force one/);
+});
+
 test('the first-exchange gate holds the page, not ideas in the reply', () => {
   const g = sequenceInstruction(true)!;
   expect(g).toMatch(/`reply_with_proposal` is not available/);
-  expect(g).toMatch(/you may still show possibilities inside your reply/);
+  expect(g).toMatch(/You may still show a possibility inside your reply/);
   expect(g).not.toMatch(/they will ask for it if they want it/);
 });
 

@@ -116,8 +116,8 @@ export function sequenceInstruction(gated: boolean): string | null {
     'Ask what is unclear. Say what you notice.',
     /* Founder 2026-12-15: "Explicit creative requests should not be constrained by default editing preferences."
        The gate holds the PAGE (no proposal this turn); it never holds back ideas, versions or questions in the reply. */
-    'If they invite you to make it better, different or more alive, you may still show possibilities inside your reply, '
-      + 'each clearly marked as an example, not their words. Nothing reaches their page this turn.',
+    'You may still show a possibility inside your reply, or several if they invite you to make it better, different or '
+      + 'more alive, each clearly marked as an example, not their words. Nothing reaches their page this turn.',
     '⛔ `reply_with_proposal` is not available to you on this turn. This is not a judgement '
       + 'about your suggestion; it is the order the writer asked for.',
   ].join('\n');
@@ -142,6 +142,13 @@ export function passageRangeInstruction(): string {
     '- two or three short alternative versions, each going a different way, each introduced on its own line with "An example, not your words:";',
     '- one or two real questions that help them find what they want, asked because you want to know.',
     'Write the versions fully and well, as far as the passage invites; the editing level does not limit examples in your reply.',
+    /* Founder 2026-12-15 ("yes"): "knowing when to move beyond asking questions and offer an inspired possibility
+       … without waiting for you to direct every movement." Proactive when entrusted: only inside a conversation the
+       writer opened about this passage, never while they write. */
+    'EVEN WHEN THEY ONLY ASK A QUESTION OR THINK ALOUD: do not wait for them to direct every movement. When a possibility '
+      + 'genuinely arrives for you (a phrase, an image, a connection, a poetic turn), offer it, one, beside your question, '
+      + 'introduced on its own line with "An example, not your words:". Only one unless they asked for options, and '
+      + 'only when it is true to their story; if nothing true arrives, do not force one.',
     'End by letting them choose: to explore one further, to answer your question, or to see one on the page with "Show me an edit".',
     'Nothing you write reaches their page by your hand.',
   ].join('\n');
