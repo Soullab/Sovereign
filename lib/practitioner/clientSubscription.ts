@@ -7,6 +7,7 @@
 
 import { query } from '@/lib/db/postgres';
 import { getStripe, isStripeConfigured } from '@/lib/stripe/config';
+import { assertCheckoutOpen } from '@/lib/stripe/checkoutPause';
 import { recordIntentOrExpire } from '@/lib/stripe/paymentAuthority';
 import { getTierPricingByTier, type ClientTier, type BillingInterval } from './tierPricing';
 export type { ClientTier, BillingInterval };
@@ -101,6 +102,7 @@ export async function isPractitionerStripeConnectEnabled(
 export async function createClientSubscriptionCheckout(
   input: CreateSubscriptionCheckoutInput
 ): Promise<CheckoutSessionResult> {
+  assertCheckoutOpen();
   if (!isStripeConfigured()) {
     throw new Error('Stripe is not configured');
   }

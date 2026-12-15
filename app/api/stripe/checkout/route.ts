@@ -13,6 +13,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { getStripe, isStripeConfigured } from '@/lib/stripe/config';
+import { isCheckoutPaused, CHECKOUT_PAUSED_MESSAGE } from '@/lib/stripe/checkoutPause';
 import { getMemberIdFromRequest } from '@/lib/auth/getMemberFromRequest';
 import { bodyIdentityConflicts, recordIntentOrExpire } from '@/lib/stripe/paymentAuthority';
 import Stripe from 'stripe';
@@ -100,6 +101,13 @@ const TIER_CONFIG: Record<PatronTier | LegacyTier, {
 
 export async function POST(request: NextRequest) {
   try {
+    if (isCheckoutPaused()) {
+      return NextResponse.json(
+        { success: false, paused: true, error: CHECKOUT_PAUSED_MESSAGE },
+        { status: 503 }
+      );
+    }
+
     // Check if Stripe is configured
     if (!isStripeConfigured()) {
       return NextResponse.json(

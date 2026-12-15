@@ -10,6 +10,7 @@ import { requireMemberId } from '@/lib/auth/session';
 import { getMemberIdFromRequest } from '@/lib/auth/getMemberFromRequest';
 import { getClientSession } from '@/lib/auth/clientSession';
 import { bodyIdentityConflicts } from '@/lib/stripe/paymentAuthority';
+import { isCheckoutPaused, CHECKOUT_PAUSED_MESSAGE } from '@/lib/stripe/checkoutPause';
 import {
   createClientSubscriptionCheckout,
   getClientSubscription,
@@ -101,6 +102,12 @@ async function resolveClientActor(
  */
 export async function POST(request: NextRequest, { params }: RouteParams) {
   try {
+    if (isCheckoutPaused()) {
+      return NextResponse.json(
+        { success: false, paused: true, error: CHECKOUT_PAUSED_MESSAGE },
+        { status: 503 }
+      );
+    }
     const { slug } = await params;
     const body = await request.json();
     const { tier, billingInterval } = body;
