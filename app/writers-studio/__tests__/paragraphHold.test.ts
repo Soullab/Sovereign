@@ -92,3 +92,13 @@ describe('MAIA’s conversation can be made larger and smaller (founder walk 202
     expect(dev).toContain("position: 'fixed', inset: '4vh 5vw'");
   });
 });
+
+describe('Conversation never crosses into the manuscript unasked (founder walk 2026-12-15)', () => {
+  const conv = fs.readFileSync(path.join(process.cwd(), 'app/writers-studio/canvas/WorkConversation.tsx'), 'utf8');
+  it('names the placing act plainly and never offers it for a carried note', () => {
+    expect(conv).toContain('Insert into manuscript');
+    expect(conv).not.toContain('<StudioText role="metadata" as="span">Keep my words</StudioText>');
+    expect(conv).toContain("!isCarriedNote(t.body)");
+    expect(conv).toMatch(/Coming back from the whole Work, with this:/);
+  });
+});

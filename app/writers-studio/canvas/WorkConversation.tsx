@@ -1,5 +1,8 @@
 'use client';
 
+/** A note carried back from Develop (stepBackDraft) holds MAIA's words, so it is never placed on the page as the writer's own. */
+const isCarriedNote = (body: string): boolean => /^\s*Coming back from the whole Work, with this:/.test(body);
+
 import { deleteOpeningConversation } from '@/lib/writersStudio/openingConversation';
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import ReadScopeControl from './ReadScopeControl';
@@ -1101,7 +1104,9 @@ function ScopedWorkConversation({
             >
               {t.speaker === 'maia' ? parseStudioActions(t.body, 'work-conversation').text : t.body}
             </StudioText>
-            {t.speaker === 'author' && onKeepWords && t.body.trim() && !isPressedButtonWords(t.body)
+            {/* Founder walk 2026-12-15: a carried note is MAIA's words brought back from Develop, not the writer's; it is never
+                offered for placing on the page. */}
+            {t.speaker === 'author' && onKeepWords && t.body.trim() && !isPressedButtonWords(t.body) && !isCarriedNote(t.body)
               && (t.index === latestAuthorIndex || keptToPage.has(keepKey(t.index))) ? (
               keptToPage.has(keepKey(t.index)) ? (
                 /* Says what happened (placed), never "saved": the page's own status line is the authority on saving. */
@@ -1119,7 +1124,7 @@ function ScopedWorkConversation({
                     }}
                     style={{ background: 'transparent', border: `1px solid ${RULE.soft}`, borderRadius: RADIUS.sm,
                       padding: `${SPACE.hairline}px ${SPACE.tight}px`, cursor: 'pointer', color: INK.secondary }}>
-                    <StudioText role="metadata" as="span">Keep my words</StudioText>
+                    <StudioText role="metadata" as="span">Insert into manuscript</StudioText>
                   </button>
                   {keepWordsNote?.key === keepKey(t.index) ? (
                     <StudioText role="metadata" tone="secondary" as="p" data-keep-words-note="true">{keepWordsNote.text}</StudioText>
