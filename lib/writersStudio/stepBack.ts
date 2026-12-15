@@ -68,7 +68,7 @@ export const MOVE_ON_QUESTION = 'We have worked on this passage. Carry what we d
 /** "Use that. Let's move on." → the use phrase and the move-on, or null. Only when the message is exactly those two parts. */
 export function splitUseThenMoveOn(message: string): { use: string } | null {
   if (message.length > 120) return null;
-  const m = message.trim().match(/^(.+?)(?:[.,;!—–-]+\s*|\s+and\s+)((?:let[’']?s|let us|now)?\s*(?:move on|go on|on to the next(?: one)?|next passage)[.!]*)$/i);
+  const m = message.trim().match(/^(.+?)(?:[.,;!—–-]+\s*|\s+and\s+)((?:let[’']?s|let us|now)?\s*(?:move on|go on|on to the next(?: one)?|next passage|next(?: [a-z]+){0,2})[.!]*)$/i);
   if (!m || !m[1].trim()) return null;
   return { use: m[1].trim() };
 }
