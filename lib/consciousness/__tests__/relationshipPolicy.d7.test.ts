@@ -148,3 +148,32 @@ describe('D7 · behaviour: a failed or empty memory load injects nothing', () =>
   });
 
 });
+
+describe('D7 · truthful memory references: only real remembered content signals familiarity', () => {
+  const route = code(ROUTE_SRC);
+
+  it('the between/chat memory plan gates both familiarity flags on a stored essence, not on the placeholder object', () => {
+    expect(route).toMatch(/hasMemberLiveContext:\s*!!relationshipMemory\?\.essence/);
+    expect(route).toMatch(/hasRelationshipAnamnesis:\s*!!relationshipMemory\?\.essence/);
+    expect(route).not.toMatch(/has(MemberLiveContext|RelationshipAnamnesis):\s*!!relationshipMemory\s*,/);
+  });
+
+  it('a new member or failed load (essence null) selects no familiarity source, so no "already known" line reaches the prompt', async () => {
+    const { buildMemoryInfluencePlan } = await import('@/lib/maia/memoryOrchestrator');
+    mockQuery.mockRejectedValue(new Error('db down'));
+    const memory = await loadRelationshipMemory(MEMBER_A);
+    const plan = buildMemoryInfluencePlan({
+      message: 'hello',
+      userId: MEMBER_A,
+      conversationHistory: [],
+      recentDevelopmentalMemories: [],
+      recentThemeSignals: [],
+      hasMemberLiveContext: !!memory?.essence,
+      hasRelationshipAnamnesis: !!memory?.essence,
+    } as any);
+    expect(plan.selectedSources).not.toContain('relationship_anamnesis');
+    expect(plan.selectedSources).not.toContain('member_live_context');
+    expect(plan.promptBlock ?? '').not.toMatch(/Relational field context is present|honor what is already known/i);
+  });
+});
+

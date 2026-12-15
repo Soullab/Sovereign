@@ -1925,8 +1925,10 @@ This user is in guest mode (no authenticated identity).
           conversationHistory,
           recentDevelopmentalMemories,
           recentThemeSignals,
-          hasMemberLiveContext: !!relationshipMemory,
-          hasRelationshipAnamnesis: !!relationshipMemory,
+          // D7: only real remembered content counts. The loader returns a placeholder
+          // object ("First encounter…", essence null) for new members and failed loads.
+          hasMemberLiveContext: !!relationshipMemory?.essence,
+          hasRelationshipAnamnesis: !!relationshipMemory?.essence,
         });
         if (memoryPlan.shouldUseMemory || memoryPlan.contradictionDetected || memoryPlan.reinforcementCandidate) {
           console.log('[MAIA/between] memory-plan', summarizePlanForLog(memoryPlan));
@@ -1953,10 +1955,10 @@ This user is in guest mode (no authenticated identity).
         // empty layers; the full shape is built now so dashboards are stable.
         const memoryHealth = buildMemoryHealth({
           recentTurns: { count: conversationHistory.length },
-          session: { present: !!relationshipMemory },
+          session: { present: !!relationshipMemory?.essence },
           developmental: { count: recentDevelopmentalMemories.length },
           semantic: { count: memberMemoryAtoms.length },
-          relational: { present: !!relationshipMemory },
+          relational: { present: !!relationshipMemory?.essence },
           pattern: { count: recentThemeSignals.length },
         });
         console.log('[MAIA/between] memoryHealth', summarizeMemoryHealthForLog(memoryHealth));
