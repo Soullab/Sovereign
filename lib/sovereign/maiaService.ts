@@ -88,6 +88,7 @@ import { validateSocraticResponse, type SocraticValidationResult } from '../vali
 import { lattice } from '../memory/ConsciousnessMemoryLattice';
 import type { ConsciousnessEvent, SpiralFacet, LifePhase, MemoryField } from '../memory/ConsciousnessMemoryLattice';
 import { containsSensitiveData } from '../memory/sensitivePatterns';
+import { buildRelationalStanceAddendum } from '../consciousness/relationshipPolicy';
 import {
   createConsciousnessPolicy,
   userRequestedFrameworks,
@@ -1465,6 +1466,10 @@ Do NOT use greetings for other times of day.`;
     ? formatRelationshipMemoryForPrompt(relationshipMemory)
     : '';
 
+  // 💫 RELATIONAL STANCE (D7): one stance for every member, from the first meeting. No
+  // per-member input; payment, role and visit count never select it. Not added in Sanctuary.
+  const relationalStanceBlock = isSanctuary ? '' : `\n\n${buildRelationalStanceAddendum()}`;
+
   // 🔒 SANCTUARY PROMPT RULE: When in sanctuary mode, prohibit memory language
   // (isSanctuary already defined at start of fastPathResponse)
   const sanctuaryInstruction = isSanctuary
@@ -1687,7 +1692,7 @@ ${MAIA_CENTER_OF_GRAVITY}
 
 ${PLATFORM_KNOWLEDGE_ADDENDUM}
 
-${MAIA_RUNTIME_PROMPT}${userIdentification}${placeAddendum ? '\n\n' + placeAddendum : ''}${journalContextAddendum ? '\n\n' + journalContextAddendum : ''}${modeAdaptation}${timeAwareness}${cognitiveScaffolding}${relationshipContext}${selfletPromptBlock ? '\n\n' + selfletPromptBlock : ''}${sanctuaryInstruction}${wisdomInjection}${knowledgeFieldAddendum}${epistemicPathAddendum ? '\n\n' + epistemicPathAddendum : ''}${spiralSnapshotAddendum ? '\n\n' + spiralSnapshotAddendum : ''}${therapeuticFrameworkAddendum ? '\n\n' + therapeuticFrameworkAddendum : ''}${reflectionLensAddendum ? '\n\n' + reflectionLensAddendum : ''}${governorAddendum ? '\n\n' + governorAddendum : ''}${maiaModeAddendum ? '\n\n' + maiaModeAddendum : ''}${scribeSessionDiscussionAddendum ? '\n\n' + scribeSessionDiscussionAddendum : ''}${wuxingSnapshotAddendum ? '\n\n' + wuxingSnapshotAddendum : ''}${astrologyAddendum ? '\n\n' + astrologyAddendum : ''}${practiceFieldAddendum ? '\n\n' + practiceFieldAddendum : ''}${studioAddendum ? '\n\n' + studioAddendum : ''}${knowledgeGateAddendum ? '\n\n' + knowledgeGateAddendum : ''}${teachingIntelligenceAddendum ? '\n\n' + teachingIntelligenceAddendum : ''}${memberWebAddendum ? '\n\n' + memberWebAddendum : ''}${fieldWisdomAddendum ? '\n\n' + fieldWisdomAddendum : ''}${conversationalRecallAddendum ? '\n\n' + conversationalRecallAddendum : ''}${episodicRecallAddendum ? '\n\n' + episodicRecallAddendum : ''}${atomsAddendum ? '\n\n' + atomsAddendum : ''}${divinationIntentAddendum ? '\n\n' + divinationIntentAddendum : ''}${divinationCastAddendum ? '\n\n' + divinationCastAddendum : ''}${divinationInterpretationAddendum ? '\n\n' + divinationInterpretationAddendum : ''}${relationalContextAddendum ? '\n\n' + relationalContextAddendum : ''}${memoryInfluenceAddendum ? '\n\n' + memoryInfluenceAddendum : ''}${forwardReadinessAddendum ? '\n\n' + forwardReadinessAddendum : ''}${stateVectorContract}${youthPromptAddendum}
+${MAIA_RUNTIME_PROMPT}${userIdentification}${placeAddendum ? '\n\n' + placeAddendum : ''}${journalContextAddendum ? '\n\n' + journalContextAddendum : ''}${modeAdaptation}${timeAwareness}${cognitiveScaffolding}${relationalStanceBlock}${relationshipContext}${selfletPromptBlock ? '\n\n' + selfletPromptBlock : ''}${sanctuaryInstruction}${wisdomInjection}${knowledgeFieldAddendum}${epistemicPathAddendum ? '\n\n' + epistemicPathAddendum : ''}${spiralSnapshotAddendum ? '\n\n' + spiralSnapshotAddendum : ''}${therapeuticFrameworkAddendum ? '\n\n' + therapeuticFrameworkAddendum : ''}${reflectionLensAddendum ? '\n\n' + reflectionLensAddendum : ''}${governorAddendum ? '\n\n' + governorAddendum : ''}${maiaModeAddendum ? '\n\n' + maiaModeAddendum : ''}${scribeSessionDiscussionAddendum ? '\n\n' + scribeSessionDiscussionAddendum : ''}${wuxingSnapshotAddendum ? '\n\n' + wuxingSnapshotAddendum : ''}${astrologyAddendum ? '\n\n' + astrologyAddendum : ''}${practiceFieldAddendum ? '\n\n' + practiceFieldAddendum : ''}${studioAddendum ? '\n\n' + studioAddendum : ''}${knowledgeGateAddendum ? '\n\n' + knowledgeGateAddendum : ''}${teachingIntelligenceAddendum ? '\n\n' + teachingIntelligenceAddendum : ''}${memberWebAddendum ? '\n\n' + memberWebAddendum : ''}${fieldWisdomAddendum ? '\n\n' + fieldWisdomAddendum : ''}${conversationalRecallAddendum ? '\n\n' + conversationalRecallAddendum : ''}${episodicRecallAddendum ? '\n\n' + episodicRecallAddendum : ''}${atomsAddendum ? '\n\n' + atomsAddendum : ''}${divinationIntentAddendum ? '\n\n' + divinationIntentAddendum : ''}${divinationCastAddendum ? '\n\n' + divinationCastAddendum : ''}${divinationInterpretationAddendum ? '\n\n' + divinationInterpretationAddendum : ''}${relationalContextAddendum ? '\n\n' + relationalContextAddendum : ''}${memoryInfluenceAddendum ? '\n\n' + memoryInfluenceAddendum : ''}${forwardReadinessAddendum ? '\n\n' + forwardReadinessAddendum : ''}${stateVectorContract}${youthPromptAddendum}
 
 Current context: Simple conversation turn - respond naturally and warmly.`;
 
@@ -2003,6 +2008,8 @@ async function corePathResponse(
   // Build context with light consciousness insights
   const context: MaiaContext = {
     sessionId,
+    // 💫 RELATIONAL STANCE (D7): same for every member; injected by appendAllContextAddenda. Not in Sanctuary.
+    relationshipModeAddendum: isSanctuary ? undefined : buildRelationalStanceAddendum(),
     // AIN-CONTEXT-01 · A6 — injected FIRST by the shared addenda channel.
     sessionContinuityAddendum: coreContinuityBlock || undefined,
     // PH2-001 item 3: count the history actually injected, not the session-scoped
@@ -2675,6 +2682,8 @@ The current user has not provided their name. Address them as "friend" or "there
       // member-placed atoms. Empty for sanctuary turns and members without
       // recall material — the route-level gates upstream decide what is here.
       const consultationContextAddenda = [
+        // 💫 RELATIONAL STANCE (D7): same for every member. Not in Sanctuary.
+        isSanctuaryDeep ? undefined : buildRelationalStanceAddendum(),
         // Published governed source evidence crosses raw only once. If the local
         // DEEP stage already consumed it, the consultation sees the grounded
         // draft rather than a second copy of the source. On local-stage failure,
@@ -2788,6 +2797,8 @@ The current user has not provided their name. Address them as "friend" or "there
       // Build repair context (DEEP path uses consciousness wrapper, minimal context needed)
       const repairedContext: MaiaContext = {
         sessionId,
+        // 💫 RELATIONAL STANCE (D7): same for every member. Not in Sanctuary.
+        relationshipModeAddendum: isSanctuaryDeep ? undefined : buildRelationalStanceAddendum(),
         summary: `Repair attempt for: ${input}`,
         // AIN-CONTEXT-01 · A6 — the DEEP repair path joins the shared addenda channel
         // (ADDENDA_CHANNEL_DIVERGENCE §II.B), so the continuity block reaches it here.
