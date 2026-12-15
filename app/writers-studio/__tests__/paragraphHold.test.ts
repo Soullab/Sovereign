@@ -82,3 +82,13 @@ describe('Room to read, and no silent narrowing (founder walk 2026-12-15)', () =
     expect(dev).toContain("reading={stageReading.status === 'ready' && stageTalking && !maiaMoreOpen ? null");
   });
 });
+
+describe('MAIA’s conversation can be made larger and smaller (founder walk 2026-12-15)', () => {
+  const dev = read('app/dev/writers-studio-pc3-live/P4R1DevelopView.tsx');
+  test('one button toggles it over most of the window; Escape returns it', () => {
+    expect(dev).toContain('data-maia-expand-toggle="true"');
+    expect(dev).toContain("onClick={() => setMaiaExpanded((v) => !v)}");
+    expect(dev).toContain("if (e.key === 'Escape' && maiaExpanded)");
+    expect(dev).toContain("position: 'fixed', inset: '4vh 5vw'");
+  });
+});

@@ -2110,6 +2110,7 @@ export default function P4R1DevelopView(props: P4R1DevelopViewProps) {
   /* MAIA's column at rest is her name, one line and one box, as in Write (founder 2026-12-14). The rest is behind •••, per Work. */
   const [maiaMoreWorkId, setMaiaMoreWorkId] = useState<string | null>(null);
   const maiaMoreOpen = maiaMoreWorkId !== null && maiaMoreWorkId === (props.work?.id ?? null);
+  const [maiaExpanded, setMaiaExpanded] = useState(false);
   const livePathname = usePathname() ?? '/dev/writers-studio-p4r1';
   const liveSearchParams = useSearchParams();
   const liveSearch = liveSearchParams?.toString() ?? '';
@@ -3503,17 +3504,28 @@ export default function P4R1DevelopView(props: P4R1DevelopViewProps) {
   ) : null;
   /* MAIA beside the work, not beneath it: the writer never scrolls away from the words to speak with her. */
   const stageCompanion = useStage && props.work ? (
-    <div className="fr-maia-inner">
+    /* Founder walk 2026-12-15 ("I'll need to be able to expand/contract this. It is still too confining"): one press opens
+       the conversation over most of the window; the same press, or Escape, returns it to its column. */
+    <div className="fr-maia-inner" data-maia-expanded={maiaExpanded ? 'true' : 'false'}
+      onKeyDown={(e) => { if (e.key === 'Escape' && maiaExpanded) { e.stopPropagation(); setMaiaExpanded(false); } }}
+      style={maiaExpanded ? { position: 'fixed', inset: '4vh 5vw', zIndex: 60, display: 'flex', flexDirection: 'column', minHeight: 0,
+        background: 'var(--fr-panel, rgb(23,23,30))', borderRadius: 16, padding: '14px 18px', boxShadow: '0 24px 80px rgba(0,0,0,.55)' } : undefined}>
       <div className="fr-maia-head">
         <div className="fr-orb" aria-hidden="true" />
         <div className="fr-maia-name"><h2>MAIA</h2></div>
+        <button type="button" className="fr-dots" data-maia-expand-toggle="true"
+          aria-label={maiaExpanded ? 'Make the conversation smaller' : 'Make the conversation larger'} aria-pressed={maiaExpanded}
+          title={maiaExpanded ? 'Smaller' : 'Larger'}
+          onClick={() => setMaiaExpanded((v) => !v)}>
+          {maiaExpanded ? '⤡' : '⤢'}
+        </button>
         <button type="button" className="fr-dots p4r1-maia-more-button" data-maia-more-toggle="true"
           aria-label={maiaMoreOpen ? 'Close more with MAIA' : 'More with MAIA'} aria-expanded={maiaMoreOpen}
           onClick={() => setMaiaMoreWorkId(maiaMoreOpen ? null : props.work?.id ?? null)}>
           •••
         </button>
       </div>
-      <div className="fr-mbody" style={{ display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+      <div className="fr-mbody" style={{ display: 'flex', flexDirection: 'column', minHeight: 0, ...(maiaExpanded ? { flex: 1 } : {}) }}>
         <DevelopCompanion
           lastRead={lastRead}
           brief={stageTalking}
