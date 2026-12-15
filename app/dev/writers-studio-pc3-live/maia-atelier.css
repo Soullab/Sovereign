@@ -62,9 +62,11 @@ html body .fr-shell[data-mode='write'][data-right-open='true'][data-left-open='f
   padding-bottom: 56vh;
 }
 
+/* A fade only: the card's resting place never depends on an animation finishing (a paused frame once left it 16px low,
+   over the Talk bar). */
 @keyframes maia-atelier-rise {
-  from { opacity: 0; transform: translate(-50%, 16px); }
-  to { opacity: 1; transform: translate(-50%, 0); }
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
 @media (prefers-reduced-motion: reduce) {
