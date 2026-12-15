@@ -210,6 +210,23 @@ export function Shell(props: ShellProps) {
     return () => { query.removeEventListener?.('change', update); small.removeEventListener?.('change', onSmall); };
   }, []);
 
+  /* A reply must never land in a closed sheet: when a new turn appears in MAIA's column (an act in the room sent something to
+     her), the sheet rises so the writer sees it. Turns already there when the room opens do not count. */
+  useEffect(() => {
+    if (!maiaSheet || typeof MutationObserver === 'undefined') return;
+    const column = shellRef.current?.querySelector<HTMLElement>('.fr-maia');
+    if (!column) return;
+    const TURNS = '.ws-stage-turn, .fr-say';
+    let seen = column.querySelectorAll(TURNS).length;
+    const watch = new MutationObserver(() => {
+      const now = column.querySelectorAll(TURNS).length;
+      if (now > seen) setSheetOpen(true);
+      seen = now;
+    });
+    watch.observe(column, { childList: true, subtree: true });
+    return () => watch.disconnect();
+  }, [maiaSheet]);
+
   const constrain = (side: Side, requested: number): number => {
     const bounds = shellRef.current?.getBoundingClientRect().width
       ?? (typeof window === 'undefined' ? 1536 : window.innerWidth);

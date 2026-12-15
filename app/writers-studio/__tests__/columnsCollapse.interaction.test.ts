@@ -140,3 +140,17 @@ describe('on a phone, MAIA is one tap away outside Write (founder 2026-12-14)', 
     expect(shell().hasAttribute('data-maia-sheet')).toBe(false);
   });
 });
+
+describe('on a phone, a reply never lands in a closed sheet', () => {
+  afterEach(() => { delete (window as any).matchMedia; });
+  it('⭐ MUST FAIL IF a new turn arrives while the sheet stays closed', async () => {
+    (window as any).matchMedia = (q: string) => ({ matches: q === '(max-width: 720px)', addEventListener() {}, removeEventListener() {} });
+    mount({ mode: 'develop', maia: React.createElement('div', null, React.createElement('p', { className: 'ws-stage-turn is-maia' }, 'Fictional earlier turn')) });
+    expect(shell().getAttribute('data-maia-sheet')).toBe('closed');
+    mount({ mode: 'develop', maia: React.createElement('div', null,
+      React.createElement('p', { className: 'ws-stage-turn is-maia' }, 'Fictional earlier turn'),
+      React.createElement('p', { className: 'ws-stage-turn is-writer' }, 'Fictional question from the page')) });
+    await act(async () => { await Promise.resolve(); });
+    expect(shell().getAttribute('data-maia-sheet')).toBe('open');
+  });
+});
