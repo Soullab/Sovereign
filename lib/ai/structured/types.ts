@@ -50,6 +50,12 @@ export interface StructuredRequest {
    */
   model: string;
   system: string;
+  /**
+   * PROMPT CACHING (founder 2026-12-15, "caching first"). Character offsets into `system` at which a provider that can
+   * reuse a processed prefix may mark one. The text sent is byte-for-byte `system`: only where the provider may stop and
+   * remember changes. At most two; anything out of range, unordered or empty is ignored. A provider without caching ignores it.
+   */
+  cacheBreaks?: readonly number[];
   messages: StructuredMessage[];
   maxTokens: number;
   /** Absent means absent — never an empty array, never a present-but-undefined key. */
@@ -108,7 +114,9 @@ export interface StructuredResult {
    */
   content: StructuredBlock[];
   stopReason: string | null;
-  usage: { inputTokens: number; outputTokens: number };
+  /** `inputTokens` is every input token the provider processed, cached or not; the cache fields say how many were
+      read from or written to a cache (absent when the provider reports none). */
+  usage: { inputTokens: number; outputTokens: number; cacheReadTokens?: number; cacheWriteTokens?: number };
   provenance: {
     provider: ProviderName;
     /**

@@ -523,6 +523,21 @@ function workAnchorSays(ctx: WorkContext): string {
  * brought into the WORK and not into this conversation; nothing measured about
  * the member appears at all.
  */
+/** Founder 2026-12-15 ("caching first"): where a Work conversation's prompt may be remembered between turns. First, after
+    the standing instructions, which open every turn; second, after the book's own text when the writer has let MAIA read it,
+    so a second question about the whole book soon after reuses it. Nothing is reordered; the prompt is exactly as before. */
+export function workCacheBreaks(system: string, ctx: WorkContext): number[] {
+  const breaks: number[] = [];
+  const work = system.indexOf('--- THE WORK YOU ARE SPEAKING WITH ---');
+  if (work > 0) breaks.push(work);
+  if (ctx.standingRead && ctx.standingRead.sections.length > 0) {
+    const said = standingReadSays(ctx.standingRead);
+    const at = system.indexOf(said);
+    if (at > work && at >= 0) breaks.push(at + said.length);
+  }
+  return breaks;
+}
+
 function workSays(ctx: WorkContext): string {
   const { work, sections, locus, writerUnderstanding, writerCorrections, continuity } = ctx.facts;
   const parts = [
@@ -760,6 +775,7 @@ export async function askMaia(
       model,
       maxTokens: opts.maxTokens ?? ASK_MAX_TOKENS,
       system,
+      ...(ctx.kind === 'work' ? { cacheBreaks: workCacheBreaks(system, ctx) } : {}),
       messages,
     });
     /* A refused inference is not an answer, and must not be shown as one — the

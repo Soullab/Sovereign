@@ -61,6 +61,22 @@ import type {
   StructuredBlock, StructuredProvider, StructuredRequest, StructuredResult,
 } from './types';
 
+/** The system prompt, split into text blocks at valid cache breaks, each block before a break marked cacheable. The
+    blocks join back to exactly `system`; with no valid break it is the plain string, as before. */
+export function anthropicSystem(system: string, breaks: readonly number[] | undefined): string | Array<Record<string, unknown>> {
+  const at = (breaks ?? []).filter((b) => Number.isSafeInteger(b) && b > 0 && b < system.length);
+  const ordered = at.filter((b, i) => i === 0 || b > at[i - 1]).slice(0, 2);
+  if (ordered.length === 0 || ordered.length !== at.length) return system;
+  const blocks: Array<Record<string, unknown>> = [];
+  let from = 0;
+  for (const b of ordered) {
+    blocks.push({ type: 'text', text: system.slice(from, b), cache_control: { type: 'ephemeral' } });
+    from = b;
+  }
+  blocks.push({ type: 'text', text: system.slice(from) });
+  return blocks;
+}
+
 /** Exported for the equivalence tests: the exact params that go up the wire. */
 export function toAnthropicParams(
   req: StructuredRequest,
@@ -68,7 +84,7 @@ export function toAnthropicParams(
   const params: Record<string, unknown> = {
     model: req.model,
     max_tokens: req.maxTokens,
-    system: req.system,
+    system: anthropicSystem(req.system, req.cacheBreaks),
     messages: req.messages.map((m) => ({ role: m.role, content: m.content })),
   };
   if (req.tools !== undefined) {
@@ -115,7 +131,7 @@ function toBlocks(content: readonly unknown[]): StructuredBlock[] {
  * response-observed fact. Never stringify malformed values or invoke their
  * coercion hooks. */
 function readProviderUsage(message: unknown): {
-  inputTokens: number; outputTokens: number;
+  inputTokens: number; outputTokens: number; cacheReadTokens?: number; cacheWriteTokens?: number;
 } {
   let usage: unknown;
   let input: unknown;
@@ -136,7 +152,20 @@ function readProviderUsage(message: unknown): {
     || typeof output !== 'number' || !Number.isSafeInteger(output) || output < 0) {
     throw new StructuredDispatchError('response_observed', { status: 200 });
   }
-  return { inputTokens: input, outputTokens: output };
+  /* With caching, input_tokens counts only the uncached part; the cached parts are reported beside it. Optional and
+     tolerant: an absent or malformed cache field is treated as none, never as a refusal of the whole response. */
+  const extra = (name: string): number => {
+    try {
+      const v = (usage as Record<string, unknown>)[name];
+      return typeof v === 'number' && Number.isSafeInteger(v) && v > 0 ? v : 0;
+    } catch { return 0; }
+  };
+  const read = extra('cache_read_input_tokens');
+  const write = extra('cache_creation_input_tokens');
+  return {
+    inputTokens: input + read + write, outputTokens: output,
+    ...(read > 0 ? { cacheReadTokens: read } : {}), ...(write > 0 ? { cacheWriteTokens: write } : {}),
+  };
 }
 
 /* ⚠ MODULE SCOPE, DELIBERATELY. `executeOnce` is a sibling of the factory, not

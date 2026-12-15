@@ -15,6 +15,10 @@ export async function runStructured(req: StructuredRequest): Promise<StructuredO
   try {
     const usage = outcome.ok ? outcome.result?.usage : undefined;
     if (usage) reportMaiaUsage({ inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, model: req.model });
+    /* Counts only: how much of this turn's input came from, or went into, the prompt cache. */
+    if (usage && (usage.cacheReadTokens || usage.cacheWriteTokens)) {
+      console.info('[WS-CACHE]', { model: req.model, input: usage.inputTokens, cacheRead: usage.cacheReadTokens ?? 0, cacheWrite: usage.cacheWriteTokens ?? 0 });
+    }
   } catch {
     // Reporting can never change or break the outcome.
   }
