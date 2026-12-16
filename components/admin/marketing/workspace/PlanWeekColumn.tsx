@@ -10,7 +10,7 @@
  */
 
 import { useState } from 'react';
-import { ArrowDown, ArrowUp, History, Pencil, Plus, RotateCcw } from 'lucide-react';
+import { ArrowDown, ArrowUp, History, Link2, Pencil, Plus, RotateCcw } from 'lucide-react';
 import { adminFetch } from '@/lib/admin/adminFetch';
 import {
   TEXT_MAX,
@@ -45,6 +45,9 @@ export type PlanWeekColumnProps = {
   canCorrect: boolean;
   onTick: (id: string, done: boolean) => void;
   onCorrect: (key: string, value: EditValue | null) => Promise<boolean | 'conflict'>;
+  /** Co-Lab decisions linked to tasks. A null title means the reader can't open that decision. */
+  decisionOf?: Record<string, { title: string | null }>;
+  onOpenDecision?: () => void;
 };
 
 function newId(): string {
@@ -118,7 +121,8 @@ function PlaceSelect({ months, value, onChange, id }: { months: EffectiveMonth[]
 }
 
 function TaskRow(props: PlanWeekColumnProps & { task: EffectiveTask; index: number }) {
-  const { task: t, index, week, month, weekIndex, allMonths, edits, doneOf, pending, canTick, canCorrect, onTick, onCorrect } = props;
+  const { task: t, index, week, month, weekIndex, allMonths, edits, doneOf, pending, canTick, canCorrect, onTick, onCorrect, decisionOf, onOpenDecision } = props;
+  const decision = decisionOf?.[t.id];
   const key = taskKey(t.id);
   const entry = doneOf[t.id];
   const edit = edits[key];
@@ -180,6 +184,15 @@ function TaskRow(props: PlanWeekColumnProps & { task: EffectiveTask; index: numb
             <label htmlFor={t.id} className={canTick ? 'cursor-pointer' : 'cursor-default'}>
               <span className={done ? 'dtw-soft line-through' : ''}>{t.text}</span>
             </label>
+          )}
+          {!editing && decision && (
+            decision.title && onOpenDecision ? (
+              <button type="button" onClick={onOpenDecision} className="dtw-accent mt-0.5 flex items-start gap-1.5 text-left text-[13px] underline decoration-1 underline-offset-4">
+                <Link2 aria-hidden className="mt-0.5 h-3.5 w-3.5 flex-none" /> Decided in Co-Lab: {decision.title}
+              </button>
+            ) : (
+              <span className="dtw-soft mt-0.5 flex items-center gap-1.5 text-[13px]"><Link2 aria-hidden className="h-3.5 w-3.5" /> Linked to a Co-Lab decision</span>
+            )
           )}
           {!editing && entry && <span className="dtw-soft block text-[13px]">{done ? 'done' : 'reopened'} · {roleLabel(entry.changedByRole)} · {day(entry.changedAt)}</span>}
           {!editing && (t.edited || t.added) && edit && (

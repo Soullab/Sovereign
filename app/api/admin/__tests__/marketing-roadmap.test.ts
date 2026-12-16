@@ -24,6 +24,17 @@ jest.mock('@/lib/marketing/roadmapState', () => ({
   applyRoadmapChange: (...a: unknown[]) => mockApply(...a),
 }));
 
+const mockColab = jest.fn<(...a: unknown[]) => Promise<unknown>>();
+const mockLinks = jest.fn<() => Promise<unknown>>();
+const mockLink = jest.fn<(...a: unknown[]) => Promise<unknown>>();
+jest.mock('@/lib/marketing/dreamTeamColab', () => ({
+  __esModule: true,
+  readDreamTeamColab: (...a: unknown[]) => mockColab(...a),
+  readDecisionLinks: () => mockLinks(),
+  applyDecisionLink: (...a: unknown[]) => mockLink(...a),
+  visibleLinks: (links: unknown) => links,
+}));
+
 import { GET, PATCH } from '../marketing-roadmap/route';
 import {
   ROADMAP,
@@ -216,5 +227,62 @@ describe('story candidates carry their claim layer', () => {
     }
     const web = ROADMAP.stories.find((st) => st.name === 'Reflections · the Web');
     expect(web?.layer).toBe('Designed');
+  });
+});
+
+describe('Dream Team ⇄ Co-Lab through the workspace route', () => {
+  const DEC = '11111111-1111-4111-8111-111111111111';
+  beforeEach(() => {
+    mockCheck.mockReset();
+    mockColab.mockReset();
+    mockLinks.mockReset();
+    mockLink.mockReset();
+    mockLinks.mockResolvedValue({});
+  });
+
+  it('serves the channel state for the signed-in member, on the existing path', async () => {
+    mockCheck.mockResolvedValue(MEMBER);
+    mockColab.mockResolvedValue({ state: 'not_member' });
+    const res = await GET(new NextRequest(`${URL}?colab=1`));
+    expect(res.status).toBe(200);
+    expect(mockColab).toHaveBeenCalledWith('m-heather');
+    expect(await res.json()).toEqual({ colab: { state: 'not_member' }, links: {} });
+  });
+
+  it('refuses the shared password for the Co-Lab view too', async () => {
+    mockCheck.mockResolvedValue(PASSWORD);
+    const res = await GET(new NextRequest(`${URL}?colab=1`));
+    expect(res.status).toBe(403);
+    expect(mockColab).not.toHaveBeenCalled();
+  });
+
+  it('refuses a decision id that is not an id', async () => {
+    mockCheck.mockResolvedValue(MEMBER);
+    const res = await PATCH(patch({ kind: 'decision-link', id: FIRST_TASK, decisionId: 'x; drop', expectedVersion: null }));
+    expect(res.status).toBe(400);
+    expect(mockLink).not.toHaveBeenCalled();
+  });
+
+  it('refuses a task that is not in the plan', async () => {
+    mockCheck.mockResolvedValue(MEMBER);
+    const res = await PATCH(patch({ kind: 'decision-link', id: 'no-such-task', decisionId: DEC, expectedVersion: null }));
+    expect(res.status).toBe(400);
+    expect(mockLink).not.toHaveBeenCalled();
+  });
+
+  it('links a plan task to a decision, attributed to the signed-in member', async () => {
+    mockCheck.mockResolvedValue(MEMBER);
+    mockLink.mockResolvedValue({ ok: true, entry: { version: 'v1', changedAt: 't', changedByRole: 'operations', decisionId: DEC } });
+    const res = await PATCH(patch({ kind: 'decision-link', id: FIRST_TASK, decisionId: DEC, expectedVersion: null }));
+    expect(res.status).toBe(200);
+    expect(mockLink.mock.calls[0][0]).toMatchObject({ taskId: FIRST_TASK, decisionId: DEC, expectedVersion: null });
+    expect(mockLink.mock.calls[0][1]).toEqual({ memberId: 'm-heather', role: 'operations' });
+  });
+
+  it('passes on a refusal from Co-Lab access as 403', async () => {
+    mockCheck.mockResolvedValue(MEMBER);
+    mockLink.mockResolvedValue({ ok: false, refused: 'Linking needs a place in the Dream Team channel in Co-Lab.' });
+    const res = await PATCH(patch({ kind: 'decision-link', id: FIRST_TASK, decisionId: null, expectedVersion: 'v1' }));
+    expect(res.status).toBe(403);
   });
 });
