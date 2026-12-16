@@ -248,7 +248,7 @@ export function MessageInput({ channelName, onSend, disabled, promptScaffold }: 
             onChange={e => { setValue(e.target.value); autoResize(); }}
             onKeyDown={handleKeyDown}
             onPaste={handlePaste}
-            placeholder={`Message #${channelName}`}
+            placeholder={channelName.startsWith('@') ? `Message ${channelName}` : `Message #${channelName}`}
             disabled={disabled || sending}
             rows={1}
             className="flex-1 bg-transparent text-sm text-white/90 placeholder-white/50 resize-none outline-none leading-relaxed py-1"

@@ -4,9 +4,10 @@ human_activity: two or more Co-Lab members talking privately with each other ins
 
 surfaces:
   - app/team/(shell)/dm/**
+  - components/team/MessageInput.tsx
 
 change_class: structural
-structural_rationale: the 2026-12-16 change only scopes the thread lookup to the active Co-Lab (resolved like the sidebar and the channel page), so a thread listed in the sidebar opens instead of reading "DM thread not found". No layout, copy, styling or interaction changed; the rendered conversation is the existing DMView.
+structural_rationale: the 2026-12-16 change only scopes the thread lookup to the active Co-Lab (resolved like the sidebar and the channel page), so a thread listed in the sidebar opens instead of reading "DM thread not found". No layout, copy, styling or interaction changed; the rendered conversation is the existing DMView. A second 2026-12-16 change, copy only: the shared message box (components/team/MessageInput.tsx) drops the channel "#" before @-names, so a direct message reads "Message @Name" rather than "Message #@Name"; channels keep "#".
 
 principles:
   - MAIA_SOVEREIGNTY_INVARIANTS — a member sees only threads they belong to, inside a Co-Lab they hold a role in
