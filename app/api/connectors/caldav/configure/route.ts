@@ -8,6 +8,7 @@
 export const dynamic = 'force-dynamic';
 
 import { NextRequest, NextResponse } from 'next/server';
+import { getMemberIdFromRequest } from '@/lib/auth/getMemberFromRequest';
 import { configureCalDAV } from '@/lib/connectors/caldav/caldavConnector';
 import { deleteConnector } from '@/lib/connectors/connectorDb';
 import type { CalDAVConnectorConfig } from '@/lib/connectors/caldav/types';
@@ -51,10 +52,13 @@ export async function DELETE(request: NextRequest) {
   }
 
   try {
-    const { userId } = await request.json();
-    if (!userId) return NextResponse.json({ error: 'userId is required' }, { status: 400 });
+    // The account is the verified session's; any userId the caller sends is ignored.
+    const memberId = await getMemberIdFromRequest(request);
+    if (!memberId) {
+      return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
+    }
 
-    await deleteConnector(userId, 'caldav');
+    await deleteConnector(memberId, 'caldav');
     return NextResponse.json({ success: true });
   } catch (err: any) {
     console.error('[CalDAV] disconnect error:', err.message);

@@ -16,6 +16,7 @@ import {
   convertContactToClient,
 } from '@/lib/stellium/marketing';
 import { query } from '@/lib/db/postgres';
+import { getMemberIdFromRequest } from '@/lib/auth/getMemberFromRequest';
 
 export async function GET(
   request: NextRequest,
@@ -105,7 +106,18 @@ export async function DELETE(
   try {
     const { id } = await params;
 
-    await query('DELETE FROM marketing_contacts WHERE id = $1', [id]);
+    // Only the contact's own practitioner (the verified session's member) may delete it.
+    const memberId = await getMemberIdFromRequest(request);
+    if (!memberId) {
+      return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
+    }
+    const removed = await query(
+      'DELETE FROM marketing_contacts WHERE id = $1 AND practitioner_id = $2 RETURNING id',
+      [id, memberId],
+    );
+    if ((removed.rowCount ?? removed.rows.length) === 0) {
+      return NextResponse.json({ error: 'Contact not found' }, { status: 404 });
+    }
 
     return NextResponse.json({ success: true });
   } catch (error) {

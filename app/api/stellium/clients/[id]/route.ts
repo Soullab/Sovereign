@@ -8,6 +8,8 @@ export const dynamic = 'force-dynamic';
 export async function generateStaticParams() { return []; }
 
 import { NextRequest, NextResponse } from 'next/server';
+import { query } from '@/lib/db/postgres';
+import { getMemberIdFromRequest } from '@/lib/auth/getMemberFromRequest';
 import {
   getClient,
   updateClient,
@@ -123,22 +125,25 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
  * DELETE /api/stellium/clients/[id]
  * Archive or permanently delete a client
  *
+ * The practitioner is the verified session's; a practitionerId query param, if sent, is ignored.
  * Query params:
- * - practitionerId: required
  * - permanent: if 'true', permanently delete (default: archive)
  */
 export async function DELETE(request: NextRequest, { params }: RouteParams) {
   try {
     const { id: clientId } = await params;
     const searchParams = request.nextUrl.searchParams;
-    const practitionerId = searchParams.get('practitionerId');
     const permanent = searchParams.get('permanent') === 'true';
 
+    // The practitioner is the verified session's; any practitionerId the caller sends is ignored.
+    const memberId = await getMemberIdFromRequest(request);
+    if (!memberId) {
+      return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
+    }
+    const own = await query<{ id: string }>('SELECT id FROM practitioners WHERE member_id = $1', [memberId]);
+    const practitionerId = own.rows[0]?.id;
     if (!practitionerId) {
-      return NextResponse.json(
-        { error: 'Practitioner ID required' },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: 'Not a practitioner' }, { status: 403 });
     }
 
     const success = permanent
