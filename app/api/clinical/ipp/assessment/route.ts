@@ -1,4 +1,5 @@
 export const dynamic = 'force-dynamic';
+import { CLINICAL_IPP_HOLD, clinicalIppHoldResponse } from '@/lib/clinical/ippClinicalHold';
 import { NextRequest, NextResponse } from 'next/server';
 
 export const revalidate = false;
@@ -546,6 +547,8 @@ const assessmentResults: Map<string, IPPAssessmentResult> = new Map();
 const activeAssessments: Map<string, { responses: AssessmentResponse[], startedAt: Date }> = new Map();
 
 export async function POST(request: NextRequest) {
+  // CLINICAL-IPP-HOLD (W-2): deliberate, unconditional refusal. See lib/clinical/ippClinicalHold.ts.
+  if (CLINICAL_IPP_HOLD) return clinicalIppHoldResponse();
   try {
     const body = await request.json();
     const { action, userId, clientId, data } = body;
@@ -589,6 +592,8 @@ export async function POST(request: NextRequest) {
 }
 
 export async function GET(request: NextRequest) {
+  // CLINICAL-IPP-HOLD (W-2): deliberate, unconditional refusal. See lib/clinical/ippClinicalHold.ts.
+  if (CLINICAL_IPP_HOLD) return clinicalIppHoldResponse();
   // Static export: return stub response during pre-rendering
   if (process.env.CAPACITOR_BUILD) {
     return NextResponse.json({ stub: true });
