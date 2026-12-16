@@ -77,6 +77,7 @@ contextBridge.exposeInMainWorld('jarvis', {
     if (typeof p.item_id === 'string') req.item_id = p.item_id;
     if (typeof p.decision_id === 'string') req.decision_id = p.decision_id;
     if (p.heard === true) req.heard = true;
+    if (p.presentation === true) req.presentation = true;
     return ipcRenderer.invoke('jarvis:talk', req);
   },
   onTalkState: (fn) => {

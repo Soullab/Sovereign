@@ -285,12 +285,13 @@ test('V-1: talk code launches no worker, runs no task, and spawns only the fixed
   assert.match(speaker, /const AFPLAY = '\/usr\/bin\/afplay'/);
 });
 
-test('preload: talk forwards only words, audio, MAIN-issued ids and the heard flag', () => {
+test('preload: talk forwards only words, audio, MAIN-issued ids and the heard and presentation flags', () => {
   const preload = fs.readFileSync(path.join(src, 'preload.js'), 'utf8');
   const block = /talk: \(verb, payload = \{\}\) => \{[\s\S]*?\n {2}\},/.exec(preload)[0];
   const fields = [...block.matchAll(/req\.(\w+) =/g)].map((m) => m[1]).sort();
-  assert.deepEqual(fields, ['brief_id', 'decision_id', 'heard', 'item_id', 'listen_id', 'text', 'wav']);
+  assert.deepEqual(fields, ['brief_id', 'decision_id', 'heard', 'item_id', 'listen_id', 'presentation', 'text', 'wav']);
   assert.match(block, /if \(p\.heard === true\) req\.heard = true;/, 'heard crosses only as literal true');
+  assert.match(block, /if \(p\.presentation === true\) req\.presentation = true;/, 'presentation crosses only as literal true');
 });
 
 // ---------------------------------------------------------------- local-only ears and voice

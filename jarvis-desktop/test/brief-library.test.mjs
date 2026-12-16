@@ -507,7 +507,7 @@ test('the ratified allow-list names every verb, including library, and the prelo
   for (const v of IPC.VERBS) assert.ok(talkChannel.purpose.includes(v), `allow-list purpose names "${v}"`);
   const preload = fs.readFileSync(path.join(src, 'preload.js'), 'utf8');
   const block = /talk: \(verb, payload = \{\}\) => \{[\s\S]*?\n {2}\},/.exec(preload)[0];
-  assert.deepEqual([...block.matchAll(/req\.(\w+) =/g)].map((m) => m[1]).sort(), ['brief_id', 'decision_id', 'heard', 'item_id', 'listen_id', 'text', 'wav']);
+  assert.deepEqual([...block.matchAll(/req\.(\w+) =/g)].map((m) => m[1]).sort(), ['brief_id', 'decision_id', 'heard', 'item_id', 'listen_id', 'presentation', 'text', 'wav']);
 });
 
 // ------------------------------------------------- how a brief is opened is unchanged
