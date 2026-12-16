@@ -80,6 +80,15 @@ const MESSAGES = {
   member_plus_voice_low: "You have about 5 minutes of voice time remaining this month.",
 } as const;
 
+/**
+ * The daily dignity pause, shared by every MAIA conversation surface.
+ * `usage_daily.text_turns` is counted once per saved member turn (TurnsStore),
+ * whichever surface saved it, so this one figure is one allowance per member.
+ * Exported for the MAIA turn allowance (lib/limits/maiaTurnAllowance.ts).
+ */
+export const DAILY_TURN_PAUSE = LIMITS.free.text_pause_turns_per_day;
+export const DAILY_TURN_PAUSE_MESSAGE = MESSAGES.free_text_pause;
+
 // ═══════════════════════════════════════════════════════════════════════════
 // CORE ENFORCEMENT LOGIC
 // ═══════════════════════════════════════════════════════════════════════════
@@ -286,6 +295,19 @@ export class LimitsEnforcer {
   // ═══════════════════════════════════════════════════════════════════════════
   // DATABASE QUERIES
   // ═══════════════════════════════════════════════════════════════════════════
+
+  /**
+   * Member turns counted today (UTC day). Counts only — no content.
+   * Returns 0 if the count cannot be read, as getDailyTextUsage does.
+   */
+  static async dailyTurnsUsed(memberId: string): Promise<number> {
+    return this.getDailyTextUsage(memberId, undefined);
+  }
+
+  /** The existing admin switch (`system_settings.limits_disabled`). */
+  static async limitsSuspended(): Promise<boolean> {
+    return this.areLimitsDisabled();
+  }
 
   private static async getDailyTextUsage(memberId?: string, anonId?: string): Promise<number> {
     const today = new Date().toISOString().split('T')[0];
