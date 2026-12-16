@@ -1152,3 +1152,21 @@ Three facts follow. **(1) The stimulus reached the consumed seam in every sample
 **Standing after §10.63.** CALIBRATION-01 zero measurement · 02 RETURNED (L1 visible 33.8 dB median, no pin, volume drift) · **03 NEVER RAN (preflight refused ×2 at default output)** · signing validity UNKNOWN since 2026-11-26 · `SID LAUNCH-VIABILITY-READ-01` DRAFTED, not run · SOURCE-03 rows UNMEASURED-SRC (unchanged) · K00-06 CHARACTERIZE ONLY / INCOMPLETE · KERNEL-00 NOT ACCEPTED · device act NONE by this session.
 
 **Gate disclosure (2026-12-16).** `__tests__/voice-kernel-00-source-gates.test.ts` at the record-of-record tip `7759da7cd`, before any change of this session, reads **101 / 102**: the VPIO-02B tracked-set obligation (*the instrument moved only in the four authorized files … exactly one file added under those roots*) sees three files under `scripts/witness` it does not list — `k00-source-calibration-batch.sh` (`3985c55e5`), `k00-source-calibration-fixture.py` (`67d5767e5`), `k00-source-calibration.py` (`636f603a6`), all added 2026-09-21 by the calibration lane. The lane's own `voice-source-calibration-03-pins.test.ts` is 10/10. The gate has therefore been red on this branch since 2026-09-21 without a record saying so. This session changes no instrument and does not repair the pin: extending a tracked-set obligation is an instrument act for a founder ruling. This commit is records-only and is made with the gate state disclosed, not green.
+
+### 10.64 FOUNDER RULING (2026-12-16): `SID LAUNCH-VIABILITY-READ-01` ACCEPTED at `f0ea183da` (`27ad284a…` / 60) · read-only execution OPEN · authority none · device writes none · run shape ISSUED
+
+**Ruling.** Founder: *accept draft.* The pin is read-only (signing identities and provisioning expiries on the Mac · twelve-sample default-output/volume watch with Bluetooth state · device state in the established vocabulary · the two uncarried CALIBRATION-03 refusals copied verbatim); `devicectl device info` is its only device verb; nothing is signed, built, installed, launched or set. No authority payload exists for this act because it carries no authority. GitHub write access for cloud sessions was restored during this exchange (the SoullabTech installation's new permissions were accepted by the founder); `f0ea183da` is on origin.
+
+**Run shape (one fresh Terminal window; no comment lines; nothing else in the window).**
+
+```text
+cd ~
+git -C ~/MAIA-SOVEREIGN fetch origin feature/voice-2026-record-of-record-20260916
+git -C ~/MAIA-SOVEREIGN show f0ea183da:docs/programme/VOICE-2026/SID_LAUNCH-VIABILITY-READ-01_PIN_DRAFT_2026-12-16.sh > /private/tmp/sid-lvr-01.sh
+shasum -a 256 /private/tmp/sid-lvr-01.sh; wc -l /private/tmp/sid-lvr-01.sh
+bash /private/tmp/sid-lvr-01.sh 2>&1 | tee ~/sid-lvr-01-transcript-$(date -u +%Y%m%dT%H%M%SZ).log; echo "rc=${PIPESTATUS[0]}"
+```
+
+The shasum line must print `27ad284afb1050f2b92ddeaaa87261e775a680b2be4cba9a34845cc5c5137283` and `60`; otherwise STOP and invoke nothing. Read 2 takes about a minute (twelve samples, five seconds apart); do not touch the Mac's sound settings or Bluetooth during it — the act is a watch, not a gate, and it records whatever the Mac does on its own. Expected final line: `SID-LAUNCH-VIABILITY-READ-01 <stamp> PUSHED vpio02sid installed entries: N · sid container lines: M · vpio02 installed entries: K · harness lines now: H · distinct-output-states S`. On arrival: cherry-pick `-x` onto this branch, reseal, read — §10.65 — and only then the re-sign vs CALIBRATION-04 question.
+
+**Standing after §10.64.** `SID LAUNCH-VIABILITY-READ-01` ACCEPTED, run next · CALIBRATION-03 never ran · signing validity UNKNOWN · source attribution UNMEASURED-SRC · KERNEL-00 NOT ACCEPTED · kernel gate 101/102 pre-existing (§10.63 disclosure) · device act NONE by this session.
