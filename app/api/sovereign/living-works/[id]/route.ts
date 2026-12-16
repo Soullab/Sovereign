@@ -232,7 +232,8 @@ export async function PATCH(request: NextRequest, ctx: { params: Promise<{ id: s
       if (body.form.trim().length === 0) {
         return NextResponse.json({ error: 'blank_form' }, { status: 400 });
       }
-      form = body.form;
+      // Carried from the opening: kept as the writer's words, trimmed, as the opening promises.
+      form = body.carriedFrom === 'opening' ? body.form.trim() : body.form;
     }
 
     let stage: string | null = null;

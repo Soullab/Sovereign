@@ -44,7 +44,8 @@ export async function carryImportIntoWork(
 ): Promise<void> {
   const base = importCarryPatch(spark, choice, form);
   if (!base) return;
-  const patch: ImportCarryPatch = fromOpening && (spark !== null || form !== null) ? { ...base, carriedFrom: 'opening', ...declaredSanctuaryPosture() } : base;
+  // The form always comes from the opening, so it always goes through the server's posture check.
+  const patch: ImportCarryPatch = (fromOpening && spark !== null) || form !== null ? { ...base, carriedFrom: 'opening', ...declaredSanctuaryPosture() } : base;
   const listing = await apiFetch('/api/sovereign/living-works');
   const body = await listing.json().catch(() => null) as { works?: { id: string; expressions?: { expressionId: string }[] }[] } | null;
   const work = body?.works?.find((w) => (w.expressions ?? []).some((e) => e.expressionId === manuscriptId));

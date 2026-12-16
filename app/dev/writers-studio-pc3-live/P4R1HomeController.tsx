@@ -111,10 +111,12 @@ export default function P4R1HomeController() {
   const setPurpose = useCallback(async (workId: string, purpose: string | null, fromOpening = false, form: string | null = null) => {
     const said = { ...(purpose !== null ? { purpose } : {}), ...(form !== null ? { form } : {}) };
     if (Object.keys(said).length === 0) return;
+    // The form always comes from the opening, on every door: the server asks the posture again before keeping it.
+    const asOpening = fromOpening || form !== null;
     const response = await apiFetch('/api/sovereign/living-works/' + workId, {
       method: 'PATCH',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(fromOpening ? { ...said, carriedFrom: 'opening', ...declaredSanctuaryPosture() } : said),
+      body: JSON.stringify(asOpening ? { ...said, carriedFrom: 'opening', ...declaredSanctuaryPosture() } : said),
     });
     if (!response.ok) throw new Error('purpose:' + response.status);
   }, []);
@@ -160,6 +162,8 @@ export default function P4R1HomeController() {
   }, [params, pathname, router]);
 
   const closeImport = useCallback(() => {
+    // Leaving the import forgets what the writer said they were making: it never lands on a later, unrelated import.
+    pendingForm.current = null;
     const next = new URLSearchParams(params?.toString() ?? '');
     next.set('mode', 'home');
     next.delete('import');
@@ -187,13 +191,15 @@ export default function P4R1HomeController() {
   const [importInProgram, setImportInProgram] = useState(true);
   const [importRevisionsPaused, setImportRevisionsPaused] = useState(true);
 
-  const completeImport = useCallback(async (manuscriptId: string) => {
+  const completeImport = useCallback(async (manuscriptId: string, opened?: { alreadyHeld: true }) => {
     // Refresh is useful for the real member path and harmless in the bounded
     // founder fixture. A transient list failure must not strand a successfully
     // created manuscript, so identity navigation remains the final authority.
     await refresh().catch(() => undefined);
     const spark = pendingSpark.current;
-    const form = pendingForm.current;
+    // "Open" on writing already brought in reaches an existing Work: the new opening's words are never written onto it.
+    const form = opened?.alreadyHeld ? null : pendingForm.current;
+    if (opened?.alreadyHeld) pendingForm.current = null;
     /* "I already have pages" at a program's door (its own link chose it, ?path=…): the imported Work belongs to that
        program, as Begin would make it (WS beta case study 2026-12-13: College Essay imports had no program). Only the
        program is sent only as the member left it on the import page (lib/writersStudio/importCarry.ts). */

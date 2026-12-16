@@ -24,7 +24,9 @@ jest.mock('@/lib/cabin/request', () => ({ cabinStore: jest.fn(), cabinMemberFrom
 import { NextRequest } from 'next/server';
 import { PATCH } from '@/app/api/sovereign/living-works/[id]/route';
 import { formCommitPlan, MAX_WORK_FORM_CHARS } from '@/lib/writersStudio/inspirationOpening';
-import { importCarryPatch } from '@/lib/writersStudio/importCarry';
+import { carryImportIntoWork, importCarryPatch } from '@/lib/writersStudio/importCarry';
+import { readFileSync } from 'fs';
+import { join } from 'path';
 
 const patch = (body: unknown) => PATCH(
   new NextRequest('http://localhost/api/sovereign/living-works/work-1', { method: 'PATCH', body: JSON.stringify(body) }),
@@ -47,6 +49,17 @@ describe('formCommitPlan — the writer’s own words, or nothing', () => {
 });
 
 describe('import carry', () => {
+  it('a form always asks the server for the posture, even from the first-visit door (Codex review, P1)', async () => {
+    const sent: unknown[] = [];
+    const fake = (async (url: string, init?: RequestInit) => {
+      if (!init) return { ok: true, status: 200, json: async () => ({ works: [{ id: 'work-new', expressions: [{ expressionId: 'm-new' }] }] }) };
+      sent.push(JSON.parse(String(init.body)));
+      return { ok: true, status: 200, json: async () => ({}) };
+    }) as never;
+    await carryImportIntoWork(fake, 'm-new', null, { programId: null, revisionsPausedConfirmed: false }, false, 'a memoir');
+    expect(sent[0]).toMatchObject({ form: 'a memoir', carriedFrom: 'opening' });
+  });
+
   it('carries the form beside the spark, and only when there is one', () => {
     expect(importCarryPatch('a spark', { programId: null, revisionsPausedConfirmed: false }, 'a novel in letters'))
       .toEqual({ purpose: 'a spark', form: 'a novel in letters' });
@@ -62,6 +75,12 @@ describe('server: words carried from the opening', () => {
     expect(res.status).toBe(200);
     expect(updates()).toHaveLength(1);
     expect(updates()[0]!.params).toContain('a book of elegies');
+  });
+  it('kept trimmed, as the opening promises (Codex review, P3)', async () => {
+    const res = await patch({ form: '  a book of elegies  ', carriedFrom: 'opening' });
+    expect(res.status).toBe(200);
+    expect(updates()[0]!.params).toContain('a book of elegies');
+    expect(updates()[0]!.params).not.toContain('  a book of elegies  ');
   });
   it('in Sanctuary, nothing is written', async () => {
     posture = { keep: false, witness: null as never, sanctuary: true };
@@ -85,5 +104,20 @@ describe('MAIA reads it as the writer said it', () => {
     expect(said).toContain('They call it: a book of elegies');
     expect(said).toContain('Why they are making it: my grandmother’s garden');
     expect(said).not.toMatch(/genre/i);
+  });
+});
+
+describe('Home: the words never land on the wrong Work (Codex review)', () => {
+  const src = readFileSync(join(process.cwd(), 'app/dev/writers-studio-pc3-live/P4R1HomeController.tsx'), 'utf8');
+  const imp = readFileSync(join(process.cwd(), 'app/dev/writers-studio-pc3-live/P4R1ImportManuscript.tsx'), 'utf8');
+  it('every door sends the form through the server posture check (P1)', () => {
+    expect(src).toMatch(/const asOpening = fromOpening \|\| form !== null;/);
+  });
+  it('"Open" on writing already brought in never writes the new words onto that Work (P1)', () => {
+    expect(imp).toMatch(/onComplete\(alreadyHeld\.manuscriptId, \{ alreadyHeld: true \}\)/);
+    expect(src).toMatch(/const form = opened\?\.alreadyHeld \? null : pendingForm\.current;/);
+  });
+  it('leaving the import forgets the words (P2)', () => {
+    expect(src).toMatch(/const closeImport = useCallback\(\(\) => \{[\s\S]{0,200}pendingForm\.current = null;/);
   });
 });
