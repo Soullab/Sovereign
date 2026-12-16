@@ -2614,7 +2614,9 @@ The current user has not provided their name. Address them as "friend" or "there
     // D7: no message or turn count sets depth, observer level or window. Constant for every member.
     currentDepth: 'medium',
     elementalResonance: elementalTrendToResonance(conversationContext.profile.elementalTrend),
-    observerLevel: 3,
+    // 4 selects the temporal path, where a model writes the reply. Below 4 the observer path
+    // returns the orchestrator's placeholder text as MAIA's answer.
+    observerLevel: 4,
     // 💫 RELATIONAL STANCE (D7): reaches the primary DEEP stage whether or not the optional
     // consultation runs. Same for every member. Never in Sanctuary.
     relationalStanceAddendum: isSanctuaryDeep ? undefined : buildRelationalStanceAddendum(),

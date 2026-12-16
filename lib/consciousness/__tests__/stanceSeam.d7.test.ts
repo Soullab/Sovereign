@@ -71,4 +71,18 @@ describe('D7 relational stance reaches the primary DEEP synthesis', () => {
     expect(synthesisInputs).toHaveLength(1);
     expect(synthesisInputs[0]).not.toContain('Relational stance');
   });
+
+  // The reply itself, not only the model's input: the level maiaService passes must end in
+  // model-written text, never the orchestrator's placeholder.
+  it('the DEEP level maiaService passes yields a model-written reply', async () => {
+    const source = require('fs').readFileSync(
+      require('path').join(process.cwd(), 'lib/sovereign/maiaService.ts'), 'utf8') as string;
+    const block = source.slice(source.indexOf('const consciousnessContext: ConsciousnessContext'));
+    const level = Number(block.match(/^\s*observerLevel: (\d+),/m)![1]);
+    jest.spyOn((consciousnessWrapper as any).aiBridge, 'generateLayerWisdom')
+      .mockResolvedValue('MODEL REPLY');
+    const result = await consciousnessWrapper.processConsciousnessEvolution(
+      'take me deeper', context({ observerLevel: level }));
+    expect(result.response).toBe('MODEL REPLY');
+  });
 });
