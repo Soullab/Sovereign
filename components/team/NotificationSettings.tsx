@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import {
-  NOTIFICATION_EVENT_TYPES,
+  EMAIL_NOTICE_EVENTS,
   EVENT_LABELS,
   type NotificationEventType,
   type ResolvedPreference,
@@ -60,8 +60,8 @@ export function NotificationSettings() {
         <header className="mb-6">
           <h1 className="text-lg font-semibold text-white/90">Notifications</h1>
           <p className="mt-1 text-sm text-white/45">
-            Choose when Soullab emails you. The in-app badge always stays on, so you
-            never miss anything inside Co-lab.
+            Soullab can email you when someone messages or mentions you. The email says
+            who wrote and where, and your messages stay in Co-lab.
           </p>
         </header>
 
@@ -69,7 +69,7 @@ export function NotificationSettings() {
           <p className="text-sm text-white/40">Loading…</p>
         ) : (
           <div className="rounded-xl border border-white/8 bg-[#16162a] divide-y divide-white/5">
-            {NOTIFICATION_EVENT_TYPES.map(event => {
+            {EMAIL_NOTICE_EVENTS.map(event => {
               const label = EVENT_LABELS[event];
               const on = emailEnabled[event] ?? false;
               return (

@@ -57,3 +57,10 @@ export interface ResolvedPreference {
   enabled: boolean;
   isDefault: boolean; // true = no explicit override stored (still on the code default)
 }
+
+/**
+ * The events Soullab actually emails about today (founder 2026-12-16, "Yes, build email
+ * notices": direct messages and @mentions first). The settings screen offers an email
+ * switch only for these, so it never shows a switch for an email that is not sent.
+ */
+export const EMAIL_NOTICE_EVENTS: NotificationEventType[] = ['dm_received', 'mentioned'];

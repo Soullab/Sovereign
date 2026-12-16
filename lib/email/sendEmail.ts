@@ -39,7 +39,7 @@ import { resolvePriority, type EmailPriority } from './purpose';
 import { openAttempt, settleAttempt, stateForFailure } from './ledger';
 import { memberRef } from '@/lib/privacy/memberRef';
 import { redactEmails } from '@/lib/privacy/redactEmails';
-import { reserveManagedAuthSend, SMTP_SCOPE_REFUSED_CODE, MANAGED_AUTH_PURPOSE } from './senderCapacity';
+import { reserveManagedAuthSend, SMTP_SCOPE_REFUSED_CODE, MANAGED_AUTH_PURPOSE, isTeamNoticePurpose } from './senderCapacity';
 import { isPractitionerPurpose, reservePractitionerSend } from './practitionerMailCapacity';
 import { notifyMailTransportDown } from '@/lib/ops/mailTransportAlert.server';
 
@@ -493,8 +493,10 @@ export async function sendEmail(opts: SendEmailOptions): Promise<SendEmailResult
       ...(opts.tags ?? []),
       { name: 'purpose', value: tagSafe(opts.purpose) },
       { name: 'priority', value: priority },
-      ...(opts.correlationId ? [{ name: 'correlation_id', value: tagSafe(opts.correlationId) }] : []),
-      ...(opts.idempotencyKey ? [{ name: 'idempotency_key', value: tagSafe(opts.idempotencyKey) }] : []),
+      // Team notices carry member and conversation ids in these keys: they stay in Soullab's
+      // own records and never travel in the delivered mail's headers.
+      ...(opts.correlationId && !isTeamNoticePurpose(opts.purpose) ? [{ name: 'correlation_id', value: tagSafe(opts.correlationId) }] : []),
+      ...(opts.idempotencyKey && !isTeamNoticePurpose(opts.purpose) ? [{ name: 'idempotency_key', value: tagSafe(opts.idempotencyKey) }] : []),
       ...Object.entries(opts.metadata ?? {}).map(([name, value]) => ({
         name: tagSafe(name),
         value: tagSafe(value),

@@ -299,7 +299,9 @@ async function reserveTeamNoticeSend(request: ManagedAuthSendRequest): Promise<M
     });
   } catch {
     return {
-      admitted: false, kind: 'provider_config', code: 'smtp_capacity_unavailable',
+      // provider_error, not provider_config: a notice that cannot be reserved is not a mail
+      // outage, so it must not abort a mention fan-out or page the transport-down alert.
+      admitted: false, kind: 'provider_error', code: 'team_notice_capacity_unavailable',
       detail: 'Team notice capacity could not be reserved. No provider call was made.',
     };
   }

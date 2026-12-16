@@ -226,8 +226,8 @@ describe('managed SMTP: team notices', () => {
 
   it('fails closed on malformed usage or failed storage', async () => {
     noticeMinute = Number.NaN;
-    await expect(reserveManagedAuthSend(dmRequest())).resolves.toMatchObject({ admitted: false, code: 'smtp_capacity_unavailable' });
+    await expect(reserveManagedAuthSend(dmRequest())).resolves.toMatchObject({ admitted: false, kind: 'provider_error', code: 'team_notice_capacity_unavailable' });
     mockTransaction.mockRejectedValue(new Error('Fictional PG failure'));
-    await expect(reserveManagedAuthSend(dmRequest())).resolves.toMatchObject({ admitted: false, code: 'smtp_capacity_unavailable' });
+    await expect(reserveManagedAuthSend(dmRequest())).resolves.toMatchObject({ admitted: false, kind: 'provider_error', code: 'team_notice_capacity_unavailable' });
   });
 });
