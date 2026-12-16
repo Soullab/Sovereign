@@ -25,87 +25,96 @@
     status: '',
     error: '',
     typed: '',
+    pending: null,     // Kelly's words while JARVIS is thinking about them
+    lastCount: -1,
+    loaded: false,
   };
 
   const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-  function plainState() {
-    if (T.rec) return 'Listening… let go when you are done.';
-    if (T.waitingForStop) return 'Stopping George… keep holding and I will listen as soon as he is quiet.';
-    switch (T.gate.state) {
-      case 'transcribing': return 'Writing down what you said…';
-      case 'thinking': return 'Thinking it over with Claude…';
-      case 'speaking': return 'George is speaking. Press Stop (or Esc) to cut him off.';
-      case 'stopping': return 'Stopping…';
-      case 'stop_unconfirmed': return 'I could not confirm George stopped, so the microphone stays off. Close and reopen JARVIS if this lasts.';
-      default: return 'Ready. Hold the button and talk.';
-    }
-  }
-
-  function availLine() {
+  // Only what is not working is shown; the machinery stays out of the way.
+  function problemsHtml() {
+    const out = [];
+    if (T.gate.state === 'stop_unconfirmed') out.push('I could not confirm George stopped, so the microphone stays off. Close and reopen JARVIS if this lasts.');
     const a = T.avail;
-    if (!a) return '';
-    const bits = [];
-    bits.push(a.ears?.ready ? 'Hearing: on this Mac' : `Hearing: ${a.ears?.reason || 'not ready'}`);
-    bits.push(a.mind?.ready ? 'Thinking: Claude' : `Thinking: ${a.mind?.reason || 'not ready'}`);
-    bits.push(a.voice?.ready ? 'Voice: George, on this Mac' : `Voice: ${a.voice?.reason || 'not ready'} Replies will be on screen only.`);
-    return bits.map((b) => `<div>${esc(b)}</div>`).join('');
+    if (a && a.mind && !a.mind.ready) out.push(`I can't think right now: ${a.mind.reason || 'not ready'}.`);
+    if (a && a.ears && !a.ears.ready) out.push(`Voice input isn't available: ${a.ears.reason || 'not ready'}. Typing works.`);
+    return out.map((m) => `<div class="callout slate">${esc(m)}</div>`).join('');
   }
 
+  // One reply is one plain answer (2026-12-06). Choices show only when JARVIS
+  // offers a real one; a brief shows only when one was written.
   function replyHtml(t) {
     const r = t.reply;
+    const answer = esc(r.answer).split(/\n{2,}/).map((p) => `<p>${p}</p>`).join('');
     const opts = r.options.length
-      ? `<div class="talkPart"><span class="talkLabel">Your options</span><div class="talkOptions">${r.options.map((o, i) => `<button class="btn ${i === 0 ? 'primary' : ''}" data-talk="choose" data-label="${esc(o.label)}">${esc(o.label)}${i === 0 ? ' (recommended)' : ''}</button><div class="talkOptDetail">${esc(o.detail)}</div>`).join('')}</div></div>`
+      ? `<div class="talkOptions">${r.options.map((o, i) => `<button class="btn ${i === 0 ? 'primary' : ''}" data-talk="choose" data-label="${esc(o.label)}" title="${esc(o.detail)}">${esc(o.label)}</button>`).join('')}</div>`
       : '';
     const brief = r.brief && t.brief_id
-      ? `<div class="talkBrief"><b>Brief ready: ${esc(r.brief.title)}</b>
-          <div><span class="talkLabel">Objective</span> ${esc(r.brief.objective)}</div>
-          <div><span class="talkLabel">Scope</span> ${esc(r.brief.scope)}</div>
-          <div><span class="talkLabel">Will not</span> ${esc(r.brief.exclusions.join(' · '))}</div>
-          <div><span class="talkLabel">Done when</span> ${esc(r.brief.done_when)}</div>
-          <div><span class="talkLabel">Who does it</span> ${esc(r.brief.tier)}${r.brief.worker ? ` — ${esc(r.brief.worker)}` : ''}</div>
+      ? `<div class="talkBrief"><b>Ready for Claude Code: ${esc(r.brief.title)}</b>
+          <div>${esc(r.brief.objective)}</div>
+          <details class="talkBriefMore"><summary>Details</summary>
+            <div><span class="talkLabel">Scope</span> ${esc(r.brief.scope)}</div>
+            <div><span class="talkLabel">Will not</span> ${esc(r.brief.exclusions.join(' · '))}</div>
+            <div><span class="talkLabel">Done when</span> ${esc(r.brief.done_when)}</div>
+            <div><span class="talkLabel">Who does it</span> ${esc(r.brief.tier)}${r.brief.worker ? ` — ${esc(r.brief.worker)}` : ''}</div>
+          </details>
           <div class="actions"><button class="btn primary" data-talk="open-brief" data-brief="${esc(t.brief_id)}">Open in Claude Code</button></div>
-          <div class="rowMeta">Opening it puts the brief in a new Claude Code message box. Nothing runs until you press Send there. Saying “yes” out loud does not start anything.</div>
-          ${t.opened ? '<div class="rowMeta"><b>Opened in Claude Code.</b> Read it there and press Send when you are ready.</div>' : ''}
+          <div class="rowMeta">${t.opened ? '<b>Opened in Claude Code.</b> Read it there and press Send when you are ready.' : 'Nothing runs until you press Send in Claude Code.'}</div>
         </div>`
       : '';
-    return `<div class="talkPart"><span class="talkLabel">What is going on</span>${esc(r.going_on)}</div>
-      <div class="talkPart"><span class="talkLabel">Where it fits</span>${esc(r.fits_in_build)}</div>
-      <div class="talkPart"><span class="talkLabel">My suggestion</span>${esc(r.suggestion)}</div>
-      ${opts}
-      <div class="talkPart talkAsk">${esc(r.question)}</div>${brief}`;
+    return `<div class="talkAnswer">${answer}</div>${opts}${brief}`;
   }
 
-  function turnsHtml() {
-    if (!T.turns.length) return '<div class="empty">Try: “What is the state of Writer\'s Studio?” or “I want the House page to feel calmer. Where are we with that?”</div>';
-    return T.turns.map((t) => {
-      if (t.who === 'kelly') return `<div class="turn kelly"><div class="turnWho">You${t.heard ? ' · what JARVIS heard' : ''}</div><div class="turnText">${esc(t.text)}</div></div>`;
-      if (t.reply) return `<div class="turn jarvis"><div class="turnWho">JARVIS</div><div class="turnText">${replyHtml(t)}</div></div>`;
-      return `<div class="turn jarvis"><div class="turnWho">JARVIS</div><div class="turnText">${esc(t.text)}</div></div>`;
-    }).join('');
+  function turnHtml(t) {
+    if (t.who === 'kelly') return `<div class="turn kelly"><div class="turnText">${esc(t.text)}</div>${t.heard ? '<div class="turnWho">heard by voice</div>' : ''}</div>`;
+    if (t.reply) return `<div class="turn jarvis"><div class="turnWho">JARVIS</div><div class="turnText">${replyHtml(t)}</div></div>`;
+    return `<div class="turn jarvis"><div class="turnWho">JARVIS</div><div class="turnText">${esc(t.text)}</div></div>`;
+  }
+
+  function threadHtml() {
+    const parts = T.turns.map(turnHtml);
+    if (T.pending) parts.push(turnHtml({ who: 'kelly', text: T.pending.text, heard: T.pending.heard }));
+    const thinking = T.pending || ['transcribing', 'thinking'].includes(T.gate.state);
+    if (thinking) parts.push(`<div class="turn jarvis pending"><div class="turnWho">JARVIS</div><div class="turnText muted">${T.gate.state === 'transcribing' ? 'Writing down what you said…' : 'Thinking…'}</div></div>`);
+    if (!parts.length) return '<div class="empty">Ask anything. For example: “Bring me up to date.” or “Where are we with Writer\'s Studio?”</div>';
+    return parts.join('');
   }
 
   function render() {
     const el = document.getElementById('talkPanel');
     if (!el) return;
+    const hadFocus = document.activeElement && document.activeElement.id === 'talkTyped';
     const listening = Boolean(T.rec);
     const canPress = !T.busy || listening;
-    el.innerHTML = `<section class="section talkPanel">
-      <h2>Talk with JARVIS</h2>
-      <div class="talkControls">
-        <button class="talkButton ${listening ? 'on' : ''}" data-talk="hold" ${canPress ? '' : 'disabled'} aria-pressed="${listening}">
-          <span class="micLight ${listening ? 'on' : ''}" aria-hidden="true"></span>${listening ? 'Listening…' : 'Hold to talk'}
-        </button>
-        <button class="btn talkStop" data-talk="stop">Stop</button>
-        <div class="talkStatus"><div><b>${esc(plainState())}</b></div><div class="muted">Hold the button while you speak, let go when you are done. The microphone is off unless the button is held.</div></div>
-      </div>
+    const speaking = T.gate.state === 'speaking' || T.gate.speech_alive;
+    const count = T.turns.length + (T.pending ? 1 : 0);
+    el.innerHTML = `<section class="talkPanel talkSimple">
+      <div class="workTurns">${threadHtml()}</div>
       ${T.error ? `<div class="callout bad">${esc(T.error)}</div>` : ''}
       ${T.gate.note ? `<div class="callout slate">${esc(T.gate.note)}</div>` : ''}
-      <div class="workTurns">${turnsHtml()}</div>
-      <div class="workComposer"><label for="talkTyped"><b>Or type it</b></label><textarea id="talkTyped" rows="2" maxlength="2000" placeholder="Type here if you would rather not speak.">${esc(T.typed)}</textarea>
-        <div class="actions"><button class="btn primary" data-talk="send" ${T.busy ? 'disabled' : ''}>Send to JARVIS</button><button class="btn subtle" data-talk="forget">Start over</button></div></div>
-      <div class="rowMeta talkAvail">${availLine()}</div>
+      ${problemsHtml()}
+      ${listening ? '<div class="talkListening"><span class="micLight on" aria-hidden="true"></span>Listening… let go when you are done.</div>' : ''}
+      <div class="talkComposer">
+        <textarea id="talkTyped" rows="2" maxlength="2000" placeholder="Talk to JARVIS…" aria-label="Message to JARVIS">${esc(T.typed)}</textarea>
+        <button class="talkMic ${listening ? 'on' : ''}" data-talk="hold" ${canPress ? '' : 'disabled'} aria-pressed="${listening}" title="Hold to talk">${listening ? 'Listening' : 'Hold to talk'}</button>
+        ${speaking || T.busy ? '<button class="btn talkStop" data-talk="stop">Stop</button>' : `<button class="btn primary" data-talk="send" ${T.busy ? 'disabled' : ''}>Send</button>`}
+      </div>
+      <div class="talkFoot"><span class="muted">Enter sends · Shift+Enter for a new line · This conversation is kept on this Mac.</span><button class="btn subtle" data-talk="forget">Start over</button></div>
     </section>`;
+    if (hadFocus) { const ta = document.getElementById('talkTyped'); if (ta) { ta.focus(); ta.selectionStart = ta.selectionEnd = ta.value.length; } }
+    if (count !== T.lastCount) {
+      T.lastCount = count;
+      const c = el.querySelector('.talkComposer');
+      if (c) c.scrollIntoView({ block: 'end' });
+    }
+  }
+
+  async function loadConversation() {
+    try {
+      const c = await api.talk('conversation');
+      if (c && Array.isArray(c.turns)) T.turns = c.turns;
+    } catch { /* keep what is shown */ }
   }
 
   async function refreshAvailability() {
@@ -116,17 +125,17 @@
   // ---- the one door for words (V-2) ----------------------------------------
   async function ask(text, heard) {
     const words = String(text || '').trim();
-    if (!words) return;
-    T.turns.push({ who: 'kelly', text: words, heard });
+    if (!words || T.busy) return;
+    T.pending = { text: words, heard: Boolean(heard) };
     T.error = ''; T.busy = true; render();
     try {
-      const r = await api.talk('ask', { text: words });
-      if (r?.stopped) T.turns.push({ who: 'jarvis', text: 'Stopped.' });
-      else if (r?.ok) T.turns.push({ who: 'jarvis', reply: r.reply, brief_id: r.brief_id || null });
-      else T.error = r?.reason || 'JARVIS could not answer.';
+      const r = await api.talk('ask', { text: words, heard: Boolean(heard) });
+      if (r && r.ok === false && !r.code) T.error = r.reason || 'JARVIS could not answer.';
     } catch (e) {
       T.error = 'JARVIS could not answer.';
     } finally {
+      await loadConversation();
+      T.pending = null;
       T.busy = false; render();
     }
   }
@@ -275,16 +284,26 @@
       T.typed = ''; await ask(text, false); return;
     }
     if (act === 'choose') { await ask(`I choose: ${b.dataset.label}`, false); return; }
-    if (act === 'forget') { T.turns = []; T.error = ''; try { await api.talk('forget'); } catch {} render(); return; }
+    if (act === 'forget') {
+      if (!window.confirm('Start over? This clears the conversation on this Mac.')) return;
+      T.turns = []; T.error = ''; try { await api.talk('forget'); } catch {} render(); return;
+    }
     if (act === 'open-brief') {
       // A click is the only approval (V-1/V-2). Kelly still presses Send in Claude Code.
       const r = await api.talk('open-brief', { brief_id: b.dataset.brief });
-      const turn = T.turns.find((t) => t.brief_id === b.dataset.brief);
-      if (r?.ok && turn) turn.opened = true; else if (!r?.ok) T.error = r?.reason || 'Could not open Claude Code.';
+      if (r?.ok) await loadConversation(); else T.error = r?.reason || 'Could not open Claude Code.';
       render();
     }
   });
   document.addEventListener('input', (e) => { if (e.target?.id === 'talkTyped') T.typed = String(e.target.value || ''); });
+  // Enter sends; Shift+Enter makes a new line.
+  document.addEventListener('keydown', (e) => {
+    if (e.target?.id !== 'talkTyped' || e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
+    e.preventDefault();
+    const text = e.target.value;
+    if (!String(text).trim() || T.busy) return;
+    T.typed = ''; ask(text, false);
+  });
 
   api.onTalkState(async (s) => {
     T.gate = s || T.gate;
@@ -296,7 +315,11 @@
   });
 
   window.JarvisTalk = {
-    mount() { render(); if (!T.avail) refreshAvailability(); },
+    mount() {
+      render();
+      if (!T.avail) refreshAvailability();
+      if (!T.loaded) { T.loaded = true; loadConversation().then(render); }
+    },
   };
   api.talk('state').then((s) => { if (s) T.gate = s; render(); }).catch(() => {});
 })();

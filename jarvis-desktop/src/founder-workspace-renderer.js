@@ -259,6 +259,8 @@ function render() {
   document.querySelectorAll('[data-view]').forEach(b => b.classList.toggle('active', b.dataset.view === state.view));
   renderContextBar();
   renderRail();
+  // Work is just the conversation; it never waits for the workspace read model.
+  if (state.view === 'work') { $main.innerHTML = `<div class="wrap">${renderWork()}</div>`; if (window.JarvisTalk) window.JarvisTalk.mount(); renderEvidence(); return; }
   if (state.loading && !state.vm) { $main.innerHTML = '<div class="loading">Reading live governed state…</div>'; renderEvidence(); return; }
   // Talking with JARVIS does not depend on the workspace read model, so the Talk panel stays available here.
   if (state.error) { $main.innerHTML = `<div class="errorBox"><b>Founder Workspace unavailable</b><p>${esc(state.error)}</p><div class="actions"><button class="btn" data-action="refresh">Try again</button></div></div><div class="wrap"><div id="talkPanel"></div></div>`; if (window.JarvisTalk) window.JarvisTalk.mount(); renderEvidence(); return; }
@@ -281,6 +283,9 @@ function renderRail() {
 function setBadge(k,v) { const el=document.querySelector(`[data-badge="${k}"]`); if(el){el.textContent=v;el.style.visibility=v?'visible':'hidden';} }
 
 function renderContextBar() {
+  // Work is only the conversation: no context bar there (2026-12-06).
+  $contextBar.style.display = state.view === 'work' ? 'none' : '';
+  if (state.view === 'work') { $contextBar.innerHTML = ''; return; }
   if (!state.context) {
     $contextBar.innerHTML = `<span class="label">Context</span><span class="muted">Nothing selected yet. Choose something from Today or Monitor, or open a live Work Unit.</span><span class="spacer"></span><button class="btn subtle" data-action="refresh">Refresh</button>`;
     return;
@@ -427,7 +432,14 @@ function renderB6Room() {
   return `<section class="section"><h2>Work with JARVIS</h2><div class="workField"><span class="label">${fieldKind}</span><b>${esc(field.label)}</b><span>${esc(field.summary)}</span></div>${renderB6Turns()}<div class="workComposer card"><label for="b6IntentInput"><b>What do you want to do?</b></label><textarea id="b6IntentInput" maxlength="1200" rows="4" placeholder="Try: Investigate what is blocking Writer's Studio. Plan the next clean step. Change the way Today groups this work.">${esc(state.workRoom.input)}</textarea><div class="rowMeta">JARVIS preserves your words. If your intent is ambiguous, it asks instead of guessing.</div><div class="actions"><button class="btn primary" data-action="b6-interpret">Plan this with JARVIS</button><button class="btn subtle" data-action="b6-clear-room">Clear working room</button></div></div>${error}${renderB6Plan()}</section>`;
 }
 
+// Work is one conversation with JARVIS (founder direction 2026-12-06, R3 on
+// #1913: "Work needs to be much simpler"). The governed working room, field
+// context and Work Units are unchanged and live under System.
 function renderWork() {
+  return `<div id="talkPanel"></div>`;
+}
+
+function renderWorkRoom() {
   const vm=state.vm, ctx=currentContextObject(), units=arr(vm.work?.units), programmes=arr(vm.programme_state?.programmes);
   let conversation;
   if (!state.context) {
@@ -440,9 +452,7 @@ function renderWork() {
   } else {
     conversation=workConversation(ctx);
   }
-  return `<div class="eyebrow">Work · Kelly + partners</div><h1>This is where we work.</h1><p class="lede">Tell JARVIS what you want to investigate, prepare, change, or prepare for release. Your words become governed intent and a bounded plan before anything runs. Local reasoning requires a separate explicit gesture.</p>
-    <div id="talkPanel"></div>
-    ${renderB6Room()}
+  return `${renderB6Room()}
     <section class="section"><h2>Current field context</h2>${conversation}</section>
     <section class="section"><h2>Your AI partners</h2><div class="grid2"><div class="card"><h3>JARVIS · local</h3><p>Live here now: governed intent, bounded planning, local reasoning, evidence and programme context.</p></div><div class="card"><h3>MAIA · ChatGPT · Claude Code</h3><p>B6R1 can now accept bounded local handoff receipts from these partners when one exists for the current field. A handoff is orientation only: it does not become repository evidence and grants no authority.</p></div></div></section>
     <details class="secondaryDetails"><summary>Existing Work Units and programmes</summary><div class="detailsBody"><section class="section"><h2>Live Work Units</h2><div class="list">${units.length?units.map(u=>workUnitRow(u)).join(''):'<div class="empty">No readable canonical Work Units are present in the local store.</div>'}</div></section><section class="section"><h2>Choose a programme as context</h2><div class="list">${programmes.slice(0,18).map(p=>programmeRow(p,'Work')).join('')}</div></section></div></details>`;
@@ -554,6 +564,7 @@ function renderSystem() {
   const p=state.vm.provenance||{}, programmes=arr(state.vm.programme_state?.programmes), ctx=currentContextObject();
   const sourceRefs=ctx?.sources?arr(ctx.sources):ctx?.file?[ctx.file]:state.context?.source?[state.context.source]:[];
   return `<div class="eyebrow">System · accountability</div><h1>Why JARVIS believes what it is showing you.</h1><p class="lede"><b>Human world first. Technical truth one layer down.</b> System is where you descend when you want artifact/substrate identity, projected standing, population limits, authority, and exact local evidence.</p>
+    <details class="secondaryDetails"><summary>Governed working room, field context and Work Units (moved here from Work)</summary><div class="detailsBody">${renderWorkRoom()}</div></details>
     <section class="section"><h2>Which JARVIS is this?</h2><div class="grid2"><div class="card"><h3>Running artifact</h3><p>${esc(p.artifact?.app_build_sha||'Build stamp not observed')}</p><p class="muted">${esc(p.artifact?.evidence_state||'UNOBSERVED')}</p></div><div class="card"><h3>Bound substrate</h3><p>${esc(p.substrate?.branch||'branch unobserved')} · <span class="mono">${esc(String(p.substrate?.head||'').slice(0,12)||'head unobserved')}</span></p><p class="muted">${esc(p.substrate?.evidence_state||'UNOBSERVED')}</p></div></div><p class="muted" style="margin-top:8px">${esc(p.rule||'')}</p></section>
     <section class="section"><h2>Current context provenance</h2>${state.context?`<div class="contextCard"><b>${esc(state.context.label)}</b><div class="why">${esc(state.context.kind)} · from ${esc(state.context.origin)}</div><div class="actions">${sourceRefs.slice(0,8).map(s=>evidenceButton(s)).join('')}<button class="btn" data-view-jump="work">Back to Work</button></div></div>`:'<div class="empty">No subject is selected. Choose one from Today, Work, Graph or Monitor.</div>'}</section>
     <section class="section"><h2>Programme state</h2><div class="tableWrap"><table><thead><tr><th>Programme</th><th>Evidence state</th><th>Standing</th><th>Source</th></tr></thead><tbody>${programmes.slice(0,100).map(pr=>{const src=arr(pr.sources)[0]||pr.last_change?.source||'';return `<tr><td><b>${esc(pr.name||pr.id)}</b><br><span class="mono muted">${esc(pr.id)}</span></td><td>${esc(pr.evidence_state)}</td><td>${esc(pr.standing||'—')}</td><td>${src?evidenceButton(src,'Open'):'<span class="muted">none projected</span>'}</td></tr>`}).join('')}</tbody></table></div></section>

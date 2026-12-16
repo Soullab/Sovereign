@@ -727,6 +727,7 @@ const talk = TALK.registerTalk({
   shell,
   systemPreferences,
   getWindow: () => mainWindow,
+  conversationDir: path.join(app.getPath('userData'), 'conversation'),
   getStanding: async (question) => {
     const root = currentRoot();
     const vm = founderWorkspaceCache.vm && founderWorkspaceCache.root === root

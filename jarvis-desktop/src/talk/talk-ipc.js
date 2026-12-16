@@ -11,12 +11,16 @@ const { createTalkController } = require('./talk-controller.js');
 const STT = require('./whisper-stt.js');
 const THINK = require('./claude-thinker.js');
 const VOICE = require('./kokoro-speaker.js');
+const { createConversationStore } = require('./conversation-store.js');
 
-const VERBS = Object.freeze(['state', 'availability', 'listen-begin', 'listen-end', 'listen-cancel', 'ask', 'stop', 'open-brief', 'forget']);
+const VERBS = Object.freeze(['state', 'availability', 'listen-begin', 'listen-end', 'listen-cancel', 'ask', 'stop', 'open-brief', 'forget', 'conversation']);
 const MAX_WAV_BYTES = 44 + STT.MAX_SECONDS * STT.SAMPLE_RATE * 2;
 
-function registerTalk({ ipcMain, shell, systemPreferences, getWindow, getStanding }) {
+function registerTalk({ ipcMain, shell, systemPreferences, getWindow, getStanding, conversationDir }) {
   const talk = createTalkController({
+    // The conversation is kept on this Mac, owner-only, so it survives closing
+    // the app (founder direction 2026-12-06, R3 on #1913).
+    store: conversationDir ? createConversationStore(conversationDir) : null,
     stt: STT,
     thinker: THINK,
     speaker: VOICE,
@@ -62,10 +66,11 @@ function registerTalk({ ipcMain, shell, systemPreferences, getWindow, getStandin
         return talk.listenEnd({ listen_id: typeof r.listen_id === 'string' ? r.listen_id : null, wav: Buffer.from(wav) });
       }
       case 'listen-cancel': return talk.listenCancel();
-      case 'ask': return talk.ask({ text: typeof r.text === 'string' ? r.text : '' });
+      case 'ask': return talk.ask({ text: typeof r.text === 'string' ? r.text : '', heard: r.heard === true });
       case 'stop': return talk.stop();
       case 'open-brief': return talk.openBrief({ brief_id: typeof r.brief_id === 'string' ? r.brief_id : null });
       case 'forget': return talk.forget();
+      case 'conversation': return talk.conversation();
       default: return { ok: false, reason: 'Unknown talk request.' };
     }
   });
