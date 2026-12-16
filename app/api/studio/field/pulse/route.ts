@@ -146,17 +146,17 @@ export async function GET(request: NextRequest) {
       const qs: string[] = c.questions || [];
       for (let i = 0; i < qs.length; i++) {
         const t = qs[i]?.trim();
-        if (t) aliveRaw.push({ id: `change-${c.id}-q${i}`, source: 'change', sourceId: c.id, title: t, context: c.title, href: '/studio/changes', createdAt: c.created_at, urgency: c.urgency });
+        if (t) aliveRaw.push({ id: `change-${c.id}-q${i}`, source: 'change', sourceId: c.id, title: t, context: c.title, href: `/studio/changes/${c.id}`, createdAt: c.created_at, urgency: c.urgency });
       }
       if (c.follow_up_intention?.trim()) {
-        aliveRaw.push({ id: `change-${c.id}-followup`, source: 'change', sourceId: c.id, title: c.follow_up_intention.trim(), context: c.title, href: '/studio/changes', createdAt: c.created_at, urgency: c.urgency });
+        aliveRaw.push({ id: `change-${c.id}-followup`, source: 'change', sourceId: c.id, title: c.follow_up_intention.trim(), context: c.title, href: `/studio/changes/${c.id}`, createdAt: c.created_at, urgency: c.urgency });
       }
     }
     for (const d of decisions) {
       const qs: string[] = d.questions_for_leader || [];
       for (let i = 0; i < qs.length; i++) {
         const t = qs[i]?.trim();
-        if (t) aliveRaw.push({ id: `decision-${d.id}-q${i}`, source: 'decision', sourceId: d.id, title: t, context: d.title, href: '/studio/decisions', createdAt: d.created_at, urgency: d.time_pressure });
+        if (t) aliveRaw.push({ id: `decision-${d.id}-q${i}`, source: 'decision', sourceId: d.id, title: t, context: d.title, href: `/studio/decisions/${d.id}`, createdAt: d.created_at, urgency: d.time_pressure });
       }
     }
     // notes have no urgency → rank 'none', so they sort after marked items, by recency among themselves
@@ -173,13 +173,13 @@ export async function GET(request: NextRequest) {
     for (const c of changes) {
       if (rank(c.urgency) >= ASKING_MIN_RANK) {
         const ds = daysSince(c.created_at);
-        asking.push({ id: `asking-change-${c.id}`, source: 'change', sourceId: c.id, title: c.title, context: ds > 0 ? `you marked this ${c.urgency} · ${ds}d ago` : `you marked this ${c.urgency}`, href: '/studio/changes', createdAt: c.created_at });
+        asking.push({ id: `asking-change-${c.id}`, source: 'change', sourceId: c.id, title: c.title, context: ds > 0 ? `you marked this ${c.urgency} · ${ds}d ago` : `you marked this ${c.urgency}`, href: `/studio/changes/${c.id}`, createdAt: c.created_at });
       }
     }
     for (const d of decisions) {
       if (rank(d.time_pressure) >= ASKING_MIN_RANK) {
         const ds = daysSince(d.created_at);
-        asking.push({ id: `asking-decision-${d.id}`, source: 'decision', sourceId: d.id, title: d.title, context: ds > 0 ? `you marked this ${d.time_pressure} · ${ds}d ago` : `you marked this ${d.time_pressure}`, href: '/studio/decisions', createdAt: d.created_at });
+        asking.push({ id: `asking-decision-${d.id}`, source: 'decision', sourceId: d.id, title: d.title, context: ds > 0 ? `you marked this ${d.time_pressure} · ${ds}d ago` : `you marked this ${d.time_pressure}`, href: `/studio/decisions/${d.id}`, createdAt: d.created_at });
       }
     }
     asking.push(...notesIn('asking'));
@@ -189,12 +189,12 @@ export async function GET(request: NextRequest) {
     const emerging: FloorItem[] = [];
     for (const c of changes) {
       if (c.status === 'naming' || c.status === 'casting') {
-        emerging.push({ id: `emerging-change-${c.id}`, source: 'change', sourceId: c.id, title: c.title, context: c.status === 'naming' ? 'still being named' : 'casting', href: '/studio/changes', createdAt: c.created_at });
+        emerging.push({ id: `emerging-change-${c.id}`, source: 'change', sourceId: c.id, title: c.title, context: c.status === 'naming' ? 'still being named' : 'casting', href: `/studio/changes/${c.id}`, createdAt: c.created_at });
       }
     }
     for (const d of decisions) {
       if (d.status === 'draft') {
-        emerging.push({ id: `emerging-decision-${d.id}`, source: 'decision', sourceId: d.id, title: d.title, context: 'in draft', href: '/studio/decisions', createdAt: d.created_at });
+        emerging.push({ id: `emerging-decision-${d.id}`, source: 'decision', sourceId: d.id, title: d.title, context: 'in draft', href: `/studio/decisions/${d.id}`, createdAt: d.created_at });
       }
     }
     emerging.push(...notesIn('emerging'));
@@ -204,12 +204,12 @@ export async function GET(request: NextRequest) {
     const tending: FloorItem[] = [];
     for (const c of changes) {
       if (c.status === 'consulting' || c.status === 'active') {
-        tending.push({ id: `tending-change-${c.id}`, source: 'change', sourceId: c.id, title: c.title, context: c.status, href: '/studio/changes', createdAt: c.created_at });
+        tending.push({ id: `tending-change-${c.id}`, source: 'change', sourceId: c.id, title: c.title, context: c.status, href: `/studio/changes/${c.id}`, createdAt: c.created_at });
       }
     }
     for (const d of decisions) {
       if (d.status === 'consulting' || d.status === 'active') {
-        tending.push({ id: `tending-decision-${d.id}`, source: 'decision', sourceId: d.id, title: d.title, context: d.status, href: '/studio/decisions', createdAt: d.created_at });
+        tending.push({ id: `tending-decision-${d.id}`, source: 'decision', sourceId: d.id, title: d.title, context: d.status, href: `/studio/decisions/${d.id}`, createdAt: d.created_at });
       }
     }
     tending.push(...notesIn('tending'));

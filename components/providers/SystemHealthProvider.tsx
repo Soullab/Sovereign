@@ -9,6 +9,7 @@
 
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { systemHealthMonitor, SystemHealth } from '@/lib/monitoring/system-health-monitor';
+import { shouldEnterEmergency } from '@/lib/monitoring/emergencyMode';
 import { healIdentity, needsHealing, type HealResult } from '@/lib/identity';
 
 interface SystemHealthContextType {
@@ -83,14 +84,8 @@ export const SystemHealthProvider: React.FC<SystemHealthProviderProps> = ({
         const health = event.data.health as SystemHealth;
         setCurrentHealth(health);
 
-        // Check for emergency conditions
-        const healthyEndpoints = health.endpoints.filter(e => e.status === 'online').length;
-        const totalEndpoints = health.endpoints.length;
-        const healthRatio = totalEndpoints > 0 ? healthyEndpoints / totalEndpoints : 0;
-
-        const shouldActivateEmergency = health.overall === 'critical' ||
-                                       healthRatio < emergencyThreshold ||
-                                       !health.serviceWorker.active;
+        // Emergency only when the server cannot be reached (see lib/monitoring/emergencyMode.ts)
+        const shouldActivateEmergency = shouldEnterEmergency(health, emergencyThreshold);
 
         if (shouldActivateEmergency !== emergencyMode) {
           setEmergencyMode(shouldActivateEmergency);

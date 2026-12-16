@@ -153,6 +153,25 @@ function addressStillNames(threadId: string): boolean {
    is never dropped in silence. Neutral about WHY it is busy, and withdrawn when the in-flight request lands. */
 const BUSY_REFUSAL = 'I’m in the middle of something, so I haven’t sent this. Ask me again in a moment.';
 
+/** True only for the first Studio arrival of a document the browser loaded by reload (Navigation Timing). The navigation
+    entry keeps saying "reload" for every in-app navigation after it, so it is answered once per document: a later link
+    inside the app is never mistaken for a reload; and only a reload of the Studio's own address counts. */
+let reloadAnswered = false;
+function pageWasReloaded(): boolean {
+  if (reloadAnswered) return false;
+  reloadAnswered = true;
+  try {
+    const nav = typeof performance !== 'undefined' ? performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined : undefined;
+    if (nav?.type !== 'reload') return false;
+    /* the Studio's code may first load after an in-app link from a page that was itself reloaded: the entry then names that
+       other page, so only a reload of this very address counts (review 2026-12-06) */
+    const strip = (u: string) => u.split('#')[0];
+    return strip(nav.name) === strip(window.location.href);
+  } catch {
+    return false;
+  }
+}
+
 export default function FlagshipWriteEditController() {
   const params = useSearchParams();
   const router = useRouter();
@@ -547,6 +566,11 @@ export default function FlagshipWriteEditController() {
   }, []);
 
   const placeReturnHydrated = useRef<string | null>(null);
+  /* asked once, when the Studio first mounts in this document, so a later in-app link can never inherit the reload */
+  const reloadedAtArrival = useRef<boolean | null>(null);
+  if (reloadedAtArrival.current === null && typeof window !== 'undefined') reloadedAtArrival.current = pageWasReloaded();
+  /* Unit 3: set only when the saved place chose the chapter and nothing else named where the writer should be */
+  const [livingBookmarkReturn, setLivingBookmarkReturn] = useState<{ sectionId: string; nonce: number } | null>(null);
 
   useEffect(() => {
     if (!context || workContext.kind !== 'work' || !work) return;
@@ -558,6 +582,14 @@ export default function FlagshipWriteEditController() {
     if (requestedSection) {
       if (!focusId || !context.sections.some((section) => section.draftSectionId === focusId)) return;
       placeReturnHydrated.current = key;
+      /* Unit 3: a browser reload of the page the writer was already on is not a new instruction about where to be. The
+         chapter in the link is the one the Studio itself wrote there, so the writer's place in it comes back. Any hand-off
+         still wins, and a link followed from elsewhere (not a reload) restores nothing (founder 2026-12-06, "Reload"). */
+      if (reloadedAtArrival.current && !planHandoffPlace.current && !(incomingReading || incomingObservation || incomingAction
+        || hasDevelopReturn || reviewReturnRun || attentionReturnItemId || lineageReturnChapterId || requestedEditorialThread)) {
+        setLivingBookmarkReturn({ sectionId: focusId, nonce: Date.now() });
+      }
+      reloadedAtArrival.current = false;   // answers this arrival only: a later work or chapter link in this mount is not a reload
       void persistPlaceReturnOrdered(
         { livingWorkId: work.id, manuscriptId: context.manuscriptId },
         focusId,
@@ -566,14 +598,24 @@ export default function FlagshipWriteEditController() {
     }
 
     placeReturnHydrated.current = key;
+    reloadedAtArrival.current = false;
     let cancelled = false;
     void readPlaceReturnClient({
       livingWorkId: work.id,
       manuscriptId: context.manuscriptId,
     }).then((saved) => {
-      if (cancelled || !saved.ok || !saved.sectionId) return;
+      if (cancelled || !saved.ok) return;
       if (planHandoffPlace.current) return;   // a plan hand-off already chose where the writer is
+      /* Unit 3: nothing named where the writer should be, so the Living Bookmark may put them back where they were in the
+         chapter this return lands on: the saved place's chapter, or (no place saved yet) the chapter the Studio opened on. */
+      const handedOff = Boolean(incomingReading || incomingObservation || incomingAction || hasDevelopReturn
+        || reviewReturnRun || attentionReturnItemId || lineageReturnChapterId || requestedEditorialThread);
+      if (!saved.sectionId) {
+        if (!handedOff && focusId) setLivingBookmarkReturn({ sectionId: focusId, nonce: Date.now() });
+        return;
+      }
       if (!context.sections.some((section) => section.draftSectionId === saved.sectionId)) return;
+      if (!handedOff) setLivingBookmarkReturn({ sectionId: saved.sectionId, nonce: Date.now() });
       setFocusId(saved.sectionId);
       writingRef.current?.goToSection(saved.sectionId);
       if (typeof window !== 'undefined') {
@@ -1179,6 +1221,7 @@ export default function FlagshipWriteEditController() {
           if (d.focusSectionId) {
             // The editor follows its OWN active section: move it too, exactly as a rail click does (focus + goToSection).
             planHandoffPlace.current = d.focusSectionId;
+            setLivingBookmarkReturn(null);   // Unit 3: a hand-off that lands late still wins over the Living Bookmark
             C.focusWritingSection(d.focusSectionId);
             if (writingRef.current && writingRef.current.activeId !== d.focusSectionId) writingRef.current.goToSection(d.focusSectionId);
           }
@@ -1188,6 +1231,7 @@ export default function FlagshipWriteEditController() {
         setPlanHandoffNotice(null);
         const section = ctx.sections.find((x) => x.draftSectionId === d.sectionId)!;
         planHandoffPlace.current = d.sectionId;
+        setLivingBookmarkReturn(null);
         if (writingRef.current && writingRef.current.activeId !== d.sectionId) writingRef.current.goToSection(d.sectionId);
         C.holdPassage(section, d.start, d.end, d.text);
         // A change already applied on this thread before the hand-off is not this step's change.
@@ -1218,6 +1262,7 @@ export default function FlagshipWriteEditController() {
       const focus = d.kind === 'hold' ? d.sectionId : d.focusSectionId;
       if (focus) {
         planHandoffPlace.current = focus;
+        setLivingBookmarkReturn(null);
         L.focusWritingSection(focus);
         if (writingRef.current && writingRef.current.activeId !== focus) writingRef.current.goToSection(focus);
       }
@@ -2983,6 +3028,7 @@ export default function FlagshipWriteEditController() {
             initialSearch={initialSearch}
             initial={focusId ?? ''}
             focusId={focusId}
+            livingBookmarkReturn={livingBookmarkReturn}
             held={selectedPassage}
             onFocusSection={focusWritingSection}
             onHoldPassage={holdPassage}

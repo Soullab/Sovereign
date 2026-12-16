@@ -14,6 +14,7 @@ import {
   LogOut,
 } from 'lucide-react';
 import { apiFetch } from '@/lib/http/apiBase';
+import { clearLivingBookmarks } from '@/lib/writersStudio/livingBookmark';
 import { useTeamContext, useTeams } from '@/hooks/useStudioData';
 
 interface MemberInfo {
@@ -130,6 +131,8 @@ export function AccountPopover({ collapsed = false, studioMode }: AccountPopover
     } catch {
       // localStorage may not be available
     }
+    /* the Writer's Studio's cursor and scroll positions leave the device too (contract studio-signout-bookmark-clearing) */
+    clearLivingBookmarks();
 
     window.location.href = '/signin';
   }

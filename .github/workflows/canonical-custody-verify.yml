@@ -14,6 +14,9 @@ on:
 # The verifier code is checked out at the commit pushed FROM (github.event.before), so a push
 # that edits the verifier is judged by the verifier it replaced (review of #2574, item 4). The
 # App's bot identity is read from the base contract, not from a repository variable (item 6).
+# Under founder interim gate custody a merge counts as admitted only if the canonical-admit run
+# named in its merge message (Canonical-Admit-Run) carries the founder's canonical-admission
+# approval for that PR and head (actions: read, run approvals API).
 
 permissions: {}
 
@@ -29,6 +32,7 @@ jobs:
       contents: read
       pull-requests: read
       issues: write
+      actions: read
     steps:
       - name: Check out the verifier from the base branch only
         uses: actions/checkout@v4

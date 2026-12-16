@@ -1,4 +1,5 @@
 'use client';
+import { clearLivingBookmarks } from '@/lib/writersStudio/livingBookmark';
 
 import React, { useState, useEffect } from 'react';
 import CompleteWelcomeFlow from '@/components/onboarding/CompleteWelcomeFlow';
@@ -26,6 +27,7 @@ export default function OnboardingPage() {
           localStorage.removeItem('explorerId');
           localStorage.removeItem('explorerName');
           localStorage.removeItem('signup_completed');
+          clearLivingBookmarks();   // the Writer's Studio's cursor and scroll positions go with the sign-in record (one rule, founder 2026-12-06)
           router.push('/signin');
           return;
         }
@@ -80,6 +82,7 @@ export default function OnboardingPage() {
       console.error('[onboarding] Cannot complete - no valid server ID');
       alert('Session expired. Please sign in again.');
       localStorage.removeItem('beta_user');
+      clearLivingBookmarks();   // the Writer's Studio's cursor and scroll positions go with the sign-in record (one rule, founder 2026-12-06)
       router.push('/signin');
       return;
     }

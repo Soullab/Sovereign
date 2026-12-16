@@ -737,6 +737,10 @@ export const ACCESS_RULES: AccessRule[] = [
   { regex: /^\/api\/commons\/contributions\/[^/]+\/review$/, minTier: 'pro', rolesAnyOf: ['curator', 'steward', 'admin'], notes: 'Review action' },
 
   // Sovereign API - all open to authenticated users (tier check temporarily disabled)
+  // Explicit rule so the member-owned sovereignty routes (e.g. delete-my-memory) no longer
+  // depend on the '/api/sovereign' prefix matching '/api/sovereignty/' by accident.
+  // Listed first so it is the rule matchRule returns for these paths.
+  { prefix: '/api/sovereignty/', minTier: 'free', notes: 'Sovereignty routes (delete-my-memory etc.) — signed-in members; each handler derives identity from the session' },
   { prefix: '/api/sovereign', minTier: 'free', notes: 'Sovereign features' },
 
   /* WRITER'S STUDIO EDITORIAL CORRIDOR — containment, not authorization design.

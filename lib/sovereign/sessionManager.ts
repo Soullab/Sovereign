@@ -125,8 +125,13 @@ export async function getSessionWithHistory(sessionId: string): Promise<MaiaSess
  *
  * Transforms individual turns back into paired ConversationExchange format.
  */
-export async function getConversationHistory(sessionId: string, limit = 10): Promise<ConversationExchange[]> {
-  return (await getSessionContinuityWindow(sessionId, limit)).exchanges;
+export async function getConversationHistory(
+  sessionId: string,
+  limit: number,
+  /** Required: the verified member (or server-issued guest key) the history is read for. */
+  ownerId: string | null | undefined
+): Promise<ConversationExchange[]> {
+  return (await getSessionContinuityWindow(sessionId, limit, ownerId)).exchanges;
 }
 
 /**
@@ -162,8 +167,20 @@ export interface SessionContinuityWindow {
 
 export async function getSessionContinuityWindow(
   sessionId: string,
-  limit = 10
+  limit: number,
+  /**
+   * #1819 Finding C · REQUIRED. The server-verified member, or server-issued guest key, this
+   * history is read for. A browser session id is not a member identity: only turns that this
+   * owner wrote in the session are returned, so a session cookie that outlived a sign-out never
+   * carries another member's conversation into this one. With no owner the read fails closed.
+   */
+  ownerId: string | null | undefined
 ): Promise<SessionContinuityWindow> {
+  const owner = typeof ownerId === 'string' && ownerId.trim() ? ownerId.trim() : null;
+  if (!owner) {
+    console.warn('[Session] History read refused: no verified owner (fail closed)');
+    return { exchanges: [], durableCompletedExchanges: 0, allExchanges: [] };
+  }
   // Query conversation_turns for this session's messages
   // `exchange_id` is an EXISTING column (20260301000001) — selecting it is a read,
   // not a migration. It is nullable on rows written before that migration, so the
@@ -176,9 +193,9 @@ export async function getSessionContinuityWindow(
   }>(
     `SELECT role, content, created_at, exchange_id
      FROM conversation_turns
-     WHERE session_id = $1
+     WHERE session_id = $1 AND user_id = $2
      ORDER BY created_at ASC`,
-    [sessionId]
+    [sessionId, owner]
   );
 
   const turns = result.rows ?? [];

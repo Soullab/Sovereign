@@ -16,6 +16,7 @@ import {
   Globe,
 } from 'lucide-react';
 import { apiFetch } from '@/lib/http/apiBase';
+import { clearLivingBookmarks } from '@/lib/writersStudio/livingBookmark';
 
 interface MemberData {
   id: string;
@@ -159,6 +160,8 @@ export default function StudioAccountPage() {
     } catch {
       // localStorage may not be available
     }
+    /* the Writer's Studio's cursor and scroll positions leave the device too (contract studio-signout-bookmark-clearing) */
+    clearLivingBookmarks();
     window.location.href = '/signin';
   }
 

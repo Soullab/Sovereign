@@ -5,6 +5,7 @@ import { getMemberIdFromSessionToken } from '@/lib/auth/getMemberFromRequest';
 import { proMemberAllowed, proPreviewEnabled } from '@/lib/astrology/proAccess';
 import ProAstrologyExperience from './ProAstrologyExperience';
 import { proHelpEnabled } from '@/lib/astrology/proHelp';
+import { proVoiceInputAvailable } from '@/lib/astrology/proVoice';
 
 /**
  * Explicitly opt-in isolated preview, not an entitlement or a public Pro tier.
@@ -35,5 +36,5 @@ export default async function AstrologyProPreviewPage() {
     notFound();
   }
   if (!memberId || !(await proMemberAllowed(memberId, process.env))) notFound();
-  return <ProAstrologyExperience verifiedSessionMemberId={memberId} helpEnabled={proHelpEnabled(process.env)} />;
+  return <ProAstrologyExperience verifiedSessionMemberId={memberId} helpEnabled={proHelpEnabled(process.env)} voiceInputAvailable={proVoiceInputAvailable(process.env)} />;
 }

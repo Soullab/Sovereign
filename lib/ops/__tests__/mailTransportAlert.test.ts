@@ -66,6 +66,60 @@ describe('mail transport down alert', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
+  it('a by-design scope refusal says so, and never claims email is down', async () => {
+    configureSms();
+    const r = await notifyMailTransportDown(
+      { kind: 'provider_config', providerCode: 'smtp_scope_refused', purpose: 'invite:team' }, 1,
+    );
+    expect(r.delivered).toBe(true);
+    const raw = ((fetchMock.mock.calls[0] as unknown[])[1] as { body: string }).body;
+    const text = new URLSearchParams(raw).get('Body') ?? '';
+    expect(text).toContain('EMAIL REFUSED BY DESIGN');
+    expect(text).toContain('purpose=invite:team');
+    expect(text).toContain('Sign-in email is not affected');
+    expect(text).not.toContain('TRANSPORT DOWN');
+    expect(text).not.toContain('failing for everyone');
+    expect(text).not.toMatch(/[\w.]+@[\w.]+/);
+  });
+
+  it('a by-design refusal cannot silence a real provider_config outage page', async () => {
+    configureSms();
+    await notifyMailTransportDown(
+      { kind: 'provider_config', providerCode: 'smtp_scope_refused', purpose: 'invite:team' }, 1,
+    );
+    const real = await notifyMailTransportDown(
+      { kind: 'provider_config', providerCode: 'smtp_auth_failed', purpose: 'auth:email-code' }, 2,
+    );
+    expect(real.throttled).toBe(false);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const raw = ((fetchMock.mock.calls[1] as unknown[])[1] as { body: string }).body;
+    expect(new URLSearchParams(raw).get('Body')).toContain('EMAIL TRANSPORT DOWN');
+  });
+
+  it('a refused sign-in code is a real outage: full TRANSPORT DOWN page, never "by design"', async () => {
+    configureSms();
+    await notifyMailTransportDown(
+      { kind: 'provider_config', providerCode: 'smtp_scope_refused', purpose: 'invite:team' }, 1,
+    );
+    const signIn = await notifyMailTransportDown(
+      { kind: 'provider_config', providerCode: 'smtp_scope_refused', purpose: 'auth:email-code' }, 2,
+    );
+    expect(signIn.throttled).toBe(false);
+    const raw = ((fetchMock.mock.calls[1] as unknown[])[1] as { body: string }).body;
+    const text = new URLSearchParams(raw).get('Body') ?? '';
+    expect(text).toContain('EMAIL TRANSPORT DOWN');
+    expect(text).not.toContain('BY DESIGN');
+  });
+
+  it('repeated by-design refusals page once per window', async () => {
+    configureSms();
+    const refusal = { kind: 'provider_config', providerCode: 'smtp_scope_refused', purpose: 'invite:team' };
+    await notifyMailTransportDown(refusal, 1);
+    const again = await notifyMailTransportDown(refusal, 2);
+    expect(again.throttled).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it('never throws when the provider call fails', async () => {
     configureSms();
     fetchMock.mockImplementation(async () => { throw new Error('network'); });

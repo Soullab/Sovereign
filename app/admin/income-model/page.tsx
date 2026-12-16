@@ -9,16 +9,22 @@
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, Calculator, Map as MapIcon, RefreshCw, Save, Trash2 } from 'lucide-react';
+import { Save, Trash2 } from 'lucide-react';
 import { adminFetch } from '@/lib/admin/adminFetch';
+import { LinkedPageFrame, LinkedPageLoading } from '@/components/admin/marketing/workspace/LinkedPageFrame';
 import {
   computeIncome,
+  forTeamArithmetic,
+  INCOME_INPUT_KEYS,
+  isFounderFinanceKey,
   stewardsNeeded,
   writersStudioNeeded,
   type IncomeInputs,
   type IncomePreset,
+  type ScenarioInputs,
 } from '@/lib/marketing/incomeModel';
 import type { Scenario } from '@/lib/marketing/incomeModelState';
+import { RefinedMeasures } from './RefinedMeasures';
 import type { Actual, IncomeActuals } from '@/lib/marketing/incomeActuals';
 
 type Payload = {
@@ -29,14 +35,18 @@ type Payload = {
   actualsError: string | null;
   canEdit: boolean;
   role: string;
+  /** LCC-2: true only for the founder. The server has already removed the figures otherwise. */
+  founderFinance: boolean;
 };
 
 type Field = { key: keyof IncomeInputs; label: string; hint?: string; prefix?: string; suffix?: string; step: number; tag?: string };
-type Group = { title: string; color?: string; note?: string; fields: Field[] };
+type Group = { title: string; color?: string; note?: string; founderOnly?: boolean; fields: Field[] };
 
 const GROUPS: Group[] = [
   {
     title: 'What you need',
+    founderOnly: true,
+    note: 'Only you see this section and the results worked out from it.',
     fields: [
       { key: 'goal', label: 'Monthly income goal', hint: 'before tax', prefix: '$', step: 500 },
       { key: 'fixed', label: 'Fixed running costs / month', hint: 'hosting, tools, email, support', prefix: '$', step: 100 },
@@ -93,7 +103,7 @@ const GROUPS: Group[] = [
 const money = (v: number) => `${v < 0 ? '−' : ''}$${Math.round(Math.abs(v)).toLocaleString('en-US')}`;
 const pct = (v: number | null) => (v === null ? '—' : `${Math.round(v * 100)}%`);
 const needed = (n: number) => (n === Infinity ? 'Not reachable' : n === 0 ? 'Already there' : n.toLocaleString('en-US'));
-const sameInputs = (a: IncomeInputs, b: IncomeInputs) => (Object.keys(a) as (keyof IncomeInputs)[]).every((k) => a[k] === b[k]);
+const sameInputs = (a: ScenarioInputs, b: ScenarioInputs) => INCOME_INPUT_KEYS.every((k) => a[k] === b[k]);
 const payback = (m: number | null) => (m === null ? 'Not yet' : m < 24 ? `${Math.ceil(m)} months` : `${(m / 12).toFixed(1)} years`);
 
 export default function IncomeModelAdminPage() {
@@ -101,7 +111,7 @@ export default function IncomeModelAdminPage() {
   const [payload, setPayload] = useState<Payload | null>(null);
   const [phase, setPhase] = useState<'loading' | 'ready' | 'error'>('loading');
   const [error, setError] = useState('');
-  const [inputs, setInputs] = useState<IncomeInputs | null>(null);
+  const [inputs, setInputs] = useState<ScenarioInputs | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null); // saved scenario id, or preset id prefixed "preset:"
   const [name, setName] = useState('');
   const [note, setNote] = useState('');
@@ -143,7 +153,12 @@ export default function IncomeModelAdminPage() {
   const dirty = activeScenario && inputs
     ? !sameInputs(activeScenario.inputs, inputs) || activeScenario.name !== name.trim() || activeScenario.note !== note.trim()
     : false;
-  const result = useMemo(() => (inputs ? computeIncome(inputs) : null), [inputs]);
+  // Team results never depend on the founder figures; founder-only results are shown
+  // only when the figure they need is known (see `full` below).
+  const result = useMemo(() => (inputs ? computeIncome(forTeamArithmetic(inputs)) : null), [inputs]);
+  const founderView = payload?.founderFinance === true;
+  // Founder-only results need fixed costs; goal and invest are checked where used.
+  const full = founderView && inputs?.fixed !== undefined;
 
   function choosePreset(p: IncomePreset) {
     setInputs(p.inputs);
@@ -165,7 +180,16 @@ export default function IncomeModelAdminPage() {
 
   function setField(key: keyof IncomeInputs, raw: string) {
     const v = parseFloat(raw);
-    setInputs((cur) => (cur ? { ...cur, [key]: Number.isFinite(v) && v >= 0 ? v : 0 } : cur));
+    setInputs((cur) => {
+      if (!cur) return cur;
+      // A cleared founder figure is unknown, not zero.
+      if (isFounderFinanceKey(key) && (raw.trim() === '' || !Number.isFinite(v) || v < 0)) {
+        const next = { ...cur };
+        delete next[key];
+        return next;
+      }
+      return { ...cur, [key]: Number.isFinite(v) && v >= 0 ? v : 0 };
+    });
   }
 
   async function write(method: 'POST' | 'PUT' | 'DELETE', body: Record<string, unknown>) {
@@ -227,13 +251,15 @@ export default function IncomeModelAdminPage() {
     setMessage({ kind: 'ok', text: `${a.label}: ${a.value.toLocaleString('en-US')} is now in the model.` });
   }
 
-  const state = !result || !inputs
+  const state = !result || !inputs || !full
     ? null
     : result.net < 0
       ? { text: 'Soullab loses money at these settings.', cls: 'text-rose-300' }
-      : inputs.goal > 0 && result.net < inputs.goal
-        ? { text: 'Covers its costs, but not yet your income.', cls: 'text-amber-300' }
-        : { text: 'Meets your income goal.', cls: 'text-emerald-300' };
+      : inputs.goal === undefined || inputs.goal === 0
+        ? { text: 'Covers its costs.', cls: 'text-emerald-300' }
+        : result.net < inputs.goal
+          ? { text: 'Covers its costs, but not yet your income.', cls: 'text-amber-300' }
+          : { text: 'Meets your income goal.', cls: 'text-emerald-300' };
 
   const streams = result
     ? [
@@ -241,58 +267,23 @@ export default function IncomeModelAdminPage() {
         { label: "Writer's Studio", value: result.revenue.writersStudio, cls: 'bg-indigo-400' },
         { label: 'Other Studios', value: result.revenue.otherStudios, cls: 'bg-fuchsia-400' },
         { label: 'Practitioners', value: result.revenue.practitioners, cls: 'bg-amber-400' },
-        { label: 'Costs and fees', value: result.costs, cls: 'bg-white/30' },
+        full
+          ? { label: 'Costs and fees', value: result.costs, cls: 'bg-white/30' }
+          : { label: 'Serving and fees', value: result.serve + result.fees, cls: 'bg-white/30' },
       ]
     : [];
+  const goalSet = founderView && inputs?.goal !== undefined && inputs.goal > 0;
   const streamMax = Math.max(1, ...streams.map((s) => s.value));
 
-  return (
-    <main className="min-h-screen bg-[#0d1117] text-white">
-      <header className="sticky top-0 z-20 border-b border-white/10 bg-[#0d1117]/90 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-6 py-4">
-          <div className="flex items-center gap-4">
-            <button
-              type="button"
-              aria-label="Back to admin"
-              onClick={() => router.push('/admin')}
-              className="rounded-lg p-2 text-white/50 transition hover:bg-white/5 hover:text-white"
-            >
-              <ArrowLeft className="h-5 w-5" />
-            </button>
-            <div>
-              <div className="flex items-center gap-2">
-                <Calculator className="h-5 w-5 text-teal-300" />
-                <h1 className="text-lg font-semibold tracking-tight">Income Model</h1>
-              </div>
-              <p className="mt-0.5 text-xs text-white/40">Planning aid · not a forecast or a price decision</p>
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => router.push('/admin/marketing-roadmap')}
-              className="flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-xs text-white/60 transition hover:bg-white/5 hover:text-white"
-            >
-              <MapIcon className="h-3.5 w-3.5" />
-              Marketing Roadmap
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setPhase('loading');
-                void load();
-              }}
-              className="flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-xs text-white/60 transition hover:bg-white/5 hover:text-white"
-            >
-              <RefreshCw className="h-3.5 w-3.5" />
-              Refresh
-            </button>
-          </div>
-        </div>
-      </header>
+  const refresh = () => {
+    setPhase('loading');
+    void load();
+  };
 
-      <div className="mx-auto max-w-6xl space-y-10 px-6 py-10">
-        {phase === 'loading' && !payload && <p className="text-sm text-white/45">Opening the model…</p>}
+  return (
+    <LinkedPageFrame current="income-model" role={payload?.role} kicker="Planning aid · not a forecast or a price decision" title="Income Model" onRefresh={refresh}>
+      <div className="space-y-10">
+        {phase === 'loading' && !payload && <LinkedPageLoading text="Opening the model" />}
         {phase === 'error' && <p className="rounded-xl border border-rose-400/30 bg-rose-400/10 p-4 text-sm text-rose-200">{error}</p>}
 
         {payload && inputs && result && (
@@ -348,8 +339,8 @@ export default function IncomeModelAdminPage() {
             </section>
 
             <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
-              <section aria-label="Assumptions" className="space-y-6 rounded-xl border border-white/10 bg-white/[0.02] p-5">
-                {GROUPS.map((g) => (
+              <section aria-label="Assumptions" className="space-y-6 dtw-surface p-5">
+                {GROUPS.filter((g) => founderView || !g.founderOnly).map((g) => (
                   <fieldset key={g.title} className="space-y-3">
                     <legend className="flex items-center gap-2 text-sm font-semibold">
                       {g.color && <span className={`inline-block h-2.5 w-2.5 rounded-full ${g.color}`} />}
@@ -374,9 +365,10 @@ export default function IncomeModelAdminPage() {
                             type="number"
                             min={0}
                             step={f.step}
-                            value={inputs[f.key]}
+                            value={inputs[f.key] ?? ''}
+                            placeholder={isFounderFinanceKey(f.key) ? 'not set' : undefined}
                             onChange={(e) => setField(f.key, e.target.value)}
-                            className="w-full bg-transparent py-1.5 text-right text-sm tabular-nums outline-none"
+                            className="w-full bg-transparent py-1.5 text-right text-sm tabular-nums text-white outline-none placeholder:text-white/30"
                           />
                           {f.suffix && <span className="text-xs text-white/40">{f.suffix}</span>}
                         </div>
@@ -387,19 +379,33 @@ export default function IncomeModelAdminPage() {
               </section>
 
               <section aria-label="Results" className="space-y-6">
-                <div className="space-y-3 rounded-xl border border-white/10 bg-white/[0.02] p-5">
-                  <div className="text-xs text-white/50">Left for you each month, after costs and fees</div>
-                  <div className="text-4xl font-semibold tabular-nums">{money(result.net)}</div>
-                  {state && <div className={`text-sm font-medium ${state.cls}`}>{state.text}</div>}
-                  <div className="h-2.5 overflow-hidden rounded-full bg-white/10" aria-hidden="true">
-                    <div
-                      className="h-full rounded-full bg-teal-300 transition-all motion-reduce:transition-none"
-                      style={{ width: `${Math.max(0, Math.min(100, (result.goalShare ?? 0) * 100))}%` }}
-                    />
-                  </div>
-                  <div className="text-xs tabular-nums text-white/45">
-                    {result.goalShare === null ? 'Set an income goal' : `${pct(result.goalShare)} of your ${money(inputs.goal)} goal`}
-                  </div>
+                <div className="space-y-3 dtw-surface p-5">
+                  {founderView ? (
+                    <>
+                      <div className="text-xs text-white/50">Left for you each month, after costs and fees</div>
+                      <div className="text-4xl font-semibold tabular-nums">{full ? money(result.net) : 'Unknown'}</div>
+                      {!full && <div className="text-sm text-amber-200">Set fixed running costs to see what is left.</div>}
+                      {state && <div className={`text-sm font-medium ${state.cls}`}>{state.text}</div>}
+                      <div className="h-2.5 overflow-hidden rounded-full bg-white/10" aria-hidden="true">
+                        <div
+                          className="h-full rounded-full bg-teal-300 transition-all motion-reduce:transition-none"
+                          style={{ width: `${full && goalSet ? Math.max(0, Math.min(100, (result.goalShare ?? 0) * 100)) : 0}%` }}
+                        />
+                      </div>
+                      <div className="text-xs tabular-nums text-white/45">
+                        {!goalSet ? 'Set an income goal' : !full ? 'Share of goal unknown' : `${pct(result.goalShare)} of your ${money(inputs.goal ?? 0)} goal`}
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <div className="text-xs text-white/50">Money in each month</div>
+                      <div className="text-4xl font-semibold tabular-nums">{money(result.gross)}</div>
+                      <div className="text-xs text-white/45">
+                        The founder&rsquo;s own figures (income goal, fixed costs, amount invested) and what is left after them
+                        are shown to the founder only.
+                      </div>
+                    </>
+                  )}
 
                   <div className="space-y-2 pt-2">
                     {streams.map((s) => (
@@ -418,29 +424,44 @@ export default function IncomeModelAdminPage() {
                       <tr className="border-t border-white/10"><td className="py-1.5 text-white/60">Stewards</td><td className="py-1.5 text-right">{Math.round(result.stewards).toLocaleString('en-US')} people</td></tr>
                       <tr className="border-t border-white/10"><td className="py-1.5 text-white/60">Money in</td><td className="py-1.5 text-right">{money(result.gross)}</td></tr>
                       <tr className="border-t border-white/10"><td className="py-1.5 text-white/60">Serving members (MAIA usage)</td><td className="py-1.5 text-right">−{money(result.serve)}</td></tr>
-                      <tr className="border-t border-white/10"><td className="py-1.5 text-white/60">Fixed running costs</td><td className="py-1.5 text-right">−{money(inputs.fixed)}</td></tr>
+                      {founderView && (
+                        <tr className="border-t border-white/10"><td className="py-1.5 text-white/60">Fixed running costs</td><td className="py-1.5 text-right">{inputs.fixed === undefined ? 'Unknown' : `−${money(inputs.fixed)}`}</td></tr>
+                      )}
                       <tr className="border-t border-white/10"><td className="py-1.5 text-white/60">Payment fees</td><td className="py-1.5 text-right">−{money(result.fees)}</td></tr>
-                      <tr className="border-t border-white/20 font-semibold"><td className="py-2">Left for you</td><td className="py-2 text-right">{money(result.net)}</td></tr>
+                      {founderView && (
+                        <tr className="border-t border-white/20 font-semibold"><td className="py-2">Left for you</td><td className="py-2 text-right">{full ? money(result.net) : 'Unknown'}</td></tr>
+                      )}
                     </tbody>
                   </table>
                 </div>
 
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   {[
-                    { v: needed(writersStudioNeeded(inputs)), t: "Writer's Studio subscribers to reach your goal, everything else as set" },
-                    { v: needed(stewardsNeeded(inputs)), t: 'Stewards to reach your goal, everything else as set' },
+                    ...(founderView
+                      ? [
+                          { v: full && goalSet ? needed(writersStudioNeeded(forTeamArithmetic(inputs))) : 'Unknown', t: "Writer's Studio subscribers to reach your goal, everything else as set" },
+                          { v: full && goalSet ? needed(stewardsNeeded(forTeamArithmetic(inputs))) : 'Unknown', t: 'Stewards to reach your goal, everything else as set' },
+                        ]
+                      : []),
                     { v: pct(result.stewardCoverage), t: "Share of free members' cost covered by stewardship" },
-                    { v: inputs.invest > 0 ? payback(result.paybackMonths) : '—', t: 'Time to earn back what you invested, from money above your goal' },
+                    ...(founderView
+                      ? [{
+                          v: !full || inputs.goal === undefined || inputs.invest === undefined ? 'Unknown' : inputs.invest > 0 ? payback(result.paybackMonths) : '—',
+                          t: 'Time to earn back what you invested, from money above your goal',
+                        }]
+                      : []),
                   ].map((x) => (
-                    <div key={x.t} className="rounded-xl border border-white/10 bg-white/[0.02] p-4">
+                    <div key={x.t} className="dtw-surface p-4">
                       <div className="text-xl font-semibold tabular-nums">{x.v}</div>
                       <p className="mt-1 text-xs text-white/50">{x.t}</p>
                     </div>
                   ))}
                 </div>
 
-                <div className="space-y-3 rounded-xl border border-white/10 bg-white/[0.02] p-5">
-                  <h2 className="text-sm font-semibold">Save this plan</h2>
+                <RefinedMeasures inputs={forTeamArithmetic(inputs)} founderView={founderView} full={full} />
+
+                <div className="space-y-3 dtw-surface p-5">
+                  <h2 className="dtw-serif text-[22px] font-normal">Save this plan</h2>
                   {!payload.canEdit && (
                     <p className="text-xs text-white/50">Sign in with your own admin account to save. The shared password can view only.</p>
                   )}
@@ -451,7 +472,7 @@ export default function IncomeModelAdminPage() {
                     maxLength={80}
                     onChange={(e) => setName(e.target.value)}
                     placeholder="e.g. Writer's Studio at $29, spring launch"
-                    className="w-full rounded-lg border border-white/10 bg-black/20 px-3 py-2 text-sm outline-none focus:border-teal-300"
+                    className="w-full rounded-lg border border-white/10 bg-black/20 px-3 py-2 text-sm text-white outline-none placeholder:text-white/30 focus:border-teal-300"
                   />
                   <label htmlFor="scenario-note" className="block text-xs text-white/50">Note (optional)</label>
                   <textarea
@@ -461,7 +482,7 @@ export default function IncomeModelAdminPage() {
                     rows={2}
                     onChange={(e) => setNote(e.target.value)}
                     placeholder="What this plan assumes, or what would have to be true"
-                    className="w-full rounded-lg border border-white/10 bg-black/20 px-3 py-2 text-sm outline-none focus:border-teal-300"
+                    className="w-full rounded-lg border border-white/10 bg-black/20 px-3 py-2 text-sm text-white outline-none placeholder:text-white/30 focus:border-teal-300"
                   />
                   <div className="flex flex-wrap items-center gap-2">
                     <button
@@ -483,7 +504,10 @@ export default function IncomeModelAdminPage() {
                         Save changes to “{activeScenario.name}”
                       </button>
                     )}
-                    {activeScenario && !confirmDelete && (
+                    {activeScenario && !founderView && (
+                      <span className="text-xs text-white/40">Only the founder can delete saved scenarios.</span>
+                    )}
+                    {activeScenario && founderView && !confirmDelete && (
                       <button
                         type="button"
                         disabled={!payload.canEdit || busy}
@@ -494,7 +518,7 @@ export default function IncomeModelAdminPage() {
                         Delete
                       </button>
                     )}
-                    {activeScenario && confirmDelete && (
+                    {activeScenario && founderView && confirmDelete && (
                       <span className="flex items-center gap-2 text-xs">
                         <span className="text-white/60">Delete “{activeScenario.name}” for everyone?</span>
                         <button type="button" disabled={busy} onClick={() => void remove()} className="rounded-lg bg-rose-400/80 px-3 py-1.5 font-medium text-[#0d1117]">
@@ -517,7 +541,7 @@ export default function IncomeModelAdminPage() {
 
             <section className="space-y-4">
               <div className="space-y-1">
-                <h2 className="text-xl font-semibold tracking-tight">Actuals</h2>
+                <h2 className="dtw-serif text-[28px] font-light leading-tight">Actuals</h2>
                 <p className="max-w-3xl text-sm text-white/55">
                   What production shows right now, as totals only: no member names, ids or conversations. Where a figure
                   matches a lever, you can pull it into the model.
@@ -528,7 +552,7 @@ export default function IncomeModelAdminPage() {
               {payload.actuals && (
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                   {payload.actuals.items.map((a) => (
-                    <div key={a.key} className="flex flex-col gap-1.5 rounded-xl border border-white/10 bg-white/[0.02] p-4">
+                    <div key={a.key} className="flex flex-col gap-1.5 dtw-surface p-4">
                       <div className="text-xs text-white/55">{a.label}</div>
                       {a.status === 'measured' ? (
                         <div className="text-2xl font-semibold tabular-nums">{a.value?.toLocaleString('en-US')}</div>
@@ -557,21 +581,26 @@ export default function IncomeModelAdminPage() {
             {scenarios.length > 0 && (
               <section className="space-y-4">
                 <div className="space-y-1">
-                  <h2 className="text-xl font-semibold tracking-tight">Compare saved scenarios</h2>
+                  <h2 className="dtw-serif text-[28px] font-light leading-tight">Compare saved scenarios</h2>
                   <p className="max-w-3xl text-sm text-white/55">Each plan worked through the same arithmetic.</p>
                 </div>
                 <div className="overflow-x-auto rounded-xl border border-white/10">
                   <table className="w-full text-left text-sm">
                     <thead className="bg-white/[0.04] font-mono text-[11px] uppercase tracking-wider text-white/45">
                       <tr>
-                        {['Scenario', 'Money in', 'Left for you', 'Of goal', 'Stewardship covers free cost', 'Payback'].map((h) => (
+                        {(founderView
+                          ? ['Scenario', 'Money in', 'Left for you', 'Of goal', 'Stewardship covers free cost', 'Payback']
+                          : ['Scenario', 'Money in', 'Serving and fees', 'Stewardship covers free cost']
+                        ).map((h) => (
                           <th key={h} className="px-4 py-2.5 font-medium">{h}</th>
                         ))}
                       </tr>
                     </thead>
                     <tbody className="tabular-nums">
                       {scenarios.map((s) => {
-                        const r = computeIncome(s.inputs);
+                        const r = computeIncome(forTeamArithmetic(s.inputs));
+                        const sFull = founderView && s.inputs.fixed !== undefined;
+                        const sGoal = sFull && s.inputs.goal !== undefined && s.inputs.goal > 0;
                         return (
                           <tr key={s.id} className="border-t border-white/10">
                             <td className="px-4 py-2.5 font-medium">
@@ -581,10 +610,23 @@ export default function IncomeModelAdminPage() {
                               {s.note && <span className="block text-xs font-normal text-white/40">{s.note}</span>}
                             </td>
                             <td className="px-4 py-2.5 text-white/70">{money(r.gross)}</td>
-                            <td className={`px-4 py-2.5 ${r.net < 0 ? 'text-rose-300' : 'text-white/90'}`}>{money(r.net)}</td>
-                            <td className="px-4 py-2.5 text-white/70">{pct(r.goalShare)}</td>
-                            <td className="px-4 py-2.5 text-white/70">{pct(r.stewardCoverage)}</td>
-                            <td className="px-4 py-2.5 text-white/70">{s.inputs.invest > 0 ? payback(r.paybackMonths) : '—'}</td>
+                            {founderView ? (
+                              <>
+                                <td className={`px-4 py-2.5 ${sFull && r.net < 0 ? 'text-rose-300' : 'text-white/90'}`}>{sFull ? money(r.net) : 'Unknown'}</td>
+                                <td className="px-4 py-2.5 text-white/70">
+                                  {sGoal ? pct(r.goalShare) : sFull && s.inputs.goal === 0 ? '—' : 'Unknown'}
+                                </td>
+                                <td className="px-4 py-2.5 text-white/70">{pct(r.stewardCoverage)}</td>
+                                <td className="px-4 py-2.5 text-white/70">
+                                  {!sFull || s.inputs.goal === undefined || s.inputs.invest === undefined ? 'Unknown' : s.inputs.invest > 0 ? payback(r.paybackMonths) : '—'}
+                                </td>
+                              </>
+                            ) : (
+                              <>
+                                <td className="px-4 py-2.5 text-white/70">−{money(r.serve + r.fees)}</td>
+                                <td className="px-4 py-2.5 text-white/70">{pct(r.stewardCoverage)}</td>
+                              </>
+                            )}
                           </tr>
                         );
                       })}
@@ -602,6 +644,6 @@ export default function IncomeModelAdminPage() {
           </>
         )}
       </div>
-    </main>
+    </LinkedPageFrame>
   );
 }

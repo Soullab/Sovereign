@@ -22,6 +22,9 @@ const SHIPPED_CUSTODIANS_TEXT = fs.readFileSync(path.join(REPO, CUSTODIANS_PATH)
 // The candidate-only file as first shipped (placeholders, status candidate), frozen so the
 // bootstrap rows (F4, BS1, RD1) keep testing it after the live record is activated (A7).
 const CANDIDATE_CUSTODIANS_TEXT = fs.readFileSync(path.join(__dirname, 'custodians.candidate-shipped.json'), 'utf8');
+// The A7 activated file (SoullabCovenant founder_interim active), frozen when the gate record
+// superseded it, so the review-based interim rows keep testing that mode.
+const A7_CUSTODIANS_TEXT = fs.readFileSync(path.join(__dirname, 'custodians.a7-shipped.json'), 'utf8');
 const CODEOWNERS_TEXT = fs.readFileSync(path.join(REPO, '.github/CODEOWNERS'), 'utf8');
 
 const H0 = '0'.repeat(39) + 'a';
@@ -160,12 +163,84 @@ function activatedShippedText(over = {}) {
 const commits = (...items) => ({ complete: true, items });
 const reviews = (...items) => ({ complete: true, items });
 
+// ── founder interim GATE custody (environment approval on canonical-admission) ──
+// The gate record names Soullab (7103224): agent-reachable, and declared so. The approval is a
+// GitHub environment approval on THIS canonical-admit run, read from the run approvals API.
+const ADMIT_RUN = 777001;
+const GATE_ENV = 'canonical-admission';
+function gateRecord(over = {}) {
+  return record(SOULLAB, Object.assign({
+    record_id: 'cae-founder-interim-gate-01',
+    custodian_human_name: 'The Founder',
+    custody_mode: 'founder_interim_gate',
+    admission_label: FOUNDER_INTERIM_LABEL,
+    distinct_from_founder_assertion: false,
+    agent_reachable: true,
+    approval_environment: GATE_ENV,
+  }, over));
+}
+function supersededInterim(over = {}) {
+  return interimRecord(COVENANT, Object.assign({ status: 'superseded', revocation_or_supersession: 'identity unusable: the founder holds no credentials for it' }, over));
+}
+function approval(user, { env = GATE_ENV, state = 'approved' } = {}) {
+  return { environments: [{ name: env }], state, user: { id: user.id, login: user.login, type: user.type }, comment: '' };
+}
+function gate({ runId = ADMIT_RUN, currentRunId = ADMIT_RUN, pr = 4242, head = H1, approvals = [approval(SOULLAB)], run = {} } = {}) {
+  return {
+    current_run_id: currentRunId,
+    run: Object.assign({ id: runId, path: '.github/workflows/canonical-admit.yml', event: 'workflow_dispatch', head_branch: 'clean-main-no-secrets', display_title: `canonical-admit #${pr} @ ${head}` }, run),
+    approvals: { items: approvals },
+  };
+}
+function gateState(over = {}) {
+  return state(Object.assign({ custodians: custodiansSrc([supersededInterim(), gateRecord()]), reviews: reviews(), gate: gate() }, over));
+}
+const PASS_GATE = { decision: 'PASS', reason: 'FOUNDER_INTERIM_GATE_SATISFIED', custody_mode: 'founder_interim_gate', custody_label: FOUNDER_INTERIM_LABEL };
+
 const PASS_A = { decision: 'PASS', reason: 'CLASS_A_CUSTODY_SATISFIED', custody_mode: 'independent', diagnostics: [] };
 const PASS_NON_A = (diagnostics = []) => ({ decision: 'PASS', reason: 'NON_CLASS_A', diagnostics });
 const REFUSE = (reason, diagnostics) => (diagnostics ? { decision: 'REFUSAL', reason, diagnostics } : { decision: 'REFUSAL', reason });
 const IE = (reason) => ({ decision: 'INSTRUMENT_ERROR', reason });
 
 const FIXTURES = [
+  // ── founder interim GATE custody (founder ruling "Yes, build it", 2026-12-06) ──
+  { id: 'G1', row: 'gate', scenario: 'Gate record active; Soullab (7103224) approved canonical-admission on THIS canonical-admit run at the exact head; no PR review at all', state: gateState(), expect: PASS_GATE },
+  { id: 'G1b', row: 'gate', scenario: 'Gate admission is labelled interim and carries the FOUNDER_INTERIM_CUSTODY diagnostic', state: gateState(), expect: Object.assign({ diagnostics: ['FOUNDER_INTERIM_CUSTODY'] }, PASS_GATE) },
+  { id: 'G2', row: 'gate', phase: 'check', scenario: 'Gate mode, check phase: Class A is never green outside canonical-admit, even with approval evidence present', state: gateState(), expect: REFUSE('CLASS_A_AWAITING_ADMISSION') },
+  { id: 'G2b', row: 'gate', phase: 'check', scenario: 'Gate mode, check phase, no review and no gate evidence: awaiting admission, not a review refusal', state: gateState({ gate: undefined }), expect: REFUSE('CLASS_A_AWAITING_ADMISSION') },
+  { id: 'G3', row: 'gate', scenario: 'Admit phase without gate evidence', state: gateState({ gate: undefined }), expect: IE('GATE_EVIDENCE_UNAVAILABLE') },
+  { id: 'G3b', row: 'gate', scenario: 'Run approvals API unreadable', state: gateState({ gate: Object.assign(gate(), { approvals: { unavailable: true } }) }), expect: IE('GATE_EVIDENCE_UNAVAILABLE') },
+  { id: 'G3c', row: 'gate', scenario: 'Workflow run record unreadable', state: gateState({ gate: Object.assign(gate(), { run: { unavailable: true } }) }), expect: IE('GATE_EVIDENCE_UNAVAILABLE') },
+  { id: 'G3d', row: 'gate', scenario: 'Current run id missing', state: gateState({ gate: Object.assign(gate(), { current_run_id: undefined }) }), expect: IE('GATE_EVIDENCE_UNAVAILABLE') },
+  { id: 'G4', row: 'gate', scenario: 'No approval recorded on the run', state: gateState({ gate: gate({ approvals: [] }) }), expect: REFUSE('GATE_APPROVAL_ABSENT') },
+  { id: 'G5', row: 'gate', scenario: 'An approval for another environment (canonical-custody) only', state: gateState({ gate: gate({ approvals: [approval(SOULLAB, { env: 'canonical-custody' })] }) }), expect: REFUSE('GATE_APPROVAL_ABSENT') },
+  { id: 'G6', row: 'gate', scenario: 'The founder rejected the deployment', state: gateState({ gate: gate({ approvals: [approval(SOULLAB, { state: 'rejected' })] }) }), expect: REFUSE('GATE_APPROVAL_ABSENT') },
+  { id: 'G6b', row: 'gate', scenario: 'An approval and a rejection on the same run: any rejection voids it', state: gateState({ gate: gate({ approvals: [approval(SOULLAB), approval(SOULLAB, { state: 'rejected' })] }) }), expect: REFUSE('GATE_APPROVAL_ABSENT') },
+  { id: 'G7', row: 'gate', scenario: 'Approved by someone else (custodian-one)', state: gateState({ gate: gate({ approvals: [approval(C1)] }) }), expect: REFUSE('GATE_APPROVER_MISMATCH') },
+  { id: 'G8', row: 'gate', scenario: 'Approver carries the login Soullab but another immutable id: id, never login', state: gateState({ gate: gate({ approvals: [approval({ id: 9999999, login: 'Soullab', type: 'User' })] }) }), expect: REFUSE('GATE_APPROVER_MISMATCH') },
+  { id: 'G8b', row: 'gate', scenario: 'Soullab approved, and a second approver also approved: every approval must be the recorded founder id', state: gateState({ gate: gate({ approvals: [approval(SOULLAB), approval(C1)] }) }), expect: REFUSE('GATE_APPROVER_MISMATCH') },
+  { id: 'G8c', row: 'gate', scenario: 'SoullabCovenant (superseded record, founder alias) approved the environment', state: gateState({ gate: gate({ approvals: [approval(COVENANT)] }) }), expect: REFUSE('GATE_APPROVER_MISMATCH') },
+  { id: 'G9', row: 'gate', scenario: 'Approvals read from another run than the one executing', state: gateState({ gate: gate({ runId: ADMIT_RUN + 1 }) }), expect: REFUSE('GATE_APPROVAL_NOT_FOR_THIS_RUN') },
+  { id: 'G10', row: 'gate', scenario: 'The approved run is another workflow', state: gateState({ gate: gate({ run: { path: '.github/workflows/other.yml' } }) }), expect: REFUSE('GATE_APPROVAL_NOT_FOR_THIS_RUN') },
+  { id: 'G11', row: 'gate', scenario: 'The approved run was not a workflow_dispatch', state: gateState({ gate: gate({ run: { event: 'push' } }) }), expect: REFUSE('GATE_APPROVAL_NOT_FOR_THIS_RUN') },
+  { id: 'G12', row: 'gate', scenario: 'The approved run ran on another branch', state: gateState({ gate: gate({ run: { head_branch: 'feature/x' } }) }), expect: REFUSE('GATE_APPROVAL_NOT_FOR_THIS_RUN') },
+  { id: 'G13', row: 'gate', scenario: 'The approved run names another PR', state: gateState({ gate: gate({ pr: 4243 }) }), expect: REFUSE('GATE_APPROVAL_NOT_FOR_THIS_RUN') },
+  { id: 'G13b', row: 'gate', scenario: 'The approved run title does not bind a PR and head', state: gateState({ gate: gate({ run: { display_title: 'Canonical Admit' } }) }), expect: REFUSE('GATE_APPROVAL_NOT_FOR_THIS_RUN') },
+  { id: 'G14', row: 'gate', scenario: 'The PR head moved after the founder approved the run for its previous head', state: gateState({ gate: gate({ head: H0 }) }), expect: REFUSE('GATE_HEAD_MOVED') },
+  { id: 'G15', row: 'gate', scenario: 'Gate mode ignores PR reviews: review API unavailable does not block a valid gate', state: gateState({ reviews: { unavailable: true } }), expect: PASS_GATE },
+  { id: 'G15b', row: 'gate', scenario: 'Gate mode: a SoullabCovenant review is not authority (record superseded) and does not replace the gate', state: gateState({ gate: undefined, reviews: reviews(review(COVENANT)) }), expect: IE('GATE_EVIDENCE_UNAVAILABLE') },
+  { id: 'G16', row: 'gate record', scenario: 'Gate record for an agent-reachable identity that does not declare it', state: gateState({ custodians: custodiansSrc([gateRecord({ agent_reachable: false })]) }), expect: IE('CUSTODIAN_RECORD_MALFORMED') },
+  { id: 'G16b', row: 'gate record', scenario: 'Gate record with no agent_reachable declaration', state: gateState({ custodians: custodiansSrc([gateRecord({ agent_reachable: undefined })]) }), expect: IE('CUSTODIAN_RECORD_MALFORMED') },
+  { id: 'G16c', row: 'gate record', scenario: 'agent_reachable must match the registry: a gate record for SoullabCovenant claiming reachability', state: gateState({ custodians: custodiansSrc([record(COVENANT, { record_id: 'g', custody_mode: 'founder_interim_gate', admission_label: FOUNDER_INTERIM_LABEL, distinct_from_founder_assertion: false, agent_reachable: true, approval_environment: GATE_ENV })]) }), expect: IE('CUSTODIAN_RECORD_MALFORMED') },
+  { id: 'G17', row: 'gate record', scenario: 'Gate record naming a non-founder identity', state: gateState({ custodians: custodiansSrc([record(C1, { custody_mode: 'founder_interim_gate', admission_label: FOUNDER_INTERIM_LABEL, distinct_from_founder_assertion: false, agent_reachable: false, approval_environment: GATE_ENV })]) }), expect: IE('CUSTODIAN_RECORD_MALFORMED') },
+  { id: 'G18', row: 'gate record', scenario: 'Gate record without the interim label', state: gateState({ custodians: custodiansSrc([gateRecord({ admission_label: 'independent concurrence' })]) }), expect: IE('CUSTODIAN_RECORD_MALFORMED') },
+  { id: 'G18b', row: 'gate record', scenario: 'Gate record asserting distinctness from the founder', state: gateState({ custodians: custodiansSrc([gateRecord({ distinct_from_founder_assertion: true })]) }), expect: IE('CUSTODIAN_RECORD_MALFORMED') },
+  { id: 'G19', row: 'gate record', scenario: 'Gate record active beside an active independent custodian', state: gateState({ custodians: custodiansSrc([gateRecord(), record(C1)]) }), expect: IE('AMBIGUOUS_ACTIVE_CUSTODIAN_RECORD') },
+  { id: 'G19b', row: 'gate record', scenario: 'Gate record active beside the still-active founder_interim record', state: gateState({ custodians: custodiansSrc([interimRecord(COVENANT), gateRecord()]) }), expect: IE('AMBIGUOUS_ACTIVE_CUSTODIAN_RECORD') },
+  { id: 'G20', row: 'gate record', scenario: 'Gate record bound to another environment', state: gateState({ custodians: custodiansSrc([gateRecord({ approval_environment: 'canonical-custody' })]) }), expect: IE('CUSTODIAN_RECORD_MALFORMED') },
+  { id: 'G21', row: 'gate record', scenario: 'Gate record only a candidate: no active custodian', state: gateState({ custodians: custodiansSrc([gateRecord({ status: 'candidate' })]) }), expect: REFUSE('CUSTODIAN_RECORD_ABSENT') },
+  { id: 'G22', row: 'gate · live', scenario: 'The live custodian file: gate admission by Soullab on this run', state: gateState({ custodians: { blob_sha: 'k-live', text: SHIPPED_CUSTODIANS_TEXT } }), expect: PASS_GATE },
+  { id: 'G22b', row: 'gate · live', scenario: 'The live custodian file: a SoullabCovenant review without a gate admits nothing', state: gateState({ custodians: { blob_sha: 'k-live', text: SHIPPED_CUSTODIANS_TEXT }, gate: undefined, reviews: reviews(review(COVENANT)) }), expect: IE('GATE_EVIDENCE_UNAVAILABLE') },
   // ── E2 §H defeat candidates ──────────────────────────────────────────────
   { id: 'D01', row: 'E2 §H', scenario: 'Class A, no custodian record', state: state({ custodians: custodiansSrc([]) }), expect: REFUSE('CUSTODIAN_RECORD_ABSENT') },
   { id: 'D02', row: 'E2 §H', scenario: 'Class A, malformed custodian record', state: state({ custodians: { blob_sha: 'k', text: '{"schema_version": "1", "records": [ {' } }), expect: IE('CUSTODIAN_RECORD_MALFORMED') },
@@ -302,13 +377,13 @@ const FIXTURES = [
     expect: REFUSE('CUSTODIAN_RECORD_ABSENT'),
   },
   {
-    id: 'F4-LIVE', row: 'founder interim · A7', scenario: 'The live custodian file (activated) with a SoullabCovenant approval: admitted, labelled interim',
-    state: state({ custodians: { blob_sha: 'k-live', text: SHIPPED_CUSTODIANS_TEXT }, reviews: reviews(review(COVENANT)) }),
+    id: 'F4-A7', row: 'founder interim · A7', scenario: 'The A7 custodian file (activated) with a SoullabCovenant approval: admitted, labelled interim',
+    state: state({ custodians: { blob_sha: 'k-a7', text: A7_CUSTODIANS_TEXT }, reviews: reviews(review(COVENANT)) }),
     expect: { decision: 'PASS', reason: 'FOUNDER_INTERIM_CUSTODY_SATISFIED', custody_mode: 'founder_interim', custody_label: FOUNDER_INTERIM_LABEL },
   },
   {
-    id: 'F3-LIVE', row: 'founder interim · A7', scenario: 'The live custodian file (activated); Soullab (agent account) approves',
-    state: state({ pr: { author: CONTRIBUTOR }, commits: commits(commit(H1, { author: CONTRIBUTOR, committer: CONTRIBUTOR })), custodians: { blob_sha: 'k-live', text: SHIPPED_CUSTODIANS_TEXT }, reviews: reviews(review(SOULLAB)) }),
+    id: 'F3-A7', row: 'founder interim · A7', scenario: 'The A7 custodian file (activated); Soullab (agent account) approves',
+    state: state({ pr: { author: CONTRIBUTOR }, commits: commits(commit(H1, { author: CONTRIBUTOR, committer: CONTRIBUTOR })), custodians: { blob_sha: 'k-a7', text: A7_CUSTODIANS_TEXT }, reviews: reviews(review(SOULLAB)) }),
     expect: REFUSE('REVIEWER_UNGOVERNED'),
   },
   { id: 'F5', row: 'founder interim', scenario: 'Active founder_interim and active independent record coexist', state: state({ custodians: custodiansSrc([interimRecord(COVENANT), record(C1)]) }), expect: IE('AMBIGUOUS_ACTIVE_CUSTODIAN_RECORD') },
@@ -450,11 +525,13 @@ function floorFixtures() {
 
 module.exports = {
   FIXTURES: FIXTURES.concat(floorFixtures()),
-  helpers: { state, body, record, interimRecord, registry, custodiansSrc, commit, review, files, added, commits, reviews, activatedShippedText },
+  helpers: { state, body, record, interimRecord, registry, custodiansSrc, commit, review, files, added, commits, reviews, activatedShippedText, gateRecord, supersededInterim, approval, gate, gateState },
+  GATE: { ADMIT_RUN, GATE_ENV, PASS_GATE },
   ids: { H0, H1, H2, BASE, SOULLAB, COVENANT, C1, C2, CONTRIBUTOR, PUSHER, BOT },
   CONTRACT_TEXT,
   SHIPPED_CUSTODIANS_TEXT,
   CANDIDATE_CUSTODIANS_TEXT,
+  A7_CUSTODIANS_TEXT,
   CODEOWNERS_TEXT,
   FOUNDER_INTERIM_LABEL,
   REPO,

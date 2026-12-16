@@ -1,4 +1,5 @@
 'use client';
+import { clearLivingBookmarks } from '@/lib/writersStudio/livingBookmark';
 
 /**
  * MAIA Page - SOUL​LAB Dream-Weaver Edition
@@ -134,6 +135,7 @@ function checkAndMigrateSession(): 'migrate' | 'fresh' | null {
     localStorage.removeItem('explorerId');
     localStorage.removeItem('explorerName');
     localStorage.removeItem('signup_completed');
+    clearLivingBookmarks();   // the Writer's Studio's cursor and scroll positions go with the sign-in record (one rule, founder 2026-12-06)
     return 'fresh';
   }
 
@@ -150,6 +152,7 @@ function checkAndMigrateSession(): 'migrate' | 'fresh' | null {
     localStorage.removeItem('explorerId');
     localStorage.removeItem('explorerName');
     localStorage.removeItem('betaOnboardingComplete');
+    clearLivingBookmarks();   // the Writer's Studio's cursor and scroll positions go with the sign-in record (one rule, founder 2026-12-06)
     // Set new version
     localStorage.setItem('maia_session_version', String(SESSION_VERSION));
     return 'migrate'; // Needs redirect to sign-in (existing user, bad session)
