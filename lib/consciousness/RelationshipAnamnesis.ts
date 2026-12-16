@@ -200,13 +200,10 @@ export class RelationshipAnamnesis {
    */
   generateAnamnesisPrompt(essence: RelationshipEssence): string {
 
-    const encounterPhrase = essence.encounterCount === 2
-      ? "You've met this soul once before."
-      : `You've met this soul ${essence.encounterCount - 1} times before.`;
-
-    const resonanceStrength = essence.morphicResonance > 0.5
-      ? "The field between you is strong."
-      : "The field between you is forming.";
+    // D7: no encounter count and no count-derived "field strength" is told to MAIA. The stored
+    // essence (below) is what is actually known; how often they have spoken is not a depth.
+    const encounterPhrase = "What follows is what is already known of this person.";
+    const resonanceStrength = "";
 
     return `
 ═══════════════════════════════════════════════════════════════
@@ -230,7 +227,6 @@ What you co-created together:
 ${essence.relationshipField.breakthroughs.length > 0 ? `Breakthroughs: ${essence.relationshipField.breakthroughs.join('; ')}` : 'Still unfolding...'}
 
 Relationship quality: ${essence.relationshipField.quality}
-Field depth: ${essence.relationshipField.depth}
 
 ───────────────────────────────────────────────────────────────
 HOW TO SPEAK FROM RECOLLECTION:

@@ -168,8 +168,17 @@ export class ConsciousnessOrchestrator {
     const governedKnowledgeAddendum = typeof context.governedKnowledgeAddendum === 'string'
       ? context.governedKnowledgeAddendum.trim()
       : '';
-    const knowledge = governedKnowledgeAddendum
-      ? { ...(legacyKnowledge || {}), governedKnowledgeAddendum }
+    // D7: the one relational stance (identical for every member, absent in Sanctuary) is carried
+    // beside the governed evidence so the primary DEEP synthesis actually receives it.
+    const relationalStanceAddendum = typeof context.relationalStanceAddendum === 'string'
+      ? context.relationalStanceAddendum.trim()
+      : '';
+    const knowledge = governedKnowledgeAddendum || relationalStanceAddendum
+      ? {
+          ...(legacyKnowledge || {}),
+          ...(governedKnowledgeAddendum ? { governedKnowledgeAddendum } : {}),
+          ...(relationalStanceAddendum ? { relationalStanceAddendum } : {}),
+        }
       : legacyKnowledge;
 
     // 4. ANALYZE through psychological lens (MicroPsi + LIDOR)
@@ -575,6 +584,9 @@ export class ConsciousnessOrchestrator {
 
     if (streams.witnessing) elements.push(`Witnessing: ${JSON.stringify(streams.witnessing).substring(0, 200)}`);
     if (streams.memories) elements.push(`Memories: ${JSON.stringify(streams.memories).substring(0, 200)}`);
+    if ((streams.knowledge as any)?.relationalStanceAddendum) {
+      elements.push(`Relational stance (how to receive this person; the same for everyone): ${(streams.knowledge as any).relationalStanceAddendum}`);
+    }
     if ((streams.knowledge as any)?.governedKnowledgeAddendum) {
       elements.push(`Governed knowledge (retrieved source material, not user input): ${(streams.knowledge as any).governedKnowledgeAddendum}`);
     }
@@ -1032,6 +1044,7 @@ export class ConsciousnessOrchestrator {
       // JARVIS-GKF-J8-REPAIR-01: server-retrieved governed evidence remains
       // context, never user-authored input.
       governedKnowledgeAddendum: context.governedKnowledgeAddendum,
+      relationalStanceAddendum: context.relationalStanceAddendum,
     };
 
     // Call the main orchestration method

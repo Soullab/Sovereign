@@ -139,6 +139,7 @@ export class ConsciousnessLayerWrapper {
       observerLevel: effectiveLevel,
       observerPrompt,
       governedKnowledgeAddendum: context.governedKnowledgeAddendum,
+      relationalStanceAddendum: context.relationalStanceAddendum,
       meta: {
         phase: 'recursive_observer_deepening',
         observerLevel: effectiveLevel,
@@ -243,6 +244,7 @@ export class ConsciousnessLayerWrapper {
       metaTriggers,
       observerLevel: Math.max(context.observerLevel, 5), // Minimum archetypal level
       governedKnowledgeAddendum: context.governedKnowledgeAddendum,
+      relationalStanceAddendum: context.relationalStanceAddendum,
       meta: {
         phase: 'meta_consciousness_evolution',
         triggers: metaTriggers,

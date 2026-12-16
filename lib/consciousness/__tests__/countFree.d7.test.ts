@@ -143,3 +143,61 @@ describe('D7 · a new member gets no familiarity from the memory plan (contrast 
     expect(p.selectedSources).not.toContain('member_live_context');
   });
 });
+
+describe('D7 · the anamnesis prompt carries no encounter count, field strength or field depth', () => {
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const { RelationshipAnamnesis } = require('../RelationshipAnamnesis');
+  const { RelationshipAnamnesis: RelationshipAnamnesisPostgres } = require('../RelationshipAnamnesisPostgres');
+
+  const essence = (encounterCount: number) => ({
+    userId: 'm',
+    encounterCount,
+    morphicResonance: Math.min(0.1 + encounterCount * 0.1, 1),
+    firstEncounter: new Date(0),
+    lastEncounter: new Date(0),
+    presenceQuality: 'steady',
+    archetypalResonances: ['water'],
+    spiralPosition: { dynamics: 'moving', emergingAwareness: [] },
+    relationshipField: { quality: 'warm', depth: encounterCount / 10, breakthroughs: [] },
+  });
+
+  const builders: Array<[string, (e: any) => string]> = [
+    ['RelationshipAnamnesis', (e) => new RelationshipAnamnesis().generateAnamnesisPrompt(e)],
+    ['RelationshipAnamnesisPostgres', (e) => new RelationshipAnamnesisPostgres().generateAnamnesisPrompt(e)],
+  ];
+
+  it.each(builders)('%s: no "met this soul N times", no field strength or depth, whatever the count', (_n, build) => {
+    for (const count of [2, 3, 40]) {
+      const out = build(essence(count));
+      expect(out).not.toMatch(/times before|once before/i);
+      expect(out).not.toMatch(/field between you is (strong|forming)/i);
+      expect(out).not.toMatch(/Field depth/i);
+    }
+  });
+
+  it.each(builders)('%s: the same text for 2 and 40 encounters', (_n, build) => {
+    const norm = (t: string) => t.replace(/\s+/g, ' ');
+    expect(norm(build(essence(2)))).toBe(norm(build(essence(40))));
+  });
+});
+
+describe('D7 · trust level in the oracle route is not a message count', () => {
+  it('trustLevel is not computed from conversationDepth', () => {
+    expect(src('app/api/oracle/conversation/route.ts')).not.toMatch(/trustLevel\s*=\s*Math\.min\(conversationDepth/);
+  });
+});
+
+describe('D7 · remaining count and newness wording', () => {
+  const read = (p: string) =>
+    require('fs').readFileSync(require('path').join(process.cwd(), p), 'utf8')
+      .replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, '') as string;
+
+  it.each([
+    ['lib/sovereign/maiaService.ts', /\$\{coreContinuity\.depth\} \$\{coreContinuity\.unit\}/],
+    ['lib/memory/RelationshipMemoryService.ts', /theme\.occurrences\}? times/],
+    ['lib/memory/RelationshipMemoryService.ts', /First encounter with this person/],
+    ['lib/voice/wisdom/MaiaWisdomProvider.ts', /First encounter with this person/],
+  ])('%s no longer says %s', (file, wording) => {
+    expect(read(file)).not.toMatch(wording);
+  });
+});

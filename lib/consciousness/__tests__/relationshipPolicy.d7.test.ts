@@ -143,7 +143,7 @@ describe('D7 · behaviour: a failed or empty memory load injects nothing', () =>
   it('a first meeting (no stored essence) injects no memory block, so nothing implies familiarity', async () => {
     mockQuery.mockResolvedValue({ rows: [] });
     const memory = await loadRelationshipMemory(MEMBER_B);
-    expect(memory.summary).toBe('First encounter with this person.');
+    expect(memory.summary).toBe('No earlier record of this person is available in this turn.');
     expect(formatRelationshipMemoryForPrompt(memory)).toBe('');
   });
 

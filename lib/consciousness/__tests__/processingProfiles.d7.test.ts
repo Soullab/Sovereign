@@ -79,6 +79,20 @@ describe('D7 · a refusal is not an invitation', () => {
     "I won't go deep with you today",
     "please don't take me deeper",
     "I'd rather not go deep with me today",
+    "I don\u2019t want to do shadow work",
+    "I can't do shadow work right now",
+    "I'm not going to do shadow work today",
+    "let's skip the shadow work",
+    "I'm not up for shadow work",
+    "I'm not interested in shadow work",
+    'I want to avoid shadow work',
+    "let's not do shadow work",
+    'shadow work is not for me',
+    'Shadow work? No thanks.',
+    "I don't think that right now, with everything going on at home, I can manage shadow work",
+    'what is shadow work?',
+    'can you explain shadow work',
+    'what does it mean to go deeper?',
   ])('%s does not reach DEEP', async (message) => {
     expect(await route(message, 5)).not.toBe('DEEP');
   });
@@ -88,6 +102,9 @@ describe('D7 · a refusal is not an invitation', () => {
     "I'm ready for shadow work",
     "I don't know where to start. Take me deeper.",
     "I don't have much time but go deep with me",
+    "I'm done avoiding shadow work",
+    'What is shadow work? Never mind, take me deeper.',
+    "I'm not sure. Take me deeper.",
   ])('%s still invites DEEP', async (message) => {
     expect(await route(message, 5)).toBe('DEEP');
   });

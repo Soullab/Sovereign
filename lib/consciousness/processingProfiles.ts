@@ -56,7 +56,8 @@ export class MaiaConversationRouter implements ConversationRouter {
   }): Promise<ProcessingProfileResult> {
 
     const { message, lastDepth, userId, sessionId } = input;
-    const text = message.trim().toLowerCase();
+    // Curly apostrophes (phone keyboards) are folded to straight so matching sees one form.
+    const text = message.trim().toLowerCase().replace(/[\u2018\u2019\u02bc\u2032]/g, "'");
     const textLength = message.trim().length;
 
     // ============================================================================
@@ -118,16 +119,28 @@ export class MaiaConversationRouter implements ConversationRouter {
         'initiation work',
       ];
 
-      // A refusal is not an invitation: "I don't want to do shadow work" declines DEEP.
+      // A refusal is not an invitation: "I don't want to do shadow work" declines DEEP,
+      // and "what is shadow work?" asks about it.
       const refusesDeep =
-        /\b(?:don'?t|do not|doesn'?t|does not|won'?t|will not|not ready|no|never|rather not|not want(?:ing)? to|stop|no more)\b(?:(?!\b(?:but|however|though|yet)\b)[^.!?\n]){0,40}$/;
+        /\b(?:don'?t|do not|doesn'?t|does not|won'?t|will not|can'?t|cannot|not going to|not ready|not up for|not interested(?: in)?|not today|not now|not looking to|no thanks|no|never(?! mind)|rather not|not want(?:ing)? to|avoid|let'?s not|let us not|skip|stop|no more)\b(?:(?!\b(?:but|however|though|yet)\b)[^.!?\n])*$/;
+      // "stop avoiding shadow work" turns toward it, so it is removed before the refusal test.
+      const turningToward =
+        /\b(?:stop|no more|done|not going to|don'?t want to|do not want to|can'?t keep) (?:avoiding|putting off|running from|dodging)\b/g;
+      const asksAbout =
+        /\b(?:what(?:'s| is| are| does)(?: it mean)?(?: to)?|define|explain|tell me about|how does) (?:(?:a|the) )?$/;
+      const declinesAfter =
+        /^(?:[^.!?,;\n]{0,30}\b(?:is not|isn'?t) (?:for me|what i)|[\s,?!.—-]*(?:no thanks|no thank you|not for me|not today|not now)\b)/;
       const invitesDeep = (phrase: string): boolean => {
         let from = 0;
         for (;;) {
           const at = text.indexOf(phrase, from);
           if (at === -1) return false;
-          if (!refusesDeep.test(text.slice(Math.max(0, at - 45), at))) return true;
           from = at + phrase.length;
+          // Only the words of the same sentence can refuse or ask about the phrase.
+          const before = text.slice(0, at).split(/[.!?\n]/).pop()!.replace(turningToward, '');
+          if (!refusesDeep.test(before) && !asksAbout.test(before) && !declinesAfter.test(text.slice(from))) {
+            return true;
+          }
         }
       };
       const wantsDeep = explicitDeepPhrases.some(invitesDeep);

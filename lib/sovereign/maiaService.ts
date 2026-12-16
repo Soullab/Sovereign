@@ -2018,10 +2018,9 @@ async function corePathResponse(
     // ── AIN-CONTEXT-01 · A6 ────────────────────────────────────────────────
     // WAS: `${effectiveHistory.length + 1} turns` — the window length, which
     // saturated at 11 regardless of true session depth (F1a RED, 2026-09-15).
-    // NOW: the authoritative count of completed exchanges on record for this
-    // session, in the unit sessionContinuity pins. ⛔ Nothing was widened to
-    // obtain it; it is the total the same pairing already computed.
-    summary: `Conversation: ${conversationContext.profile.dominantElement} element, ${coreContinuity.depth} ${coreContinuity.unit} on record`,
+    // D7: the line says only whether earlier exchanges exist, never how many.
+    // What the window leaves out is still stated by sessionContinuityAddendum.
+    summary: `Conversation: ${conversationContext.profile.dominantElement} element${coreContinuity.depth > 0 ? ', earlier exchanges on record' : ''}`,
     memberProfile: conversationContext.memberProfile,
     wisdomAdaptation: conversationContext.wisdomAdaptation,
     consciousnessInsights: {

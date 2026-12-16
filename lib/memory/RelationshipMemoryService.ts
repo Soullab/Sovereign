@@ -417,7 +417,8 @@ function generateRelationshipSummary(data: {
   const { essence, themes, breakthroughs, relationshipPhase, totalEncounters, relationshipDuration, daysSinceLastEncounter } = data;
 
   if (!essence) {
-    return "First encounter with this person.";
+    // D7: a failed load looks the same as a first meeting, so newness is never claimed.
+    return "No earlier record of this person is available in this turn.";
   }
 
   const parts: string[] = [];
@@ -600,7 +601,7 @@ export function formatRelationshipMemoryForPrompt(memory: RelationshipMemoryCont
       if (theme.context) {
         parts.push(`  - ${theme.theme}: ${theme.context}`);
       } else {
-        parts.push(`  - ${theme.theme} (${theme.occurrences} times)`);
+        parts.push(`  - ${theme.theme}`);
       }
     });
   }

@@ -662,7 +662,8 @@ export async function POST(request: NextRequest) {
 
     // Calculate conversation depth and trust level (needed throughout the request)
     conversationDepth = conversationHistory.length;
-    trustLevel = Math.min(conversationDepth / 10, 1);
+    // D7: not derived from message count; the same for every member at every point.
+    trustLevel = 0.5;
 
     // BRIDGE D: Load persisted spiral state (for conductor hysteresis seeding)
     const spiralState = await loadSpiralState(userId);
