@@ -40,13 +40,13 @@ Cut if **any** of:
 
 If it weakens — cut or move internal.
 
-Total articles: **20** (20 file-backed, 0 inline)
+Total articles: **21** (21 file-backed, 0 inline)
 
 ---
 
 ## Philosophical Foundations
 
-_Collection id: `philosophical-foundations` — 6 articles_
+_Collection id: `philosophical-foundations` — 7 articles_
 
 ### ★ The Relational Field
 
@@ -101,6 +101,21 @@ _Collection id: `philosophical-foundations` — 6 articles_
 - **dek:** RESEARCH PAPER: What cells, slime moulds, octopuses, bee swarms, whales and AI suggest about minds unlike ours, kept clear about where the evidence ends and speculation begins.
 
 > ## Beyond the Human Model of Mind ### Diverse intelligence, the relational field, and the future of human cultivation Soullab Living Library · Research paper · Version 1.0 · 10 December 2026 An AI-assisted research synthesis, placed in the Soullab Library with founder approval on…
+
+**bucket:** `[ ] F`  `[ ] A`  `[ ] P`  `[ ] I`  `[ ] X`
+
+**notes:**
+
+---
+
+### Consciousness as Participation
+
+- **id:** `consciousness-as-participation`
+- **source:** `Community-Commons/library/consciousness-as-participation.md`
+- **length:** 89 words
+- **dek:** FOUNDER'S REFLECTION: Kelly Nezat asks whether consciousness is something we take part in rather than possess. An open inquiry, not canon.
+
+> Soullab Living Library · Founder's Reflection · Kelly Nezat · 15 December 2026 A philosophical inquiry, offered as an open question. It is not Soullab canon, not a research finding, and not a description of how MAIA works. > Perhaps consciousness is not something we possess, but …
 
 **bucket:** `[ ] F`  `[ ] A`  `[ ] P`  `[ ] I`  `[ ] X`
 

@@ -205,6 +205,14 @@ const insightCollections: InsightCollection[] = [
         relatedTechnologies: ['consciousness-field']
       },
       {
+        id: 'consciousness-as-participation',
+        title: 'Consciousness as Participation',
+        description: 'FOUNDER\'S REFLECTION: Kelly Nezat asks whether consciousness is something we take part in rather than possess. An open inquiry, not canon.',
+        content: 'Community-Commons/library/consciousness-as-participation.md',
+        tags: ['reflection', 'consciousness', 'participation', 'relational intelligence', 'nature'],
+        relatedTechnologies: ['consciousness-field']
+      },
+      {
         id: 'jungian-alchemy-framework',
         title: 'Jungian Alchemy: Digital Transformation Framework',
         description: 'Jung\'s revolutionary analysis of alchemy as psychological transformation applied to sacred technology design',
