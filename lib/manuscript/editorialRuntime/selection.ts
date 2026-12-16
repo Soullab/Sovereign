@@ -8,7 +8,16 @@ export interface EditorialSelectionRange {
 
 export type SelectionProjection =
   | { readonly ok: true; readonly text: string; readonly range: EditorialSelectionRange }
-  | { readonly ok: false; readonly reason: 'invalid_range' | 'empty_selection' | 'selection_ambiguous' };
+  | { readonly ok: false; readonly reason: 'invalid_range' | 'empty_selection' | 'selection_splits_grapheme' | 'selection_ambiguous' };
+
+const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+
+/** True when UTF-16 index `i` is a boundary between characters as a reader sees them. */
+function isGraphemeBoundary(body: string, i: number): boolean {
+  if (i === 0 || i === body.length) return true;
+  const segment = graphemes.segment(body).containing(i);
+  return segment !== undefined && segment.index === i;
+}
 
 /**
  * Project one member-selected passage out of the section body.
@@ -31,6 +40,15 @@ export function projectEditorialSelection(
   const boundaries = codePointBoundaries(body);
   const text = body.slice(boundaries[range.start]!, boundaries[range.end]!);
   if (text.length === 0) return { ok: false, reason: 'empty_selection' };
+
+  /* R2 (#1800, Phase 0 X5): never cut through a character as a reader sees it
+     (an emoji family, a Devanagari conjunct, a base letter and its marks, CRLF).
+     Refuse rather than snap: the server must not silently change what the
+     member selected. Callers already treat any non-ambiguous refusal as an
+     invalid selection. */
+  if (!isGraphemeBoundary(body, boundaries[range.start]!) || !isGraphemeBoundary(body, boundaries[range.end]!)) {
+    return { ok: false, reason: 'selection_splits_grapheme' };
+  }
 
   /* The proposal-chain locus persists text + section, not the chosen range.
      If the same wording appears twice, a later adoption could not distinguish

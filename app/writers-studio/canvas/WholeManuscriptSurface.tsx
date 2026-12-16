@@ -398,12 +398,15 @@ export const WholeManuscriptSurface = forwardRef<
                   setFocusedIndex((cur) => (cur === i ? null : cur));
                 }}
                 spellCheck
+                dir="auto"
                 aria-label={section.heading ?? `Section ${section.position + 1}`}
                 rows={Math.max(3, Math.ceil(body.length / 70))}
                 style={{
                   width: '100%', resize: 'none', border: 'none', outline: 'none',
                   background: 'transparent', font: 'inherit', lineHeight: 1.7,
                   color: 'inherit', overflow: 'hidden',
+                  /* R3 (#1800 X8): each paragraph takes its own direction. */
+                  unicodeBidi: 'plaintext',
                 }}
               />
             ) : (() => {
