@@ -178,6 +178,9 @@ services:
       OLLAMA_MODEL_DEEP: "qwen2.5:14b-instruct"
       LOCAL_TIER_ENABLED: "true"
       # MAIA_TEXT_PROVIDER: "local"   # enable when route timeout raised; 7b@5.8tok/s = ~30s/turn
+      # LC-2a (#1913): content-free token-usage lines (provider, model, token counts, ms, route tag;
+      # no member id, no text) for measuring real cost per turn. Remove or set "false" to stop.
+      MAIA_LOG_TOKEN_USAGE: "true"
       # Voice notes storage directory
       VOICE_NOTES_DIR: "/app/storage/voice-notes"
       # Writer's Studio / Workbench source originals + reviewed transcriptions
