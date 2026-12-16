@@ -42,7 +42,9 @@ It already carries `boundary · source_class · participation_basis · source_re
 
 ⭐ **`state IN ('attempted','crossed')` already encodes two of the four states the proposal said agents confuse** — *I attempted it* versus *the world actually changed*. The instrument exists; it has simply never been pointed outward.
 
-⛔ **The one thing genuinely missing is direction.** `boundary` admits exactly one value — `'writers_studio.focus->maia_cognition'` — an **inbound** crossing. An action layer needs **outbound** boundaries (`jarvis.action->github`), which that CHECK constraint presently forbids.
+⛔ **The one thing genuinely missing is direction.** Every constituted `boundary` value is an **inbound** crossing — `writers_studio.{focus · developmental_ask · review_discuss · editorial_turn · work_conversation} -> maia_cognition`: one source domain, one target, five times. An action layer needs **outbound** boundaries (`jarvis.action->github`), which the CHECK constraint presently forbids.
+
+⚠️ **Superseded wording, kept rather than deleted:** this paragraph first read *"`boundary` admits exactly one value — `'writers_studio.focus->maia_cognition'`."* That was true of migration `20260909000001` alone; four further boundaries had since been constituted, which Unit 1 found by reading the live type and CHECKs (`…_U1_RECONCILIATION_2026-12-16.md` §4, §8). ⭐ The load-bearing claim — **no outward boundary exists** — is unaffected and was confirmed. The error is corrected here and named, because a charter that quietly fixes itself teaches nothing about how it was wrong.
 
 > **The first unit of work is therefore to extend a ratified instrument to a new direction, not to invent an Action Receipt.**
 
@@ -81,7 +83,7 @@ Founder order, revised against §2:
 | # | Unit | Status |
 |---|---|---|
 | 0 | **Census existing MCP/tools** | ✅ **COMPLETE** (2026-09-13) + quarantine re-landed 2026-12-16 |
-| 1 | **Reconcile the two work models** — read Desktop's W0.v2 / O0–O2 and the platform's receipt law against each other; name one authority per concern. ⛔ Read-only; no new vocabulary | **NEXT** |
+| 1 | **Reconcile the two work models** — read Desktop's W0.v2 / O0–O2 and the platform's receipt law against each other; name one authority per concern. ⛔ Read-only; no new vocabulary | ✅ **COMPLETE** (2026-12-16) — `…_U1_RECONCILIATION_2026-12-16.md` |
 | 2 | **Outward boundary class** on `context_disclosure_receipts` — a second `boundary` direction, `source_class`, and the missing act states | not opened |
 | 3 | **Effect/authority classes** — adopt `operator-constitution.js`, do not re-declare | not opened |
 | 4 | **Action Plan / Receipt** for outward acts | not opened |
