@@ -20,11 +20,12 @@ export interface ImportProgramChoice {
   revisionsPausedConfirmed: boolean;
 }
 
-type ImportCarryPatch = { purpose?: string; studioPath?: string; maiaRevisionsPaused?: true; carriedFrom?: 'opening'; sanctuary?: boolean | 'no_live_settings' };
+type ImportCarryPatch = { purpose?: string; form?: string; studioPath?: string; maiaRevisionsPaused?: true; carriedFrom?: 'opening'; sanctuary?: boolean | 'no_live_settings' };
 
-export function importCarryPatch(spark: string | null, choice: ImportProgramChoice): ImportCarryPatch | null {
+export function importCarryPatch(spark: string | null, choice: ImportProgramChoice, form: string | null = null): ImportCarryPatch | null {
   const patch: ImportCarryPatch = {};
   if (spark !== null) patch.purpose = spark;
+  if (form !== null) patch.form = form;
   if (choice.programId !== null) {
     patch.studioPath = choice.programId;
     if (choice.revisionsPausedConfirmed) patch.maiaRevisionsPaused = true;
@@ -39,10 +40,11 @@ export async function carryImportIntoWork(
   choice: ImportProgramChoice,
   /** The spark came from New Work's conversation: the server keeps it only in Ordinary, asked again at this save. */
   fromOpening = false,
+  form: string | null = null,
 ): Promise<void> {
-  const base = importCarryPatch(spark, choice);
+  const base = importCarryPatch(spark, choice, form);
   if (!base) return;
-  const patch: ImportCarryPatch = fromOpening && spark !== null ? { ...base, carriedFrom: 'opening', ...declaredSanctuaryPosture() } : base;
+  const patch: ImportCarryPatch = fromOpening && (spark !== null || form !== null) ? { ...base, carriedFrom: 'opening', ...declaredSanctuaryPosture() } : base;
   const listing = await apiFetch('/api/sovereign/living-works');
   const body = await listing.json().catch(() => null) as { works?: { id: string; expressions?: { expressionId: string }[] }[] } | null;
   const work = body?.works?.find((w) => (w.expressions ?? []).some((e) => e.expressionId === manuscriptId));

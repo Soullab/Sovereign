@@ -393,10 +393,10 @@ export interface P4R1HomeViewProps {
   /** JARVIS-WRITERS-STUDIO-INSPIRATION-OPENING-01: a first visit (no Works, no writing) opens on the Spark door. */
   inspirationDoor?: boolean;
   /** The writer chose where to begin from the door. `purpose` is exactly what sparkCommitPlan allowed, or null. */
-  onDoorBegin?: (destination: 'write' | 'import', purpose: string | null) => void;
+  onDoorBegin?: (destination: 'write' | 'import', purpose: string | null, form?: string | null) => void;
   /** "I don't know yet — look around" WITH a held spark: the Work is begun so the spark has somewhere to live. */
   /** `fromOpening`: the words come from New Work's conversation (kept only in Ordinary, asked again by the server). */
-  onDoorLookWithSpark?: (purpose: string, fromOpening?: boolean) => void;
+  onDoorLookWithSpark?: (purpose: string, fromOpening?: boolean, form?: string | null) => void;
   /** Studio paths: the environment the member's own link chose (`?path=`), shown at the door instead of the Spark question. */
   studioPath?: StudioPath | null;
   /** The member's Begin on a path: their title, their confirmation of each recommended setting, and any spark they held. */
@@ -844,7 +844,7 @@ export default function P4R1HomeView(props: P4R1HomeViewProps) {
               onReady={(choice) => {
                 // "I don't know yet": as on the first-visit door, only a spark gives the Work somewhere to live; nothing else is kept.
                 if (choice.destination === 'look') {
-                  if (choice.spark !== null && props.onDoorLookWithSpark) props.onDoorLookWithSpark(choice.spark, true);
+                  if (choice.spark !== null && props.onDoorLookWithSpark) props.onDoorLookWithSpark(choice.spark, true, choice.form ?? null);
                   setBeginning(false);
                 } else if (props.onBeginFromConversation) props.onBeginFromConversation(choice);
                 else if (choice.destination === 'write') props.onBegin('');
@@ -902,9 +902,9 @@ export default function P4R1HomeView(props: P4R1HomeViewProps) {
           <StudioInspirationOpening
             busy={props.busy}
             error={props.error}
-            onBegin={(destination, purpose) => {
-              if (destination !== 'look') onDoorBegin(destination, purpose);
-              else if (purpose !== null && props.onDoorLookWithSpark) props.onDoorLookWithSpark(purpose);
+            onBegin={(destination, purpose, form) => {
+              if (destination !== 'look') onDoorBegin(destination, purpose, form ?? null);
+              else if (purpose !== null && props.onDoorLookWithSpark) props.onDoorLookWithSpark(purpose, false, form ?? null);
               else setDoorSetAside(true);
             }}
             onJustWrite={() => props.onBegin('')}

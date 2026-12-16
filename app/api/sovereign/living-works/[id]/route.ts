@@ -161,11 +161,11 @@ export async function PATCH(request: NextRequest, ctx: { params: Promise<{ id: s
       return NextResponse.json({ error: 'nothing to change' }, { status: 400 });
     }
 
-    /* Words carried from New Work's conversation (its inspiration line) are kept only in Ordinary, asked here as at the
+    /* Words carried from New Work's conversation (its inspiration line, and what the writer says they are making) are kept only in Ordinary, asked here as at the
        conversation's own save: Sanctuary, or a posture that cannot be read, keeps nothing (founder 2026-12-14). A writer
        typing their Work's inspiration themselves is a member act and is not asked. */
     if (body.carriedFrom !== undefined) {
-      if (body.carriedFrom !== 'opening' || typeof body.purpose !== 'string') {
+      if (body.carriedFrom !== 'opening' || (typeof body.purpose !== 'string' && typeof body.form !== 'string')) {
         return NextResponse.json({ error: 'malformed' }, { status: 400 });
       }
       const posture = await resolveStudioPosture(memberId, body);
