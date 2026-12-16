@@ -1,0 +1,19 @@
+-- Rollback for 20261207000002_colab_invite_mail_grants.sql (TEAM-INVITE-MAIL-01).
+--
+-- Refuses if any grant row exists: each row records who approved or revoked a Co-Lab and when.
+-- Export it deliberately first. With the table gone every Co-Lab returns to "not approved":
+-- invitations are still created, but no automatic email is sent.
+BEGIN;
+SET LOCAL lock_timeout = '5s';
+
+DO $$
+BEGIN
+  IF to_regclass('public.colab_invite_mail_grants') IS NOT NULL
+     AND EXISTS (SELECT 1 FROM colab_invite_mail_grants) THEN
+    RAISE EXCEPTION 'Refusing rollback: colab_invite_mail_grants holds approval records. Export them deliberately first.';
+  END IF;
+END $$;
+
+DROP TABLE IF EXISTS colab_invite_mail_grants;
+
+COMMIT;

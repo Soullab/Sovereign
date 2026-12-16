@@ -10,6 +10,7 @@ import type { EmailProvider, ProviderEmailMessage, ProviderSendResult } from './
 import { resolveManagedSmtpConfig } from '../protonTransport';
 import { MANAGED_AUTH_MAILBOX, MANAGED_AUTH_PURPOSE, senderMatchesMailbox } from '../senderCapacity';
 import { isPractitionerPurpose } from '../practitionerMailCapacity';
+import { isTeamInvitePurpose } from '../teamInviteMailCapacity';
 import { isRegisteredPurpose } from '../purpose';
 
 type Transporter = {
@@ -122,12 +123,14 @@ export class SmtpProvider implements EmailProvider {
       return { accepted: false, rawError };
     }
 
-    // Two admitted purposes: the sign-in code, and a REGISTERED practitioner:* purpose.
+    // Three admitted purposes: the sign-in code, a REGISTERED practitioner:* purpose, and the
+    // Co-Lab invitation (invite:team — and no other invite:*).
     // Admission (reserve*) has already happened in sendEmail; this is the provider's own
     // last-line scope check, and the sender must still be the managed mailbox.
     const purpose = message.purpose ?? '';
     const purposeAllowed =
       purpose === MANAGED_AUTH_PURPOSE ||
+      isTeamInvitePurpose(purpose) ||
       (isPractitionerPurpose(purpose) && isRegisteredPurpose(purpose));
     if (!purposeAllowed ||
         !senderMatchesMailbox(message.from, config.managedMailbox)) {
@@ -135,7 +138,7 @@ export class SmtpProvider implements EmailProvider {
         accepted: false,
         rawError: {
           name: 'smtp_sender_or_purpose_mismatch',
-          message: `managed SMTP mail must use ${config.managedMailbox} for ${MANAGED_AUTH_PURPOSE} or a registered practitioner purpose`,
+          message: `managed SMTP mail must use ${config.managedMailbox} for ${MANAGED_AUTH_PURPOSE}, a registered practitioner purpose or invite:team`,
         },
       };
     }

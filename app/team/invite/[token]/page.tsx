@@ -1,4 +1,7 @@
+import type { Metadata } from 'next';
 import { cookies } from 'next/headers';
+import { getMemberIdFromSessionToken } from '@/lib/auth/getMemberFromRequest';
+import { maskEmail } from '@/lib/team/inviteAccess';
 import { query } from '@/lib/db/postgres';
 import { InviteAcceptClient } from '@/components/team/InviteAcceptClient';
 
@@ -12,24 +15,17 @@ interface InviteRow {
   invited_by_username: string;
 }
 
+/**
+ * The signed-in member, by the SAME verified-session authority the API routes use. A bare
+ * maia_member_id cookie is an identity claim, not a credential, and is never consulted here.
+ */
 async function getSessionMemberId(): Promise<string | null> {
   const cookieStore = await cookies();
-  const cookieMemberId = cookieStore.get('maia_member_id')?.value;
-  if (cookieMemberId) {
-    const result = await query('SELECT id FROM members WHERE id = $1', [cookieMemberId]);
-    if (result.rows.length > 0) return cookieMemberId;
-  }
-  const sessionToken = cookieStore.get('maia_session')?.value;
-  if (sessionToken) {
-    const result = await query(
-      `SELECT member_id FROM auth_sessions
-       WHERE session_token = $1 AND expires_at > NOW() AND revoked = FALSE`,
-      [sessionToken]
-    );
-    if (result.rows.length > 0) return result.rows[0].member_id;
-  }
-  return null;
+  return getMemberIdFromSessionToken(cookieStore.get('maia_session')?.value);
 }
+
+// The invite token is in this page's URL: do not leak it to other sites through the Referer header.
+export const metadata: Metadata = { referrer: 'no-referrer' };
 
 export default async function InviteAcceptPage({
   params,
@@ -84,15 +80,23 @@ export default async function InviteAcceptPage({
   }
 
   const currentMemberId = await getSessionMemberId();
+  // Whether the signed-in member holds the invited address. Only the yes/no reaches the browser.
+  let signedInMatchesInvite = false;
+  if (currentMemberId) {
+    const me = await query<{ email: string | null }>('SELECT email FROM members WHERE id = $1', [currentMemberId]);
+    const mine = (me.rows[0]?.email ?? '').trim().toLowerCase();
+    signedInMatchesInvite = mine !== '' && mine === invite.email.trim().toLowerCase();
+  }
   const inviterName = invite.invited_by_name || invite.invited_by_username;
 
   return (
     <InviteAcceptClient
       token={token}
-      email={invite.email}
+      maskedEmail={maskEmail(invite.email)}
       inviterName={inviterName}
       message={invite.message}
       currentMemberId={currentMemberId}
+      signedInMatchesInvite={signedInMatchesInvite}
     />
   );
 }

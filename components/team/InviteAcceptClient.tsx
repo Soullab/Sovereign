@@ -2,31 +2,31 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { inviteSigninHref } from '@/lib/team/inviteAccess';
 
 interface InviteAcceptClientProps {
   token: string;
-  email: string;
+  /** Already masked on the server (k***@example.invalid). The full address never reaches the browser. */
+  maskedEmail: string;
   inviterName: string;
   message: string | null;
   currentMemberId: string | null;
+  /** True only when the signed-in member's email is the invited address (decided on the server). */
+  signedInMatchesInvite: boolean;
 }
 
 export function InviteAcceptClient({
   token,
-  email,
+  maskedEmail,
   inviterName,
   message,
   currentMemberId,
+  signedInMatchesInvite,
 }: InviteAcceptClientProps) {
   const router = useRouter();
   const [status, setStatus] = useState<'idle' | 'accepting' | 'done' | 'error'>('idle');
   const [errorMsg, setErrorMsg] = useState('');
-
-  // Registration form state
-  const [showRegister, setShowRegister] = useState(false);
-  const [name, setName] = useState('');
-  const [username, setUsername] = useState('');
-  const [password, setPassword] = useState('');
+  const masked = maskedEmail;
 
   const accept = async () => {
     setStatus('accepting');
@@ -51,26 +51,14 @@ export function InviteAcceptClient({
     }
   };
 
-  const register = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const signOut = async () => {
     setStatus('accepting');
     setErrorMsg('');
     try {
-      const res = await fetch(`/api/team/invite/${token}/register`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, username, password }),
-      });
-      if (res.ok) {
-        setStatus('done');
-        setTimeout(() => router.push('/team'), 1500);
-      } else {
-        const d = await res.json().catch(() => ({}));
-        setErrorMsg(d.error ?? 'Registration failed');
-        setStatus('error');
-      }
+      await fetch('/api/members/signout', { method: 'POST' });
+      window.location.reload();
     } catch {
-      setErrorMsg('Network error — please try again');
+      setErrorMsg('Could not sign you out — please try again');
       setStatus('error');
     }
   };
@@ -115,15 +103,15 @@ export function InviteAcceptClient({
           )}
 
           <div className="bg-zinc-800/40 rounded-lg px-3 py-2.5 text-xs text-white/30">
-            Invite sent to <span className="text-white/50">{email}</span>
+            This invite is for <span className="text-white/50">{masked}</span>
           </div>
 
           {status === 'error' && (
             <p className="text-red-400/80 text-sm text-center">{errorMsg}</p>
           )}
 
-          {currentMemberId ? (
-            /* Already signed in — one-click accept */
+          {currentMemberId && signedInMatchesInvite ? (
+            /* Signed in as the invited address — accepting is what joins the Co-lab */
             <button
               onClick={accept}
               disabled={status === 'accepting'}
@@ -131,73 +119,33 @@ export function InviteAcceptClient({
             >
               {status === 'accepting' ? 'Accepting...' : 'Accept & join workspace'}
             </button>
-          ) : showRegister ? (
-            /* Inline registration form */
-            <form onSubmit={register} className="space-y-3">
-              <div>
-                <label className="block text-xs text-white/40 mb-1">Your name</label>
-                <input
-                  type="text"
-                  value={name}
-                  onChange={e => setName(e.target.value)}
-                  placeholder="Full name"
-                  required
-                  className="w-full bg-zinc-800 border border-white/10 rounded-lg px-3 py-2.5 text-sm text-white placeholder-white/20 focus:outline-none focus:border-amber-400/50"
-                />
-              </div>
-              <div>
-                <label className="block text-xs text-white/40 mb-1">Username</label>
-                <input
-                  type="text"
-                  value={username}
-                  onChange={e => setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9_-]/g, ''))}
-                  placeholder="e.g. kelly_s"
-                  required
-                  className="w-full bg-zinc-800 border border-white/10 rounded-lg px-3 py-2.5 text-sm text-white placeholder-white/20 focus:outline-none focus:border-amber-400/50"
-                />
-              </div>
-              <div>
-                <label className="block text-xs text-white/40 mb-1">Password</label>
-                <input
-                  type="password"
-                  value={password}
-                  onChange={e => setPassword(e.target.value)}
-                  placeholder="At least 8 characters"
-                  required
-                  minLength={8}
-                  className="w-full bg-zinc-800 border border-white/10 rounded-lg px-3 py-2.5 text-sm text-white placeholder-white/20 focus:outline-none focus:border-amber-400/50"
-                />
-              </div>
+          ) : currentMemberId ? (
+            /* Signed in as someone else — never accept on their behalf */
+            <div className="space-y-3">
+              <p className="text-white/60 text-sm text-center">
+                You&apos;re signed in with a different email address. This invite is for{' '}
+                <span className="text-white/80">{masked}</span>, so you can&apos;t accept it from this account.
+              </p>
               <button
-                type="submit"
+                onClick={signOut}
                 disabled={status === 'accepting'}
                 className="w-full py-3 rounded-xl bg-amber-500 text-black text-sm font-semibold hover:bg-amber-400 transition-colors disabled:opacity-50"
               >
-                {status === 'accepting' ? 'Creating account...' : 'Create account & join'}
+                Sign out and continue with {masked}
               </button>
-              <button
-                type="button"
-                onClick={() => { setShowRegister(false); setErrorMsg(''); setStatus('idle'); }}
-                className="w-full text-xs text-white/30 hover:text-white/50 transition-colors py-1"
-              >
-                Already have an account? Sign in instead
-              </button>
-            </form>
+            </div>
           ) : (
-            /* Not signed in — sign in or create account */
+            /* Not signed in — the normal sign-in / sign-up flow (email code), then back here */
             <div className="space-y-3">
               <a
-                href={`/signin?next=/team/invite/${token}`}
+                href={inviteSigninHref(token)}
                 className="block w-full py-3 rounded-xl bg-amber-500 text-black text-sm font-semibold hover:bg-amber-400 transition-colors text-center"
               >
-                Sign in to accept
+                Sign in or create your account with {masked}
               </a>
-              <button
-                onClick={() => setShowRegister(true)}
-                className="block w-full py-3 rounded-xl bg-zinc-800 border border-white/10 text-white/60 text-sm font-medium hover:text-white/80 hover:bg-zinc-700 transition-colors text-center"
-              >
-                New to Soullab? Create account
-              </button>
+              <p className="text-white/30 text-xs text-center">
+                Use {masked}. We&apos;ll email a code to that address, then bring you back here to accept.
+              </p>
             </div>
           )}
         </div>

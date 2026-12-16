@@ -75,6 +75,77 @@ Unattributed failures are **ours** by construction. `invalid_recipient` is the
 only class that tells a member their own address is wrong, so it is the only one
 requiring evidence that names the recipient.
 
+## Admitted purposes on managed SMTP
+
+The managed mailbox (`noreply@soullab.life`) admits three kinds of mail. Each has its own
+admission and its own budget; none can spend another's.
+
+| Purpose | Admission | Budget | Lock |
+|---------|-----------|--------|------|
+| `auth:email-code` | `senderCapacity.ts` | 30/min, 500/day (sign-in) | `(1179796564, 1)` |
+| `practitioner:*` | `practitionerMailCapacity.ts` | per practitioner + global | `(1179796564, 2)` |
+| `invite:team` | `teamInviteMailCapacity.ts` | below | `(1179796564, 3)` |
+
+Every other purpose (including every other `invite:*`) is refused on managed SMTP.
+
+### `invite:team` (Co-Lab invitations)
+
+- **Never touches sign-in.** It reads and writes only `team_invite_mail_reservations`; it never
+  reads `auth_email_challenges` or takes the sign-in lock, so a burst of invitations cannot use up
+  sign-in capacity.
+- **Limits** (constants in `teamInviteMailCapacity.ts`): 5/min and 50/day overall, 20/day per
+  inviter, 20/day per Co-Lab, and per invitation at most 1 email per 24 hours and 3 in total.
+  Counting happens only after the advisory lock is held, in the same transaction as the insert.
+- **A reservation counts even if the provider then fails** (the same rule as sign-in). After a
+  provider failure the invitation cannot be re-emailed for 24 hours; the inviter shares the link.
+  The permanent 3-per-invite cap has its own code (`team_invite_limit_reached`) so the screen can
+  say "share the link instead", while daily and per-minute limits say "try again later".
+- **Authorization is re-checked at send time**: the invitation exists, is pending, unexpired, for
+  that Co-Lab and for that exact recipient, and the sender is currently an owner/admin of that
+  Co-Lab.
+- **The founder approves each Co-Lab once** (table `colab_invite_mail_grants`, founder-only API
+  `/api/founder/colab-invite-mail`, screen under the founder console). Checked inside the locked
+  transaction. An unapproved or revoked Co-Lab is refused with `team_invite_colab_not_approved`
+  (not a transport-wide kind): the invitation is still created and the inviter shares the link.
+- **Everyone is invited the same way.** An existing account holder gets the same pending invitation
+  and the same email as anyone else and joins the Co-Lab only by accepting it. The API never looks
+  up whether an address has an account, and its response has the same shape either way.
+- **New people sign up the normal way**: email code to the invited address, the ordinary account
+  creation, then back to the invite to accept (which requires a signed-in member whose email matches
+  the invitation). The old token-only register route is closed (410).
+- **Privacy**: reservations hold ids and timestamps only. No address, subject or body.
+- **Fails closed**: a database error means no provider call.
+- **Refusals are not outages.** Limit hits are `rate_limited`; everything else refused here is
+  `provider_error`. Codes: `team_invite_rate_limited`, `team_invite_duplicate`,
+  `team_invite_limit_reached`, `team_invite_colab_not_approved`, `team_invite_not_sendable`,
+  `team_invite_scope_refused`, `team_invite_capacity_unavailable`.
+  None is a transport-wide kind, so none pages "email transport down".
+- **What the inviter is told** (`POST /api/team/invite`): `inviteCreated`, plus `delivery` =
+  `accepted` (the provider accepted it for sending, not "delivered"), `unconfirmed` (a transport
+  exception: whether it went out is unknown), `failed`, `refused`, `rate_limited` or
+  `duplicate_suppressed` (an email for this invite was already attempted in the last 24 hours), with `inviteUrl` and `expiresAt` so the link can be
+  copied and sent by hand when the email did not go. Responses carrying `inviteUrl` are
+  `Cache-Control: private, no-store`. The note is limited to 500 characters (400 above that) and the
+  inviter's name is truncated to 80 characters in mail. Invitation mail carries a plain-text part.
+- **Receiving the email grants nothing.** Registering through the link is closed (the register
+  route answers 410 and creates nothing). A person joins only by signing in, or creating an account
+  the normal way, with the invited address and then accepting; accepting is one atomic step that
+  re-checks expiry, that the invite is still unused, the email match and that the inviter can still
+  invite to that Co-Lab. A Co-Lab owner/admin (or a global admin) can revoke a pending invitation,
+  which stops its link working everywhere.
+- **Revoke then re-invite makes a new invitation id**, so the per-invite caps (1 per 24 hours, 3 in
+  total) start again. The per-inviter, per-Co-Lab and global limits still bind, and they are what
+  bounds this.
+- **Recipient-side SMTP rejections** (for example "Recipient address rejected: Domain not found",
+  "user unknown", "mailbox unavailable") are classified for `invite:team` only as a per-recipient
+  failure (`invalid_recipient`), never as sender configuration, so they do not page "email
+  transport down". Sign-in and practitioner mail keep their existing classification.
+- The public invite lookup (`GET /api/team/invite/[token]`) returns a masked address only, never
+  from a cache.
+
+A separate sender address for invitations would need its own mailbox and SMTP credential; that is
+a configuration decision and is not part of this change.
+
 ## Configuration
 
 ```
