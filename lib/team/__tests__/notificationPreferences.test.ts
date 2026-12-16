@@ -44,29 +44,33 @@ describe('resolveNotificationPreference — fail-open to default', () => {
     expect(await resolveNotificationPreference('m', 'channel_activity', 'email')).toBe(true);
   });
 
-  // ── Failure modes (Kelly's review list) → default, NEVER suppress ───────────
-  it('DB unavailable (connection refused) → default ON, not suppressed', async () => {
+  // ── Failure modes. Founder 2026-12-16, "Skip it": an unreadable choice never sends an
+  // outbound notice (the member may have turned it off); in-app keeps its default. ─────────
+  it('DB unavailable (connection refused) → email skipped', async () => {
     mockQuery.mockRejectedValue(new Error('ECONNREFUSED'));
-    expect(await resolveNotificationPreference('m', 'dm_received', 'email')).toBe(true);
+    expect(await resolveNotificationPreference('m', 'dm_received', 'email')).toBe(false);
   });
 
-  it('query timeout → default ON, not suppressed', async () => {
+  it('query timeout → email skipped', async () => {
     mockQuery.mockRejectedValue(new Error('canceling statement due to statement timeout'));
-    expect(await resolveNotificationPreference('m', 'mentioned', 'email')).toBe(true);
+    expect(await resolveNotificationPreference('m', 'mentioned', 'email')).toBe(false);
   });
 
-  it('missing table (relation does not exist) → default ON', async () => {
+  it('missing table (relation does not exist) → email skipped', async () => {
     mockQuery.mockRejectedValue(new Error('relation "member_notification_preferences" does not exist'));
-    expect(await resolveNotificationPreference('m', 'dm_received', 'email')).toBe(true);
+    expect(await resolveNotificationPreference('m', 'dm_received', 'email')).toBe(false);
   });
 
-  it('malformed row (non-boolean enabled) → default, not suppressed', async () => {
-    // A row exists but `enabled` is garbage. Naive `return rows[0].enabled` would
-    // yield undefined → the gate would read that as "suppress". Must fall through.
+  it('malformed row (non-boolean enabled) → email skipped', async () => {
     mockQuery.mockResolvedValue({ rows: [{ enabled: null }] });
-    expect(await resolveNotificationPreference('m', 'dm_received', 'email')).toBe(true);
+    expect(await resolveNotificationPreference('m', 'dm_received', 'email')).toBe(false);
     mockQuery.mockResolvedValue({ rows: [{}] });
-    expect(await resolveNotificationPreference('m', 'dm_received', 'email')).toBe(true);
+    expect(await resolveNotificationPreference('m', 'dm_received', 'email')).toBe(false);
+  });
+
+  it('an unreadable choice keeps the in-app default (never hides a badge)', async () => {
+    mockQuery.mockRejectedValue(new Error('ECONNREFUSED'));
+    expect(await resolveNotificationPreference('m', 'dm_received', 'in_app')).toBe(true);
   });
 
   it('ambient malformed row → still default OFF (no accidental opt-in)', async () => {

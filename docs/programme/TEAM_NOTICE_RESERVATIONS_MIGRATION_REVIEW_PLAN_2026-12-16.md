@@ -10,7 +10,7 @@ one production-pending migration. It confers no other authority.
 
 **Old reader (running in production):** `6f2c599a9` (full SHA in `MIGRATION_COMPATIBILITY_CONTEXT.json`)
 **Target reader:** the commit that contains this plan (old reader + the email-notice commits
-`1fdbdc62f` and `12a990f2a`).
+`1fdbdc62f` and `12a990f2a`, the review plan, and the F1 ruling below).
 **Deploy lane:** `scripts/deploy-production.sh deploy <target>` — migrate while the old
 reader is live, then swap to the target reader.
 
@@ -37,6 +37,25 @@ rows, and the rollback removed the table. Target suites for email and team notic
 
 The migration prefix `20261216000002` is unique; `20261216000001_team_suggestions.sql` is
 already applied in production.
+
+## Founder disposition of prior review findings
+
+A first independent review of this migration (target `9e5bf373d`) returned APPROVED with one
+medium finding, F1: an unreadable email preference (a database error or a malformed row) fell
+back to the default, email on, so a member who had turned notices off could be sent one.
+
+**Founder ruling 2026-12-16, given directly: "Skip it."** An outbound notice (email, text) is
+skipped whenever the member's choice cannot be read; the in-app badge keeps its default. This
+supersedes the earlier "never suppress" rule for outbound channels only. Implemented in
+`lib/team/notificationPreferences.ts` with tests in
+`lib/team/__tests__/notificationPreferences.test.ts`.
+
+The five low findings are recorded and accepted for this release: the rollback leaves its
+`schema_migrations` row (a re-apply needs that row removed by hand); the notice idempotency
+key, which carries a member id, appears in server logs and the delivery ledger; the foreign
+key to `members` can queue writers for up to the 5s lock timeout; reservation rows are kept
+until the member is deleted (a later change is to prune rows older than 30 days); a notice
+reserved but refused by SMTP still debounces that conversation until it is read.
 
 ## Minimum physical Reads
 
