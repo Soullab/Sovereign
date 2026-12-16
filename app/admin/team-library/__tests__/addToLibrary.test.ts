@@ -5,7 +5,7 @@
 
 jest.mock('@/lib/admin/adminFetch', () => ({ adminFetch: jest.fn() }));
 
-import { addOne, ADDABLE_STANDINGS, MAX_BYTES } from '../AddToLibrary';
+import { addOne, ADDABLE_STANDINGS, MAX_BYTES, originInFile } from '../AddToLibrary';
 
 const SOURCE = '00000000-0000-4000-8000-0000000005c1';
 
@@ -47,6 +47,20 @@ describe('addOne', () => {
     const b = fakeFetcher([json(201, { status: 'imported', sourceId: SOURCE, extraction: 'extracted' })]);
     await addOne(file(), 'working', b.fn);
     expect((b.calls[0].init?.body as FormData).get('collectionId')).toBeNull();
+  });
+
+  it('records the origin a file names on its opening lines, else the typed one, else none', async () => {
+    const stamped = file('a.md', '> Origin: AIN Obsidian vault, 2025\n\n# Paper');
+    expect(await originInFile(stamped)).toBe('AIN Obsidian vault, 2025');
+    const a = fakeFetcher([json(201, { status: 'imported', sourceId: SOURCE, extraction: 'extracted' })]);
+    await addOne(stamped, 'working', a.fn, undefined, 'typed');
+    expect((a.calls[0].init?.body as FormData).get('origin')).toBe('AIN Obsidian vault, 2025');
+    const b = fakeFetcher([json(201, { status: 'imported', sourceId: SOURCE, extraction: 'extracted' })]);
+    await addOne(file(), 'working', b.fn, undefined, 'Soullab canon');
+    expect((b.calls[0].init?.body as FormData).get('origin')).toBe('Soullab canon');
+    const c = fakeFetcher([json(201, { status: 'imported', sourceId: SOURCE, extraction: 'extracted' })]);
+    await addOne(file(), 'working', c.fn);
+    expect((c.calls[0].init?.body as FormData).get('origin')).toBeNull();
   });
 
   it('makes no second call for Working, the default every import already has', async () => {

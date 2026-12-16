@@ -23,7 +23,7 @@ jest.mock('pdf-parse', () => ({
 import JSZip from 'jszip';
 
 import { extractText } from '../extract';
-import { defaultIngestDeps, ingestDocument, isLocalOllamaUrl, MAX_IMPORT_BYTES, titleFromFilename, type IngestDeps } from '../ingest';
+import { defaultIngestDeps, ingestDocument, isLocalOllamaUrl, MAX_IMPORT_BYTES, normalizeOrigin, titleFromFilename, type IngestDeps } from '../ingest';
 import { readOriginal, sha256Hex, writeOriginal } from '../store';
 
 const FIXTURES = path.join(__dirname, '../../../tests/fixtures/team-library');
@@ -139,10 +139,10 @@ describe('Team Library ingest', () => {
     expect(r.status).toBe('imported');
     const inserted = [...rows.values()][0].args as Record<string, unknown>;
     expect(Object.keys(inserted).sort()).toEqual([
-      'byteSize', 'checksum', 'collectionId', 'description', 'eventAction', 'kind', 'mime', 'originalFilename',
+      'byteSize', 'checksum', 'collectionId', 'description', 'eventAction', 'kind', 'mime', 'origin', 'originalFilename',
       'storageKey', 'title', 'uploadedBy',
     ]);
-    expect(inserted).toMatchObject({ kind: 'document', eventAction: 'import', collectionId: null });
+    expect(inserted).toMatchObject({ kind: 'document', eventAction: 'import', collectionId: null, origin: null });
     expect(events.map((e) => e.action)).not.toContain('authority_set');
     // Pilot: the instruction-shaped text is flagged, so MAIA will not read it until the founder clears it.
     expect(saved[0].checks?.injectionFlags).toContain('ignore_instructions');
@@ -257,5 +257,15 @@ describe('Team Library storage', () => {
     const key = await writeOriginal(sha256Hex(a), a);
     await expect(writeOriginal(sha256Hex(a), a)).resolves.toBe(key);
     await expect(writeOriginal(sha256Hex(a), Buffer.from('beta'))).rejects.toThrow(/Checksum does not match/);
+  });
+});
+
+describe('normalizeOrigin (provenance)', () => {
+  it('keeps one trimmed line of at most 200 characters, or nothing', () => {
+    expect(normalizeOrigin('  AIN Obsidian vault  ')).toBe('AIN Obsidian vault');
+    expect(normalizeOrigin('line one\nline two')).toBe('line one line two');
+    expect(normalizeOrigin('x'.repeat(300))).toHaveLength(200);
+    expect(normalizeOrigin('   ')).toBeNull();
+    expect(normalizeOrigin(undefined)).toBeNull();
   });
 });

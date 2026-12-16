@@ -109,6 +109,8 @@ export interface IngestInput {
   memberId: string;
   /** The contributor's own words; required for an image (F-B). */
   description?: string | null;
+  /** Where the file came from (provenance), one line; trimmed and capped. */
+  origin?: string | null;
   /** Pilot: the founder-declared collection this goes into (F-A). */
   collectionId?: string | null;
   /** 'contribute' when a named contributor uploads; the founder's uploads are 'import'. */
@@ -122,11 +124,18 @@ export function titleFromFilename(filename: string): string {
   return (cleaned || 'Untitled document').slice(0, 300);
 }
 
+/** One line, at most 200 characters, or nothing. */
+export function normalizeOrigin(raw: string | null | undefined): string | null {
+  const one = (raw ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim();
+  return one ? one.slice(0, 200).trim() : null;
+}
+
 export async function ingestDocument(input: IngestInput, deps: IngestDeps = defaultIngestDeps): Promise<IngestResult> {
   const { memberId } = input;
   let buffer = input.buffer;
   let filename = path.basename(input.filename || 'document').slice(0, 300);
   let mime = input.mime || null;
+  const origin = normalizeOrigin(input.origin);
   const description = (input.description ?? '').replace(/\u0000/g, '').trim().slice(0, MAX_DESCRIPTION_CHARS) || null;
 
   if (buffer.length === 0) return { status: 'rejected', reason: 'empty' };
@@ -185,6 +194,7 @@ export async function ingestDocument(input: IngestInput, deps: IngestDeps = defa
     uploadedBy: memberId,
     kind,
     description,
+    origin,
     collectionId: input.collectionId ?? null,
     eventAction: input.eventAction ?? 'import',
   });

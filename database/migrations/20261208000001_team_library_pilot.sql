@@ -12,6 +12,8 @@
 --   B6   (2026-12-16, "Everything, now") team members may ask MAIA about collections the
 --        founder scopes to the team. reader_scope: 'founder' (default) or 'team', set by the
 --        founder only. A team asker never reaches a founder-scoped collection.
+--   ORIGIN (2026-12-16, Kelly "yes"): each source may say where it came from (e.g. "AIN
+--        Obsidian vault"), so the team and MAIA can see who brought what in, and from where.
 --   D1   pilot build authorized (local, fictional data); D2 local non-model duplicate
 --        suggestions, founder approves every change.
 --
@@ -88,6 +90,12 @@ CREATE TABLE IF NOT EXISTS team_library_collections (
   created_by             UUID NOT NULL REFERENCES members(id),
   created_at             TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- Provenance: where a source came from, in the uploader's words. Optional, one line.
+ALTER TABLE team_library_sources ADD COLUMN IF NOT EXISTS origin TEXT;
+ALTER TABLE team_library_sources DROP CONSTRAINT IF EXISTS team_library_origin_shape;
+ALTER TABLE team_library_sources ADD CONSTRAINT team_library_origin_shape
+  CHECK (origin IS NULL OR (length(origin) BETWEEN 1 AND 200 AND position(E'\n' IN origin) = 0));
 
 -- B6: who MAIA may read a collection for. Added separately so a database that already has
 -- the table gains the columns too. Every existing collection stays 'founder'.

@@ -24,6 +24,8 @@ export interface SearchHit {
   kind: 'document' | 'image_review_copy';
   uploaded_by: string;
   contributor_name: string | null;
+  /** Where the source came from (provenance), if its uploader said. */
+  origin?: string | null;
   authority_state: string;
   chunk_index: number;
   anchor: string | null;
@@ -55,7 +57,7 @@ function scopeSql(scope: SearchScope, params: unknown[]): string {
   return clauses.length ? ` AND ${clauses.join(' AND ')}` : '';
 }
 
-const HIT_COLUMNS = `c.source_id, s.title, s.kind, s.uploaded_by, m.name AS contributor_name, s.authority_state,
+const HIT_COLUMNS = `c.source_id, s.title, s.kind, s.uploaded_by, m.name AS contributor_name, s.origin, s.authority_state,
                      c.chunk_index, c.anchor, c.content`;
 const HIT_FROM = `team_library_chunks c
                   JOIN team_library_sources s ON s.id = c.source_id

@@ -105,6 +105,7 @@ export async function POST(req: NextRequest) {
   let file: File | null = null;
   let description: string | null = null;
   let collectionId: string | null = null;
+  let origin: string | null = null;
   try {
     const form = await req.formData();
     const value = form.get('file');
@@ -113,6 +114,8 @@ export async function POST(req: NextRequest) {
     description = typeof d === 'string' ? d : null;
     const c = form.get('collectionId');
     collectionId = typeof c === 'string' && c ? c : null;
+    const o = form.get('origin');
+    origin = typeof o === 'string' ? o : null;
   } catch {
     return NextResponse.json({ error: 'Expected multipart form data with a "file" field' }, { status: 400, headers: NO_STORE });
   }
@@ -142,6 +145,7 @@ export async function POST(req: NextRequest) {
       mime: file.type || null,
       memberId: who.memberId,
       description,
+      origin,
       collectionId,
       eventAction: isFounder ? 'import' : 'contribute',
     });

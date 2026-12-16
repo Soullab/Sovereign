@@ -38,6 +38,7 @@ interface Source {
   uploaded_by?: string;
   kind?: 'document' | 'image_review_copy';
   description?: string | null;
+  origin?: string | null;
   injection_flags?: string[];
   injection_cleared_at?: string | null;
 }
@@ -136,6 +137,7 @@ function Reader({
               <AuthorityPill state={state.source.authority_state} />
             </div>
             <p className="text-sm text-white/50">{AUTHORITY[state.source.authority_state].note}</p>
+            {state.source.origin && <p className="text-sm text-white/50">From {state.source.origin}</p>}
             {state.source.superseded_by_id && (
               <p className="text-sm text-rose-200">
                 Replaced by: {titleOf(state.source.superseded_by_id) ?? 'a later source in this Library'}

@@ -13,6 +13,9 @@
  * right after import. A file already in the Library is left exactly as it is.
  * 'superseded' is not offered here: it needs a named successor.
  *
+ * Origin (provenance): a file whose opening lines carry "Origin: …" is recorded as coming
+ * from there; otherwise the Origin typed here is used, if any.
+ *
  * Optionally the founder picks a collection (B6): each file is then added into it, so MAIA
  * can read it once that collection is open to MAIA. The POST still carries one file.
  */
@@ -51,12 +54,28 @@ async function errorText(res: Response, fallback: string): Promise<string> {
   }
 }
 
+/** "Origin: …" on one of a text file's first lines, if present. Exported for tests. */
+export async function originInFile(file: File): Promise<string | null> {
+  if (!/\.(md|markdown|txt)$/i.test(file.name)) return null;
+  try {
+    const head = (await file.slice(0, 2000).text()).split(/\r?\n/).slice(0, 8);
+    for (const line of head) {
+      const m = /^\s*(?:>\s*)?\*{0,2}Origin:?\*{0,2}\s*:?\s*(.+?)\s*$/i.exec(line);
+      if (m && m[1]) return m[1].slice(0, 200);
+    }
+  } catch {
+    /* no origin */
+  }
+  return null;
+}
+
 /** Add one file, then set its standing. Exported for tests. */
 export async function addOne(
   file: File,
   standing: AddableStanding,
   fetcher: Fetcher = adminFetch,
   collectionId?: string,
+  origin?: string,
 ): Promise<AddOutcome> {
   const name = file.name;
   if (file.size === 0) return { name, kind: 'failed', note: 'This file is empty.' };
@@ -65,6 +84,8 @@ export async function addOne(
   const form = new FormData();
   form.append('file', file, file.name);
   if (collectionId) form.append('collectionId', collectionId);
+  const from = (await originInFile(file)) ?? origin?.trim();
+  if (from) form.append('origin', from);
   let res: Response;
   try {
     res = await fetcher('/api/admin/team-library', { method: 'POST', body: form, cache: 'no-store' });
@@ -121,6 +142,7 @@ export default function AddToLibrary({
   const [files, setFiles] = useState<File[]>([]);
   const [standing, setStanding] = useState<AddableStanding>('working');
   const [collectionId, setCollectionId] = useState('');
+  const [origin, setOrigin] = useState('');
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState(0);
   const [results, setResults] = useState<AddOutcome[]>([]);
@@ -135,7 +157,7 @@ export default function AddToLibrary({
     setProgress(0);
     const done: AddOutcome[] = [];
     for (const file of files) {
-      done.push(await addOne(file, standing, adminFetch, collectionId || undefined));
+      done.push(await addOne(file, standing, adminFetch, collectionId || undefined, origin || undefined));
       setProgress(done.length);
       setResults([...done]);
     }
@@ -185,6 +207,17 @@ export default function AddToLibrary({
               </option>
             ))}
           </select>
+        </label>
+        <label className="space-y-1 text-xs text-white/50">
+          <span className="block">Origin (if the file doesn&apos;t say)</span>
+          <input
+            value={origin}
+            disabled={busy}
+            maxLength={200}
+            onChange={(e) => setOrigin(e.target.value)}
+            placeholder="e.g. AIN Obsidian vault"
+            className="dtw-input rounded-lg px-3 py-1.5 text-sm"
+          />
         </label>
         {collections.length > 0 && (
           <label className="space-y-1 text-xs text-white/50">

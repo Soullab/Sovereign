@@ -96,6 +96,8 @@ export interface SourceRow {
   created_at: string;
   kind: 'document' | 'image_review_copy';
   description: string | null;
+  /** Where the source came from, in the uploader's words (provenance). */
+  origin: string | null;
   text_fingerprint: string | null;
   injection_flags: string[];
   injection_cleared_by: string | null;
@@ -108,7 +110,7 @@ export interface SourceRow {
 const SOURCE_COLUMNS = `id, title, original_filename, mime, byte_size, checksum, storage_key,
   extraction_status, extraction_notice, authority_state, superseded_by_id,
   authority_set_by, authority_set_at, uploaded_by, created_at,
-  kind, description, text_fingerprint, injection_flags, injection_cleared_by, injection_cleared_at`;
+  kind, description, origin, text_fingerprint, injection_flags, injection_cleared_by, injection_cleared_at`;
 
 const SOURCE_SELECT = `${SOURCE_COLUMNS.split(',').map((c) => 's.' + c.trim()).join(', ')},
             (SELECT COUNT(*)::int FROM team_library_chunks c WHERE c.source_id = s.id) AS chunk_count,
@@ -153,6 +155,8 @@ export interface NewSource {
   kind?: SourceRow['kind'];
   /** The contributor's own words about an image. Required for a review copy. */
   description?: string | null;
+  /** Where it came from, one line (provenance). */
+  origin?: string | null;
   /** Place the source in this collection in the same transaction (F-A). */
   collectionId?: string | null;
   /** 'import' for the founder, 'contribute' for a named contributor. */
@@ -164,13 +168,13 @@ export async function insertSource(source: NewSource): Promise<string | null> {
   return transaction(async (tx) => {
     const r = await tx.query<{ id: string }>(
       `INSERT INTO team_library_sources
-         (title, original_filename, mime, byte_size, checksum, storage_key, uploaded_by, kind, description)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+         (title, original_filename, mime, byte_size, checksum, storage_key, uploaded_by, kind, description, origin)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
        ON CONFLICT (checksum) DO NOTHING
        RETURNING id`,
       [
         source.title, source.originalFilename, source.mime, source.byteSize, source.checksum, source.storageKey,
-        source.uploadedBy, source.kind ?? 'document', source.description ?? null,
+        source.uploadedBy, source.kind ?? 'document', source.description ?? null, source.origin ?? null,
       ],
     );
     const id = r.rows[0]?.id ?? null;
