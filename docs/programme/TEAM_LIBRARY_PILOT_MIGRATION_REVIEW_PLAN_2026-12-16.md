@@ -9,7 +9,7 @@ confers no other authority.
 
 **Old reader (running in production):** `94a4d03c4` (full SHA in `MIGRATION_COMPATIBILITY_CONTEXT.json`)
 **Target reader:** the commit that contains this plan (old reader + the Team Library pilot,
-merged as `f97b6aa8d`).
+merged as `f97b6aa8d`, plus the origin commit `a95152157`).
 **Deploy lane:** `scripts/deploy-production.sh deploy <target>` — migrate while the old
 reader is live, then swap to the target reader.
 
@@ -21,8 +21,9 @@ Production already has `20261205000001_team_library_wu1.sql` applied (tables
 `team_library_sources` and `team_library_events`; 0 rows in `team_library_sources`). This
 migration, in one transaction with `SET LOCAL lock_timeout = '5s'`:
 
-- adds nullable columns, three CHECK constraints, an index and a write-once identity trigger
-  function on the existing `team_library_sources`;
+- adds nullable columns, CHECK constraints, an index and a write-once identity trigger
+  function on the existing `team_library_sources`, including `origin` (one line of at most
+  200 characters naming where a source came from, founder ruling 2026-12-16 "yes");
 - creates `team_library_collections` (with `maia_readable` and `reader_scope`, default
   `'founder'`, CHECK `founder|team`), `team_library_collection_members` and
   `team_library_collection_items`;
