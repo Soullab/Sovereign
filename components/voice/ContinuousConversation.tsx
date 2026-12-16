@@ -47,6 +47,12 @@ import {
   type TurnTakingPreferences,
 } from '@/lib/voice/turnTaking';
 import { startFailureMessage, tapNotStartedStatus } from '@/lib/voice/micTapOutcome';
+import { StartAttemptTracker, runWebStartAttempt, releaseStreamIfStale, shouldSupersedePendingAttempt, START_CONFIRM_TIMEOUT_MS } from '@/lib/voice/startAttempt';
+import { MicRetryScheduler } from '@/lib/voice/micRetryScheduler';
+import { MicRetryBudget, decideMicLossResponse } from '@/lib/voice/micRetryBudget';
+import { toRecognitionErrorCode } from '@/lib/voice/recognitionErrorCode';
+import { recognitionRefusalStatus } from '@/lib/voice/recognitionRefusal';
+import { ListeningHold, RESTART_CONFIRM_GRACE_MS } from '@/lib/voice/listeningHold';
 import {
   TURN_COMPLETE_RECOVERABLE,
   shouldNormalizeToIdle,
@@ -461,6 +467,57 @@ export const ContinuousConversation = forwardRef<ContinuousConversationRef, Cont
    * quiet behaviour.
    */
   const startFromUserTapRef = useRef<boolean>(false);
+  /** Newest-attempt tracking for the web start; a timed-out attempt never starts recognition. */
+  const startAttemptsRef = useRef(new StartAttemptTracker());
+  /** Bounded automatic retries for a recoverable start timeout / track loss. */
+  const micRetryBudgetRef = useRef(new MicRetryBudget());
+  /** False after unmount: no timer or late callback may restart the mic then. */
+  const mountedRef = useRef<boolean>(true);
+  /** True while a web start is waiting on the microphone grant (the prompt may be open). */
+  const grantPendingRef = useRef<boolean>(false);
+  /** Identifies the newest restart request, so a superseded one cannot clear the newer one's latch. */
+  const restartIdRef = useRef<number>(0);
+  const micRetrySchedulerRef = useRef<MicRetryScheduler>(new MicRetryScheduler({
+    epoch: () => startAttemptsRef.current.epoch,
+    isMounted: () => mountedRef.current,
+    // A retry that must not run says why. The member's own stop is the only quiet one (the
+    // epoch check above). While MAIA speaks/thinks, hands-free resumes through the normal
+    // after-MAIA restart (retries exist only in hands-free). A running start or a live mic
+    // answers for itself.
+    declineReason: () => {
+      if (!wantsContinuousConversationRef.current) return 'not_wanted';
+      // Consent is re-checked at fire time: the member may have left hands-free since scheduling.
+      if (!(handsFreeActiveRef.current && listeningModeRef.current === 'HANDS_FREE')) return 'not_wanted';
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return 'hidden';
+      if (isSpeakingRef.current || isProcessingRef.current) return 'maia_busy';
+      if (isStartingRef.current || micStateRef.current === 'ARMING' || micStateRef.current === 'LISTENING') {
+        return 'start_in_progress';
+      }
+      return null;
+    },
+    onDeclined: (reason) => {
+      console.warn(`🔁 [mic-retry] declined (${reason})`);
+      logVoiceEvent('voice_status_surfaced', { level: 'info', cause: `MIC_RETRY_DECLINED_${reason.toUpperCase()}`, recoverable: true });
+      // In the background nobody would see a retry, and on return the mic would be dead with
+      // no word: say so (the parent shows it under the button).
+      if (reason === 'hidden') {
+        reportVoiceStatusFnRef.current?.({
+          level: 'warning',
+          cause: 'MIC_RETRY_DECLINED_HIDDEN',
+          userMessage: 'The microphone paused while this page was in the background. Tap to speak again.',
+          recoverable: true,
+        });
+      }
+    },
+    restart: () => {
+      console.warn('🔁 [mic-retry] restarting capture');
+      void requestRestartFnRef.current?.('capture_recovery', { forceOverride: true });
+    },
+  }));
+  /** Was the microphone granted in the current start attempt? Decides the refusal wording. */
+  const micGrantedThisAttemptRef = useRef<boolean>(false);
+  const scheduleMicRetryFnRef = useRef<(cause: string, delayMs: number) => void>();
+  const releaseMicStreamFnRef = useRef<() => void>();
 
   /** Stamp capture activity: the pipeline is demonstrably alive right now. */
   const markCaptureActivity = useCallback((audioOpened?: boolean) => {
@@ -725,6 +782,16 @@ export const ContinuousConversation = forwardRef<ContinuousConversationRef, Cont
   onVoiceStatusRef.current = onVoiceStatus;
   const onTranscriptSalvageRef = useRef(onTranscriptSalvage);
   onTranscriptSalvageRef.current = onTranscriptSalvage;
+  const onRecordingStateChangeRef = useRef(onRecordingStateChange);
+  onRecordingStateChangeRef.current = onRecordingStateChange;
+  // A planned recognizer recycle (onend -> ~0.3 s -> onstart) keeps the parent's "Listening"
+  // instead of flickering to "Tap to Speak". If the restart never confirms, the hold reports
+  // "stopped" and then tells the member (no silent idle).
+  const restartUnconfirmedFnRef = useRef<() => void>();
+  const listeningHoldRef = useRef<ListeningHold>(new ListeningHold(
+    () => onRecordingStateChangeRef.current?.(false),
+    () => restartUnconfirmedFnRef.current?.(),
+  ));
 
   // 🎤 PWA DUPLEX: Suppress transcript processing while MAIA speaks (but keep mic hot for barge-in)
   const inputSuppressedRef = useRef(false);
@@ -881,6 +948,7 @@ export const ContinuousConversation = forwardRef<ContinuousConversationRef, Cont
       setIsRecording(true);
       isRecordingRef.current = true; // Update ref immediately
       setVoiceError(null); // A confirmed live start clears any prior retryable error
+      listeningHoldRef.current.confirm(); // a planned recycle completed: nothing to report
       onRecordingStateChange?.(true);
       // Web speech confirmed live — exit ARMING into LISTENING
       if (micStateRef.current === 'ARMING') {
@@ -938,6 +1006,7 @@ export const ContinuousConversation = forwardRef<ContinuousConversationRef, Cont
       // TURN-02: a real recognition result is the only proof strong enough to
       // replenish the one-shot silent-death recovery budget.
       selfHealAttemptedRef.current = false;
+      micRetryBudgetRef.current.reset(); // a real result proves the mic works: retries count afresh
       logVoiceEvent('voice_transcribe_result', {
         resultCount: event.results?.length ?? 0,
         isFinal: event.results?.[event.results.length - 1]?.isFinal === true,
@@ -1230,7 +1299,7 @@ export const ContinuousConversation = forwardRef<ContinuousConversationRef, Cont
     recognition.onerror = session.guard(gen, (event: any) => {
       const errorCode = String(event?.error || 'unknown');
       lastErrorAtRef.current = Date.now(); // 🔬 forensics
-      logVoiceEvent('voice_transcribe_error', { error: errorCode });
+      logVoiceEvent('voice_transcribe_error', { code: toRecognitionErrorCode(errorCode) });
       // Only log critical errors (not no-speech or aborted, which are common)
       if (errorCode !== 'no-speech' && errorCode !== 'aborted') {
         console.error('❌ [Continuous] Speech recognition error:', errorCode);
@@ -1262,10 +1331,19 @@ export const ContinuousConversation = forwardRef<ContinuousConversationRef, Cont
         setIsRecording(false);
         isRecordingRef.current = false;
         wantsContinuousConversationRef.current = false; // Prevent auto-restart
-        onRecordingStateChange?.(false);
-        setVoiceError(action.userMessage || 'Voice input hit a problem. Tap the mic to try again.');
+        listeningHoldRef.current.stopNow(); // reports "stopped" and ends any pending recycle hold
+        // The refusal must reach the member: this component is mounted sr-only, so its own
+        // banner is invisible. Reported at a non-info level, and never auto-retried.
+        const refusal = recognitionRefusalStatus({
+          code: errorCode,
+          micGrantedThisAttempt: micGrantedThisAttemptRef.current,
+          fallbackMessage: action.userMessage || 'Voice input hit a problem. Tap the mic to try again.',
+        });
+        setVoiceError(refusal.userMessage);
         setMicState('ERROR', `onerror_${errorCode}`);
         discardRecognitionFnRef.current?.(`fatal_${errorCode}`);
+        releaseMicStreamFnRef.current?.(); // not listening: the browser's mic indicator must go off
+        reportVoiceStatusFnRef.current?.(refusal);
         return;
       }
 
@@ -1278,7 +1356,10 @@ export const ContinuousConversation = forwardRef<ContinuousConversationRef, Cont
       // no-speech is normal in continuous mode; onend owns restart policy
     });
 
-    recognition.onend = session.guard(gen, () => {
+    // The onend body. `recycle.planned` is set only where onend schedules the restart; every
+    // other exit (stand-down, loop guard, speaking, processing) falls out through the wrapper
+    // below, which tells the parent "stopped" exactly as the old up-front call did.
+    const handleEnd = (recycle: { planned: boolean }) => {
       // 👁️ VOICE-02A — the recognition-epoch boundary, previously emitted with
       // NO metadata at all. tailAtRisk=true here is Safari ending an epoch on
       // an unfinalized tail: the demonstrated mechanism, not a hypothesis.
@@ -1306,7 +1387,9 @@ export const ContinuousConversation = forwardRef<ContinuousConversationRef, Cont
       recognitionActiveRef.current = false; // Clear double-start guard
       setIsRecording(false);
       isRecordingRef.current = false; // Update ref immediately
-      onRecordingStateChange?.(false);
+      // NOT told to the parent here: if this end is the planned ~8 s recycle, the label must
+      // stay "Listening" through the ~0.3 s restart (fix 6). The wrapper below reports
+      // "stopped" on every exit that is not a scheduled restart.
 
       // ──────────────────────────────────────────────────────────────────
       // Android Chrome bounded recovery: audio_started but no speech_started.
@@ -1424,6 +1507,9 @@ export const ContinuousConversation = forwardRef<ContinuousConversationRef, Cont
       // Check if already restarting to prevent multiple simultaneous attempts
       if (isRestartingRef.current) {
         console.log('⚠️ [onend] Already restarting, skipping');
+        // A restart is already scheduled by an earlier end. If its hold is still pending, leave
+        // it (the label stays "Listening" until onstart); only report "stopped" when it is not.
+        recycle.planned = listeningHoldRef.current.held;
         return;
       }
 
@@ -1568,6 +1654,10 @@ export const ContinuousConversation = forwardRef<ContinuousConversationRef, Cont
 
         console.log(`🔄 [onend] Will restart recognition after ${backoffDelay}ms delay (errors: ${networkErrorCount.current}, restarts: ${consecutiveRestartCount.current}, timeSinceLastRestart: ${timeSinceLastRestart}ms)...`);
         isRestartingRef.current = true;
+        // A restart is scheduled: hold "Listening" until onstart confirms it. If it never does,
+        // the hold reports "stopped" and tells the member (fix 5: no silent idle).
+        recycle.planned = true;
+        listeningHoldRef.current.begin(backoffDelay + RESTART_CONFIRM_GRACE_MS);
 
         setTimeout(() => {
           // Triple-check conditions before restart to prevent race conditions
@@ -1597,6 +1687,7 @@ export const ContinuousConversation = forwardRef<ContinuousConversationRef, Cont
               isProcessing: isProcessingRef.current,
               isSpeaking: isSpeakingRef.current
             });
+            listeningHoldRef.current.stopIfStillHeld(isRecordingRef.current); // report "stopped" only if still held and not live
           }
           // Clear the restarting flag
           isRestartingRef.current = false;
@@ -1610,6 +1701,15 @@ export const ContinuousConversation = forwardRef<ContinuousConversationRef, Cont
                   isProcessingRef.current ? 'IS_PROCESSING' :
                   isSpeakingRef.current ? 'IS_SPEAKING' : 'UNKNOWN'
         });
+      }
+    };
+
+    recognition.onend = session.guard(gen, () => {
+      const recycle = { planned: false };
+      try {
+        handleEnd(recycle);
+      } finally {
+        if (!recycle.planned) listeningHoldRef.current.stopNow();
       }
     });
 
@@ -1650,6 +1750,42 @@ export const ContinuousConversation = forwardRef<ContinuousConversationRef, Cont
       recoverable: info.recoverable,
     });
     onVoiceStatusRef.current?.(info);
+  }, []);
+
+  /**
+   * Drop the current microphone stream and audio graph so the next start acquires a fresh
+   * one. A track that ENDED must never be reused: initializeAudioMonitoring reuses any
+   * existing stream, which would hand the retry the dead one.
+   */
+  const releaseMicStream = useCallback(() => {
+    trackListenerCleanupRef.current?.();
+    trackListenerCleanupRef.current = null;
+    if (micStreamRef.current) {
+      try { micStreamRef.current.getTracks().forEach((t) => t.stop()); } catch { /* already ended */ }
+      micStreamRef.current = null;
+    }
+    if (audioContextRef.current) {
+      try { void audioContextRef.current.close(); } catch { /* already closed */ }
+      audioContextRef.current = null;
+    }
+    analyserRef.current = null;
+  }, []);
+
+  /**
+   * One bounded automatic retry of a recoverable start timeout / track loss. Goes through
+   * the single restart authority (no second way to start recognition). Does nothing if the
+   * member has since stopped, MAIA is speaking or thinking, or a start is already running:
+   * those paths own what happens next.
+   */
+  /** Automatic retries need the member's hands-free consent; push-to-talk waits for a tap. */
+  const isHandsFreeNow = useCallback(
+    () => handsFreeActiveRef.current && listeningModeRef.current === 'HANDS_FREE',
+    [],
+  );
+
+  const scheduleMicRetry = useCallback((cause: string, delayMs: number) => {
+    console.warn(`🔁 [mic-retry] ${cause} — retry in ${delayMs}ms`);
+    micRetrySchedulerRef.current.schedule(delayMs);
   }, []);
 
   /**
@@ -1796,6 +1932,7 @@ export const ContinuousConversation = forwardRef<ContinuousConversationRef, Cont
 
     // Tear the dead instance down. It is never reused.
     discardRecognitionFnRef.current?.(`capture_loss_${cause}`);
+    listeningHoldRef.current.cancel(); // this path reports the stop itself
 
     captureArmedAtRef.current = 0;
     captureAudioOpenedRef.current = false;
@@ -1814,6 +1951,17 @@ export const ContinuousConversation = forwardRef<ContinuousConversationRef, Cont
     // ERROR is a recoverable turn-complete state. requestRestart() normalizes it
     // through the canonical authority before a fresh recognition generation starts.
     setMicState('ERROR', `capture_loss_${cause}`);
+
+    // A lost track is usually transient (device renegotiation, a brief handover): retry a
+    // bounded number of times WITHOUT touching hands-free and without a message. Past the
+    // bound this falls through to the fail-closed path below: hands-free off, member told.
+    const micLossResponse = decideMicLossResponse(reasonCode, micRetryBudgetRef.current, Date.now(), { handsFree: isHandsFreeNow() });
+    if (micLossResponse?.action === 'retry') {
+      releaseMicStream(); // the ended stream is dead; the retry must acquire a fresh one
+      console.warn(`🔁 [liveness] ${reasonCode} — automatic retry ${micLossResponse.attempt}`);
+      scheduleMicRetryFnRef.current?.(reasonCode, micLossResponse.delayMs);
+      return;
+    }
 
     if (attemptAutomaticRecovery) {
       // TURN-02: preserve HANDS_FREE conversational intent for exactly one
@@ -1838,13 +1986,16 @@ export const ContinuousConversation = forwardRef<ContinuousConversationRef, Cont
     // Every non-authorized loss — including a second silent_death before any
     // result from the replacement generation — fails closed exactly as before.
     wantsContinuousConversationRef.current = false;
+    // Fail-closed: nothing is listening, so the mic must not stay open (and a track that ENDED
+    // must not be reused by the next tap through the micStreamRef && analyserRef shortcut).
+    releaseMicStream();
     reportVoiceStatus({
       level: isCaptureLossUnexpected(cause) ? 'error' : 'info',
       cause: reasonCode,
       userMessage: describeCaptureLoss(cause, { transcriptPreserved: preserved }),
       recoverable: true,
     });
-  }, [salvageTranscript, reportVoiceStatus, onRecordingStateChange, setMicState, snapshotCaptureForensics, automaticTurnCommitAllowed]);
+  }, [salvageTranscript, reportVoiceStatus, releaseMicStream, isHandsFreeNow, onRecordingStateChange, setMicState, snapshotCaptureForensics, automaticTurnCommitAllowed]);
 
   /**
    * Attach loss listeners to the live microphone track.
@@ -2062,7 +2213,8 @@ export const ContinuousConversation = forwardRef<ContinuousConversationRef, Cont
       isListeningRef.current = false;
       setIsRecording(false);
       isRecordingRef.current = false;
-      onRecordingStateChange?.(false);
+      listeningHoldRef.current.stopNow(); // reports "stopped" and ends any pending recycle hold
+      releaseMicStream(); // start failed after a grant: the mic indicator must not stay on
       // Was setVoiceError only — invisible, because this component renders
       // inside an sr-only wrapper. Route it to the parent so it is actually seen.
       reportVoiceStatusFnRef.current?.({
@@ -2104,7 +2256,7 @@ export const ContinuousConversation = forwardRef<ContinuousConversationRef, Cont
       clearToRetryable('The microphone could not start. Tap the mic to try again.', `start_failed_${source}`);
       return false;
     }
-  }, [getWebSession, discardRecognition, initializeSpeechRecognition, onRecordingStateChange, setMicState]);
+  }, [getWebSession, discardRecognition, initializeSpeechRecognition, releaseMicStream, onRecordingStateChange, setMicState]);
 
   /**
    * `devicechange` recovery. By the time this runs, the session has already
@@ -2115,6 +2267,7 @@ export const ContinuousConversation = forwardRef<ContinuousConversationRef, Cont
    * spinning up a competing listener here.
    */
   const handleWebDeviceChange = useCallback(() => {
+    listeningHoldRef.current.cancel(); // this path reports the stop itself
     recognitionRef.current = null;
     recognitionActiveRef.current = false;
 
@@ -2161,7 +2314,38 @@ export const ContinuousConversation = forwardRef<ContinuousConversationRef, Cont
     attachTrackLossListenersFnRef.current = attachTrackLossListeners;
     reportVoiceStatusFnRef.current = reportVoiceStatus;
     salvageTranscriptFnRef.current = salvageTranscript;
-  }, [ensureFreshAndStart, discardRecognition, handleWebDeviceChange, handleCaptureLoss, attachTrackLossListeners, reportVoiceStatus, salvageTranscript]);
+    scheduleMicRetryFnRef.current = scheduleMicRetry;
+    releaseMicStreamFnRef.current = releaseMicStream;
+    // The recycle's restart never confirmed (the hold already reported "stopped"). Finish it
+    // honestly: drop the dead instance, clear listening everywhere, and tell the member.
+    restartUnconfirmedFnRef.current = () => {
+      if (!mountedRef.current) return;
+      console.warn('⏱️ [lifecycle] Automatic restart never confirmed');
+      discardRecognition('restart_unconfirmed');
+      setIsListening(false);
+      isListeningRef.current = false;
+      setIsRecording(false);
+      isRecordingRef.current = false;
+      isRestartingRef.current = false;
+      continuationRestartRef.current = false;
+      setMicState('ERROR', 'restart_unconfirmed');
+      // A recoverable loss like the others: spend the bounded retry budget first (hands-free
+      // kept, nothing said), and only the give-up turns hands-free off and tells the member.
+      const response = decideMicLossResponse('MIC_RESTART_UNCONFIRMED', micRetryBudgetRef.current, Date.now(), { handsFree: isHandsFreeNow() });
+      if (response?.action === 'retry') {
+        scheduleMicRetryFnRef.current?.('MIC_RESTART_UNCONFIRMED', response.delayMs);
+        return;
+      }
+      wantsContinuousConversationRef.current = false;
+      releaseMicStream(); // give-up: the browser's mic indicator must go off
+      reportVoiceStatus({
+        level: 'warning',
+        cause: 'MIC_RESTART_UNCONFIRMED',
+        userMessage: 'The microphone did not restart. Tap to try again.',
+        recoverable: true,
+      });
+    };
+  }, [ensureFreshAndStart, discardRecognition, handleWebDeviceChange, handleCaptureLoss, attachTrackLossListeners, reportVoiceStatus, salvageTranscript, scheduleMicRetry, releaseMicStream, isHandsFreeNow, setMicState]);
 
   // Sync props and state to refs to avoid stale closures in recognition callbacks
   // 🔥 CRITICAL: Sync isSpeaking SYNCHRONOUSLY (not in useEffect) to prevent race conditions
@@ -2708,7 +2892,7 @@ export const ContinuousConversation = forwardRef<ContinuousConversationRef, Cont
   }, [onAudioLevelChange, vadSensitivity, processAccumulatedTranscript, effectiveSilenceMs]);
 
   // Initialize audio level monitoring
-  const initializeAudioMonitoring = useCallback(async () => {
+  const initializeAudioMonitoring = useCallback(async (isWanted?: () => boolean): Promise<boolean | 'stale'> => {
     try {
       // BUGFIX: Don't request getUserMedia if we already have a stream
       // This prevents permission re-request loops on iPad Safari
@@ -2764,6 +2948,13 @@ export const ContinuousConversation = forwardRef<ContinuousConversationRef, Cont
         throw new Error('MICROPHONE_UNAVAILABLE');
       }
 
+      // Stopped, unmounted or superseded while the prompt was open: the late grant must not
+      // leave the microphone on. Release it at once; the attempt never starts recognition.
+      if (isWanted && releaseStreamIfStale(stream, isWanted)) {
+        console.warn('⏭️ [Continuous] Mic grant arrived for a stale attempt — released');
+        return 'stale';
+      }
+
       micStreamRef.current = stream;
       // 🩺 Watch the track itself. This is the only signal that another app
       // (or the OS) has taken the input — it produces no devicechange and no
@@ -2809,6 +3000,16 @@ export const ContinuousConversation = forwardRef<ContinuousConversationRef, Cont
         } catch (error) {
           console.error('❌ [Safari] Failed to unlock audio context:', error);
         }
+      }
+
+      // The Safari resume above can also outlast a stop: re-check before wiring anything.
+      if (isWanted && !isWanted()) {
+        try { stream.getTracks().forEach((t) => t.stop()); } catch { /* ended */ }
+        try { void audioContext.close(); } catch { /* closed */ }
+        trackListenerCleanupRef.current?.();
+        trackListenerCleanupRef.current = null;
+        if (micStreamRef.current === stream) micStreamRef.current = null;
+        return 'stale';
       }
 
       const analyser = audioContext.createAnalyser();
@@ -2903,7 +3104,6 @@ export const ContinuousConversation = forwardRef<ContinuousConversationRef, Cont
   const isStartingRef = useRef(false);
   const lastStartAttemptRef = useRef(0);
   const armingTimeoutRef = useRef<NodeJS.Timeout | null>(null); // Hard timeout to exit ARMING
-  const startAttemptTokenRef = useRef(0); // Increments each attempt; stale async paths check this
 
   // Start listening
   const startListening = useCallback(async (options?: { forceOverride?: boolean }) => {
@@ -2946,33 +3146,56 @@ export const ContinuousConversation = forwardRef<ContinuousConversationRef, Cont
       return;
     }
     isStartingRef.current = true;
-    const attemptToken = ++startAttemptTokenRef.current; // Unique token for this attempt
+    const attemptToken = startAttemptsRef.current.begin(); // Unique token for this attempt
+    micGrantedThisAttemptRef.current = false; // decides the wording of a later refusal
     setMicState('ARMING', 'startListening');
 
-    // 🛡️ Hard ARMING timeout: if mic hasn't confirmed within 2s, reset to IDLE.
+    // 🛡️ Hard ARMING timeout: if the mic hasn't confirmed in time, leave ARMING.
     // Prevents any async failure from leaving state stuck in ARMING.
-    if (armingTimeoutRef.current) clearTimeout(armingTimeoutRef.current);
-    armingTimeoutRef.current = setTimeout(() => {
-      if (startAttemptTokenRef.current === attemptToken && micStateRef.current === 'ARMING') {
+    //
+    // WHEN IT IS ARMED matters (Mac Safari, 2026-12-14): on the web it is armed only AFTER the
+    // microphone grant has resolved (see runWebStartAttempt below), so a member answering the
+    // permission prompt slowly cannot trip it. Native keeps arming at the top, as before.
+    const armStartTimeout = (token: number) => {
+      if (armingTimeoutRef.current) clearTimeout(armingTimeoutRef.current);
+      armingTimeoutRef.current = setTimeout(() => {
+        armingTimeoutRef.current = null;
+        if (!startAttemptsRef.current.isCurrent(token) || micStateRef.current !== 'ARMING') return;
         console.warn('⏱️ [ContinuousConversation] ARMING timeout — resetting to IDLE');
+        // A timed-out attempt is finished: it may not go on to start recognition.
+        startAttemptsRef.current.invalidate();
+        const isWeb = !useNativeSpeechRef.current;
         // 🔁 WEB: the instance never confirmed onstart — treat it as failed and
-        // never reuse it. Clear listening truthfully and surface a retryable
-        // message so the button can't sit latched in a half-armed state.
-        if (!useNativeSpeechRef.current) {
+        // never reuse it. Clear listening truthfully so the button can't sit
+        // latched in a half-armed state.
+        if (isWeb) {
           discardRecognitionFnRef.current?.('arming_timeout');
           setIsListening(false);
           isListeningRef.current = false;
           setIsRecording(false);
           isRecordingRef.current = false;
-          onRecordingStateChange?.(false);
-          setVoiceError('The microphone did not start. Tap the mic to try again.');
+          listeningHoldRef.current.stopNow();
         }
         setMicState('IDLE', 'arming_timeout');
         isStartingRef.current = false;
+
+        // A start timeout is usually transient: retry a bounded number of times WITHOUT
+        // telling the parent (any non-info status turns hands-free off). Only once the bound
+        // is hit does hands-free go off, with a visible message.
+        const response = isWeb
+          ? decideMicLossResponse('MIC_ARMING_TIMEOUT', micRetryBudgetRef.current, Date.now(), { handsFree: isHandsFreeNow() })
+          : null;
+        if (response?.action === 'retry') {
+          console.warn(`🔁 [ContinuousConversation] Start timeout — automatic retry ${response.attempt}`);
+          scheduleMicRetryFnRef.current?.('MIC_ARMING_TIMEOUT', response.delayMs);
+          return;
+        }
+        if (isWeb) setVoiceError('The microphone did not start. Tap the mic to try again.');
+        if (isWeb && response?.action === 'give_up') releaseMicStream(); // give-up: mic indicator off
         // This component is mounted sr-only: a local error is seen by nobody.
-        // A tap that ended here must be told to the parent, or the member is
-        // left on "Preparing to listen…" with no way to know it is over.
-        if (startFromUserTapRef.current) {
+        // A tap that ended here (or a retry that ran out) must be told to the
+        // parent, or the member is left on "Preparing to listen…" with no way to know it is over.
+        if (startFromUserTapRef.current || response?.action === 'give_up') {
           startFromUserTapRef.current = false;
           reportVoiceStatusFnRef.current?.({
             level: 'warning',
@@ -2981,9 +3204,8 @@ export const ContinuousConversation = forwardRef<ContinuousConversationRef, Cont
             recoverable: true,
           });
         }
-      }
-      armingTimeoutRef.current = null;
-    }, 2000);
+      }, START_CONFIRM_TIMEOUT_MS);
+    };
 
     // 🔄 CRITICAL: Determine platform at START time
     const platform = Capacitor.getPlatform();
@@ -3010,6 +3232,12 @@ export const ContinuousConversation = forwardRef<ContinuousConversationRef, Cont
       console.log('⚡ [ContinuousConversation] Force override - clearing isSpeakingRef');
       isSpeakingRef.current = false;
     }
+
+    // Native: arm now (unchanged). Web: armed after the mic grant, inside runWebStartAttempt.
+    if (shouldUseNative) armStartTimeout(attemptToken);
+
+    // A superseded or timed-out web attempt returns without owning isStartingRef (a newer attempt does).
+    let staleAttempt = false;
 
     try {
       // 🔄 Use native speech recognition on iOS/Android
@@ -3979,58 +4207,85 @@ export const ContinuousConversation = forwardRef<ContinuousConversationRef, Cont
       isListeningRef.current = true;
       wantsContinuousConversationRef.current = true; // 🔥 FIX: User started conversation, wants to continue after MAIA responds
 
-      // Initialize audio monitoring
-      const audioReady = await initializeAudioMonitoring();
-      if (!audioReady) {
-        isListeningRef.current = false; // Reset on failure
-        console.error('❌ [ContinuousConversation] Audio monitoring failed');
-        setVoiceError('Microphone access failed. Please check permissions.');
-        throw new Error('MICROPHONE_UNAVAILABLE');
+      const outcome = await runWebStartAttempt({
+        isCurrent: () => startAttemptsRef.current.isCurrent(attemptToken),
+        // Initialize audio monitoring. The 2 s start timer is NOT running while this is pending.
+        grantMic: async () => {
+          grantPendingRef.current = true;
+          let audioReady: boolean | 'stale';
+          try {
+            audioReady = await initializeAudioMonitoring(() => startAttemptsRef.current.isCurrent(attemptToken));
+          } finally {
+            if (startAttemptsRef.current.isCurrent(attemptToken)) grantPendingRef.current = false;
+          }
+          if (audioReady === 'stale') return 'stale';
+          if (!audioReady) {
+            isListeningRef.current = false; // Reset on failure
+            console.error('❌ [ContinuousConversation] Audio monitoring failed');
+            setVoiceError('Microphone access failed. Please check permissions.');
+            return false;
+          }
+          micGrantedThisAttemptRef.current = true;
+          return true;
+        },
+        armTimeout: () => armStartTimeout(attemptToken),
+        startRecognition: () => {
+          console.log('✅ [ContinuousConversation] Audio monitoring ready');
+          setVoiceError(null); // Clear any previous errors
+
+          // NOW we can show listening state for web
+          setIsListening(true);
+          onRecordingStateChange?.(true);
+          console.log('📡 [Web] Permissions OK - showing listening state');
+
+          // 🔌 Device-change resilience: if the active audio device changes, the
+          // lifecycle session hard-discards the recognition instance and the handler
+          // returns the UI to a recoverable idle state (reacquire via mic tap only).
+          // attachDeviceChange is idempotent, so calling it on every start is safe.
+          if (navigator.mediaDevices?.addEventListener) {
+            getWebSession().attachDeviceChange(navigator.mediaDevices, () => handleWebDeviceChangeFnRef.current?.());
+          }
+
+          // 🔁 LIFECYCLE: single start gate. Never reuses a failed/aborted/suspended
+          // instance — the session decides whether a fresh object is required
+          // (replacing the old recognitionNeedsRefreshRef dance). A failed start()
+          // clears listening state and surfaces a retryable message (no latch).
+          isProcessingRef.current = false;
+          // Reset restart counter when user manually starts listening.
+          // NOTE: Do NOT reset lastSpeechTime here - it should only be set when
+          // actual speech is detected (prevents the "blinking listening" bug).
+          consecutiveRestartCount.current = 0;
+
+          return ensureFreshAndStartFnRef.current?.('user_start') ?? false;
+        },
+      });
+      if (outcome === 'mic_unavailable') throw new Error('MICROPHONE_UNAVAILABLE');
+      if (outcome === 'stale') {
+        // Timed out or superseded while the grant was pending: do not start recognition.
+        staleAttempt = true;
+        console.warn('⏭️ [ContinuousConversation] Start attempt went stale during mic grant — not starting recognition');
+        return;
       }
-
-      console.log('✅ [ContinuousConversation] Audio monitoring ready');
-      setVoiceError(null); // Clear any previous errors
-
-      // NOW we can show listening state for web
-      setIsListening(true);
-      onRecordingStateChange?.(true);
-      console.log('📡 [Web] Permissions OK - showing listening state');
-
-    // 🔌 Device-change resilience: if the active audio device changes, the
-    // lifecycle session hard-discards the recognition instance and the handler
-    // returns the UI to a recoverable idle state (reacquire via mic tap only).
-    // attachDeviceChange is idempotent, so calling it on every start is safe.
-    if (navigator.mediaDevices?.addEventListener) {
-      getWebSession().attachDeviceChange(navigator.mediaDevices, () => handleWebDeviceChangeFnRef.current?.());
-    }
-
-    // 🔁 LIFECYCLE: single start gate. Never reuses a failed/aborted/suspended
-    // instance — the session decides whether a fresh object is required
-    // (replacing the old recognitionNeedsRefreshRef dance). A failed start()
-    // clears listening state and surfaces a retryable message (no latch).
-    isProcessingRef.current = false;
-    // Reset restart counter when user manually starts listening.
-    // NOTE: Do NOT reset lastSpeechTime here - it should only be set when
-    // actual speech is detected (prevents the "blinking listening" bug).
-    consecutiveRestartCount.current = 0;
-
-    const started = ensureFreshAndStartFnRef.current?.('user_start') ?? false;
-    if (!started) {
-      throw new Error('RECOGNITION_START_FAILED');
-    }
+      if (outcome === 'start_failed') throw new Error('RECOGNITION_START_FAILED');
     } catch (error: any) {
       console.error('❌ [ContinuousConversation] Failed to start listening:', error);
       // Reset state on error and notify parent
       setIsListening(false);
       isListeningRef.current = false;
       isStartingRef.current = false; // ✅ Reset starting flag on error
+      // A refused/failed grant leaves ARMING here: nothing else will (the start timer is armed
+      // only after a grant), and a stuck ARMING would block the next restart or retry.
+      if ((micStateRef.current as MicState) === 'ARMING') setMicState('IDLE', 'start_failed');
+      // Web: a start that failed after the grant must not leave the microphone open.
+      if (!useNativeSpeechRef.current) releaseMicStream();
       onRecordingStateChange?.(false); // Hide visualizer on error
       throw error; // Re-throw so parent component can handle
     } finally {
-      // Ensure starting flag is always reset, even on unexpected errors
-      isStartingRef.current = false;
+      // Ensure starting flag is always reset, even on unexpected errors —
+      // except for a stale attempt, whose flag now belongs to the attempt that superseded it.
+      if (!staleAttempt) isStartingRef.current = false;
     }
-  }, [initializeSpeechRecognition, initializeAudioMonitoring, onTranscript, onInterimTranscript, onRecordingStateChange, addDebug, ensureNativeSpeechReady]);
+  }, [initializeSpeechRecognition, initializeAudioMonitoring, releaseMicStream, isHandsFreeNow, onTranscript, onInterimTranscript, onRecordingStateChange, addDebug, ensureNativeSpeechReady]);
 
   // ═══════════════════════════════════════════════════════════════════════
   // 🎙️ requestRestart — THE single authority for TURN_COMPLETE → NEXT_LISTEN
@@ -4064,11 +4319,26 @@ export const ContinuousConversation = forwardRef<ContinuousConversationRef, Cont
 
     // Re-entrancy. One restart at a time, whatever asked for it.
     if (restartRequestInFlightRef.current) {
-      console.log('🎙️ [RESTART] BLOCKED', JSON.stringify({ source, reason: 'request_in_flight' }));
-      // The attempt already running now answers for this tap: whatever it
-      // ends in (live mic, timeout, error) is reported to the member.
-      if (isUserTap) startFromUserTapRef.current = true;
-      return;
+      // EXCEPT a member tap while the in-flight start is still waiting on the microphone grant
+      // (the prompt never answered): swallowing that tap is how the button goes dead. The tap
+      // supersedes the hung attempt; if its grant ever arrives, it is released unused.
+      if (shouldSupersedePendingAttempt({
+        source, inFlight: true, grantPending: grantPendingRef.current,
+      })) {
+        console.log('🎙️ [RESTART] user_tap supersedes a start still waiting on the mic grant');
+        startAttemptsRef.current.invalidate();
+        grantPendingRef.current = false;
+        restartRequestInFlightRef.current = false;
+        isStartingRef.current = false;
+        if (armingTimeoutRef.current) { clearTimeout(armingTimeoutRef.current); armingTimeoutRef.current = null; }
+        if (micStateRef.current === 'ARMING') setMicState('IDLE', 'tap_supersedes_pending_grant');
+      } else {
+        console.log('🎙️ [RESTART] BLOCKED', JSON.stringify({ source, reason: 'request_in_flight' }));
+        // The attempt already running now answers for this tap: whatever it
+        // ends in (live mic, timeout, error) is reported to the member.
+        if (isUserTap) startFromUserTapRef.current = true;
+        return;
+      }
     }
 
     // An explicit gesture outranks continuation bookkeeping. Latches that
@@ -4120,6 +4390,9 @@ export const ContinuousConversation = forwardRef<ContinuousConversationRef, Cont
       return;
     }
 
+    // A member tap opens a new listening session: the automatic-retry lifetime budget starts over.
+    if (isUserTap) micRetryBudgetRef.current.resetSession();
+    const myRestartId = ++restartIdRef.current;
     restartRequestInFlightRef.current = true;
     startFromUserTapRef.current = isUserTap;
     console.log('🎙️ [RESTART] ALLOWED', JSON.stringify({ source, mic: micStateRef.current }));
@@ -4132,7 +4405,9 @@ export const ContinuousConversation = forwardRef<ContinuousConversationRef, Cont
       console.warn('🎙️ [RESTART] startListening threw:', e?.message || e);
       // The parent's handle is fire-and-forget, so a throw here is otherwise
       // invisible. A tap that ended in an error is told, with its reason.
-      if (startFromUserTapRef.current) {
+      // A tap, and also a retry/recovery start (e.g. its grant was refused): both owe the
+      // member a visible message, not just a log line.
+      if (isUserTap || source === 'capture_recovery') {
         startFromUserTapRef.current = false;
         reportVoiceStatusFnRef.current?.({
           level: 'warning',
@@ -4142,9 +4417,11 @@ export const ContinuousConversation = forwardRef<ContinuousConversationRef, Cont
         });
       }
     } finally {
-      restartRequestInFlightRef.current = false;
+      // Only the newest request clears the latch: a superseded one resolving late must not
+      // free it under the request that replaced it.
+      if (restartIdRef.current === myRestartId) restartRequestInFlightRef.current = false;
     }
-  }, [normalizeTurnCompleteState]);
+  }, [normalizeTurnCompleteState, setMicState]);
 
   requestRestartFnRef.current = requestRestart;
   normalizeTurnCompleteStateFnRef.current = normalizeTurnCompleteState;
@@ -4196,6 +4473,16 @@ export const ContinuousConversation = forwardRef<ContinuousConversationRef, Cont
       resetDispatchProvenance();
     }
     continuationRestartRef.current = false; // manual stop ends any continuation
+    listeningHoldRef.current.cancel(); // an explicit stop outranks a planned recycle
+    // A stop (or unmount) ends the whole start in progress: the attempt, its arming timer, any
+    // scheduled retry. Without this a late arming timeout would schedule a retry that restarts
+    // the mic through forceOverride, past the push-to-talk / hands-free gates.
+    startAttemptsRef.current.cancelAll();
+    micRetrySchedulerRef.current.cancel();
+    if (armingTimeoutRef.current) { clearTimeout(armingTimeoutRef.current); armingTimeoutRef.current = null; }
+    grantPendingRef.current = false;
+    isStartingRef.current = false;
+    if (micStateRef.current === 'ARMING') setMicState('IDLE', 'stop_during_arming');
 
     setIsListening(false);
     isListeningRef.current = false; // Update ref immediately
@@ -4559,6 +4846,8 @@ export const ContinuousConversation = forwardRef<ContinuousConversationRef, Cont
       const prev = listeningModeRef.current;
       handsFreeActiveRef.current = active;
       listeningModeRef.current = active ? 'HANDS_FREE' : 'PUSH_TO_TALK';
+      // Leaving hands-free withdraws consent for any scheduled automatic retry.
+      if (!active) micRetrySchedulerRef.current.cancel();
       // Reset backoff when mode changes (fresh start)
       backoffStepRef.current = 0;
       // 📊 STRUCTURED LOG: Mode transition
@@ -4613,7 +4902,10 @@ export const ContinuousConversation = forwardRef<ContinuousConversationRef, Cont
   useEffect(() => {
     // A fresh engagement starts with no previous utterance to be the same as.
     resetDispatchProvenance();
+    mountedRef.current = true;
     return () => {
+      // First: nothing scheduled or pending may restart the mic after this point.
+      mountedRef.current = false;
       // ⛔ Revoked explicitly as well as via stopListening(), so the guarantee
       // does not depend on that function's internals staying as they are. Both
       // calls are idempotent.

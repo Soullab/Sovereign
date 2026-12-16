@@ -21,6 +21,7 @@ import { SacredHoloflower } from './sacred/SacredHoloflower';
 import { RhythmHoloflower } from './liquid/RhythmHoloflower';
 import { VoiceDebugOverlay } from './voice/VoiceDebugOverlay';
 import { pushVoiceDebug } from '@/lib/voice/voiceDebugBus';
+import { surfaceForVoiceStatus, nextMicRequestState } from '@/lib/voice/voiceStatusSurface';
 import { canProgrammaticallyFocus } from '@/lib/ui/programmaticFocus';
 // 🔁 Recovery seam (Pattern A) — honest delivery state for member turns.
 import { markFailed, markRetrying, clearDelivery, stripDelivery, type DeliveryStatus, type DeliveryFailureReason } from '@/lib/maia/deliveryStatus';
@@ -1790,6 +1791,22 @@ export const OracleConversation: React.FC<OracleConversationProps> = ({
   // Read by the voice-status callback, which must only resolve a PENDING tap.
   const micRequestStateRef = useRef<MicRequestState>('idle');
   micRequestStateRef.current = micRequestState;
+  // Which speak-tap is the latest; a stale tap's late branch must not write for a newer one.
+  const micTapSeqRef = useRef(0);
+  // One writer for the mic-request state. The ref is updated synchronously so a later write in
+  // the same tick (an event, then the 100 ms tap branch) sees what the earlier one resolved.
+  const writeMicRequest = (
+    proposed: { state: MicRequestState; note: string | null },
+    source: 'event' | 'tap',
+    tapSeq?: number,
+  ) => {
+    if (source === 'tap' && tapSeq !== micTapSeqRef.current) return;
+    const next = nextMicRequestState(micRequestStateRef.current, proposed, source);
+    if (!next) return;
+    micRequestStateRef.current = next.state;
+    setMicRequestNote(next.note);
+    setMicRequestState(next.state);
+  };
 
   // Confirmation by the real event: listening actually started.
   useEffect(() => {
@@ -8238,6 +8255,8 @@ I'm not sure what I'm feeling yet.`;
     }
     setIsMuted(false);
     lastSendWasVoiceRef.current = true;
+    const tapSeq = ++micTapSeqRef.current;
+    micRequestStateRef.current = 'pending';
     setMicRequestNote(null);
     setMicRequestState('pending');
     enableAudio().then(() => {
@@ -8249,8 +8268,7 @@ I'm not sure what I'm feeling yet.`;
           } catch (err) {
             // Authoritative failure event: the activation call itself threw.
             console.warn('🎤 [mode] Speak tap: startListening threw', err);
-            setMicRequestNote('The microphone did not start. Tap to try again.');
-            setMicRequestState('failed');
+            writeMicRequest({ state: 'failed', note: 'The microphone did not start. Tap to try again.' }, 'tap', tapSeq);
           }
         } else {
           // NOT a failure. `canStartListening` is
@@ -8272,19 +8290,16 @@ I'm not sure what I'm feeling yet.`;
             hasError: !!sessionError,
           });
           if (sessionError) {
-            setMicRequestNote('Voice hit a problem. Tap to try again.');
-            setMicRequestState('failed');
+            writeMicRequest({ state: 'failed', note: 'Voice hit a problem. Tap to try again.' }, 'tap', tapSeq);
           } else {
-            setMicRequestNote("MAIA isn't ready to listen yet. Tap again in a moment.");
-            setMicRequestState('not_started');
+            writeMicRequest({ state: 'not_started', note: "MAIA isn't ready to listen yet. Tap again in a moment." }, 'tap', tapSeq);
           }
         }
       }, 100);
     }).catch((err) => {
       // Authoritative failure event.
       console.warn('🎤 [mode] Speak tap: enableAudio failed', err);
-      setMicRequestNote('Audio could not be enabled. Tap to try again.');
-      setMicRequestState('failed');
+      writeMicRequest({ state: 'failed', note: 'Audio could not be enabled. Tap to try again.' }, 'tap', tapSeq);
     });
   };
 
@@ -10882,32 +10897,39 @@ I'm not sure what I'm feeling yet.`;
               // surface where a voice failure actually reaches the member —
               // which is why a dead mic used to look exactly like a live one.
               console.warn(`🎙️ [voice-status] ${level} ${cause} (recoverable=${recoverable})`);
-              // A tap waiting on "Preparing to listen…" is resolved by this
-              // event: `info` = the tap was not started; anything else = the
-              // attempt ended without a live mic. Either way the member sees why.
-              if (micRequestStateRef.current === 'pending') {
-                setMicRequestNote(userMessage);
-                setMicRequestState(level === 'info' ? 'not_started' : 'failed');
+              // The decision lives in lib/voice/voiceStatusSurface.ts so it can be tested.
+              //  - A tap waiting on "Preparing to listen…" is resolved by this event: `info` =
+              //    the tap was not started; anything else = the attempt ended without a live
+              //    mic. Either way the member sees why.
+              //  - An expected stand-down (LISTENING_STOOD_DOWN) is quiet but not silent: it
+              //    leaves the note under the button, with no toast.
+              //  - A bounded automatic reconnect is NOT a user decision to leave hands-free.
+              //    The old generic warning handler silently flipped hands-free OFF here;
+              //    recovery could then succeed for one turn, but the next MAIA response had no
+              //    authority to auto-listen.
+              //  - Any other non-info status is a terminal/unrecovered failure: stop claiming
+              //    LISTENING and fall back to an explicit user-controlled continuation.
+              const surface = surfaceForVoiceStatus({
+                level,
+                cause,
+                recoverable,
+                tapPending: micRequestStateRef.current === 'pending',
+              });
+              if (surface.resolveTap) {
+                writeMicRequest({ state: surface.resolveTap, note: userMessage }, 'event');
               }
-              if (level === 'info') return; // expected stand-down: don't interrupt
-
-              // A bounded automatic reconnect is NOT a user decision to leave
-              // hands-free. The old generic warning handler silently flipped
-              // hands-free OFF here; recovery could then succeed for one turn,
-              // but the next MAIA response had no authority to auto-listen.
-              if (cause === 'VOICE_RECONNECTING_AFTER_GAP' && recoverable) {
+              if (surface.reconnecting) {
                 setIsListening(false);
                 setIsActivating(true);
                 toast(userMessage, { duration: 5000, icon: '🎙️' });
                 return;
               }
-
-              // Terminal/unrecovered voice failure: stop claiming LISTENING and
-              // fall back to an explicit user-controlled continuation.
-              setIsHandsFreeMode(false);
-              setIsActivating(false);
-              setIsListening(false);
-              toast(userMessage, { duration: 9000, icon: '🎙️' });
+              if (surface.handsFreeOff) {
+                setIsHandsFreeMode(false);
+                setIsActivating(false);
+                setIsListening(false);
+              }
+              if (surface.toast === 'prominent') toast(userMessage, { duration: 9000, icon: '🎙️' });
             }}
             onTranscriptSalvage={({ text, cause }) => {
               // What the member said is the member's. A failure in our capture

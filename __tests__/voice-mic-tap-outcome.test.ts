@@ -60,11 +60,13 @@ describe('ContinuousConversation — a member tap always ends in an event', () =
   });
 
   it('reports a start that threw, instead of only logging it', () => {
-    expect(restart).toMatch(/startListening threw[\s\S]{0,400}reportVoiceStatusFnRef\.current\?\.\(\{[\s\S]{0,200}startFailureMessage\(e\?\.message\)/);
+    expect(restart).toMatch(/startListening threw[\s\S]{0,900}reportVoiceStatusFnRef\.current\?\.\(\{[\s\S]{0,200}startFailureMessage\(e\?\.message\)/);
   });
 
   it('reports the 2 s arming timeout for a member tap (the component is sr-only)', () => {
-    expect(src).toMatch(/setMicState\('IDLE', 'arming_timeout'\);[\s\S]{0,600}if \(startFromUserTapRef\.current\)[\s\S]{0,200}cause: 'MIC_ARMING_TIMEOUT'/);
+    // Still reports for a tap; now also when automatic retries have run out (give_up), and a
+    // hands-free retry in between stays quiet. See lib/voice/__tests__/micRetryBudget.test.ts.
+    expect(src).toMatch(/setMicState\('IDLE', 'arming_timeout'\);[\s\S]{0,2400}if \(startFromUserTapRef\.current \|\| response\?\.action === 'give_up'\)[\s\S]{0,200}cause: 'MIC_ARMING_TIMEOUT'/);
   });
 
   it('reports native not-ready for a member tap', () => {
@@ -84,15 +86,19 @@ describe('OracleConversation — pending resolves only from events', () => {
   });
 
   it('resolves a pending tap from the voice-status event', () => {
-    expect(src).toMatch(/if \(micRequestStateRef\.current === 'pending'\) \{[\s\S]{0,120}setMicRequestNote\(userMessage\);[\s\S]{0,80}setMicRequestState\(level === 'info' \? 'not_started' : 'failed'\);/);
+    // The pending test and the info->not_started / else->failed mapping moved into
+    // surfaceForVoiceStatus (locked in voiceStatusSurface.test.ts); the handler passes whether a
+    // tap is pending and writes the resolved state as an EVENT.
+    expect(src).toMatch(/tapPending: micRequestStateRef\.current === 'pending'[\s\S]{0,200}if \(surface\.resolveTap\) \{[\s\S]{0,120}writeMicRequest\(\{ state: surface\.resolveTap, note: userMessage \}, 'event'\)/);
   });
 
   it('marks a declined tap not_started instead of leaving it pending', () => {
-    expect(src).toMatch(/canStartListening=false[\s\S]{0,400}setMicRequestState\('not_started'\)/);
+    // Written through writeMicRequest(…, 'tap'): only while still pending (see nextMicRequestState).
+    expect(src).toMatch(/canStartListening=false[\s\S]{0,900}writeMicRequest\(\{ state: 'not_started'/);
   });
 
   it('catches a throwing startListening as an authoritative failure', () => {
-    expect(src).toMatch(/startListening\('speak_button_gesture'\);[\s\S]{0,200}catch \(err\)[\s\S]{0,300}setMicRequestState\('failed'\)/);
+    expect(src).toMatch(/startListening\('speak_button_gesture'\);[\s\S]{0,200}catch \(err\)[\s\S]{0,300}writeMicRequest\(\{ state: 'failed'/);
   });
 
   it('never concludes failure from elapsed time (founder ruling 2026-08-13)', () => {
