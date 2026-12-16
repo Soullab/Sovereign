@@ -29,6 +29,7 @@ import type { PlanningStatus, StrategicRoadmap } from '@/lib/marketing/strategic
 import WritersGrowthPanel from '@/components/admin/marketing/WritersGrowthPanel';
 import TeamRolesPanel from '@/components/admin/marketing/TeamRolesPanel';
 import DraftsPanel from '@/components/admin/marketing/DraftsPanel';
+import TeamSuggestions from '@/components/admin/marketing/workspace/TeamSuggestions';
 import OrientationPanel from '@/components/admin/marketing/OrientationPanel';
 import { canReadTeamLibrary } from '@/lib/teamLibrary/readers';
 import PlanWeekColumn from '@/components/admin/marketing/workspace/PlanWeekColumn';
@@ -892,6 +893,17 @@ export default function MarketingRoadmapAdminPage() {
                     intro="Each of us writes our own role, in our own words. Everyone here sees every answer, so we can shape our work together."
                   />
                   <TeamRolesPanel />
+                </AreaPanel>
+
+                {/* SUGGESTIONS */}
+                <AreaPanel id="suggestions" current={area}>
+                  <AreaHead
+                    area="suggestions"
+                    kicker="Suggestions"
+                    title="Suggestions"
+                    intro="Ideas for new functions, changes or additions. Everyone on the team can see them."
+                  />
+                  <TeamSuggestions />
                 </AreaPanel>
 
                 {/* INSIGHTS */}

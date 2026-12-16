@@ -20,6 +20,7 @@ import {
   Compass,
   Feather,
   Home,
+  Lightbulb,
   Moon,
   Palette,
   RefreshCw,
@@ -34,13 +35,14 @@ import {
   type ResolvedLight,
 } from '@/lib/marketing/workspaceLight';
 
-export type AreaId = 'today' | 'create' | 'roadmap' | 'team' | 'insights';
+export type AreaId = 'today' | 'create' | 'roadmap' | 'team' | 'suggestions' | 'insights';
 
 export const AREAS: ReadonlyArray<{ id: AreaId; label: string; Icon: LucideIcon }> = [
   { id: 'today', label: 'Today', Icon: Home },
   { id: 'create', label: 'Create', Icon: Feather },
   { id: 'roadmap', label: 'Roadmap', Icon: Compass },
   { id: 'team', label: 'Team', Icon: Users },
+  { id: 'suggestions', label: 'Suggestions', Icon: Lightbulb },
   { id: 'insights', label: 'Insights', Icon: BarChart3 },
 ];
 
