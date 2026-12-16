@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation';
 import { cookies } from 'next/headers';
 import { query } from '@/lib/db/postgres';
 import { listDMThreads } from '@/lib/team/DMService';
+import { resolveCurrentTeamId, COLAB_TEAM_COOKIE } from '@/lib/team/colabTeams';
 import { DMView } from '@/components/team/DMView';
 
 async function getSessionMemberId(): Promise<string | null> {
@@ -33,7 +34,12 @@ export default async function DMPage({
   const memberId = await getSessionMemberId();
   if (!memberId) redirect(`/signin?next=/team/dm/${dmId}`);
 
-  const threads = await listDMThreads(memberId).catch((err) => {
+  // The thread list is scoped to the active Co-Lab, resolved the same way as the
+  // sidebar (/api/team/dm) and the channel page: the selected-team cookie, then the
+  // member's own Co-Lab. Without it no thread can match and the page said "not found".
+  const cookieStore = await cookies();
+  const teamId = await resolveCurrentTeamId(memberId, cookieStore.get(COLAB_TEAM_COOKIE)?.value ?? null);
+  const threads = !teamId ? [] : await listDMThreads(memberId, teamId).catch((err) => {
     console.error('[DM page] listDMThreads failed:', err);
     return [];
   });
