@@ -159,6 +159,19 @@ export const RATIFIED_INVOKE_CHANNELS = [
       'routed_not_executed — Desktop does not invoke Claude.',
   },
   {
+    channel: 'jarvis:disk',
+    ratified_in: 'PROPOSED — Kelly asked for a disk card in JARVIS Desktop 2026-12-15 (DISK-FULL-HANDOFF-2026-12-15); awaiting review of this entry',
+    purpose:
+      '(1) Required: the Mac Studio disk reached 100% on 2026-12-15 and the storage owner only wrote logs, so ' +
+      'Kelly was never told. (2) Authorized: Kelly asked for the status and a way to start the safe cleanup from ' +
+      'Desktop; the morning-brief lane owns Desktop work. (3) Minimal: ONE channel, fixed verbs (status, report, ' +
+      'caches, dry-run, cleanup); nothing but the verb crosses. (4) Validated: MAIN owns the script paths, the ' +
+      'native confirmation dialog, the one-at-a-time gate and the only command that changes the disk — exactly ' +
+      '`storage-health-monitor.sh cleanup`, the weekly job, which stays custody-gated by checkout-lifecycle.sh; it ' +
+      'refuses if that gate is missing. (5) Compatible: operator-only; the renderer can neither name a path nor ' +
+      'supply a command, and report-only rows carry no action.',
+  },
+  {
     channel: 'jarvis:talk',
     ratified_in: 'Founder ruling "Yes, start the build" 2026-12-01, #1913 (issuecomment-7313576285); rules V-1/V-2; #1974 gate 3',
     purpose:
@@ -166,7 +179,7 @@ export const RATIFIED_INVOKE_CHANNELS = [
       'for a non-programmer and asked to talk with JARVIS out loud. (2) Authorized: the ruling opens hold-to-talk ' +
       'with on-device speech-to-text, Claude thinking, local Kokoro bm_george speech, and a brief opened in ' +
       'Claude Code where the founder presses Send. (3) Minimal: ONE channel with a fixed verb set (state, ' +
-      'availability, listen-begin, listen-end, listen-cancel, ask, stop, open-brief, forget); the preload ' +
+      'availability, listen-begin, listen-end, listen-cancel, ask, stop, open-brief, forget, conversation, work, library, resolve-item, record-decision); the preload ' +
       'forwards only words, WAV bytes with the listen id MAIN issued, or a brief id MAIN issued. (4) Validated: ' +
       'MAIN owns the talk gate (no microphone while a speech process is alive; a stop whose exit is not observed ' +
       'leaves listening refused), the fixed local whisper-cli and model paths, the loopback-only Kokoro URL, the ' +
@@ -174,7 +187,20 @@ export const RATIFIED_INVOKE_CHANNELS = [
       'claude://code/new?q=<MAIN-composed brief> URL, from src/talk/talk-ipc.js, never from main.js. ' +
       '(5) Compatible: spoken and typed words enter the same ask() door (V-2); no reply field can approve, execute, ' +
       'launch a worker, or name a path; a spoken yes approves nothing. Not opened: hands-free listening, barge-in, ' +
-      'Desktop execution or worker launch, member data, deploy, notarized release.',
+      'Desktop execution or worker launch, member data, deploy, notarized release. ' +
+      'Founder direction 2026-12-06 (#1913): "conversation" returns the owner-only saved conversation; "work" returns the ' +
+      'shared work-in-progress list kept by JARVIS in Claude Code, read-only, from an owner-only folder with symlinks ' +
+      'refused. "record-decision" (founder decision 2026-12-06: "Yes, click to record") forwards only a decision_id ' +
+      'MAIN issued with a reply; only that click appends one plain-text decision line there, with the founder\'s own ' +
+      'words, de-duplicated and marked not yet recorded. MAIN never writes a decision on its own. "resolve-item" (Resolve ' +
+      'button, founder 2026-12-06) forwards only an item_id that MAIN issued from that list; MAIN re-reads the list, ' +
+      'refuses a changed or unknown item, and composes the only outward act, the same claude://code/new?q= URL, where ' +
+      'the founder presses Send. ' +
+      'Founder request 2026-12-07: "library" returns every brief JARVIS has drafted, newest first, from an ' +
+      'owner-only file on this Mac (brief-library.v1.json, kept apart from the conversation so Start over does not ' +
+      'remove it), each with its date, its place on the shared work list (read-only, matched by title; never a ' +
+      'guess) and its full text. It takes no argument: the preload forwards no new field, and the verb opens, ' +
+      'sends and starts nothing, so it adds no outward act and no write.',
   },
 ];
 

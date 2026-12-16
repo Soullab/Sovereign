@@ -30,6 +30,7 @@ const PRECISION_CONTEXT = require('./founder-precision-context.js');
 const PARTNER_CONTEXT = require('./partner-context.js');
 const GROUNDED_RESPONSE = require('./grounded-response.js');
 const TALK = require('./talk/talk-ipc.js');
+const DISK = require('./disk-ipc.js');
 const STANDING = require('./talk/project-standing.js');
 
 // SOULLAB-DESKTOP-UNIFICATION-01. Standalone JARVIS owns application lifecycle;
@@ -718,15 +719,21 @@ ipcMain.handle('jarvis:workspace-viewmodel', async (_evt, req) => composeWorkspa
 
 // ---------------------------------------------------------------------------
 // JARVIS talk — first talking version (founder ruling 2026-12-01, #1913).
-// Hold to talk (on-device whisper) → Claude thinks → George speaks (local
+// Tap to talk, 12-10; was hold to talk (on-device whisper) → Claude thinks → George speaks (local
 // Kokoro). One invoke channel, one push channel; see src/talk/talk-ipc.js.
 // Desktop gains no power to execute, launch workers or change code (V-1).
 // ---------------------------------------------------------------------------
+// Disk card: operator-only status + one confirmed, custody-gated cleanup (src/disk-ipc.js).
+DISK.register({ ipcMain, dialog, getWindow: () => mainWindow });
+
 const talk = TALK.registerTalk({
   ipcMain,
   shell,
   systemPreferences,
   getWindow: () => mainWindow,
+  conversationDir: path.join(app.getPath('userData'), 'conversation'),
+  sharedWorkDir: require('./talk/shared-work.js').defaultDir(),
+  keptDir: require('./talk/kept-store.js').defaultDir(),
   getStanding: async (question) => {
     const root = currentRoot();
     const vm = founderWorkspaceCache.vm && founderWorkspaceCache.root === root

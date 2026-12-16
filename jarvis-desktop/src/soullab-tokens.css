@@ -1,0 +1,51 @@
+/* Soullab design tokens, as JARVIS Desktop uses them (show-ready build, 2026-12-09).
+   One place for colour, type, spacing, radius and motion, so other Soullab
+   surfaces can take the same values later. This file mirrors the family; it
+   does not invent a third palette:
+   - House canon (globals.css, SOULLAB_THEME.md): navy depth, gold that is
+     earned, serif for the person's words, small sans for the software,
+     8-48px spacing, 500ms ease-out opacity, reduced motion respected.
+   - Journal room (components/journal/room/tokens.ts): paper #F2ECE1, ink
+     #241F19, ember #8C4A1B.
+   - JARVIS's two moods, from Kelly's swatches (12-08): Noir "Clarity" and
+     Dune "Presence".
+   Guiding line (Kelly, 12-08): "The aesthetic ambition is not to make JARVIS
+   look futuristic. It is to make the future feel inhabitable." No glow. */
+:root{
+  /* type: the person's words in serif, the software in small sans */
+  --sl-serif: "New York", ui-serif, "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+  --sl-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", ui-sans-serif, system-ui, "Helvetica Neue", sans-serif;
+  --sl-mono: "SF Mono", ui-monospace, "IBM Plex Mono", Menlo, monospace;
+  --sl-size-display: 56px;  --sl-size-title: 22px;  --sl-size-body: 15px;  --sl-size-small: 13px;  --sl-size-label: 11px;
+  --sl-track-label: .14em;
+
+  /* spacing, 8px rhythm */
+  --sl-space-1: 4px; --sl-space-2: 8px; --sl-space-3: 12px; --sl-space-4: 16px; --sl-space-5: 24px; --sl-space-6: 32px; --sl-space-7: 48px; --sl-space-8: 72px;
+
+  /* radius: machined, exact */
+  --sl-radius-card: 16px; --sl-radius-tile: 10px; --sl-radius-control: 8px; --sl-radius-pill: 999px;
+
+  /* motion: slow, opacity-led, never bouncy */
+  --sl-ease: cubic-bezier(.22,.61,.36,1);
+  --sl-dur-quick: 180ms; --sl-dur: 500ms; --sl-dur-mood: 900ms;
+
+  /* House canon colours (dark) */
+  --sl-house-canvas: #0A1628; --sl-house-text: #F5F7FB; --sl-house-gold: #B8860B; --sl-house-gold-light: #D4AF37;
+  /* Journal room (paper) */
+  --sl-paper: #F2ECE1; --sl-paper-ink: #241F19; --sl-ember: #8C4A1B;
+
+  /* JARVIS mood: Noir "Clarity" (deep graphite, midnight blue, copper, muted cyan) */
+  --sl-clarity-ink: #101418; --sl-clarity-panel: #1C262D; --sl-clarity-midnight: #1E2F4D;
+  --sl-clarity-copper: #DDB070; --sl-clarity-cyan: #86AEB4; --sl-clarity-text: #DDE1DF;
+
+  /* JARVIS mood: Dune "Presence" (limestone, sand, bronze, warm natural light) */
+  --sl-presence-limestone: #EAE3D3; --sl-presence-sand: #BDAE8F; --sl-presence-stone: #948569;
+  --sl-presence-bronze: #705332; --sl-presence-ink: #323836;
+
+  /* JARVIS mood: "Dune" (12-10), from the dune icon: dusk plum ground, rust
+     dunes, amber sun, cream light. Warm and dark: Auto's daytime mood. */
+  --sl-dune-night: #1E0F1E; --sl-dune-plum: #2B1526; --sl-dune-wine: #3C1A2A;
+  --sl-dune-rust: #B9622F; --sl-dune-amber: #F0A24A; --sl-dune-sand: #D4A983;
+  --sl-dune-cream: #F6E6CF;
+}
+@media (prefers-reduced-motion: reduce){ :root{ --sl-dur-quick: 0ms; --sl-dur: 0ms; --sl-dur-mood: 0ms; } }

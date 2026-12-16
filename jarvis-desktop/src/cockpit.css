@@ -1,0 +1,262 @@
+/* JARVIS cockpit, show-ready build (2026-12-09). The founder-approved
+   two-panel composition, finished in the Soullab family language
+   (soullab-tokens.css): machined edges, exact radii, no glow, calm motion.
+   Amber (copper by night, ember by day) means only "your attention is needed". */
+.cockpit{
+  --bg: var(--sl-clarity-ink);
+  --surface: rgba(28,38,45,.72);
+  --surface-solid: var(--sl-clarity-panel);
+  --hair: rgba(221,225,223,.09);
+  --hair-strong: rgba(221,225,223,.16);
+  --text: var(--sl-clarity-text);
+  --muted: rgba(221,225,223,.74);
+  --faint: rgba(221,225,223,.58);
+  --attention: var(--sl-clarity-copper);
+  --attention-wash: rgba(221,176,112,.08);
+  --cool: var(--sl-clarity-cyan);
+  --mine: rgba(134,174,180,.10);
+  --shadow: 0 1px 0 rgba(255,255,255,.03) inset, 0 18px 40px rgba(0,0,0,.28);
+  position:fixed;inset:0;z-index:20;overflow:hidden;background:var(--bg);color:var(--text);
+  font-family:var(--sl-sans);font-size:var(--sl-size-body);-webkit-font-smoothing:antialiased;
+  transition:background-color var(--sl-dur-mood) var(--sl-ease),color var(--sl-dur-mood) var(--sl-ease);
+}
+.cockpit.dune{
+  --bg: var(--sl-presence-limestone);
+  --surface: rgba(250,246,238,.66);
+  --surface-solid: #F4EFE4;
+  --hair: rgba(50,56,54,.10);
+  --hair-strong: rgba(50,56,54,.18);
+  --text: var(--sl-presence-ink);
+  --muted: rgba(50,56,54,.80);
+  --faint: rgba(50,56,54,.64);
+  --attention: var(--sl-ember);
+  --attention-wash: rgba(140,74,27,.07);
+  --cool: var(--sl-presence-bronze);
+  --mine: rgba(112,83,50,.08);
+  --shadow: 0 1px 0 rgba(255,255,255,.6) inset, 0 14px 34px rgba(80,60,30,.10);
+}
+.cockpit.dusk{
+  --bg: var(--sl-dune-plum);
+  --surface: rgba(60,26,42,.62);
+  --surface-solid: #34192A;
+  --hair: rgba(246,230,207,.10);
+  --hair-strong: rgba(246,230,207,.18);
+  --text: var(--sl-dune-cream);
+  --muted: rgba(246,230,207,.76);
+  --faint: rgba(246,230,207,.60);
+  --attention: var(--sl-dune-amber);
+  --attention-wash: rgba(240,162,74,.09);
+  --cool: var(--sl-dune-sand);
+  --mine: rgba(212,169,131,.11);
+  --shadow: 0 1px 0 rgba(255,232,200,.04) inset, 0 18px 40px rgba(20,6,16,.34);
+}
+.cockpit *{box-sizing:border-box}
+.cockpit h1,.cockpit h2,.cockpit h3,.cockpit p,.cockpit ul{margin:0;padding:0}
+.cockpit button{font:inherit;color:inherit}
+.cockpit :focus-visible{outline:2px solid var(--cool);outline-offset:2px}
+
+/* atmosphere: two moods, crossfaded; quiet, no grid, no scanlines */
+.ck-atm{position:absolute;inset:0;z-index:0;pointer-events:none;transition:opacity var(--sl-dur-mood) var(--sl-ease)}
+.ck-atm.clarity{opacity:1;background:
+  radial-gradient(70% 55% at 82% 105%, rgba(30,47,77,.55), transparent 70%),
+  radial-gradient(60% 40% at 8% 110%, rgba(134,174,180,.07), transparent 70%),
+  linear-gradient(180deg,#0E1318 0%,#101418 55%,#111923 100%)}
+.ck-atm.clarity:after{content:"";position:absolute;left:0;right:0;top:74%;height:1px;background:linear-gradient(90deg,transparent,rgba(134,174,180,.10),transparent)}
+.ck-atm.presence{opacity:0;background:
+  radial-gradient(60% 45% at 78% 4%, rgba(255,247,228,.85), transparent 70%),
+  radial-gradient(130% 40% at 25% 112%, rgba(189,174,143,.45) 50%, transparent 51%),
+  radial-gradient(110% 34% at 85% 114%, rgba(148,133,105,.28) 50%, transparent 51%),
+  linear-gradient(180deg,#F2ECDF 0%,#EAE3D3 58%,#E0D6C1 100%)}
+.cockpit.dune .ck-atm.clarity{opacity:0}
+.cockpit.dune .ck-atm.presence{opacity:1}
+.ck-atm.dusk{opacity:0;background:
+  radial-gradient(46% 30% at 80% 100%, rgba(240,162,74,.20), transparent 70%),
+  radial-gradient(140% 34% at 22% 116%, rgba(185,98,47,.30) 50%, transparent 51%),
+  radial-gradient(120% 28% at 88% 118%, rgba(122,45,42,.42) 50%, transparent 51%),
+  linear-gradient(180deg,#1E0F1E 0%,#2B1526 52%,#3C1A2A 100%);
+  transition:opacity var(--sl-dur-mood) var(--sl-ease),background-position var(--sl-dur-mood) var(--sl-ease)}
+.cockpit.dusk .ck-atm.clarity{opacity:0}
+.cockpit.dusk .ck-atm.dusk{opacity:1}
+/* Dune's light moves with the hour: low sun at dawn and evening, higher and a
+   little brighter by day. The ground stays dark; only the glow changes. */
+.cockpit.dusk.part-day .ck-atm.dusk{background:
+  radial-gradient(60% 40% at 76% 8%, rgba(255,197,107,.13), transparent 70%),
+  radial-gradient(140% 34% at 22% 116%, rgba(185,98,47,.30) 50%, transparent 51%),
+  radial-gradient(120% 28% at 88% 118%, rgba(122,45,42,.42) 50%, transparent 51%),
+  linear-gradient(180deg,#2B1526 0%,#33192B 55%,#3C1A2A 100%)}
+.cockpit.dusk.part-dawn .ck-atm.dusk{background:
+  radial-gradient(46% 30% at 16% 100%, rgba(255,178,79,.20), transparent 70%),
+  radial-gradient(140% 34% at 22% 116%, rgba(185,98,47,.30) 50%, transparent 51%),
+  radial-gradient(120% 28% at 88% 118%, rgba(122,45,42,.42) 50%, transparent 51%),
+  linear-gradient(180deg,#1E0F1E 0%,#2B1526 52%,#3C1A2A 100%)}
+.ck-grain{position:absolute;inset:0;z-index:1;pointer-events:none;opacity:.025;mix-blend-mode:overlay;
+  background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>")}
+.ck-atm{filter:hue-rotate(var(--warmth,0deg))}
+
+/* layout: two panels; the conversation can be resized or take the whole window */
+.ck-app{position:relative;z-index:2;height:100%;display:grid;grid-template-columns:minmax(0,1fr) 6px var(--talk-w,440px);padding:var(--sl-space-5) var(--sl-space-5) var(--sl-space-5) var(--sl-space-7)}
+.cockpit.expanded .ck-app{grid-template-columns:minmax(0,1fr);padding-left:var(--sl-space-5)}
+.cockpit.expanded .ck-main,.cockpit.expanded .ck-resize{display:none}
+.ck-main{display:flex;flex-direction:column;gap:var(--sl-space-6);min-height:0;overflow:auto;padding:var(--sl-space-2) var(--sl-space-5) var(--sl-space-7) 0;scrollbar-width:none}
+.ck-main::-webkit-scrollbar{display:none}
+.ck-resize{cursor:col-resize;align-self:stretch;margin:var(--sl-space-6) 0;border-radius:3px;background:transparent;border:none;padding:0;transition:background var(--sl-dur-quick) var(--sl-ease)}
+.ck-resize:hover,.ck-resize:focus-visible{background:var(--hair-strong)}
+
+/* top bar: the controls never move when Auto changes the mood */
+.ck-bar{display:flex;align-items:center;justify-content:space-between;gap:var(--sl-space-4);min-height:32px}
+.ck-brand{font-size:var(--sl-size-label);letter-spacing:.32em;color:var(--muted);font-weight:500}
+.ck-controls{display:flex;align-items:center;gap:var(--sl-space-3)}
+.ck-seg{display:inline-flex;align-items:center;height:36px;padding:3px;border-radius:var(--sl-radius-control);border:1px solid var(--hair);background:var(--surface)}
+.ck-seg button{border:none;background:none;cursor:pointer;height:28px;padding:0 12px;border-radius:6px;font-size:var(--sl-size-label);letter-spacing:.06em;color:var(--muted);transition:background var(--sl-dur-quick) var(--sl-ease),color var(--sl-dur-quick) var(--sl-ease)}
+.ck-seg button[aria-pressed="true"]{background:var(--text);color:var(--bg)}
+.ck-quiet{display:inline-flex;align-items:center;height:36px;border:1px solid var(--hair);background:var(--surface);border-radius:var(--sl-radius-control);padding:0 12px;font-size:var(--sl-size-label);letter-spacing:.06em;color:var(--muted);cursor:pointer}
+.ck-quiet.held{visibility:hidden}
+.ck-quiet:hover{color:var(--text);border-color:var(--hair-strong)}
+.ck-quiet[aria-pressed="true"]{color:var(--text);border-color:var(--cool)}
+.ck-quiet .dot{display:inline-block;width:6px;height:6px;border-radius:50%;margin-right:7px;vertical-align:1px;background:var(--faint)}
+.ck-quiet[aria-pressed="true"] .dot{background:var(--cool)}
+
+/* the greeting: the person's words, given room */
+.ck-hello{padding-top:var(--sl-space-6)}
+.cockpit h1{font-family:var(--sl-serif);font-weight:400;font-size:var(--sl-size-display);line-height:1.04;letter-spacing:-.015em;color:var(--text)}
+.cockpit h1 em{font-style:italic}
+.ck-sub{margin-top:var(--sl-space-4);font-size:17px;line-height:1.5;color:var(--muted);max-width:620px}
+.ck-stale{margin-top:var(--sl-space-3);font-size:var(--sl-size-small);color:var(--muted)}
+.ck-presenting{display:inline-block;margin-top:var(--sl-space-4);font-size:var(--sl-size-label);letter-spacing:var(--sl-track-label);text-transform:uppercase;color:var(--cool)}
+
+.ck-label{font-size:var(--sl-size-label);letter-spacing:var(--sl-track-label);text-transform:uppercase;color:var(--faint);font-weight:500;margin-bottom:var(--sl-space-3)}
+.ck-card{border-radius:var(--sl-radius-card);background:var(--surface);border:1px solid var(--hair);box-shadow:var(--shadow);backdrop-filter:blur(18px) saturate(1.1);-webkit-backdrop-filter:blur(18px) saturate(1.1)}
+.ck-warn{border:1px solid var(--attention);color:var(--text);border-radius:var(--sl-radius-tile);padding:var(--sl-space-3) var(--sl-space-4);font-size:var(--sl-size-small);background:var(--attention-wash)}
+
+/* needs you: the only place amber lives */
+.ck-needs{padding:var(--sl-space-5);display:grid;grid-template-columns:1fr auto;gap:var(--sl-space-4);align-items:start;border-color:var(--attention);background:linear-gradient(var(--attention-wash),var(--attention-wash)),var(--surface)}
+.ck-needs.calm{border-color:var(--hair);background:var(--surface)}
+.ck-needs h2{font-family:var(--sl-serif);font-weight:400;font-size:var(--sl-size-title);color:var(--text)}
+.ck-needs h2 .mark{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--attention);margin-right:12px;vertical-align:4px}
+.ck-needs.calm h2 .mark{background:var(--faint)}
+.ck-needs p{margin-top:6px;color:var(--muted);font-size:var(--sl-size-small);line-height:1.5}
+.ck-needList{list-style:none;margin-top:var(--sl-space-4);display:flex;flex-direction:column;border-top:1px solid var(--hair)}
+.ck-needList li{font-size:14.5px;line-height:1.45;padding:11px 0;border-bottom:1px solid var(--hair);color:var(--text)}
+.ck-needList li b{font-size:10px;letter-spacing:.12em;color:var(--attention);font-weight:600;margin-right:8px}
+.ck-btn{border:1px solid var(--attention);background:transparent;color:var(--attention);border-radius:var(--sl-radius-control);padding:9px 16px;font-size:var(--sl-size-small);cursor:pointer;white-space:nowrap;transition:background var(--sl-dur-quick) var(--sl-ease)}
+.ck-btn:hover{background:var(--attention-wash)}
+
+/* projects as rooms */
+.ck-rooms{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:var(--sl-space-4)}
+.ck-room{display:flex;flex-direction:column;gap:var(--sl-space-3);padding:var(--sl-space-5);min-height:180px;text-align:left;cursor:pointer;color:var(--text);transition:border-color var(--sl-dur-quick) var(--sl-ease),transform var(--sl-dur) var(--sl-ease)}
+.ck-room:hover{border-color:var(--hair-strong);transform:translateY(-1px)}
+.ck-room h3{font-family:var(--sl-serif);font-weight:400;font-size:var(--sl-size-title);letter-spacing:-.005em}
+.ck-state{font-size:var(--sl-size-label);letter-spacing:.08em;color:var(--faint);text-transform:uppercase}
+.ck-next{font-size:14px;line-height:1.55;color:var(--muted)}
+.ck-enter{margin-top:auto;font-size:var(--sl-size-label);letter-spacing:.08em;color:var(--cool)}
+
+/* taking care of + accomplished: quiet ledgers */
+.ck-split{display:grid;grid-template-columns:1fr 1fr;gap:var(--sl-space-4)}
+.ck-split.one{grid-template-columns:1fr}
+.ck-list{padding:var(--sl-space-5)}
+.ck-row{display:grid;grid-template-columns:8px 1fr auto;gap:var(--sl-space-3);align-items:baseline;padding:11px 0;border-top:1px solid var(--hair);font-size:14px;line-height:1.45;color:var(--text)}
+.ck-label + .ck-row{border-top:none}
+button.ck-row{width:100%;text-align:left;background:none;border-left:none;border-right:none;border-bottom:none;font:inherit;cursor:pointer;border-radius:0;transition:background var(--sl-dur-quick) var(--sl-ease)}
+button.ck-row:hover,.ck-needList button:hover{background:var(--mine)}
+.ck-needList button{width:100%;text-align:left;background:none;border:none;padding:0;font:inherit;color:inherit;cursor:pointer;border-radius:4px}
+.ck-res{display:block;color:var(--muted);font-size:var(--sl-size-small);margin-top:2px}
+.ck-dot{width:6px;height:6px;border-radius:50%;background:var(--cool);transform:translateY(-1px)}
+.ck-dot.g{background:var(--faint)}
+.ck-row em{font-style:normal;font-size:10px;letter-spacing:.08em;color:var(--faint)}
+.ck-empty{color:var(--muted);font-size:var(--sl-size-small)}
+.ck-more{font-size:var(--sl-size-small);color:var(--muted)}
+.ck-more summary{cursor:pointer;font-size:var(--sl-size-label);letter-spacing:.08em;color:var(--faint);padding-top:var(--sl-space-3);list-style:none}
+.ck-more summary::-webkit-details-marker{display:none}
+.ck-more p{margin-top:6px;line-height:1.55}
+
+/* the room view */
+.ck-crumb{display:flex;align-items:center;gap:10px;font-size:var(--sl-size-small);color:var(--muted)}
+.ck-crumb button{border:none;background:none;padding:0;cursor:pointer;color:var(--muted);text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--hair-strong)}
+.ck-crumb button:hover{color:var(--text)}
+.ck-crumb span{color:var(--text)}
+.ck-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--sl-space-4)}
+.ck-tile{padding:var(--sl-space-5);border-radius:var(--sl-radius-card);min-height:150px;display:flex;flex-direction:column;gap:var(--sl-space-3)}
+.ck-tile h3{font-size:18px;font-weight:600;letter-spacing:-.005em;color:var(--text);font-family:var(--sl-sans)}
+.ck-tile ul{list-style:none;display:flex;flex-direction:column;gap:9px}
+.ck-tile li{font-size:14px;line-height:1.45;color:var(--text)}
+.ck-tile li small{display:block;color:var(--faint);font-size:11px;margin-top:2px}
+.ck-notyet{font-size:14px;color:var(--muted);line-height:1.5}
+.ck-milestone{padding:var(--sl-space-4) var(--sl-space-5);display:flex;gap:var(--sl-space-4);align-items:baseline}
+.ck-milestone b{font-size:var(--sl-size-label);letter-spacing:var(--sl-track-label);text-transform:uppercase;color:var(--faint);font-weight:500;white-space:nowrap}
+
+/* system panel: the engineering detail, kept out of the way */
+.ck-system{position:absolute;right:0;top:40px;z-index:5;width:320px;padding:var(--sl-space-4) var(--sl-space-5);font-size:12px;line-height:1.7;color:var(--muted)}
+.ck-system dt{font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--faint);margin-top:8px}
+.ck-system dd{margin:0;font-family:var(--sl-mono);font-size:11.5px;color:var(--text)}
+.ck-barwrap{position:relative}
+
+/* the conversation column */
+.ck-talk{position:relative;display:flex;flex-direction:column;min-height:0;border-radius:var(--sl-radius-card);overflow:hidden}
+.ck-talk header{padding:var(--sl-space-4) var(--sl-space-5);display:flex;align-items:center;gap:var(--sl-space-3);border-bottom:1px solid var(--hair)}
+.ck-talk header b{font-size:var(--sl-size-label);letter-spacing:.32em;font-weight:500;color:var(--muted)}
+.ck-talk header .grow{flex:1}
+.ck-orb{width:10px;height:10px;border-radius:50%;opacity:0;transform:scale(.6);transition:opacity var(--sl-dur) var(--sl-ease),transform var(--sl-dur) var(--sl-ease);background:var(--cool)}
+.ck-orb.listening,.ck-orb.thinking,.ck-orb.speaking{opacity:1;transform:scale(1)}
+.ck-orb.listening{background:var(--attention)}
+.ck-orb.thinking{animation:ck-breathe 2.4s var(--sl-ease) infinite}
+.ck-orb.speaking{animation:ck-breathe 1.2s var(--sl-ease) infinite}
+@keyframes ck-breathe{50%{opacity:.45}}
+.ck-voice{font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--faint);min-width:70px}
+.ck-icon{border:1px solid var(--hair);background:transparent;border-radius:var(--sl-radius-control);width:28px;height:28px;display:grid;place-items:center;cursor:pointer;color:var(--muted)}
+.ck-icon:hover{color:var(--text);border-color:var(--hair-strong)}
+.ck-icon svg{width:13px;height:13px}
+.ck-talk #talkPanel{flex:1;min-height:0;display:flex}
+
+.cockpit .talkPanel.talkSimple{flex:1;min-height:0;display:flex;flex-direction:column;width:100%;max-width:100%;box-sizing:border-box;margin:0;padding:0;background:transparent;border:none;box-shadow:none;color:var(--text);font-family:var(--sl-sans)}
+.cockpit .talkSimple .workTurns{flex:1;min-height:0;overflow:auto;padding:var(--sl-space-5);display:flex;flex-direction:column;gap:var(--sl-space-4);margin:0}
+.cockpit .talkSimple .talkLatest{align-self:center;position:relative;z-index:3;margin:-46px 0 14px;width:32px;height:32px;display:grid;place-items:center;padding:0;cursor:pointer;border-radius:var(--sl-radius-pill);border:1px solid var(--hair-strong);background:var(--surface-solid);color:var(--muted);box-shadow:var(--shadow)}
+.cockpit .talkSimple .talkLatest[hidden]{display:none}
+.cockpit .talkSimple .talkLatest:hover{color:var(--text);border-color:var(--cool)}
+.cockpit .talkSimple .talkLatest svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.cockpit .talkSimple .turn{font-size:15px;line-height:1.6;color:var(--text);background:transparent;border:none;padding:0;max-width:94%}
+.cockpit .talkSimple .turn.kelly{align-self:flex-end;background:var(--mine);border:1px solid var(--hair);padding:10px 14px;border-radius:14px 14px 4px 14px;font-family:var(--sl-serif);font-size:16px}
+.cockpit .talkSimple .turn.kelly .turnText{background:transparent;border:none;padding:0;color:var(--text)}
+.cockpit .talkSimple .turnWho{font-size:10px;letter-spacing:.14em;color:var(--faint);text-transform:uppercase;font-family:var(--sl-sans)}
+.cockpit .talkSimple .muted,.cockpit .talkSimple .rowMeta{color:var(--muted)}
+.cockpit .talkSimple .talkAnswer,.cockpit .talkSimple .talkAnswer p,.cockpit .talkSimple .turnText p,.cockpit .talkSimple li{color:var(--text)}
+.cockpit .talkSimple *{max-width:100%}
+.cockpit .talkSimple .talkOptions .btn,.cockpit .talkSimple .talkBrief .btn,.cockpit .talkSimple .talkDecision .btn{background:transparent;border:1px solid var(--hair-strong);color:var(--text);font-size:12px;border-radius:var(--sl-radius-control)}
+.cockpit .talkSimple .talkBrief,.cockpit .talkSimple .talkDecision{background:var(--surface-solid);border:1px solid var(--hair);color:var(--text);border-radius:var(--sl-radius-tile)}
+.cockpit .talkSimple .callout{background:var(--attention-wash);border-color:var(--attention);color:var(--text)}
+.cockpit .talkPresenting{align-self:center;font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--faint);padding:4px 0}
+/* the composer: always visible, two clear controls (Kelly's walk, 12-09:
+   the talk button was clipped and unlabelled, Send was hidden, and the
+   footer hint read as three dead controls) */
+.cockpit .talkSimple .talkComposer{position:static;margin:var(--sl-space-3) var(--sl-space-4) 0;padding:12px 12px 10px 16px;display:flex;flex-wrap:wrap;align-items:center;gap:10px;border-radius:var(--sl-radius-card);background:var(--surface-solid);border:1px solid var(--hair-strong);min-width:0}
+.cockpit .talkSimple .talkComposer:focus-within{border-color:var(--cool)}
+.cockpit .talkSimple .talkComposer textarea{flex:1 1 100%;min-width:0;width:100%;background:none;border:none;outline:none;box-shadow:none;color:var(--text);font-family:var(--sl-serif);font-size:16px;line-height:23px;resize:none;min-height:46px;max-height:30vh;padding:0;overflow-y:auto}
+.cockpit .talkSimple .talkComposer textarea::placeholder{color:var(--faint)}
+.cockpit .talkSimple .talkMic{flex:none;display:inline-flex;align-items:center;gap:8px;height:34px;padding:0 14px 0 12px;border-radius:var(--sl-radius-pill);border:1px solid var(--hair-strong);background:transparent;color:var(--text);font-size:13px;font-family:var(--sl-sans);cursor:pointer;margin-right:auto}
+.cockpit .talkSimple .talkMic:before{content:"";width:15px;height:15px;background:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2386AEB4' stroke-width='1.8' stroke-linecap='round'><rect x='9' y='3' width='6' height='12' rx='3'/><path d='M5 11a7 7 0 0 0 14 0M12 18v3'/></svg>") center/contain no-repeat}
+.cockpit.dune .talkSimple .talkMic:before{background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23705332' stroke-width='1.8' stroke-linecap='round'><rect x='9' y='3' width='6' height='12' rx='3'/><path d='M5 11a7 7 0 0 0 14 0M12 18v3'/></svg>")}
+.cockpit.dusk .talkSimple .talkMic:before{background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23D4A983' stroke-width='1.8' stroke-linecap='round'><rect x='9' y='3' width='6' height='12' rx='3'/><path d='M5 11a7 7 0 0 0 14 0M12 18v3'/></svg>")}
+.cockpit .talkSimple .talkMic:hover{border-color:var(--cool)}
+.cockpit .talkSimple .talkMic.on{border-color:var(--attention);color:var(--attention);background:var(--attention-wash)}
+.cockpit .talkSimple .talkMic:disabled{opacity:.5;cursor:default}
+.cockpit .talkSimple .talkComposer .btn.primary{flex:none;height:34px;padding:0 18px;border-radius:var(--sl-radius-pill);border:none;background:var(--text);color:var(--bg);font-size:13px;font-weight:500;cursor:pointer}
+.cockpit .talkSimple .talkComposer .btn.primary:disabled{opacity:.4;cursor:default}
+.cockpit .talkSimple .talkStop{flex:none;height:34px;padding:0 16px;border-radius:var(--sl-radius-pill);background:transparent;border:1px solid var(--hair-strong);color:var(--text);font-size:13px}
+.cockpit .talkSimple .talkCount{margin:6px 18px 0;color:var(--muted);font-size:12px;min-height:0}
+.cockpit .talkSimple .talkFoot{margin:8px 18px 14px;font-size:11.5px;line-height:1.45;color:var(--faint);display:flex;gap:12px;align-items:flex-start;justify-content:space-between;white-space:normal;min-width:0}
+.cockpit .talkSimple .talkFoot .muted{color:var(--faint)}
+.cockpit .talkSimple .talkFoot .btn{flex:none;background:none;border:none;color:var(--muted);font-size:11.5px;text-decoration:underline;text-underline-offset:3px;padding:0;width:auto;white-space:nowrap;cursor:pointer}
+/* nothing in the conversation may push the column wider than it is */
+.ck-talk,.ck-talk #talkPanel,.cockpit .talkPanel.talkSimple,.cockpit .talkSimple .workTurns,.cockpit .talkSimple .turn{min-width:0}
+.cockpit .talkSimple .turn,.cockpit .talkSimple .turnText{overflow-wrap:anywhere}
+.cockpit .talkSimple .talkOptions{display:flex;flex-wrap:wrap;gap:8px}
+.cockpit .talkSimple .talkOptions .btn{white-space:normal;text-align:left;max-width:100%}
+.cockpit .talkListening{margin:0 18px 8px;color:var(--attention);font-size:13px;display:flex;align-items:center;gap:8px}
+.cockpit .talkListening .talkElapsed{margin-left:auto;font-variant-numeric:tabular-nums;color:var(--muted)}
+.cockpit .talkSimple .talkCancel{height:34px;padding:0 14px;border-radius:var(--sl-radius-pill)}
+
+.cockpit.quiet .ck-needs{background:var(--surface)}
+
+@media (prefers-reduced-motion:reduce){.ck-orb{animation:none!important}.ck-room{transition:none}.ck-room:hover{transform:none}}
+@media (max-width:1280px){.cockpit h1{font-size:46px}.ck-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:1100px){.ck-app{grid-template-columns:1fr;height:auto;min-height:100%;padding:var(--sl-space-4)}.cockpit{overflow:auto}.ck-resize{display:none}.ck-talk{height:70vh;order:-1}.ck-main{overflow:visible;padding-right:0}.ck-split{grid-template-columns:1fr}.ck-tiles{grid-template-columns:1fr}}
+.ck-talk header .ck-newchat{height:30px;padding:0 var(--sl-space-3)}

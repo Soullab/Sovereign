@@ -11,7 +11,8 @@ const $evidenceRoot = document.getElementById('evidenceRoot');
 
 const state = {
   vm: null,
-  view: loadSession('jfw:b5:view') || 'today',
+  // The cockpit is the default view (Stage 2, 2026-12-08); Today is history.
+  view: loadSession('jfw:b5:view') || 'cockpit',
   context: loadJsonSession('jfw:b5:context'),
   evidence: null,
   error: null,
@@ -250,22 +251,37 @@ function setContext(ctx, goWork = true) {
 }
 function clearContext() { state.context = null; saveContext(); resetGraphFocus(); render(); }
 function setView(view) {
-  if (!['today','work','graph','monitor','system'].includes(view)) view = 'today';
+  if (!['cockpit','today','work','library','graph','monitor','disk','system'].includes(view)) view = 'cockpit';
   if (view==='graph' && state.view!=='graph') resetGraphFocus();
   state.view = view; saveSession('jfw:b5:view', view); render();
 }
 
 function render() {
   document.querySelectorAll('[data-view]').forEach(b => b.classList.toggle('active', b.dataset.view === state.view));
+  // A plain way back to the cockpit from every other view (Kelly's walk, 12-09).
+  const back = document.getElementById('backHome');
+  if (back) back.hidden = state.view === 'cockpit';
   renderContextBar();
   renderRail();
+  // The Library, like Work, never waits for the workspace read model: it is read from MAIN's own saved record.
+  if (state.view === 'library') { $main.innerHTML = '<div class="wrap"><div id="libraryPanel"></div></div>'; if (window.JarvisLibrary) window.JarvisLibrary.mount(); renderEvidence(); return; }
+  // The cockpit draws only from the shared work list; it never waits for the
+  // workspace read model either, and covers the window (Stage 2).
+  if (state.view === 'cockpit') {
+    $main.innerHTML = '<div id="cockpitRoot"></div>';
+    if (window.JarvisCockpit) window.JarvisCockpit.mount({ build: state.vm?.provenance?.artifact?.app_build_sha || '' });
+    renderEvidence(); return;
+  }
+  // Work is just the conversation; it never waits for the workspace read model.
+  if (state.view === 'work') { $main.innerHTML = `<div class="wrap">${renderWork()}</div>`; if (window.JarvisTalk) window.JarvisTalk.mount(); renderEvidence(); return; }
   if (state.loading && !state.vm) { $main.innerHTML = '<div class="loading">Reading live governed state…</div>'; renderEvidence(); return; }
   // Talking with JARVIS does not depend on the workspace read model, so the Talk panel stays available here.
   if (state.error) { $main.innerHTML = `<div class="errorBox"><b>Founder Workspace unavailable</b><p>${esc(state.error)}</p><div class="actions"><button class="btn" data-action="refresh">Try again</button></div></div><div class="wrap"><div id="talkPanel"></div></div>`; if (window.JarvisTalk) window.JarvisTalk.mount(); renderEvidence(); return; }
   if (!state.vm) { $main.innerHTML = '<div class="loading">Reading live governed state…</div>'; renderEvidence(); return; }
-  const views = { today: renderToday, work: renderWork, graph: renderGraph, monitor: renderMonitor, system: renderSystem };
+  const views = { today: renderToday, work: renderWork, graph: renderGraph, monitor: renderMonitor, disk: () => (window.JarvisDisk ? window.JarvisDisk.view() : ''), system: renderSystem };
   $main.innerHTML = `<div class="wrap">${views[state.view]()}</div>`;
   if (window.JarvisTalk) window.JarvisTalk.mount();
+  if (state.view === 'disk' && window.JarvisDisk) window.JarvisDisk.mount();
   renderEvidence();
 }
 
@@ -275,12 +291,19 @@ function renderRail() {
   const active = arr(state.vm.work?.units).filter(u => !isFinishedWork(u)).length;
   const attention = arr(state.vm.monitor).filter(m => ['warn','failed'].includes(m.level)).length;
   setBadge('today', needs || ''); setBadge('work', active || ''); setBadge('monitor', attention || '');
-  const w = state.vm.meta?.workspace || {};
-  $railFoot.innerHTML = `${esc(w.repo || 'Bound workspace')}<br><span class="mono">${esc(w.branch || 'branch unobserved')}<br>${esc(String(w.head || state.vm.meta.observed_against || '').slice(0,12))}</span>`;
+  // Stage 1 (2026-12-08): the footer names the JARVIS build that is running.
+  // It used to show the bound snapshot's branch and head ("detached
+  // 4c0d66f68"), a pinned copy far behind canonical, as if it were current.
+  const build = String(state.vm.provenance?.artifact?.app_build_sha || '').slice(0, 9);
+  $railFoot.innerHTML = build ? `JARVIS build <span class="mono">${esc(build)}</span>` : '';
 }
 function setBadge(k,v) { const el=document.querySelector(`[data-badge="${k}"]`); if(el){el.textContent=v;el.style.visibility=v?'visible':'hidden';} }
 
 function renderContextBar() {
+  // Work is only the conversation: no context bar there (2026-12-06).
+  const bare = ['cockpit','work','library'].includes(state.view);
+  $contextBar.style.display = bare ? 'none' : '';
+  if (bare) { $contextBar.innerHTML = ''; return; }
   if (!state.context) {
     $contextBar.innerHTML = `<span class="label">Context</span><span class="muted">Nothing selected yet. Choose something from Today or Monitor, or open a live Work Unit.</span><span class="spacer"></span><button class="btn subtle" data-action="refresh">Refresh</button>`;
     return;
@@ -331,6 +354,19 @@ function activeFieldRow(f, origin='Today') {
   return `<div class="row"><div class="rowTop"><div class="rowBody"><div class="rowTitle">${esc(f.label)}</div><div class="rowPlain">${esc(f.what||'Observed field')}</div>${f.needs?`<div class="rowPlain"><b>Needs Kelly:</b> ${esc(f.needs)}</div>`:''}${f.changed?`<div class="rowMeta">Changed: ${esc(f.changed)}</div>`:''}${technicalDetails(f.technical)}<div class="actions">${contextButton(f.kind,f.id,f.label,origin,f.source,'Enter field')}${f.source?evidenceButton(f.source):''}</div></div>${pill(f.type,f.level)}</div></div>`;
 }
 
+// Stage 1 (2026-12-08): Today, Monitor and System are built from the Work Unit
+// store, the builder ledger and a pinned repository snapshot, none of which is
+// kept current any more. They are history, and say so with their real date.
+// Today's work is the work list in Work.
+function newestUnitDate() {
+  const dates = arr(state.vm?.work?.units).map(u => (String(u?.last_event || '').match(/\d{4}-\d{2}-\d{2}/) || [])[0]).filter(Boolean).sort();
+  return dates.length ? dates[dates.length - 1] : '';
+}
+function historyNote(what) {
+  const d = newestUnitDate();
+  return `<div class="historyNote"><b>History, not today.</b> ${esc(what)} come from older records${d ? `: the Work Units were last changed on ${esc(d)}` : ''}, and from a pinned copy of the repository that is not kept current. Today's work, and what needs you now, is in <button class="btn subtle" data-view="work">Work</button>.</div>`;
+}
+
 function renderToday() {
   const vm=state.vm, events=arr(vm.events), fields=deriveActiveFields();
   const pop=vm.programme_state?.population || {};
@@ -345,7 +381,7 @@ function renderToday() {
       : 'Nothing is asking for your attention right now.';
   const listOrEmpty=(xs,msg)=>xs.length?xs.map(f=>activeFieldRow(f)).join(''):`<div class="empty">${esc(msg)}</div>`;
   const recent=events.length?`<div class="card"><div class="timeline">${events.slice(0,14).map(e=>`<div class="date">${esc(String(e.at||'').slice(0,16)||'—')}</div><div>${esc(e.text||e.kind)} <span class="muted mono">· ${esc(e.source||'')}</span>${e.source?` ${evidenceButton(e.source,'Open')}`:''}</div>`).join('')}</div></div>`:`<div class="empty">No recent events are recorded in the local event organ.</div>`;
-  return `<div class="eyebrow">Today · Kelly's world</div><h1>${headline}</h1>
+  return `<div class="eyebrow">Today · Kelly's world</div>${historyNote('These lists')}<h1>${headline}</h1>
     <p class="lede">Start with what requires you, then what is already moving, then what only needs watching. Technical truth is still here, one layer down. ${unclassified} source subject${unclassified===1?' is':'s are'} unclassified${unreadable?`; ${unreadable} are unreadable`:''}.</p>
     <section class="section"><h2>Needs Kelly <span class="muted">decisions waiting for you</span></h2><div class="list">${listOrEmpty(needs,'Nothing is waiting for a decision from you.')}</div></section>
     <section class="section"><h2>In motion <span class="muted">work already moving</span></h2><div class="list">${listOrEmpty(motion,'No governed work is currently moving.')}</div></section>
@@ -427,7 +463,14 @@ function renderB6Room() {
   return `<section class="section"><h2>Work with JARVIS</h2><div class="workField"><span class="label">${fieldKind}</span><b>${esc(field.label)}</b><span>${esc(field.summary)}</span></div>${renderB6Turns()}<div class="workComposer card"><label for="b6IntentInput"><b>What do you want to do?</b></label><textarea id="b6IntentInput" maxlength="1200" rows="4" placeholder="Try: Investigate what is blocking Writer's Studio. Plan the next clean step. Change the way Today groups this work.">${esc(state.workRoom.input)}</textarea><div class="rowMeta">JARVIS preserves your words. If your intent is ambiguous, it asks instead of guessing.</div><div class="actions"><button class="btn primary" data-action="b6-interpret">Plan this with JARVIS</button><button class="btn subtle" data-action="b6-clear-room">Clear working room</button></div></div>${error}${renderB6Plan()}</section>`;
 }
 
+// Work is one conversation with JARVIS (founder direction 2026-12-06, R3 on
+// #1913: "Work needs to be much simpler"). The governed working room, field
+// context and Work Units are unchanged and live under System.
 function renderWork() {
+  return `<div id="talkPanel"></div>`;
+}
+
+function renderWorkRoom() {
   const vm=state.vm, ctx=currentContextObject(), units=arr(vm.work?.units), programmes=arr(vm.programme_state?.programmes);
   let conversation;
   if (!state.context) {
@@ -440,9 +483,7 @@ function renderWork() {
   } else {
     conversation=workConversation(ctx);
   }
-  return `<div class="eyebrow">Work · Kelly + partners</div><h1>This is where we work.</h1><p class="lede">Tell JARVIS what you want to investigate, prepare, change, or prepare for release. Your words become governed intent and a bounded plan before anything runs. Local reasoning requires a separate explicit gesture.</p>
-    <div id="talkPanel"></div>
-    ${renderB6Room()}
+  return `${renderB6Room()}
     <section class="section"><h2>Current field context</h2>${conversation}</section>
     <section class="section"><h2>Your AI partners</h2><div class="grid2"><div class="card"><h3>JARVIS · local</h3><p>Live here now: governed intent, bounded planning, local reasoning, evidence and programme context.</p></div><div class="card"><h3>MAIA · ChatGPT · Claude Code</h3><p>B6R1 can now accept bounded local handoff receipts from these partners when one exists for the current field. A handoff is orientation only: it does not become repository evidence and grants no authority.</p></div></div></section>
     <details class="secondaryDetails"><summary>Existing Work Units and programmes</summary><div class="detailsBody"><section class="section"><h2>Live Work Units</h2><div class="list">${units.length?units.map(u=>workUnitRow(u)).join(''):'<div class="empty">No readable canonical Work Units are present in the local store.</div>'}</div></section><section class="section"><h2>Choose a programme as context</h2><div class="list">${programmes.slice(0,18).map(p=>programmeRow(p,'Work')).join('')}</div></section></div></details>`;
@@ -534,7 +575,7 @@ function renderMonitor() {
   }).join(''):'<div class="empty">Nothing is waiting for a decision from you.</div>';
   const watching=[...conflicts.map(p=>programmeRow(p,'Monitor')),...observedAttention.map(m=>monitorAttentionRow(m))];
   const systemHtml=groups.map(g=>`<section class="section"><h2>${esc(g)}</h2><div class="list">${rows.filter(r=>r.group===g).map(m=>monitorRow(m)).join('')}</div></section>`).join('');
-  return `<div class="eyebrow">Monitor · what needs watching</div><h1>${founderNeeds.length} need${founderNeeds.length===1?'s':''} you · ${watching.length} ${watching.length===1?'thing needs':'things need'} watching.</h1><p class="lede"><b>Needs attention is not the same as broken.</b> Decisions come first. Uncertainty and observed conditions come next. The full technical observation field stays available underneath.</p>
+  return `<div class="eyebrow">Monitor · what needs watching</div>${historyNote('The builder sessions, holds and watched conditions here')}<h1>${founderNeeds.length} need${founderNeeds.length===1?'s':''} you · ${watching.length} ${watching.length===1?'thing needs':'things need'} watching.</h1><p class="lede"><b>Needs attention is not the same as broken.</b> Decisions come first. Uncertainty and observed conditions come next. The full technical observation field stays available underneath.</p>
     <section class="section"><h2>Needs Kelly <span class="muted">explicit decisions</span></h2><div class="list">${needsHtml}</div></section>
     <section class="section"><h2>Watching <span class="muted">uncertainty and observed conditions</span></h2><div class="list">${watching.length?watching.join(''):'<div class="empty">Nothing currently needs watching.</div>'}</div></section>
     <details class="secondaryDetails"><summary>System observations</summary><div class="detailsBody"><div class="actions"><button class="btn primary" data-action="refresh-monitor">Refresh observations</button></div>${systemHtml}</div></details>`;
@@ -553,7 +594,8 @@ function monitorRow(m) {
 function renderSystem() {
   const p=state.vm.provenance||{}, programmes=arr(state.vm.programme_state?.programmes), ctx=currentContextObject();
   const sourceRefs=ctx?.sources?arr(ctx.sources):ctx?.file?[ctx.file]:state.context?.source?[state.context.source]:[];
-  return `<div class="eyebrow">System · accountability</div><h1>Why JARVIS believes what it is showing you.</h1><p class="lede"><b>Human world first. Technical truth one layer down.</b> System is where you descend when you want artifact/substrate identity, projected standing, population limits, authority, and exact local evidence.</p>
+  return `<div class="eyebrow">System · accountability</div>${historyNote('The Work Units, programme state and substrate shown here')}<h1>Why JARVIS believes what it is showing you.</h1><p class="lede"><b>Human world first. Technical truth one layer down.</b> System is where you descend when you want artifact/substrate identity, projected standing, population limits, authority, and exact local evidence.</p>
+    <details class="secondaryDetails"><summary>Governed working room, field context and Work Units (moved here from Work)</summary><div class="detailsBody">${renderWorkRoom()}</div></details>
     <section class="section"><h2>Which JARVIS is this?</h2><div class="grid2"><div class="card"><h3>Running artifact</h3><p>${esc(p.artifact?.app_build_sha||'Build stamp not observed')}</p><p class="muted">${esc(p.artifact?.evidence_state||'UNOBSERVED')}</p></div><div class="card"><h3>Bound substrate</h3><p>${esc(p.substrate?.branch||'branch unobserved')} · <span class="mono">${esc(String(p.substrate?.head||'').slice(0,12)||'head unobserved')}</span></p><p class="muted">${esc(p.substrate?.evidence_state||'UNOBSERVED')}</p></div></div><p class="muted" style="margin-top:8px">${esc(p.rule||'')}</p></section>
     <section class="section"><h2>Current context provenance</h2>${state.context?`<div class="contextCard"><b>${esc(state.context.label)}</b><div class="why">${esc(state.context.kind)} · from ${esc(state.context.origin)}</div><div class="actions">${sourceRefs.slice(0,8).map(s=>evidenceButton(s)).join('')}<button class="btn" data-view-jump="work">Back to Work</button></div></div>`:'<div class="empty">No subject is selected. Choose one from Today, Work, Graph or Monitor.</div>'}</section>
     <section class="section"><h2>Programme state</h2><div class="tableWrap"><table><thead><tr><th>Programme</th><th>Evidence state</th><th>Standing</th><th>Source</th></tr></thead><tbody>${programmes.slice(0,100).map(pr=>{const src=arr(pr.sources)[0]||pr.last_change?.source||'';return `<tr><td><b>${esc(pr.name||pr.id)}</b><br><span class="mono muted">${esc(pr.id)}</span></td><td>${esc(pr.evidence_state)}</td><td>${esc(pr.standing||'—')}</td><td>${src?evidenceButton(src,'Open'):'<span class="muted">none projected</span>'}</td></tr>`}).join('')}</tbody></table></div></section>

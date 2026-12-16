@@ -173,10 +173,14 @@ function composeStanding({ vm, root, question }) {
   const sha = checkoutSha(root);
   const parts = [[
     `This picture is read-only, taken from the repository checkout${sha ? ` at commit ${sha.slice(0, 9)}` : ' (commit not readable)'}`,
-    entries.length ? `; the priority thread log is dated ${entries[entries.length - 1].date} to ${entries[0].date}.` : '; the priority thread log was not readable.',
+    entries.length ? `; the priority thread log is dated ${entries[entries.length - 1].date} to ${entries[0].date}, so it is HISTORY: nothing after ${entries[0].date} is in it, and it must never be presented as today's state.` : '; the priority thread log was not readable.',
     ' Statuses in square brackets come only from each entry\'s own words and are as of that entry\'s date; a later entry may have changed them. Only LIVE means members can use it now; everything else is not live, whatever it plans. A lane with no entry since the log\'s first date is not covered here, and GitHub owner issues are not included.',
   ].join('')];
-  parts.push(`What is open in the JARVIS workspace now (including what is waiting on Kelly):\n${summarizeViewModel(vm)}`);
+  // Stage 1 (2026-12-08): the Work Unit store is no longer kept current, so it
+  // is history, dated, and never "now". Today's work is the shared work list.
+  const unitDates = arr(vm?.work?.units).map((u) => (String(u?.last_event || '').match(/\d{4}-\d{2}-\d{2}/) || [])[0]).filter(Boolean).sort();
+  const lastUnit = unitDates.length ? unitDates[unitDates.length - 1] : 'an unknown date';
+  parts.push(`HISTORY, not today: the older Work Unit records (last changed ${lastUnit}). Never present these as current or as waiting on Kelly now; today's work and what needs Kelly are in the shared work list below:\n${summarizeViewModel(vm)}`);
   if (!log) return parts.join('\n\n');
   if (entries.length) {
     parts.push(`Every lane in the priority thread log, one line per dated entry (newest first). A lane listed here exists even if it is not in the newest entries:\n${laneIndex(entries)}`);
