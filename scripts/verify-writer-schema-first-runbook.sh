@@ -19,6 +19,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 RUNBOOK="$SCRIPT_DIR/writer-schema-first-runbook.sh"
 BEFORE="$(sha256sum "$RUNBOOK" | cut -c1-16)"
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/writer-runbook-proof.XXXXXX")"
+TMP="$(cd "$TMP" && pwd -P)"   # resolve macOS /var -> /private/var so root comparisons match
 trap 'rm -rf "$TMP"' EXIT
 
 # ⭐ A STAND-IN PRODUCTION RUNTIME ROOT. The runbook now REFUSES to load without a

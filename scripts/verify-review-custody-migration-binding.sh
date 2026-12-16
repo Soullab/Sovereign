@@ -97,13 +97,16 @@ def body(name):
 for fn, later in (
     ("cmd_deploy", "tag_images_for_rollback"),
     ("cmd_update", "tag_images_for_rollback"),
-    ("cmd_migrate", 'docker compose -f "$COMPOSE_FILE" --profile migrate run --rm migrate'),
+    ("cmd_migrate", "run_migrations_or_abort"),
 ):
     b=body(fn)
     g=b.find("review_migration_custody_or_abort")
     a=b.find(later)
     if g < 0 or a < 0 or g >= a:
         issues.append(f"{fn}: custody gate is not strictly before governed mutation")
+# The shared helper must itself run the migrate step (it moved out of cmd_migrate in #1751).
+if "--profile migrate run --rm" not in body("run_migrations_or_abort"):
+    issues.append("run_migrations_or_abort: does not run the migrate step")
 for x in issues: print("STRUCT_FAIL", x)
 sys.exit(len(issues))
 PY
