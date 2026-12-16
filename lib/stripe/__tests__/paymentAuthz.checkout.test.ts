@@ -225,3 +225,57 @@ describe('practitioner client subscribe', () => {
     expect(res.status).toBe(401);
   });
 });
+
+describe('return addresses come from configuration, never the request', () => {
+  const foreignPost = (url: string, body: unknown) =>
+    new Request(`http://test.local${url}`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+      headers: { 'content-type': 'application/json', origin: 'https://elsewhere.test', host: 'elsewhere.test' },
+    }) as never;
+
+  const originalAppUrl = process.env.APP_URL;
+  beforeEach(() => { delete process.env.APP_URL; });
+  afterAll(() => {
+    if (originalAppUrl === undefined) delete process.env.APP_URL;
+    else process.env.APP_URL = originalAppUrl;
+  });
+
+  const urlsOf = () => {
+    const p = createSession.mock.calls[0][0];
+    return [p.success_url, p.cancel_url] as string[];
+  };
+
+  it('membership: APP_URL unset → fixed public origin, request headers ignored', async () => {
+    verifiedMember = ALICE;
+    expect((await membershipPOST(foreignPost('/api/stripe/membership/checkout', { tier: 'personal' }))).status).toBe(200);
+    for (const u of urlsOf()) {
+      expect(u.startsWith('https://soullab.life/')).toBe(true);
+      expect(u).not.toContain('elsewhere.test');
+    }
+  });
+
+  it('patron: APP_URL unset → fixed public origin, request headers ignored', async () => {
+    expect((await patronPOST(foreignPost('/api/stripe/checkout', { tier: 'seedkeeper' }))).status).toBe(200);
+    for (const u of urlsOf()) {
+      expect(u.startsWith('https://soullab.life/')).toBe(true);
+      expect(u).not.toContain('elsewhere.test');
+    }
+  });
+
+  it('client subscribe: APP_URL unset → fixed public origin, request headers ignored', async () => {
+    verifiedMember = ALICE;
+    expect((await clientSubscribePOST(foreignPost('/x', { tier: 'subscriber', billingInterval: 'monthly' }), params)).status).toBe(200);
+    for (const u of urlsOf()) {
+      expect(u.startsWith('https://soullab.life/portal/healer/subscribe/')).toBe(true);
+      expect(u).not.toContain('elsewhere.test');
+    }
+  });
+
+  it('a configured APP_URL is used as the origin', async () => {
+    process.env.APP_URL = 'https://staging.soullab.life/';
+    verifiedMember = ALICE;
+    await membershipPOST(foreignPost('/api/stripe/membership/checkout', { tier: 'personal' }));
+    for (const u of urlsOf()) expect(u.startsWith('https://staging.soullab.life/maia/membership?')).toBe(true);
+  });
+});

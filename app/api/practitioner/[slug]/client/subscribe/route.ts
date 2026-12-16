@@ -11,6 +11,7 @@ import { getMemberIdFromRequest } from '@/lib/auth/getMemberFromRequest';
 import { getClientSession } from '@/lib/auth/clientSession';
 import { bodyIdentityConflicts } from '@/lib/stripe/paymentAuthority';
 import { isCheckoutPaused, CHECKOUT_PAUSED_MESSAGE } from '@/lib/stripe/checkoutPause';
+import { checkoutReturnOrigin } from '@/lib/stripe/returnOrigin';
 import {
   createClientSubscriptionCheckout,
   getClientSubscription,
@@ -121,12 +122,8 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     }
 
     // Build success/cancel URLs server-side (never trust client input)
-    // Prefer server-only APP_URL, fallback to request origin, then hardcoded default
-    const baseUrl =
-      process.env.APP_URL ||
-      request.headers.get('origin') ||
-      `https://${request.headers.get('host')}` ||
-      'https://soullab.life';
+    // From configuration only; never from request headers (#1819)
+    const baseUrl = checkoutReturnOrigin();
     const successUrl = `${baseUrl}/portal/${slug}/subscribe/success?session_id={CHECKOUT_SESSION_ID}`;
     const cancelUrl = `${baseUrl}/portal/${slug}/subscribe/cancel`;
 

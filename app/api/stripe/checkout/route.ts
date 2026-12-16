@@ -16,6 +16,7 @@ import { getStripe, isStripeConfigured } from '@/lib/stripe/config';
 import { isCheckoutPaused, CHECKOUT_PAUSED_MESSAGE } from '@/lib/stripe/checkoutPause';
 import { getMemberIdFromRequest } from '@/lib/auth/getMemberFromRequest';
 import { bodyIdentityConflicts, recordIntentOrExpire } from '@/lib/stripe/paymentAuthority';
+import { checkoutReturnOrigin } from '@/lib/stripe/returnOrigin';
 import Stripe from 'stripe';
 
 export const dynamic = 'force-dynamic';
@@ -154,7 +155,7 @@ export async function POST(request: NextRequest) {
 
     const stripe = getStripe();
     // Redirect targets are server-controlled; Origin is only a local-dev fallback.
-    const origin = process.env.APP_URL || request.headers.get('origin') || 'http://localhost:3000';
+    const origin = checkoutReturnOrigin(); // configuration only, never request headers (#1819)
 
     // Variable one-time gifts: closed (the caller would set the price).
     if (tier === 'one-time-gift') {
