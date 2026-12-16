@@ -13,6 +13,7 @@ const latestAge = jest.fn();
 jest.mock('@/lib/studios/ageAttestationRead', () => ({
   latestAgeAttestation: (...a: unknown[]) => latestAge(...a),
   ageAttestationAdmits: jest.requireActual('@/lib/studios/ageAttestationRead').ageAttestationAdmits,
+  isRecordedMinor: jest.requireActual('@/lib/studios/ageAttestationRead').isRecordedMinor,
 }));
 
 import {
@@ -48,12 +49,17 @@ describe('⭐ a Work recorded under College Essay', () => {
     }
     expect(latestAge).toHaveBeenCalledWith(ME);
   });
-  it('admits an adult, or a minor who attested supervision', async () => {
-    for (const a of [{ band: 'adult', supervised: false }, { band: 'minor', supervised: true }]) {
-      query.mockResolvedValueOnce(programs('college-essay'));
-      latestAge.mockResolvedValueOnce(a);
-      expect(await ageGateForWork(ME, 'w')).toEqual({ ok: true });
-    }
+  it('admits an adult', async () => {
+    query.mockResolvedValueOnce(programs('college-essay'));
+    latestAge.mockResolvedValueOnce({ band: 'adult', supervised: false });
+    expect(await ageGateForWork(ME, 'w')).toEqual({ ok: true });
+  });
+  it('G-6b (2026-11-30): a supervised 13–17 member is NOT admitted to MAIA; they are told MAIA is adults-only (403)', async () => {
+    query.mockResolvedValueOnce(programs('college-essay'));
+    latestAge.mockResolvedValueOnce({ band: 'minor', supervised: true });
+    const gate = await ageGateForWork(ME, 'w');
+    expect(gate).toEqual({ ok: false, refusal: 'maia_adults_only' });
+    expect(ageGateRefusal(gate as Extract<typeof gate, { ok: false }>).status).toBe(403);
   });
 });
 

@@ -38,6 +38,11 @@ export default function StudioFirstPageMaia(props: {
       });
       const body = await response.json().catch(() => null) as { reply?: unknown; refusal?: unknown } | null;
       if (body?.refusal === 'quote_unverified') { setError(C.unverified); setPhase('idle'); return; }
+      if (body?.refusal === 'maia_adults_only') {
+        setError('MAIA is for members 18 and over, so MAIA is off for you here. Your page is still yours, and nothing was read or kept.');
+        setPhase('idle');
+        return;
+      }
       if (body?.refusal === 'age_attestation_required') {
         setError('MAIA reads this Work once you’ve answered the age question for this Studio. Nothing was read or kept.');
         setPhase('idle');

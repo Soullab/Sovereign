@@ -39,7 +39,7 @@ test('an adult answers once, and the room opens', async () => {
   expect(room()).not.toBeNull();
 });
 
-test('13 to 17: Continue stays disabled until the supervision tick; then a supervised minor is recorded', async () => {
+test('13 to 17: Continue stays disabled until the supervision tick; then a supervised minor is recorded and writes with MAIA off', async () => {
   apiFetch.mockResolvedValueOnce(json(200, { attested: null, required: true })).mockResolvedValueOnce({ ok: true, status: 204 });
   await mount('w1');
   act(() => button('I’m 13 to 17').click());
@@ -48,6 +48,7 @@ test('13 to 17: Continue stays disabled until the supervision tick; then a super
   await act(async () => { button('Continue').click(); await Promise.resolve(); await Promise.resolve(); });
   expect(JSON.parse(apiFetch.mock.calls[1][1].body)).toEqual({ band: 'minor', supervised: true });
   expect(room()).not.toBeNull();
+  expect(host.querySelector('[data-maia-off]')?.textContent).toContain('MAIA is off for you here');
 });
 
 test('under 13: turned away, nothing is sent, the room stays closed', async () => {
@@ -59,10 +60,19 @@ test('under 13: turned away, nothing is sent, the room stays closed', async () =
   expect(room()).toBeNull();
 });
 
-test('already answered, or a Work outside the program: the room opens with no question', async () => {
+test('G-6b keep their writing: a recorded 13–17 member opens their own Work, with MAIA off and said so', async () => {
   apiFetch.mockResolvedValueOnce(json(200, { attested: 'minor', required: true }));
   await mount('w1');
   expect(room()).not.toBeNull();
+  expect(host.textContent).not.toContain('how old are you');
+  expect(host.querySelector('[data-maia-off]')?.textContent).toContain('MAIA is for members 18 and over');
+});
+
+test('already answered as an adult, or a Work outside the program: the room opens with no question and no note', async () => {
+  apiFetch.mockResolvedValueOnce(json(200, { attested: 'adult', required: true }));
+  await mount('w1');
+  expect(room()).not.toBeNull();
+  expect(host.querySelector('[data-maia-off]')).toBeNull();
   act(() => root.unmount()); root = createRoot(host);
   apiFetch.mockResolvedValueOnce(json(200, { attested: null, required: false }));
   await mount('w2');
@@ -81,4 +91,13 @@ test('fails closed: a check that cannot be made keeps the room closed and offers
   expect(room()).toBeNull();
   expect(host.textContent).toContain('This couldn’t be checked just now. Nothing was saved.');
   expect(button('Try again')).toBeTruthy();
+});
+
+test('walk 2026-11-30 (G-6b): a room opened by manuscript (?m=) is checked too, and a recorded 13–17 member sees MAIA is off', async () => {
+  apiFetch.mockResolvedValueOnce(json(200, { attested: 'minor', required: true }));
+  act(() => root.render(React.createElement(StudioWorkAgeGate, { workId: null, manuscriptId: 'm1' }, React.createElement('p', { 'data-room': true }, 'the room'))));
+  await act(async () => { await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); });
+  expect(apiFetch.mock.calls[0][0]).toBe('/api/sovereign/writers-studio/age-attestation?manuscript=m1');
+  expect(room()).not.toBeNull();
+  expect(host.querySelector('[data-maia-off]')).not.toBeNull();
 });

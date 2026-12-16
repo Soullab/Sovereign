@@ -12,7 +12,7 @@ jest.mock('@/lib/db/postgres', () => ({ query: (...a: unknown[]) => query(...a) 
 const apiFetch = jest.fn();
 jest.mock('@/lib/http/apiBase', () => ({ apiFetch: (...a: unknown[]) => apiFetch(...a) }));
 
-import { ageAttestationAdmits, latestAgeAttestation } from '@/lib/studios/ageAttestationRead';
+import { ageAttestationAdmits, ageAttestationAdmitsWriting, latestAgeAttestation } from '@/lib/studios/ageAttestationRead';
 import { parseAttestation } from '@/lib/studios/ageAttestation';
 import { studioPathById } from '@/lib/writersStudio/studioPaths';
 import StudioInspirationOpening from '@/app/dev/writers-studio-pc3-live/StudioInspirationOpening';
@@ -32,10 +32,15 @@ describe('the library', () => {
     }
   });
 
-  test('admission: adult or supervised minor; nothing else, and an unreadable record never admits', async () => {
+  test('G-6b (2026-11-30): MAIA admits adults only; writing admits an adult or a supervised minor; unreadable never admits', async () => {
     expect(ageAttestationAdmits({ band: 'adult', supervised: false })).toBe(true);
-    expect(ageAttestationAdmits({ band: 'minor', supervised: true })).toBe(true);
+    expect(ageAttestationAdmits({ band: 'minor', supervised: true })).toBe(false);
     expect(ageAttestationAdmits({ band: 'minor', supervised: false })).toBe(false);
+    expect(ageAttestationAdmitsWriting({ band: 'adult', supervised: false })).toBe(true);
+    expect(ageAttestationAdmitsWriting({ band: 'minor', supervised: true })).toBe(true);
+    expect(ageAttestationAdmitsWriting({ band: 'minor', supervised: false })).toBe(false);
+    expect(ageAttestationAdmitsWriting(null)).toBe(false);
+    expect(ageAttestationAdmitsWriting('unknown')).toBe(false);
     expect(ageAttestationAdmits(null)).toBe(false);
     expect(ageAttestationAdmits('unknown')).toBe(false);
     query.mockRejectedValueOnce(new Error('db down'));
@@ -88,7 +93,7 @@ describe('the door as the member meets it', () => {
     expect(host.textContent).not.toContain(essay!.firstPrompt);
   });
 
-  test('13–17: Continue stays disabled until the supervision box is ticked; then it records and opens the door', async () => {
+  test('13–17: Continue stays disabled until the supervision box is ticked; then it records and opens WRITING-ONLY (no MAIA Spark)', async () => {
     await mount(null);
     await act(async () => { button('I’m 13 to 17')!.click(); });
     expect(button('Continue')!.disabled).toBe(true);
@@ -99,7 +104,10 @@ describe('the door as the member meets it', () => {
     await act(async () => { button('Continue')!.click(); });
     await flush();
     expect(JSON.parse(posts()[0]![1].body)).toEqual({ band: 'minor', supervised: true, path: 'college-essay' });
-    expect(host.textContent).toContain(essay!.firstPrompt);
+    expect(host.textContent).not.toContain(essay!.firstPrompt);
+    expect(host.querySelector('[data-writing-only]')).not.toBeNull();
+    expect(host.querySelector('[data-maia-off]')?.textContent).toContain('MAIA is off for you here');
+    expect(apiFetch.mock.calls.some(([u]) => String(u).includes('/arrival'))).toBe(false);
   });
 
   test('18+: one tap records it and opens the door', async () => {
@@ -110,10 +118,18 @@ describe('the door as the member meets it', () => {
     expect(host.textContent).toContain(essay!.firstPrompt);
   });
 
-  test('already attested: never asked again', async () => {
-    await mount('minor');
+  test('already attested as an adult: never asked again, MAIA’s Spark opens', async () => {
+    await mount('adult');
     expect(host.querySelector('[data-age-gate]')).toBeNull();
     expect(host.textContent).toContain(essay!.firstPrompt);
+  });
+
+  test('G-6b: already attested as 13–17: not asked again; straight to Begin, MAIA off, no Spark', async () => {
+    await mount('minor');
+    expect(host.querySelector('[data-age-gate]')).toBeNull();
+    expect(host.textContent).not.toContain(essay!.firstPrompt);
+    expect(host.querySelector('[data-writing-only]')).not.toBeNull();
+    expect(button('Begin')).toBeDefined();
   });
 
   test('the generic door (no program) never asks', async () => {

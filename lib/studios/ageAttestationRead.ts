@@ -28,8 +28,26 @@ export async function latestAgeAttestation(memberId: string): Promise<AgeAttesta
   }
 }
 
-/** Admits: an adult, or a minor who attested adult supervision. Nothing else (no record, unreadable, or malformed). */
+/**
+ * MAIA admits: an adult. Nothing else (a minor, supervised or not; no record; unreadable; or malformed).
+ *
+ * Founder rulings 2026-11-30 (G-6b): "Close minors" — MAIA does not read or answer for a minor in any Studio program until
+ * CT PA 26-15 § 6 safeguards exist (supersedes the 2026-11-16 supervised 13–17 MAIA allowance, #1900); "Keep their
+ * writing"; and "Writing-only, opt-in later" — a supervised 13–17 member may write in the Studio with MAIA off
+ * (ageAttestationAdmitsWriting). A parental opt-in that turns MAIA on is a later, counsel-gated change.
+ */
 export function ageAttestationAdmits(a: AgeAttestation | null | 'unknown'): boolean {
   if (!a || a === 'unknown') return false;
+  return a.band === 'adult';
+}
+
+/** Writing admits (MAIA off for a minor): an adult, or a minor who attested adult supervision. Never under 13 (never stored). */
+export function ageAttestationAdmitsWriting(a: AgeAttestation | null | 'unknown'): boolean {
+  if (!a || a === 'unknown') return false;
   return a.band === 'adult' || (a.band === 'minor' && a.supervised);
+}
+
+/** A member recorded as a supervised minor: the Studio is writing-only for them. */
+export function isRecordedMinor(a: AgeAttestation | null | 'unknown'): boolean {
+  return !!a && a !== 'unknown' && a.band === 'minor' && a.supervised;
 }

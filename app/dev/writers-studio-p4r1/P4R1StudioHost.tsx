@@ -36,7 +36,11 @@ export default function P4R1StudioHost({
       <P4R1BetaJourney />
       {mode === 'home' && <ConstellationArrival />}
       {/* Founder ruling 2026-11-16 (#1900): a Work whose recorded program requires it asks the age question before any room opens. */}
-      {mode === 'home' ? room : <StudioWorkAgeGate key={params?.get('work') ?? ''} workId={params?.get('work') ?? null}>{room}</StudioWorkAgeGate>}
+      {mode === 'home' ? room : (
+        <StudioWorkAgeGate key={`${params?.get('work') ?? ''}|${params?.get('m') ?? ''}`} workId={params?.get('work') ?? null} manuscriptId={params?.get('m') ?? null}>
+          {room}
+        </StudioWorkAgeGate>
+      )}
     </>
   );
 }
