@@ -43,7 +43,10 @@ describe('proRoomsForMember', () => {
 
   it('Home passes the held rooms to My Studios (founder ruling 2026-11-27)', () => {
     const page = readFileSync(join(process.cwd(), 'app/house/page.tsx'), 'utf8');
-    expect(page).toMatch(/<HouseCenter proRooms=\{proRooms\} \/>/);
+    expect(page).toMatch(/<HouseCenter proRooms=\{proRooms\} granted=\{grantedStudios\} \/>/);
+    // #1875 Phase 0: House admits Writer's Studio by the same check Home uses, failing closed.
+    expect(page).toMatch(/writerStudioAdmissionForMember\(member\.id\)\.then\(r => r\.allowed === true, \(\) => false\)/);
+    expect(page).toMatch(/grantedStudios = writerAdmitted && writing \? \[writing\] : \[\]/);
     expect(page).not.toMatch(/YOUR PRO ROOMS/);
     expect(page).toMatch(/cabinOffline \? \[\] : await proRoomsForMember\(member\.id\)/);
   });

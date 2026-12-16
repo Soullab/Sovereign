@@ -10,11 +10,24 @@ export function housePreferenceTag(memberId: string, revision: number): string {
   return `"hp1-${scope}-${revision}"`;
 }
 
-export async function eligibleHousePlaces(_memberId: string, _query: HouseQuery): Promise<HousePlaceId[]> {
-  // Every House place is member-facing. Professional Practitioner Studio remains
-  // a separate workspace at /studio; the persisted studio slot now names
-  // Vision Studio and therefore must not be practitioner-gated.
-  return HOUSE_PLACES.map(place => place.id);
+/**
+ * Places this member can actually enter. Here · Now, My Studios and Arrange
+ * offer only these, so no tile leads to a closed door.
+ *
+ * Basic Astrology is tester-only: the proxy returns a hard 404 on /astrology
+ * for everyone else (lib/astrology/testerGate.ts, founder admission
+ * 2026-10-30). The lookup fails closed, matching that gate.
+ */
+export async function eligibleHousePlaces(memberId: string, query: HouseQuery): Promise<HousePlaceId[]> {
+  const all = HOUSE_PLACES.map(place => place.id);
+  let tester = false;
+  try {
+    const result = await query('SELECT tester FROM members WHERE id = $1 LIMIT 1', [memberId]);
+    tester = result.rows[0]?.tester === true;
+  } catch {
+    tester = false;
+  }
+  return tester ? all : all.filter(id => id !== 'astrology');
 }
 
 function snapshot(memberId: string, eligibleIds: HousePlaceId[], row?: Record<string, unknown>): HousePreferenceSnapshot {
