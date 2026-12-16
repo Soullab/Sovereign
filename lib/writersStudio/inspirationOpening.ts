@@ -35,6 +35,12 @@ export const INSPIRATION_COPY = {
   sanctuaryHold: 'You’re in Sanctuary, so I won’t keep this: not the spark, and not our conversation. It was still worth saying.',
   switchToOrdinary: 'Switch to Ordinary so I can keep it',
   beginQuestion: 'Where would you like to begin?',
+  formQuestion: 'What are you making?',
+  formHint: 'In your own words, if you know: a poem, a paper, a novel, a letter. MAIA will read with that in mind.',
+  formLabel: 'What you’re making, in your words',
+  formKept: 'Kept with your Work in your words. You can change it any time.',
+  formTooLong: 'A few words is plenty here. You can say more to MAIA as you go.',
+  sanctuaryFormNote: 'You’re in Sanctuary, so this stays here with you. Switch to Ordinary to keep it with your Work.',
   facetQuestion: 'How would you like me to work with you?',
   facetNote: 'You can change this anytime. It doesn’t change your Work.',
   nextWorkQuestion: 'What’s calling this one?',
@@ -90,6 +96,20 @@ export function sparkCommitPlan(state: OpeningState): SparkCommitPlan {
   if (state.answer.trim().length === 0) return { purpose: null, reason: 'empty' };
   if (state.answer.length > MAX_SPARK_CHARS) return { purpose: null, reason: 'too_long' };
   return { purpose: state.answer, reason: 'held_own_words' };
+}
+
+/** Same limit as the member-act PATCH that stores `form` (app/api/sovereign/living-works/[id]/route.ts). */
+export const MAX_WORK_FORM_CHARS = 100;
+
+/**
+ * What the writer said they are making, as it may reach the Work's `form`: their exact words, only in a readable Ordinary
+ * session, never blank or over the limit. Never a category of ours; nothing inferred. Null: nothing reaches the Work.
+ */
+export function formCommitPlan(form: string, sanctuary: boolean): string | null {
+  if (sanctuary) return null;
+  const words = form.trim();
+  if (words.length === 0 || words.length > MAX_WORK_FORM_CHARS) return null;
+  return words;
 }
 
 /** The full door is for a first visit only: no Works and no writing yet (F6). */
