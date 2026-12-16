@@ -78,9 +78,23 @@ describe('standing reading scope · route wiring (static)', () => {
   const route = readFileSync(join(__dirname, '..', '..', '..', '..', 'app/api/sovereign/manuscripts/[id]/ask/route.ts'), 'utf8')
     .replace(/\/\*[\s\S]*?\*\//g, '');
   const turn = route.slice(route.indexOf('async function workTurn'), route.indexOf('async function developmentalTurn'));
-  it('receipts are minted before any saved text is loaded', () => {
-    expect(turn.indexOf('establishDisclosureBoundary(')).toBeGreaterThan(-1);
-    expect(turn.indexOf('establishDisclosureBoundary(')).toBeLessThan(turn.indexOf('loadSuppliedSections('));
+  /* AMENDED, deliberately. This contract used to read:
+   *
+   *     expect(turn.indexOf('establishDisclosureBoundary('))
+   *       .toBeLessThan(turn.indexOf('loadSuppliedSections('));
+   *
+   * which asserted the mint-before-load ordering by the position of two calls in
+   * THIS route's source. It was governing, and it went red when the sequence
+   * moved into `lib/disclosure/standingReadCapability` - correctly, because a
+   * literal contract holds until it is amended on purpose. It is amended here to
+   * the stronger fact the binding establishes: the route no longer performs the
+   * ordering, so it can no longer perform it wrongly. The ordering itself is now
+   * proven by running it, in lib/disclosure/__tests__/standingReadCapability.test.ts. */
+  it('⭐ MUST FAIL IF the Ask route can load saved text without a minted capability', () => {
+    expect(turn).toContain('authorizeStandingRead(');
+    // The loader is not reachable from here at all - no ordering left to get wrong.
+    expect(route).not.toContain('loadSuppliedSections(');
+    expect(turn.indexOf('readSuppliedSectionsUnder(')).toBeGreaterThan(turn.indexOf('authorizeStandingRead('));
   });
   it('the grant is re-read at every Ask and Sanctuary suspends it', () => {
     expect(turn).toMatch(/posture\.sanctuary \|\| !postureKnown\) \? null : await loadActiveGrant\(/);

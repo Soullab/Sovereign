@@ -14,6 +14,7 @@ import { loadSectionHeads } from '@/lib/manuscript/ask/frozenReading';
 import { selectSections, MAX_READ_SECTIONS } from '@/lib/manuscript/ask/workReadScope';
 import { loadActiveGrant, loadSectionSizes, loadSuppliedSections } from '@/lib/disclosure/workReadScopeRead';
 import { establishDisclosureBoundary, mayCrossBoundary } from '@/lib/disclosure/disclosureBoundary';
+import { authorizeStandingRead, readSuppliedSectionsUnder } from '@/lib/disclosure/standingReadCapability';
 import { confirmDisclosureCrossed } from '@/lib/disclosure/contextDisclosureReceipt';
 import { TurnPosture } from '@/lib/sanctuary/turnPosture';
 import { decisionContextForWork } from '@/lib/writersStudio/decisionRecord';
@@ -79,19 +80,22 @@ async function postHandler(req: NextRequest, { params }: { params: Promise<{ id:
   if (ids.length === 0) return NextResponse.json({ refusal: 'nothing_to_read' }, { status: 409 });
 
   const posture = TurnPosture.resolve({ sanctuary: false });
-  const requestId = randomUUID(); const minted: { sid: string; disclosureId: string }[] = [];
-  for (const sid of ids) {
-    const o = await establishDisclosureBoundary({
-      requestId, posture, memberId, sessionId: null,
-      disclosure: { disclosureId: randomUUID(), boundary: 'writers_studio.work_conversation->maia_cognition', sourceClass: 'work', participationBasis: 'standing_authorization',
-        sourceRef: id, scopeKind: 'section', sectionRef: sid, gesture: 'standing_read_scope', scopeEventId: grant.id },
-    });
-    if (!mayCrossBoundary(o)) return NextResponse.json({ refusal: 'receipt_unavailable', detail: 'Nothing was read.' }, { status: 409 });
-    minted.push({ sid, disclosureId: o.disclosureId });
+  /* ⭐ One sequence, shared with the Ask route: receipt per section, re-read of
+     the grant, then text - and the capability is the only way to the text. The
+     two refusals below are the writer-facing wording for its two reasons; the
+     order they protect is no longer this route's to remember. */
+  const authorized = await authorizeStandingRead({
+    memberId, manuscriptId: id, livingWorkId: workId, grant,
+    ids, requestId: randomUUID(), posture, sessionId: null,
+  });
+  if (authorized.kind === 'refused') {
+    return authorized.reason === 'permission_changed'
+      ? NextResponse.json({ refusal: 'permission_required', detail: 'Your permission changed. Nothing was read.' }, { status: 409 })
+      : NextResponse.json({ refusal: 'receipt_unavailable', detail: 'Nothing was read.' }, { status: 409 });
   }
-  if ((await loadActiveGrant(memberId, workId))?.id !== grant.id) return NextResponse.json({ refusal: 'permission_required', detail: 'Your permission changed. Nothing was read.' }, { status: 409 });
+  const minted = authorized.capability.ids.map((sid, i) => ({ sid, disclosureId: authorized.capability.disclosureIds[i] }));
 
-  const supplied = await loadSuppliedSections(id, memberId, ids);
+  const supplied = [...(await readSuppliedSectionsUnder(authorized.capability))];
   const chapters = supplied.map((s) => ({ id: s.id, heading: s.label, text: s.body }));
   // A conversation from another of the writer's manuscripts was read under another Work's permission: it never enters this plan.
   const loaded = typeof b.threadId === 'string' && UUID.test(b.threadId) ? await loadThread(b.threadId, memberId) : null;

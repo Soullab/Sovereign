@@ -85,6 +85,7 @@ import { deriveBodyRequirement, authorizationCovers } from '@/lib/manuscript/ask
 import { deriveSectionOrientations } from '@/lib/manuscript/development/frozenOrientation';
 import { mintAct, claimAct, recordCompletionWithClient } from '@/lib/disclosure/authorizationAct';
 import { establishDisclosureBoundary, mayCrossBoundary } from '@/lib/disclosure/disclosureBoundary';
+import { authorizeStandingRead, readSuppliedSectionsUnder } from '@/lib/disclosure/standingReadCapability';
 import { confirmDisclosureCrossedWithClient } from '@/lib/disclosure/contextDisclosureReceipt';
 import { resolveStudioPosture, type KeepWitness } from '@/lib/sanctuary/studioPosture';
 import { TurnPosture } from '@/lib/sanctuary/turnPosture';
@@ -729,29 +730,19 @@ async function workTurn(input: {
       overBudget: [...picked.overBudget, ...picked.ids.slice(MAX_READ_SECTIONS)],
     };
     const requestId = randomUUID();
-    let allMinted = sel.ids.length > 0;
-    for (const sid of sel.ids) {
-      const b = await establishDisclosureBoundary({
-        requestId, posture, memberId, sessionId: liveThreadId,
-        disclosure: {
-          disclosureId: randomUUID(),
-          boundary: 'writers_studio.work_conversation->maia_cognition',
-          sourceClass: 'work',
-          participationBasis: 'standing_authorization',
-          sourceRef: manuscriptId,
-          scopeKind: 'section',
-          sectionRef: sid,
-          gesture: 'standing_read_scope',
-          scopeEventId: grant.id,
-        },
-      });
-      if (!mayCrossBoundary(b)) { allMinted = false; break; }
-      mintedDisclosureIds.push(b.disclosureId);
-    }
-    /* Revocation can land between the first read of the grant and now: re-read AFTER minting and BEFORE any text loads. */
-    if (allMinted && (await loadActiveGrant(memberId, built.facts.work.id))?.id !== grant.id) allMinted = false;
-    if (allMinted) {
-      supplied = await loadSuppliedSections(manuscriptId, memberId, sel.ids);
+    /* ⭐ THE SEQUENCE IS THE CAPABILITY'S, NOT THIS ROUTE'S. Mint one receipt
+       per section, re-read the grant, and only then load text - in that order,
+       in one place. The capability it returns is the only thing that can read
+       saved chapters, so a route that skipped a step would have nothing to pass
+       rather than a check to fail. Revocation stays effective mid-act: the
+       re-read happens inside, after minting and before any text loads. */
+    const authorized = await authorizeStandingRead({
+      memberId, manuscriptId, livingWorkId: built.facts.work.id, grant,
+      ids: sel.ids, requestId, posture, sessionId: liveThreadId,
+    });
+    if (authorized.kind === 'authorized') {
+      mintedDisclosureIds.push(...authorized.capability.disclosureIds);
+      supplied = [...(await readSuppliedSectionsUnder(authorized.capability))];
       const earlier = existing ? await loadEarlierDigests(liveThreadId, memberId) : new Map<string, string>();
       const moved = new Set(movedSince(earlier, new Map(supplied.map((x) => [x.id, x.digest]))));
       const labelOf = (id: string) => built.facts.sections.find((x) => x.id === id)?.heading ?? null;
