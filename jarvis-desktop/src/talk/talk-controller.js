@@ -26,7 +26,45 @@ const KEPT = require('./kept.js');
 const COMMIT = require('./commitments.js');
 const RECALL = require('./recall.js');
 const PLACE = require('./place.js');
+// Two refusals, deliberately not one sentence. One sentence served both, so in
+// eight of its ten uses JARVIS stated a finding it had never reached: asked how
+// to use Presentation mode during a live showing (2026-12-16), it answered
+// "that touches something private" — a claim about the question that was false.
+// WITHHELD is a finding ABOUT A REPLY: something private was detected in it.
+// NOT_HERE is a rule ABOUT AN ACT: this is not done in front of the room.
 const PRESENTING_WITHHELD = "That touches something private, so I'll keep it for when we're not presenting.";
+const PRESENTING_NOT_HERE = "I don't do that while we're presenting. Ask me again once we're done.";
+
+// Presentation mode must be able to explain itself. PRIVATE_RE names 'private',
+// 'personal', 'access' and 'account' among its terms and runs over every reply,
+// so a plain answer to "how do I use this?" was caught by it and replaced: the
+// feature's own help text was unspeakable by the feature's own detector, and
+// there was no way to learn the control from inside it.
+//
+// The design note on PRIVATE_RE is right that a false hide costs nothing on
+// stage and a false show cannot be taken back. That asymmetry holds for work
+// content. It does not hold for the interface: a false hide there costs Kelly
+// the ability to operate the tool while standing in front of the room.
+//
+// The answer is a fixed sentence, never a model reply. A constant cannot carry
+// Kelly's work, so it needs no privacy test and is given none. It is also true
+// whenever Presentation mode is on, whatever was asked — so a recognizer that
+// fires too eagerly yields an unhelpful answer, never an untrue one.
+const PRESENTING_HELP = "Presentation mode is on, so I'm keeping the detail off screen and speaking only about the work. Switch Presenting off and I'll give you the whole picture.";
+
+const MODE = '(presentation mode|presenting mode|presenting)';
+const ASKS_ABOUT_PRESENTING = new RegExp([
+  `\\b(how|what|whats|what's|why|when)\\b[^?.!]{0,48}\\b${MODE}\\b`,
+  `\\b${MODE}\\b[^?.!]{0,48}\\b(mean|means|do|does|doing|work|works|for|on|off|button|toggle|switch|field|mode)\\b`,
+  `\\b(understand|explain|confused)\\b[^?.!]{0,48}\\b${MODE}\\b`,
+].join('|'), 'i');
+
+// A question about the mode itself, asked while the mode is on. Outside a
+// showing nothing is gated, so the model answers as it always did.
+function presentingHelp(text, presenting) {
+  if (!presenting) return null;
+  return ASKS_ABOUT_PRESENTING.test(String(text || '')) ? PRESENTING_HELP : null;
+}
 
 // Long text (founder, 2026-12-07: "we need to be able to upload a lot of
 // text without it getting cut off"). One message may be up to 150,000
@@ -348,7 +386,7 @@ function createTalkController(deps) {
     if (deleteChoices && deleteChoices.turn !== turnNo - 1) deleteChoices = null;
 
     let here = null;
-    try { here = placeReply(text, presenting) || keptReply(text, heard, presenting); } catch { gate.endThinking(); publish(); return { ok: false, reason: 'JARVIS could not do that just now.' }; }
+    try { here = presentingHelp(text, presenting) || placeReply(text, presenting) || keptReply(text, heard, presenting); } catch { gate.endThinking(); publish(); return { ok: false, reason: 'JARVIS could not do that just now.' }; }
     if (here) return answerHere(text, heard, here, began);
     lastKept = null;   // a correction applies only to the turn just after a capture
     commitCtx = null; pendingClose = null; lastClosed = null; pendingDelete = null;   // "it" means only what was just said or listed
@@ -449,7 +487,7 @@ function createTalkController(deps) {
     if (candidates.length === 1) return closeOne(candidates[0], presenting);
     pendingClose = candidates.slice(0, COMMIT.SHOWN).map((i) => i.file);
     commitCtx = null;
-    return presenting ? PRESENTING_WITHHELD : COMMIT.askWhich(candidates.slice(0, COMMIT.SHOWN));
+    return presenting ? PRESENTING_NOT_HERE : COMMIT.askWhich(candidates.slice(0, COMMIT.SHOWN));
   }
 
   // ---- Keeping only when asked; withdrawing; deliberate deletion ---------------
@@ -471,7 +509,7 @@ function createTalkController(deps) {
   }
   function confirmDelete(item, presenting) {
     deleteChoices = null;
-    if (presenting) return PRESENTING_WITHHELD;   // never confirmed blind, never while presenting
+    if (presenting) return PRESENTING_NOT_HERE;   // never confirmed blind, never while presenting
     pendingDelete = { file: item.file, words: item.words, title: item.title, turn: turnNo };
     const what = item.kind === 'thought' ? 'the thought' : 'the commitment';
     return `Delete ${what} "${String(item.title).replace(/[.!?…]+$/, '')}" from this Mac? It can't be brought back. Say "yes, delete it" to go ahead. (To mark a commitment done instead, say "close it".)`;
@@ -564,7 +602,7 @@ function createTalkController(deps) {
     if (pendingDelete) {
       const p = pendingDelete;
       pendingDelete = null;
-      if (presenting) return COMMIT.parseConfirmDelete(text) ? PRESENTING_WITHHELD : null;   // never confirmed in front of the room
+      if (presenting) return COMMIT.parseConfirmDelete(text) ? PRESENTING_NOT_HERE : null;   // never confirmed in front of the room
       if (COMMIT.parseConfirmDelete(text)) {
         if (p.place) {
           const now = readPlaces();
@@ -607,7 +645,7 @@ function createTalkController(deps) {
     }
     const del = COMMIT.parseDelete(text);
     if (!del) return null;
-    if (presenting) return PRESENTING_WITHHELD;   // deleting is never done in front of the room
+    if (presenting) return PRESENTING_NOT_HERE;   // deleting is never done in front of the room
     if (del.place) {
       const now = readPlaces();
       if (now.status !== 'ok' || !now.doc.foreground) return PLACE.NOTHING_HELD;
@@ -690,7 +728,7 @@ function createTalkController(deps) {
       if (!items) return null;
       const hits = COMMIT.matchByWords(items.filter((i) => i.kind === 'commitment' && i.status === 'closed'), undo.reopen);
       if (hits.length === 1) return reopenOne(hits[0], presenting);
-      if (hits.length > 1) return presenting ? PRESENTING_WITHHELD : `More than one closed item matches that. ${hits.slice(0, 3).map((i, k) => `${k + 1}, ${i.title.replace(/[.!?]+$/, '')}.`).join(' ')} Say "reopen" with more of its words.`;
+      if (hits.length > 1) return presenting ? PRESENTING_NOT_HERE : `More than one closed item matches that. ${hits.slice(0, 3).map((i, k) => `${k + 1}, ${i.title.replace(/[.!?]+$/, '')}.`).join(' ')} Say "reopen" with more of its words.`;
       return null;
     }
     const close = COMMIT.parseClose(text);
@@ -719,7 +757,7 @@ function createTalkController(deps) {
     const ask = COMMIT.parseAsk(text);
     if (ask) {
       lastKept = null;
-      if (presenting) return PRESENTING_WITHHELD;
+      if (presenting) return PRESENTING_NOT_HERE;
       const items = listKept();
       if (!items) return KEPT.readBack({ status: 'unreadable' });
       const chosen = COMMIT.selectFor(ask.list, items, clock());
@@ -772,7 +810,7 @@ function createTalkController(deps) {
     const readBack = KEPT.parseReadBack(text);
     if (readBack) {
       lastKept = null;
-      if (presenting) return PRESENTING_WITHHELD;
+      if (presenting) return PRESENTING_NOT_HERE;
       let listing;
       try { listing = kept ? kept.list() : { status: 'unreadable', items: [], unreadable: [] }; } catch { listing = { status: 'unreadable', items: [], unreadable: [] }; }
       return KEPT.readBack(listing, readBack.only);
@@ -835,7 +873,7 @@ function createTalkController(deps) {
         index = found;
       }
       pendingCapture = null; lastKept = null;
-      if (presenting) return PRESENTING_WITHHELD;
+      if (presenting) return PRESENTING_NOT_HERE;
       if (now.status === 'unreadable') return places ? PLACE.PLACE_UNREADABLE.replace(' Nothing new is held.', '') : PLACE.NOTHING_HELD;
       let doc = now.doc;
       if (!doc || !doc.foreground) return PLACE.NOTHING_HELD;
@@ -1113,4 +1151,4 @@ function createTalkController(deps) {
     shutdown, briefUrl, gate };
 }
 
-module.exports = { createTalkController, CLAUDE_CODE_NEW, MAX_TEXT };
+module.exports = { createTalkController, CLAUDE_CODE_NEW, MAX_TEXT, presentingHelp, PRESENTING_HELP, PRESENTING_WITHHELD, PRESENTING_NOT_HERE };

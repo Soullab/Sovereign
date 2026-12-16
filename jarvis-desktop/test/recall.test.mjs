@@ -19,7 +19,7 @@ const RECALL = require(path.join(src, 'talk', 'recall.js'));
 const SHAPE = require(path.join(src, 'talk', 'reply-shape.js'));
 const KS = require(path.join(src, 'talk', 'kept-store.js'));
 const PS = require(path.join(src, 'talk', 'place-store.js'));
-const { createTalkController } = require(path.join(src, 'talk', 'talk-controller.js'));
+const { createTalkController, PRESENTING_NOT_HERE, PRESENTING_WITHHELD } = require(path.join(src, 'talk', 'talk-controller.js'));
 const { createConversationStore } = require(path.join(src, 'talk', 'conversation-store.js'));
 const { createTalkGate } = require(path.join(src, 'talk', 'talk-gate.js'));
 
@@ -309,7 +309,11 @@ test('review 5: some unreadable kept files are mentioned, never hidden behind "n
 test('review 6: nothing is deleted, or offered for deletion, while presenting', async () => {
   const { c, dir } = controller(tmp());
   await say(c, 'Remember that the studio should feel like a garden');
-  assert.equal((await c.ask({ text: 'Delete the garden thought', presentation: true })).reply.answer, "That touches something private, so I'll keep it for when we're not presenting.");
+  // Deleting is refused in front of the room. The refusal says so, and no
+  // longer claims a privacy finding that was never made (2026-12-16).
+  const refused = (await c.ask({ text: 'Delete the garden thought', presentation: true })).reply.answer;
+  assert.equal(refused, PRESENTING_NOT_HERE);
+  assert.notEqual(refused, PRESENTING_WITHHELD);
   await say(c, 'yes, delete it');
   assert.equal(files(dir).length, 1);
 });
