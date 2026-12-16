@@ -11,12 +11,34 @@ const { createTalkController } = require('./talk-controller.js');
 const STT = require('./whisper-stt.js');
 const THINK = require('./claude-thinker.js');
 const VOICE = require('./kokoro-speaker.js');
+const { createConversationStore } = require('./conversation-store.js');
+const { createSharedWork } = require('./shared-work.js');
+const { createBriefLibrary } = require('./brief-library.js');
+const { createBriefLibraryStore } = require('./brief-library-store.js');
+const { createKeptStore } = require('./kept-store.js');
+const { createPlaceStore } = require('./place-store.js');
 
-const VERBS = Object.freeze(['state', 'availability', 'listen-begin', 'listen-end', 'listen-cancel', 'ask', 'stop', 'open-brief', 'forget']);
+const VERBS = Object.freeze(['state', 'availability', 'listen-begin', 'listen-end', 'listen-cancel', 'ask', 'stop', 'open-brief', 'forget', 'conversation', 'work', 'library', 'resolve-item', 'record-decision']);
 const MAX_WAV_BYTES = 44 + STT.MAX_SECONDS * STT.SAMPLE_RATE * 2;
+const MAX_ASK_CHARS = 2 * require('./talk-controller.js').MAX_TEXT;
 
-function registerTalk({ ipcMain, shell, systemPreferences, getWindow, getStanding }) {
+function registerTalk({ ipcMain, shell, systemPreferences, getWindow, getStanding, conversationDir, sharedWorkDir, keptDir }) {
   const talk = createTalkController({
+    // The conversation is kept on this Mac, owner-only, so it survives closing
+    // the app (founder direction 2026-12-06, R3 on #1913).
+    store: conversationDir ? createConversationStore(conversationDir) : null,
+    // The bridge to JARVIS in Claude Code (founder, 2026-12-06): read the shared
+    // work list, append decisions. Desktop still starts no work itself.
+    shared: sharedWorkDir ? createSharedWork(sharedWorkDir) : null,
+    // Every brief drafted, kept owner-only beside the conversation but apart
+    // from it, so "Start over" does not remove it (founder request 2026-12-07).
+    library: conversationDir ? createBriefLibrary({ store: createBriefLibraryStore(conversationDir) }) : null,
+    // What Kelly asked JARVIS to keep (R1, founder rulings 2026-12-10), one
+    // owner-only file per item in ~/.jarvis/kept/. Reached only through 'ask':
+    // no new verb, and nothing here can remind, schedule, send or open.
+    kept: keptDir ? createKeptStore(keptDir) : null,
+    // R2: the held place lives in the same shared-work folder (place.v1.json).
+    place: sharedWorkDir ? createPlaceStore(sharedWorkDir) : null,
     stt: STT,
     thinker: THINK,
     speaker: VOICE,
@@ -62,14 +84,26 @@ function registerTalk({ ipcMain, shell, systemPreferences, getWindow, getStandin
         return talk.listenEnd({ listen_id: typeof r.listen_id === 'string' ? r.listen_id : null, wav: Buffer.from(wav) });
       }
       case 'listen-cancel': return talk.listenCancel();
-      case 'ask': return talk.ask({ text: typeof r.text === 'string' ? r.text : '' });
+      case 'ask': {
+        // A cheap bound before any work; the controller refuses anything over
+        // its own limit with a plain notice, and never cuts.
+        const text = typeof r.text === 'string' ? r.text : '';
+        if (text.length > MAX_ASK_CHARS) return { ok: false, too_long: true, reason: 'That is far too long to send at once. Nothing was sent.' };
+        return talk.ask({ text, heard: r.heard === true, presentation: r.presentation === true });
+      }
       case 'stop': return talk.stop();
       case 'open-brief': return talk.openBrief({ brief_id: typeof r.brief_id === 'string' ? r.brief_id : null });
       case 'forget': return talk.forget();
+      case 'conversation': return talk.conversation();
+      case 'work': return talk.work();
+      case 'library': return talk.library();
+      case 'record-decision': return talk.recordDecision({ decision_id: typeof r.decision_id === 'string' ? r.decision_id : null });
+      case 'resolve-item': return talk.resolveItem({ item_id: typeof r.item_id === 'string' ? r.item_id : null });
       default: return { ok: false, reason: 'Unknown talk request.' };
     }
   });
 
+  talk.watchWork();   // the Work list updates as soon as a session changes it
   return talk;
 }
 
