@@ -32,7 +32,9 @@ export type SaveReadingResult =
   | { status: 'not_found' }
   | { status: 'invalid' };
 
-const COLUMNS = 'id, owner_member_id, saved_chart_id, content_enc, content_enc_meta, version, created_at, updated_at';
+/** Postgres SQLSTATE for a foreign key that refuses the row. */
+const FOREIGN_KEY_VIOLATION = '23503';
+const COLUMNS ='id, owner_member_id, saved_chart_id, content_enc, content_enc_meta, version, created_at, updated_at';
 const iso = (value: string | Date) => (value instanceof Date ? value.toISOString() : String(value));
 
 function selectRow(ownerId: string, chartId: string | null) {
@@ -89,6 +91,9 @@ export async function saveReading(
       [contentEnc, contentEncMeta, existing.id, ownerId, expectedVersion],
     );
     if (updated.rows[0]) return { status: 'saved', version: updated.rows[0].version, updatedAt: iso(updated.rows[0].updated_at) };
+    // Nothing updated: either another save moved the version, or the chart was
+    // deleted meanwhile and took the reading with it. A gone chart is gone.
+    if (!(await chartIsOwners(ownerId, chartId))) return { status: 'not_found' };
     return { status: 'conflict', version: (await selectRow(ownerId, chartId)).rows[0]?.version ?? null };
   }
 
@@ -100,15 +105,24 @@ export async function saveReading(
   const { contentEnc, contentEncMeta } = encryptReadingContent(text, { rowId: id, ownerMemberId: ownerId });
   // The chart's ownership is checked again inside the statement, so a chart
   // that was deleted or is not the owner's cannot gain a reading in a race.
-  const inserted = await query<{ version: number; updated_at: string | Date }>(
-    `INSERT INTO astro_pro_readings (id, owner_member_id, saved_chart_id, content_enc, content_enc_meta)
-     SELECT $1::uuid, $2::uuid, $3::uuid, $4, $5::jsonb
-      WHERE $3::uuid IS NULL
-         OR EXISTS (SELECT 1 FROM astrology_pro_saved_charts WHERE id = $3::uuid AND owner_member_id = $2::uuid)
-     ON CONFLICT DO NOTHING
-     RETURNING version, updated_at`,
-    [id, ownerId, chartId, contentEnc, contentEncMeta],
-  );
+  let inserted;
+  try {
+    inserted = await query<{ version: number; updated_at: string | Date }>(
+      `INSERT INTO astro_pro_readings (id, owner_member_id, saved_chart_id, content_enc, content_enc_meta)
+       SELECT $1::uuid, $2::uuid, $3::uuid, $4, $5::jsonb
+        WHERE $3::uuid IS NULL
+           OR EXISTS (SELECT 1 FROM astrology_pro_saved_charts WHERE id = $3::uuid AND owner_member_id = $2::uuid)
+       ON CONFLICT DO NOTHING
+       RETURNING version, updated_at`,
+      [id, ownerId, chartId, contentEnc, contentEncMeta],
+    );
+  } catch (error) {
+    // The chart (or the member) was deleted after the check above passed: the
+    // foreign key refuses the row (23503). That is a chart that is gone, not a
+    // failed save. Anything else is still a failure for the route to report.
+    if ((error as { code?: unknown } | null)?.code === FOREIGN_KEY_VIOLATION) return { status: 'not_found' };
+    throw error;
+  }
   if (inserted.rows[0]) return { status: 'saved', version: inserted.rows[0].version, updatedAt: iso(inserted.rows[0].updated_at) };
   // No row came back: either another save created it first, or the chart is gone.
   if (!(await chartIsOwners(ownerId, chartId))) return { status: 'not_found' };

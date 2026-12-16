@@ -146,6 +146,16 @@ when the astrologer presses Save, and only then. **"My notes" stays as it was: u
   client; sending the reading or any part of it to MAIA (the ask route refuses a `reading`
   field); Writer's Studio export; pricing; anything entering MAIA memory.
 - Class A plus B; a security review follows the build.
+- **A failed save never costs the astrologer their words (READING-DESK-01a).** On every
+  failure (changed elsewhere, chart deleted, too long, server or network) the draft stays on
+  screen exactly as it was, and the astrologer chooses what happens next:
+  - changed elsewhere: *Save mine over it* (replaces exactly the version the server named;
+    a newer change is refused again), *Reload the saved reading (replaces mine)*, or *Copy*;
+  - deleted elsewhere: *Save mine as this chart's reading*, or *Copy*;
+  - chart deleted, or the server failed: *Copy my reading* and *Print*; Save stays available
+    after a server failure.
+  The draft is never written to browser storage: a copy kept outside the server would escape
+  deletion with the chart and account erasure. Copying and printing are the astrologer's own acts.
 
 ## The two brand tests
 

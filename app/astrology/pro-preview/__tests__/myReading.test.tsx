@@ -140,7 +140,7 @@ describe('Add to my reading', () => {
     await act(async () => { button('Save')!.click(); });
     await flush();
     expect(container.textContent).toContain('changed somewhere else');
-    expect(button('Reload the saved reading')).toBeDefined();
+    expect(button('Reload the saved reading (replaces mine)')).toBeDefined();
     expect(container.textContent).toContain('Unsaved changes');
   });
 });
@@ -263,5 +263,116 @@ describe('leaving with unsaved changes', () => {
     await act(async () => { button('Save')!.click(); });
     await flush();
     expect(dirtyRef.current).toBe(false);
+  });
+});
+
+describe('READING-DESK-01a: a failed save never costs the astrologer their words', () => {
+  const clipboard: string[] = [];
+  beforeEach(() => {
+    clipboard.length = 0;
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (t: string) => { clipboard.push(t); } } });
+    localStorage.clear(); sessionStorage.clear();
+  });
+
+  async function writeWords(words: string) {
+    await act(async () => { button('Add a section')!.click(); });
+    const area = container.querySelector('ol textarea') as HTMLTextAreaElement;
+    const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!;
+    act(() => { setter.call(area, words); area.dispatchEvent(new Event('input', { bubbles: true })); });
+  }
+  const words = () => (container.querySelector('ol textarea') as HTMLTextAreaElement | null)?.value;
+  function failNextPut(status: number, body: unknown) {
+    const base = apiFetch.getMockImplementation()!;
+    apiFetch.mockImplementation(async (url: string, init?: { method?: string; body?: string }) => {
+      if (url.startsWith('/api/astrology/pro/readings') && init?.method === 'PUT') {
+        puts.push(JSON.parse(init.body ?? '{}'));
+        apiFetch.mockImplementation(base);
+        return json(status, body);
+      }
+      return base(url, init);
+    });
+  }
+  async function save(label = 'Save') { await act(async () => { button(label)!.click(); }); await flush(); }
+
+  it('after a conflict, "Save mine over it" replaces exactly the version the server named, keeping the words', async () => {
+    render(); await flush();
+    await writeWords('Saturn teaches the long way round.');
+    failNextPut(409, { error: 'version_conflict', version: 5 });
+    await save();
+    expect(container.textContent).toContain('changed somewhere else');
+    expect(words()).toBe('Saturn teaches the long way round.');
+    expect(button('Save mine over it')).toBeDefined();
+    await save('Save mine over it');
+    expect(puts.at(-1)).toMatchObject({ chart: 'mine', expectedVersion: 5 });
+    expect(puts.at(-1)!.doc.blocks[0].text).toBe('Saturn teaches the long way round.');
+    expect(container.textContent).toContain('Saved');
+    expect(container.textContent).not.toContain('changed somewhere else');
+  });
+
+  it('a newer change made meanwhile is refused again, not overwritten', async () => {
+    render(); await flush();
+    await writeWords('Mine.');
+    failNextPut(409, { error: 'version_conflict', version: 5 });
+    await save();
+    failNextPut(409, { error: 'version_conflict', version: 6 });
+    await save('Save mine over it');
+    expect(puts.at(-1)).toMatchObject({ expectedVersion: 5 });
+    expect(container.textContent).toContain('changed somewhere else');
+    expect(words()).toBe('Mine.');
+    failNextPut(200, { version: 7, updatedAt: 'x' });
+    await save('Save mine over it');
+    expect(puts.at(-1)).toMatchObject({ expectedVersion: 6 });
+  });
+
+  it('when the other copy was deleted, offers to save theirs as the reading, and no reload', async () => {
+    render(); await flush();
+    await writeWords('Venus returns.');
+    failNextPut(409, { error: 'version_conflict', version: null });
+    await save();
+    expect(container.textContent).toContain('deleted somewhere else');
+    expect(button('Reload the saved reading (replaces mine)')).toBeUndefined();
+    await save('Save mine as this chart’s reading');
+    expect(puts.at(-1)).toMatchObject({ expectedVersion: null });
+  });
+
+  it('when the chart is gone (404), the words stay and can be copied, MAIA passages marked', async () => {
+    render(); await flush();
+    await ask();
+    await act(async () => { button('Add to my reading')!.click(); });
+    await flush();
+    await writeWords('My own reading of the Moon.');
+    failNextPut(404, { error: 'saved_chart_not_found' });
+    await save();
+    expect(container.textContent).toContain('This chart has been deleted');
+    expect(words()).toBe('My own reading of the Moon.');
+    await act(async () => { button('Copy my reading')!.click(); });
+    await flush();
+    expect(clipboard).toHaveLength(1);
+    expect(clipboard[0]).toContain('Reading · my chart');
+    expect(clipboard[0]).toContain('From MAIA: The Moon asks for patience.');
+    expect(clipboard[0]).toContain('My own reading of the Moon.');
+    expect(container.textContent).toContain('Your reading is copied');
+  });
+
+  it('when the server fails (503) the words stay, Save stays available, and Copy is offered', async () => {
+    render(); await flush();
+    await writeWords('Mercury station.');
+    failNextPut(503, { error: 'reading_not_saved' });
+    await save();
+    expect(container.textContent).toContain('could not be saved just now');
+    expect(words()).toBe('Mercury station.');
+    expect(button('Save')!.disabled).toBe(false);
+    expect(button('Copy my reading')).toBeDefined();
+  });
+
+  it('keeps nothing in browser storage on any failure', async () => {
+    render(); await flush();
+    await writeWords('Private client words 4471.');
+    for (const [status, body] of [[409, { version: 2 }], [404, {}], [503, {}], [413, {}]] as const) {
+      failNextPut(status, body);
+      await save(button('Save')!.disabled ? 'Save mine over it' : 'Save');
+    }
+    const stored = JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage });
+    expect(stored).not.toContain('4471');
   });
 });
