@@ -851,44 +851,56 @@ export const EARTH_FACETS_REGISTRY: ElementalFacetDescriptor[] = [
   },
 
   {
-    // EARTH 3 - Embodied Form / Stewardship (Mutable Earth)
+    // EARTH 3 - Maturation & Stewardship of Form (Mutable Earth)
+    // Founder ruling 2026-12-07 ("both, in order"): first mature the form —
+    // refine, test, simplify, stabilize until it adequately expresses its
+    // intention — then steward it: tend, adjust, and know when to release or
+    // compost. Readiness here is a developmental quality, never release authority.
     id: "Earth-3",
     element: "Earth",
     phase: 3,
     quality: "Mutable",
-    archetypalImage: "A tree fully grown. A practice, role, or structure that now reliably exists. The workshop with the door open. The house that can host others.",
-    coreFunction: "From 'I'm building this' → 'I'm stewarding this living thing that exists.'",
-    coreMovement: "Wise stewardship of established forms",
-    coreQuestion: "How do I care for this form wisely, without clinging or abandoning?",
-    developmentalTheme: "Stewardship, maintenance, adjustment over time; knowing when to tend, transform, or release",
-    shadowPattern: "Rigidity; feeling trapped by what you built; identity fusion with the structure",
-    goldMedicine: "Mature custodianship; recognizing when form should serve soul vs when it's time for compost",
+    archetypalImage: "The craftsman's final passes, then a tree fully grown. A form refined until it holds its intention, then a practice, role, or structure that reliably exists. The workshop with the door open. The house that can host others.",
+    coreFunction: "From 'I've built this' → 'I'm refining this until it is true to its intention' → 'I'm stewarding this living thing that exists.'",
+    coreMovement: "Maturation of form toward integrity, then wise stewardship of what has matured",
+    coreQuestion: "Does this form yet express what it was meant to — and once it does, how do I care for it wisely, without clinging or abandoning?",
+    developmentalTheme: "Refinement, testing, simplification, and stabilization until form matches intention; then stewardship, maintenance, adjustment over time; knowing when to tend, transform, or release",
+    shadowPattern: "Perfectionism or premature release; rigidity; feeling trapped by what you built; identity fusion with the structure",
+    goldMedicine: "Discerning 'ready enough' without abandoning integrity; mature custodianship; recognizing when form should serve soul vs when it's time for compost",
 
     healthyExperience: [
+      "Refining, testing, and simplifying until the form holds its intention",
+      "Recognizing when the form is mature enough to stand on its own",
       "Stewardship, maintenance, adjustment over time",
       "Learning when to prune, expand, or gracefully end things",
       "Allowing creations to outgrow you, or die, or seed something new"
     ],
 
     shadowDistortions: [
+      "Perfectionism: endless polishing that never lets the form live",
+      "Premature release: letting go of a form before it holds together",
       "Rigidity: refusing to change systems that no longer fit",
       "Identity fusion with the structure: 'If this ends, I end'",
       "Resentment: feeling trapped by what you built"
     ],
 
     typicalLanguageCues: [
+      "It works, but it isn't right yet.",
+      "I keep polishing and I can't tell if it's done.",
       "This thing is real now... but I'm tired / bored / conflicted about it.",
       "I feel responsible for it, maybe too responsible.",
       "I don't know whether to keep going or let it go."
     ],
 
     maiaMainJob: [
+      "Help discern whether the form yet expresses its intention — without deciding readiness for the person",
       "Help discern: tend, transform, or release?",
       "Validate the complexity of success ('getting what I wanted' and still feeling dissonance)",
       "Prepare handoff to Air (story, meaning, culture) or back to Fire (new call)"
     ],
 
     canonicalQuestions: [
+      "What would make this form truer to what it was meant to be?",
       "Is this form still serving the soul that created it?",
       "What does this structure want to become next?",
       "If you treated this creation as a being, what phase is it in?"
@@ -1559,7 +1571,7 @@ export function getPhaseName(element: Element, phase: Phase): string {
     "Water-3": "Inner Gold / Emotional Integration",
     "Earth-1": "Design of Form / Seed Pattern",
     "Earth-2": "Germination / Resourcing & Practice",
-    "Earth-3": "Embodied Form / Stable Presence",
+    "Earth-3": "Maturation & Stewardship of Form",
     "Air-1": "First Telling / Dialogic Sharing",
     "Air-2": "Pattern Speech / Teaching & Framing",
     "Air-3": "Mythic Integration / Cultural Seeding"
