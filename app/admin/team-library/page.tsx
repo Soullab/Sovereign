@@ -4,12 +4,16 @@
  * Admin: Team Library, reading (WU-2, Soullab/Sovereign#2422).
  *
  * Founder ruling 2026-12-05, "Yes, read-only": the founder and admin support read here.
- * Nothing on this page imports, edits, sets authority or asks MAIA anything. Each source
- * opened is recorded as a read under the reader's own name.
+ * Each source opened is recorded as a read under the reader's own name.
+ *
+ * Founder ruling 2026-12-16, "Yes, build it": the founder alone sees "Add to the Library"
+ * (shown when the server reports canImport; the server checks founder on every call).
+ * Nothing here asks MAIA anything, and admin support still only reads.
  */
 
 import { useEffect, useState } from 'react';
 import { adminFetch } from '@/lib/admin/adminFetch';
+import AddToLibrary from './AddToLibrary';
 import { LinkedPageFrame, LinkedPageLoading } from '@/components/admin/marketing/workspace/LinkedPageFrame';
 
 type AuthorityState = 'foundational' | 'current' | 'working' | 'exploratory' | 'historical' | 'superseded';
@@ -109,7 +113,7 @@ function Reader({ id, onClose, titleOf }: { id: string; onClose: () => void; tit
   );
 }
 
-async function fetchSources(): Promise<{ sources: Source[] } | { error: string }> {
+async function fetchSources(): Promise<{ sources: Source[]; canImport: boolean } | { error: string }> {
   try {
     const res = await adminFetch('/api/admin/team-library', { cache: 'no-store' });
     if (res.status === 404) return { error: 'The Team Library is not switched on yet.' };
@@ -117,7 +121,8 @@ async function fetchSources(): Promise<{ sources: Source[] } | { error: string }
       return { error: 'The Team Library is open to the founder and admin support. Sign in with your own account to read it.' };
     }
     if (!res.ok) throw new Error(String(res.status));
-    return { sources: ((await res.json()) as { sources: Source[] }).sources };
+    const body = (await res.json()) as { sources: Source[]; canImport?: unknown };
+    return { sources: body.sources, canImport: body.canImport === true };
   } catch {
     return { error: 'The Team Library could not be loaded just now. Try Refresh.' };
   }
@@ -129,6 +134,8 @@ export default function TeamLibraryPage() {
   const [error, setError] = useState('');
   const [open, setOpen] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
+  const [canImport, setCanImport] = useState(false);
+  const [adding, setAdding] = useState(false);
 
   useEffect(() => {
     let live = true;
@@ -136,6 +143,7 @@ export default function TeamLibraryPage() {
       if (!live) return;
       if ('sources' in result) {
         setSources(result.sources);
+        setCanImport(result.canImport);
         setPhase('ready');
       } else {
         setError(result.error);
@@ -175,6 +183,7 @@ export default function TeamLibraryPage() {
                 exploratory or historical. Read freely. Opening a source is noted under your name, so we know what is being used.
               </p>
             </div>
+            {canImport && <AddToLibrary onAdded={() => setReload((n) => n + 1)} onBusyChange={setAdding} />}
             {sources.length === 0 && <p className="text-sm text-white/45">Nothing has been added yet.</p>}
             {grouped.map((g) => (
               <section key={g.state} className="space-y-3" aria-label={AUTHORITY[g.state].label}>
@@ -185,7 +194,8 @@ export default function TeamLibraryPage() {
                       <button
                         type="button"
                         onClick={() => setOpen(s.id)}
-                        className="flex w-full items-center justify-between gap-4 px-4 py-3 text-left transition hover:bg-white/[0.03]"
+                        disabled={adding}
+                        className="flex w-full items-center justify-between gap-4 px-4 py-3 text-left transition hover:bg-white/[0.03] disabled:cursor-wait disabled:opacity-60"
                       >
                         <span>
                           <span className="block text-white/90">{s.title}</span>
