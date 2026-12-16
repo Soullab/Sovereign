@@ -4,10 +4,11 @@
  */
 jest.mock('@/lib/auth/getMemberFromRequest', () => ({ getMemberIdFromRequest: jest.fn() }));
 jest.mock('@/lib/connectors/connectorDb', () => ({ deleteConnector: jest.fn().mockResolvedValue(true), upsertConnector: jest.fn() }));
-jest.mock('@/lib/connectors/caldav/caldavConnector', () => ({ configureCalDAV: jest.fn() }));
+jest.mock('@/lib/connectors/caldav/caldavConnector', () => ({ configureCalDAV: jest.fn().mockResolvedValue({ calendars: [] }) }));
 
 
-import { DELETE } from '../route';
+import { DELETE, POST } from '../route';
+import { configureCalDAV } from '@/lib/connectors/caldav/caldavConnector';
 import { getMemberIdFromRequest } from '@/lib/auth/getMemberFromRequest';
 import { deleteConnector } from '@/lib/connectors/connectorDb';
 
@@ -33,4 +34,20 @@ it('without a verified session nothing is disconnected', async () => {
   const res = await DELETE(req({ userId: OTHER }));
   expect(res.status).toBe(401);
   expect(del).not.toHaveBeenCalled();
+});
+
+const CREDS = { serverUrl: 'https://calendar.example.test', username: 'fictional', password: 'not-a-real-password' };
+
+it('configuring stores the calendar for the session account, never one named in the request', async () => {
+  resolve.mockResolvedValue(ME);
+  const res = await POST(req({ userId: OTHER, ...CREDS }));
+  expect(res.status).toBe(200);
+  expect(configureCalDAV).toHaveBeenCalledTimes(1);
+  expect((configureCalDAV as jest.Mock).mock.calls[0][0]).toBe(ME);
+});
+
+it('configuring without a verified session stores nothing', async () => {
+  resolve.mockResolvedValue(null);
+  expect((await POST(req({ userId: OTHER, ...CREDS }))).status).toBe(401);
+  expect(configureCalDAV).not.toHaveBeenCalled();
 });

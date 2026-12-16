@@ -19,10 +19,14 @@ export async function POST(request: NextRequest) {
   }
 
   try {
+    // The account is the verified session's; any userId the caller sends is ignored.
+    const memberId = await getMemberIdFromRequest(request);
+    if (!memberId) {
+      return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
+    }
     const body = await request.json();
-    const { userId, provider, serverUrl, username, password } = body;
+    const { provider, serverUrl, username, password } = body;
 
-    if (!userId) return NextResponse.json({ error: 'userId is required' }, { status: 400 });
     if (!serverUrl) return NextResponse.json({ error: 'serverUrl is required' }, { status: 400 });
     if (!username) return NextResponse.json({ error: 'username is required' }, { status: 400 });
     if (!password) return NextResponse.json({ error: 'password is required' }, { status: 400 });
@@ -33,7 +37,7 @@ export async function POST(request: NextRequest) {
       provider: provider ?? 'other',
     };
 
-    const result = await configureCalDAV(userId, config, password);
+    const result = await configureCalDAV(memberId, config, password);
 
     return NextResponse.json({
       success: true,

@@ -22,12 +22,14 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const body = await request.json();
-    const { userId, vaultPath, exportFolder, autoExport, exportTypes } = body;
-
-    if (!userId) {
-      return NextResponse.json({ error: 'userId is required' }, { status: 400 });
+    // The account is the verified session's; any userId the caller sends is ignored.
+    const memberId = await getMemberIdFromRequest(request);
+    if (!memberId) {
+      return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
     }
+    const body = await request.json();
+    const { vaultPath, exportFolder, autoExport, exportTypes } = body;
+
     if (!vaultPath) {
       return NextResponse.json({ error: 'vaultPath is required' }, { status: 400 });
     }
@@ -52,7 +54,7 @@ export async function POST(request: NextRequest) {
       includeTranscript: DEFAULT_OBSIDIAN_CONFIG.includeTranscript,
     };
 
-    const connector = await upsertConnector(userId, 'obsidian', {
+    const connector = await upsertConnector(memberId, 'obsidian', {
       connectorClass: 'local',
       status: 'connected',
       displayName: 'Obsidian Vault',

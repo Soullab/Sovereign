@@ -5,11 +5,11 @@
 jest.mock('@/lib/auth/getMemberFromRequest', () => ({ getMemberIdFromRequest: jest.fn() }));
 jest.mock('@/lib/connectors/connectorDb', () => ({ deleteConnector: jest.fn().mockResolvedValue(true), upsertConnector: jest.fn() }));
 
-jest.mock('@/lib/connectors/obsidian/obsidianExport', () => ({ validateVaultPath: jest.fn() }));
+jest.mock('@/lib/connectors/obsidian/obsidianExport', () => ({ validateVaultPath: jest.fn().mockResolvedValue({ valid: true }) }));
 
-import { DELETE } from '../route';
+import { DELETE, POST } from '../route';
 import { getMemberIdFromRequest } from '@/lib/auth/getMemberFromRequest';
-import { deleteConnector } from '@/lib/connectors/connectorDb';
+import { deleteConnector, upsertConnector } from '@/lib/connectors/connectorDb';
 
 const resolve = getMemberIdFromRequest as jest.MockedFunction<typeof getMemberIdFromRequest>;
 const del = deleteConnector as jest.MockedFunction<typeof deleteConnector>;
@@ -33,4 +33,18 @@ it('without a verified session nothing is disconnected', async () => {
   const res = await DELETE(req({ userId: OTHER }));
   expect(res.status).toBe(401);
   expect(del).not.toHaveBeenCalled();
+});
+
+it('configuring saves the vault for the session account, never one named in the request', async () => {
+  resolve.mockResolvedValue(ME);
+  const res = await POST(req({ userId: OTHER, vaultPath: '/Users/fictional/Vault' }));
+  expect(res.status).toBe(200);
+  expect(upsertConnector).toHaveBeenCalledTimes(1);
+  expect((upsertConnector as jest.Mock).mock.calls[0][0]).toBe(ME);
+});
+
+it('configuring without a verified session saves nothing', async () => {
+  resolve.mockResolvedValue(null);
+  expect((await POST(req({ userId: OTHER, vaultPath: '/Users/fictional/Vault' }))).status).toBe(401);
+  expect(upsertConnector).not.toHaveBeenCalled();
 });

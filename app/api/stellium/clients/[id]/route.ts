@@ -19,6 +19,23 @@ import {
   updateClientBirthData,
 } from '@/lib/stellium/clients';
 
+/**
+ * The practice is always the verified session member's own; a practitionerId sent with the request is ignored.
+ * Returns the practice id, or the response to send when there is none.
+ */
+async function sessionPractice(request: NextRequest): Promise<{ practitionerId: string } | { response: NextResponse }> {
+  const memberId = await getMemberIdFromRequest(request);
+  if (!memberId) {
+    return { response: NextResponse.json({ error: 'Authentication required' }, { status: 401 }) };
+  }
+  const own = await query<{ id: string }>('SELECT id FROM practitioners WHERE member_id = $1', [memberId]);
+  const practitionerId = own.rows[0]?.id;
+  if (!practitionerId) {
+    return { response: NextResponse.json({ error: 'Not a practitioner' }, { status: 403 }) };
+  }
+  return { practitionerId };
+}
+
 interface RouteParams {
   params: Promise<{ id: string }>;
 }
@@ -27,8 +44,7 @@ interface RouteParams {
  * GET /api/stellium/clients/[id]
  * Get a single client with optional timeline
  *
- * Query params:
- * - practitionerId: required
+ * The practice is the verified session's. Query params:
  * - timeline: if 'true', include full session history
  */
 export async function GET(request: NextRequest, { params }: RouteParams) {
@@ -39,14 +55,9 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
   try {
     const { id: clientId } = await params;
     const searchParams = request.nextUrl.searchParams;
-    const practitionerId = searchParams.get('practitionerId');
-
-    if (!practitionerId) {
-      return NextResponse.json(
-        { error: 'Practitioner ID required' },
-        { status: 400 }
-      );
-    }
+    const practice = await sessionPractice(request);
+    if ('response' in practice) return practice.response;
+    const { practitionerId } = practice;
 
     // Return full timeline if requested
     if (searchParams.get('timeline') === 'true') {
@@ -77,8 +88,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
  * PUT /api/stellium/clients/[id]
  * Update a client
  *
- * Body can include:
- * - practitionerId: required
+ * The practice is the verified session's. Body can include:
  * - birthData: special handling for astrology birth data
  * - ...other client fields
  */
@@ -86,14 +96,11 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
   try {
     const { id: clientId } = await params;
     const body = await request.json();
-    const { practitionerId, birthData, ...updateData } = body;
-
-    if (!practitionerId) {
-      return NextResponse.json(
-        { error: 'Practitioner ID required' },
-        { status: 400 }
-      );
-    }
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    const { practitionerId: _ignored, birthData, ...updateData } = body;
+    const practice = await sessionPractice(request);
+    if ('response' in practice) return practice.response;
+    const { practitionerId } = practice;
 
     // Special handling for birth data updates
     if (birthData) {
@@ -135,16 +142,9 @@ export async function DELETE(request: NextRequest, { params }: RouteParams) {
     const searchParams = request.nextUrl.searchParams;
     const permanent = searchParams.get('permanent') === 'true';
 
-    // The practitioner is the verified session's; any practitionerId the caller sends is ignored.
-    const memberId = await getMemberIdFromRequest(request);
-    if (!memberId) {
-      return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
-    }
-    const own = await query<{ id: string }>('SELECT id FROM practitioners WHERE member_id = $1', [memberId]);
-    const practitionerId = own.rows[0]?.id;
-    if (!practitionerId) {
-      return NextResponse.json({ error: 'Not a practitioner' }, { status: 403 });
-    }
+    const practice = await sessionPractice(request);
+    if ('response' in practice) return practice.response;
+    const { practitionerId } = practice;
 
     const success = permanent
       ? await deleteClient(practitionerId, clientId)

@@ -5,14 +5,15 @@
 jest.mock('@/lib/auth/getMemberFromRequest', () => ({ getMemberIdFromRequest: jest.fn() }));
 jest.mock('@/lib/db/postgres', () => ({ query: jest.fn() }));
 jest.mock('@/lib/stellium/clients', () => ({
-  getClient: jest.fn(), updateClient: jest.fn(), getClientTimeline: jest.fn(), updateClientBirthData: jest.fn(),
+  getClient: jest.fn().mockResolvedValue({ id: 'c' }), updateClient: jest.fn().mockResolvedValue({ id: 'c' }),
+  getClientTimeline: jest.fn().mockResolvedValue({ id: 'c' }), updateClientBirthData: jest.fn().mockResolvedValue({ id: 'c' }),
   archiveClient: jest.fn().mockResolvedValue(true), deleteClient: jest.fn().mockResolvedValue(true),
 }));
 
-import { DELETE } from '../route';
+import { DELETE, GET, PUT } from '../route';
 import { getMemberIdFromRequest } from '@/lib/auth/getMemberFromRequest';
 import { query } from '@/lib/db/postgres';
-import { archiveClient, deleteClient } from '@/lib/stellium/clients';
+import { archiveClient, deleteClient, getClient, getClientTimeline, updateClient, updateClientBirthData } from '@/lib/stellium/clients';
 
 const resolve = getMemberIdFromRequest as jest.MockedFunction<typeof getMemberIdFromRequest>;
 const q = query as jest.MockedFunction<typeof query>;
@@ -52,4 +53,35 @@ it('without a verified session, or without a practice, nothing is archived or de
   expect((await DELETE(req(`practitionerId=${OTHER_PRACTICE}&permanent=true`), ctx)).status).toBe(403);
   expect(deleteClient).not.toHaveBeenCalled();
   expect(archiveClient).not.toHaveBeenCalled();
+});
+
+const putReq = (body: unknown) => ({ json: async () => body, headers: new Headers(), nextUrl: new URL(`http://localhost/api/stellium/clients/${CLIENT}`) }) as never;
+
+it('reading a client or its timeline naming another practice reads only within the session practice', async () => {
+  resolve.mockResolvedValue(MEMBER);
+  expect((await GET(req(`practitionerId=${OTHER_PRACTICE}`), ctx)).status).toBe(200);
+  expect(getClient).toHaveBeenCalledWith(MY_PRACTICE, CLIENT);
+  await GET(req(`practitionerId=${OTHER_PRACTICE}&timeline=true`), ctx);
+  expect(getClientTimeline).toHaveBeenCalledWith(MY_PRACTICE, CLIENT);
+  expect(getClient).not.toHaveBeenCalledWith(OTHER_PRACTICE, expect.anything());
+  expect(getClientTimeline).not.toHaveBeenCalledWith(OTHER_PRACTICE, expect.anything());
+});
+
+it('updating a client or its birth data naming another practice changes only within the session practice', async () => {
+  resolve.mockResolvedValue(MEMBER);
+  expect((await PUT(putReq({ practitionerId: OTHER_PRACTICE, private_notes: 'fictional' }), ctx)).status).toBe(200);
+  expect(updateClient).toHaveBeenCalledWith(MY_PRACTICE, CLIENT, { private_notes: 'fictional' });
+  await PUT(putReq({ practitionerId: OTHER_PRACTICE, birthData: { birth_date: '2000-01-01' } }), ctx);
+  expect(updateClientBirthData).toHaveBeenCalledWith(MY_PRACTICE, CLIENT, { birth_date: '2000-01-01' });
+});
+
+it('without a verified session or a practice, nothing is read or changed', async () => {
+  resolve.mockResolvedValue(null);
+  expect((await GET(req(`practitionerId=${OTHER_PRACTICE}`), ctx)).status).toBe(401);
+  expect((await PUT(putReq({ practitionerId: OTHER_PRACTICE, status: 'archived' }), ctx)).status).toBe(401);
+  resolve.mockResolvedValue('00000000-0000-4000-8000-0000000000c3');
+  expect((await GET(req(`practitionerId=${OTHER_PRACTICE}`), ctx)).status).toBe(403);
+  expect((await PUT(putReq({ practitionerId: OTHER_PRACTICE, status: 'archived' }), ctx)).status).toBe(403);
+  expect(getClient).not.toHaveBeenCalled();
+  expect(updateClient).not.toHaveBeenCalled();
 });
