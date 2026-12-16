@@ -22,7 +22,7 @@ export default function PipelinePage() {
   const [editing, setEditing] = useState<OpsContact | null | undefined>(undefined);
 
   useEffect(() => {
-    fetch('/api/founder/contacts')
+    fetch('/api/founder/contacts?limit=1000')
       .then(r => { if (!r.ok) throw new Error(String(r.status)); return r.json(); })
       .then(d => setContacts(d.contacts || []))
       .catch(() => setFailed(true))
@@ -88,10 +88,11 @@ export default function PipelinePage() {
                         type="button"
                         key={c.id}
                         onClick={() => setEditing(c)}
-                        aria-label={`Edit ${c.name}`}
                         className="block w-full text-left rounded-lg border border-[var(--sl-border-subtle)] bg-[var(--sl-bg-surface)] p-3 hover:border-[var(--sl-accent-admin)] transition-colors"
                       >
-                        <p className="text-sm font-medium text-[var(--sl-text-primary)] truncate">{c.name}</p>
+                        <p className="text-sm font-medium text-[var(--sl-text-primary)] truncate">
+                          <span className="sr-only">Edit </span>{c.name}
+                        </p>
                         {c.email && (
                           <p className="text-xs text-[var(--sl-text-muted)] truncate">{c.email}</p>
                         )}
@@ -125,6 +126,7 @@ export default function PipelinePage() {
 
       {editing !== undefined && (
         <ContactForm
+          key={editing?.id ?? 'new'}
           contact={editing}
           stages={STAGES}
           onSaved={saved}

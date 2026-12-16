@@ -1,13 +1,13 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { createPayload, formValues, updatePayload, type ContactFormValues } from '@/lib/founder/contactForm';
 import type { ContactType, OpsContact, PipelineStage } from '@/lib/founder/types';
 
 const TYPES: ContactType[] = ['lead', 'beta_tester', 'practitioner', 'partner', 'press', 'other'];
 
 const FIELD =
-  'mt-1 w-full rounded-lg border border-[var(--sl-border-subtle)] bg-[var(--sl-bg-canvas)] px-3 py-2 text-sm text-[var(--sl-text-primary)]';
+  'mt-1 w-full rounded-lg border border-[var(--sl-border-subtle)] bg-[var(--sl-bg-canvas)] px-3 py-2 text-base text-[var(--sl-text-primary)] [color-scheme:dark] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--sl-accent-admin)]';
 const LABEL = 'block text-xs font-medium text-[var(--sl-text-secondary)]';
 
 interface Props {
@@ -27,14 +27,22 @@ export default function ContactForm({ contact, stages, onSaved, onClose }: Props
     (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
       setValues(v => ({ ...v, [key]: e.target.value }));
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  // A native modal dialog makes the board behind it inert and returns focus on close.
+  const dialog = useRef<HTMLDialogElement>(null);
+  // Layout effect: close() must run while the dialog is still in the page, or focus is not returned.
+  useLayoutEffect(() => {
+    const el = dialog.current;
+    el?.showModal();
+    el?.querySelector('input')?.focus();
+    return () => el?.close();
+  }, []);
+
+  // Closing waits for a save in flight, so its result is never lost or misapplied.
+  const dismiss = () => { if (!saving) onClose(); };
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
+    if (saving) return;
     if (!values.name.trim()) { setError('A name is required.'); return; }
 
     const body = contact ? updatePayload(contact, values) : createPayload(values);
@@ -61,21 +69,21 @@ export default function ContactForm({ contact, stages, onSaved, onClose }: Props
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/60 p-4">
-      <form
-        onSubmit={save}
-        role="dialog"
-        aria-modal="true"
-        aria-label={contact ? 'Edit contact' : 'Add contact'}
-        className="my-8 w-full max-w-md space-y-3 rounded-xl border border-[var(--sl-border-subtle)] bg-[var(--sl-bg-surface)] p-5"
-      >
+    <dialog
+      ref={dialog}
+      aria-label={contact ? 'Edit contact' : 'Add contact'}
+      onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); dismiss(); } }}
+      onCancel={e => { e.preventDefault(); dismiss(); }}
+      className="!m-auto w-[calc(100%-2rem)] max-w-md rounded-xl border border-[var(--sl-border-subtle)] bg-[var(--sl-bg-surface)] p-0 backdrop:bg-black/60"
+    >
+      <form onSubmit={save} className="space-y-3 p-5">
         <h2 className="text-lg font-semibold text-[var(--sl-text-primary)]">
           {contact ? 'Edit contact' : 'Add contact'}
         </h2>
 
         <label className={LABEL}>
           Name
-          <input className={FIELD} value={values.name} onChange={set('name')} autoFocus />
+          <input className={FIELD} value={values.name} onChange={set('name')} />
         </label>
         <label className={LABEL}>
           Email
@@ -110,21 +118,27 @@ export default function ContactForm({ contact, stages, onSaved, onClose }: Props
           <textarea className={FIELD} rows={3} value={values.notes} onChange={set('notes')} />
         </label>
 
+        {contact?.member_id && (
+          <p className="text-xs text-[var(--sl-text-muted)]">
+            This person has a member account. Changing Type or Stage can change their access and which emails they get.
+          </p>
+        )}
+
         {error && <p role="alert" className="text-sm text-[var(--sl-state-error)]">{error}</p>}
 
         <div className="flex justify-end gap-2 pt-1">
-          <button type="button" onClick={onClose} className="rounded-lg px-3 py-2 text-sm text-[var(--sl-text-muted)]">
+          <button type="button" onClick={dismiss} aria-disabled={saving} className="min-h-[44px] rounded-lg px-4 text-sm text-[var(--sl-text-muted)] aria-disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sl-accent-admin)]">
             Cancel
           </button>
           <button
             type="submit"
-            disabled={saving}
-            className="rounded-lg bg-[var(--sl-accent-admin)] px-3 py-2 text-sm font-medium text-white disabled:opacity-50"
+            aria-disabled={saving}
+            className="min-h-[44px] rounded-lg bg-[var(--sl-accent-admin)] px-4 text-sm font-medium text-[var(--sl-bg-canvas)] aria-disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sl-accent-admin)]"
           >
             {saving ? 'Saving…' : 'Save'}
           </button>
         </div>
       </form>
-    </div>
+    </dialog>
   );
 }
