@@ -91,13 +91,13 @@ export interface CreateContactInput {
 
 export interface UpdateContactInput {
   name?: string;
-  email?: string;
+  email?: string | null;
   contact_type?: ContactType;
   pipeline_stage?: PipelineStage;
   source?: string;
   intent?: string;
   member_id?: string;
-  notes?: string;
+  notes?: string | null;
   last_contacted?: string;
   next_action?: string | null;
   next_action_date?: string | null;
