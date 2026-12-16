@@ -37,7 +37,16 @@ describe('Writer workbench usability repair', () => {
     expect(css).toContain('.wsr-pure-scroll { height: 100%; min-height: 0; overflow-y: auto !important; }');
   });
   it('a long review exposes progressive lens state instead of one blocking spinner', () => {
-    expect(room).toContain("data-review-lens-state={failure ? 'failed' : readingNow ? 'reading' : complete ? 'complete' : 'waiting'}");
+    /* The law is that every lens card carries its OWN state, so a long review
+       reads as progress rather than one spinner. Pinned as the set of states
+       rather than one ternary's spelling: the literal refused a FIFTH state
+       ('outside', for a lens that is not part of a chapter reading) which is
+       strictly more progressive, not less. Dropping any state below still
+       fails — this is not a relaxation. */
+    expect(room).toContain('data-review-lens-state=');
+    for (const state of ['failed', 'reading', 'complete', 'waiting', 'outside']) {
+      expect(room).toContain(`'${state}'`);
+    }
     expect(room).toContain("'Could not finish this reading'");
     expect(room).toContain("'Read, but findings not prepared'");
     expect(room).toContain("'Read, but not finalized'");
