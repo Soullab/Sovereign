@@ -112,24 +112,63 @@ raises it and the two lines of `wholeReview.ts` that declare it. **No test
 exercises it.** Nothing would have caught the day `overview` and `themes`
 entered the vocabulary and the two paths diverged.
 
-## Smallest repair boundary — stated for ruling, ⛔ NOT authorized
+## ⭐ RESOLVED — the exclusion is deliberate, and the reason is legible
 
-Three candidates. The right one depends on a question only the founder can
-answer: **are `overview` and `themes` excluded from Review because they are not
-finding-producing lenses, or because nobody updated the contract when they were
-added?** That is the whole of it, and nothing should be built before it is
-answered.
+The audit first posed this as a founder question. It is not one: the history
+answers it, once the clone is deepened (this container's clone was shallow at
+513 commits, which is also why an earlier reading of this record called
+canonical "rewritten" — ⛔ it was not, and that sentence was wrong).
 
-1. **If the exclusion is principled** — the rebuild room should commission
-   `REVIEW_DEVELOPMENTAL_LENSES`, like its two siblings, and render nine cards
-   with `overview` and `themes` in an honest *not part of a chapter review*
-   state rather than `—`. One line at `:666`, plus a state.
-2. **If the exclusion is stale** — the filter goes, the gate becomes nine, and
-   the two pc3 callers drop their explicit argument.
-3. **Either way** — the refusal name should stop asserting incompleteness it has
-   not established, and one obligation should assert that what the room
-   commissions is what the gate requires. ⛔ Neither list should be edited to
-   match the other without (1) or (2) being decided first.
+**One commit did both.** `aecc799a73`, 2026-10-02, *"feat(writers-studio): make
+chapter reading the Develop front door"*:
+
+```
+contract.ts:42        adds 'overview' and 'themes' to DEVELOPMENTAL_LENSES
+wholeReview.ts:22     writes Exclude<DevelopmentalLens, 'overview' | 'themes'>
+```
+
+The two lenses were introduced **and** excluded from the chapter-review contract
+in the same act. Nothing went stale.
+
+And the reason is already written, in the lens meanings themselves:
+
+```
+overview   "a first whole-chapter impression BEFORE choosing a deeper lens"
+themes     "what recurs, where it recurs, and how its presence changes
+            ACROSS THE WORK"
+```
+
+⭐ Both exclusions are principled, on different grounds. `overview` is the
+orientation pass that *precedes* lens choice — not a lens whose findings are
+counted beside the others. `themes` is **Work-scoped**, so a chapter review
+cannot account for it without reading outside its own range.
+
+⚠️ What is missing is only the paragraph at the exclusion site. The reason
+exists; it just lives two files away, where a reader of `wholeReview.ts:22`
+will not find it.
+
+## Smallest repair boundary — ⛔ NOT authorized
+
+The resolution above settles which boundary is right: the gate and the lens
+contract are correct, **and the rebuilt room was never brought along.**
+
+1. **`RebuildStudioClient.tsx:666`** — `asked` should default to
+   `REVIEW_DEVELOPMENTAL_LENSES`, as its two sibling callers already pass
+   explicitly. One line. ⛔ The gate must not be widened to nine: that would
+   make a chapter review account for a Work-scoped lens.
+2. **The two excluded cards** should render an honest *not part of a chapter
+   review* state rather than `—` ("Waiting in this review"), which today tells
+   the member they are waiting for something that will never come.
+3. **The refusal name** should stop asserting an incompleteness it has not
+   established — it fires on a surplus.
+4. **One obligation** should assert that what a room commissions is what the
+   gate requires, so the next lens cannot diverge the two paths silently.
+5. **The paragraph** belongs at `wholeReview.ts:22`, naming both grounds.
+
+⚠️ There is a second cost beyond persistence, and it is the quieter one: the
+room spends real cognition commissioning `themes` — a lens defined as reading
+*across the Work* — against a single chapter's section range, every time a
+member asks for a chapter reading.
 
 ## Evidence classes
 
