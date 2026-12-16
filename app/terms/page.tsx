@@ -57,7 +57,8 @@ export default function TermsOfServicePage() {
             Soullab — MAIA Sovereign Companion
           </p>
           <p className="text-xs text-white/40 mt-2">
-            Last updated: February 1, 2026
+            {/* Set to the actual publish date when this version ships. */}
+            Last updated: December 5, 2026
           </p>
         </motion.div>
 
@@ -238,6 +239,83 @@ export default function TermsOfServicePage() {
                 hello@soullab.life
               </a>.
             </p>
+          </div>
+        </motion.section>
+
+        {/* Payments, Renewal and Cancellation
+            COUNSEL-REVIEW (#1985 LA-02): plain-language draft. The refund paragraph is a
+            founder business ruling, not settled policy — do not publish until ruled. Prices
+            must match app/maia/membership/page.tsx and the checkout route. "Access continues
+            to the end of the paid period" assumes the Stripe portal is set to cancel at
+            period end (dashboard setting). */}
+        <motion.section
+          id="billing"
+          className="mb-12 scroll-mt-24"
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.5, delay: 0.38 }}
+        >
+          <h3 className="text-sm font-medium tracking-wide mb-6 text-white/80 uppercase">
+            Payments, Renewal and Cancellation
+          </h3>
+          <div className="p-6 rounded-xl border border-white/10 bg-white/5 space-y-4">
+            <p className="text-[14px] leading-relaxed text-white/70">
+              MAIA is free to use. Paid memberships (Personal: $12 a month or $120 a year; Pro: $35 a
+              month or $350 a year) and patron contributions are optional. Payments are processed by
+              Stripe; Soullab never sees or stores your full card number.
+            </p>
+            <ul className="space-y-2 text-[14px] text-white/70">
+              <li className="flex items-start gap-3">
+                <span className="w-1.5 h-1.5 rounded-full bg-amber-400 mt-2 flex-shrink-0" />
+                <span>
+                  <strong className="text-white">Automatic renewal.</strong> A membership or recurring
+                  patron contribution renews automatically at the price and interval shown when you
+                  subscribed, monthly or yearly, until you cancel. We&apos;ll give you at least 90
+                  days&apos; notice before any price change.
+                </span>
+              </li>
+              <li className="flex items-start gap-3">
+                <span className="w-1.5 h-1.5 rounded-full bg-amber-400 mt-2 flex-shrink-0" />
+                <span>
+                  <strong className="text-white">How to cancel.</strong> Members can cancel anytime
+                  with &quot;Manage or cancel subscription&quot; on the{' '}
+                  <a href="/maia/membership" className="text-amber-400 hover:underline">Membership page</a>.
+                  To stop a patron contribution, write to{' '}
+                  <a href="mailto:hello@soullab.life" className="text-amber-400 hover:underline">
+                    hello@soullab.life
+                  </a>{' '}
+                  and we&apos;ll stop it before the next charge.
+                </span>
+              </li>
+              <li className="flex items-start gap-3">
+                <span className="w-1.5 h-1.5 rounded-full bg-amber-400 mt-2 flex-shrink-0" />
+                <span>
+                  <strong className="text-white">What cancelling does.</strong> Cancelling stops all
+                  future charges. Your paid features continue until the end of the period you&apos;ve
+                  already paid for; then your account returns to Free. Nothing you&apos;ve written is
+                  deleted, and you can export your data anytime.
+                </span>
+              </li>
+              <li className="flex items-start gap-3">
+                <span className="w-1.5 h-1.5 rounded-full bg-amber-400 mt-2 flex-shrink-0" />
+                <span>
+                  <strong className="text-white">Refunds.</strong> We don&apos;t charge for partial
+                  periods after you cancel. If you were charged by mistake, or renewed without meaning
+                  to, write to{' '}
+                  <a href="mailto:hello@soullab.life" className="text-amber-400 hover:underline">
+                    hello@soullab.life
+                  </a>{' '}
+                  within 30 days of the charge and we&apos;ll make it right.
+                </span>
+              </li>
+              <li className="flex items-start gap-3">
+                <span className="w-1.5 h-1.5 rounded-full bg-amber-400 mt-2 flex-shrink-0" />
+                <span>
+                  <strong className="text-white">One-time gifts</strong> are charged once and never
+                  renew.
+                </span>
+              </li>
+            </ul>
           </div>
         </motion.section>
 

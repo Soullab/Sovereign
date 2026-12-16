@@ -718,6 +718,7 @@ export const ACCESS_RULES: AccessRule[] = [
   { regex: /^\/api\/commons\/contributions\/[^/]+$/, minTier: 'free', notes: 'Contribution detail — depth' },
   { exact: '/api/commons/contributions/my-offerings', minTier: 'free', notes: 'User offerings — depth' },
   { exact: '/api/stripe/membership/checkout', minTier: 'free', notes: 'Create checkout' },
+  { exact: '/api/stripe/portal', methods: ['POST'], minTier: 'free', notes: 'Stripe customer portal for the signed-in member’s own membership (cancel, plan, card, invoices); customer read from the session member’s row, never the body (#1985 LA-02)' },
 
   // Circles API (Phase 1)
   { prefix: '/api/circles', minTier: 'free', notes: 'Circles API — DECLARED free; ENFORCED founder-only by requireCircleAccess() in lib/circles/circleAccess.ts (CIRCLE-04 R1). Layouts do not run for route handlers, so the gate is in the routes.' },
