@@ -39,6 +39,8 @@
     'host', 'server', 'ssh', 'minisforum', 'mac studio', 'ip address', 'localhost', 'database', 'migration', 'backup', 'restore',
     'private', 'personal', 'identity', 'confidential', 'consent', '\\bphi\\b', 'health', 'crisis', 'sanctuary', 'manuscript',
     'payment', 'invoice', 'expense', 'bank', 'salary', 'contract', 'legal', 'proton', 'kelly@',
+    // Amounts of money, however written: $6.28, US$ 40, £12, 28 dollars, USD 5.
+    '[$€£¥]\\s?\\.?\\d', '\\d\\s?(dollars?|bucks|cents?|usd|eur|euros?|gbp)\\b', '\\b(usd|eur|gbp)\\s?\\d',
   ].join('|'), 'i');
   const isPrivate = (s) => PRIVATE_RE.test(String(s || ''));
   // Engineering machinery stays off a team showing too (Kelly: GitHub,
