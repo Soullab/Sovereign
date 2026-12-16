@@ -907,23 +907,15 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
 
   const go = useCallback((sectionId: string | null) => {
     if (!sectionId) return;
-    /* With the conversation in the centre, going to a place brings the manuscript back there (the conversation is kept as a thread;
-       only an unsent draft is asked about). */
-    if (workConversationOpen) {
-      if (!requestConversationDeparture()) return;
-      setWorkConversationOpen(false);
-      setWorkConversationStarter('');
-    }
-    /* Same section is an attention gesture, not a destructive transition. */
-    if (sectionId === props.writing.activeId) { setRailSelectionId(sectionId); return; }
+    /* The conversation is beside the page and follows the writer: going to another place never closes it or asks anything. */
+    if (sectionId === props.writing.activeId) return;
     requestCraftDeparture('Move to another manuscript section', () => {
       // Revalidate section membership and editability at the author gesture.
       if (!props.context.sections.some(section => section.draftSectionId === sectionId)) return;
-      setRailSelectionId(sectionId);
       props.writing.goToSection(sectionId);
       props.onFocusSection(sectionId);
     });
-  }, [props, craftOpen, workConversationOpen]);
+  }, [props, craftOpen]);
 
   /* What stands beside the page now. A conversation is shown only while it is really open. */
   const companionShown = companion === 'work' ? (workConversationOpen ? 'work' : null)
@@ -1083,7 +1075,7 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
   };
 
   const openWorkConversation = (starter = '') => {
-    if (workConversationOpen && starter !== workConversationStarter && !requestConversationDeparture()) return;
+    if (starter !== workConversationStarter && !requestConversationDeparture()) return;
     setWorkConversationStarter(starter);
     setWorkConversationOpen(true);
     setCompanion('work');
@@ -1514,6 +1506,8 @@ const NO_WORK_NOTICE = 'I work with you inside a Living Work, and this manuscrip
         onAskedReturned={returnTalk}
         onBusy={setWorkTalkBusy}
         startFresh={stageNoteStarter !== null && workConversationStarter === stageNoteStarter}
+        companion
+        more={maiaMoreOpen}
         onStudioPlace={props.onStudioPlace}
         onKeepWords={props.onKeepWords}
         onGoBackWords={props.onGoBackWords}
@@ -2415,7 +2409,7 @@ const NO_WORK_NOTICE = 'I work with you inside a Living Work, and this manuscrip
       <Shell
           mode="write"
           appearance={props.appearance}
-          geometry={craftVisible || railSelectionId || workConversationOpen || props.work ? WRITE_RELATIONAL_GEOMETRY : WRITE_GEOMETRY}
+          geometry={craftVisible || props.work ? WRITE_RELATIONAL_GEOMETRY : WRITE_GEOMETRY}
           workTitle={props.work?.title ?? undefined}
           memberInitial=""
           onSelectMode={mode => { requestCraftDeparture('Switch Studio room', () => props.onMode(mode)); }}
