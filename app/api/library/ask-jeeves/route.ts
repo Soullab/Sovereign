@@ -2,6 +2,7 @@
 // Ask Jeeves: Deep synthesis across MAIA's library
 // Kimi-powered research for consciousness exploration
 
+import { UNAUTH_ROUTE_HOLD, unauthenticatedRouteHoldResponse } from '@/lib/security/unauthenticatedRouteHold';
 import { NextRequest, NextResponse } from 'next/server';
 import { LibraryService } from '@/lib/library/LibraryService';
 import { isKimiAvailable } from '@/lib/ai/kimiClient';
@@ -27,6 +28,8 @@ interface AskJeevesRequest {
  * - "Ask Jeeves" feature in Soullab for deep exploration
  */
 export async function POST(request: NextRequest) {
+  // UNAUTH-ROUTE-HOLD: deliberate, unconditional refusal. See lib/security/unauthenticatedRouteHold.ts.
+  if (UNAUTH_ROUTE_HOLD) return unauthenticatedRouteHoldResponse();
   const t0 = Date.now();
 
   try {
@@ -140,6 +143,8 @@ export async function POST(request: NextRequest) {
  * Health check and stats for Ask Jeeves feature.
  */
 export async function GET() {
+  // UNAUTH-ROUTE-HOLD: deliberate, unconditional refusal. See lib/security/unauthenticatedRouteHold.ts.
+  if (UNAUTH_ROUTE_HOLD) return unauthenticatedRouteHoldResponse();
   try {
     const library = new LibraryService();
     const stats = await library.getStats();

@@ -1,4 +1,5 @@
 export const dynamic = 'force-dynamic';
+import { UNAUTH_ROUTE_HOLD, unauthenticatedRouteHoldResponse } from '@/lib/security/unauthenticatedRouteHold';
 import { NextRequest, NextResponse } from 'next/server';
 
 export const revalidate = false;
@@ -215,6 +216,8 @@ function getFileInfo(format: string) {
  * Export conversations for a user
  */
 export async function GET(request: NextRequest) {
+  // UNAUTH-ROUTE-HOLD: deliberate, unconditional refusal. See lib/security/unauthenticatedRouteHold.ts.
+  if (UNAUTH_ROUTE_HOLD) return unauthenticatedRouteHoldResponse();
   // Static export: return stub response during pre-rendering
   if (process.env.CAPACITOR_BUILD) {
     return NextResponse.json({ stub: true });
@@ -341,6 +344,8 @@ export async function GET(request: NextRequest) {
  * Export specific conversations with more complex filtering
  */
 export async function POST(request: NextRequest) {
+  // UNAUTH-ROUTE-HOLD: deliberate, unconditional refusal. See lib/security/unauthenticatedRouteHold.ts.
+  if (UNAUTH_ROUTE_HOLD) return unauthenticatedRouteHoldResponse();
   try {
     const body = await request.json();
     const {
