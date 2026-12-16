@@ -38,22 +38,35 @@ describe('Writer Studio immediate manuscript-selection support', () => {
     expect(css).toContain("p[data-write-block='subhead']");
   });
 
-  it('⭐ founder 2026-12-14: going to another place never closes the conversation, asks anything, or reselects where the writer already is', () => {
+  it('⭐ founder direction 2026-11-12: with the conversation in the centre, going to a place brings the manuscript back (an unsent draft is asked about)', () => {
     const {file,node}=findNode(writeView,n=>ts.isVariableDeclaration(n)&&n.name.getText()==='go');
     const callback=((node as ts.VariableDeclaration).initializer as ts.CallExpression).arguments[0]!.getText(file);
-    const goToSection=jest.fn(),onFocusSection=jest.fn();
+    const setWorkConversationOpen=jest.fn(),setWorkConversationStarter=jest.fn(),setRailSelectionId=jest.fn();
+    const props={writing:{activeId:'current',goToSection:jest.fn()},context:{sections:[{draftSectionId:'current'}]},onFocusSection:jest.fn()};
+    let leave=false;
+    const go=evaluateExpression(callback,{props,setRailSelectionId,requestCraftDeparture:jest.fn(),workConversationOpen:true,requestConversationDeparture:()=>leave,setWorkConversationOpen,setWorkConversationStarter});
+    go('current');
+    expect(setWorkConversationOpen).not.toHaveBeenCalled();expect(setRailSelectionId).not.toHaveBeenCalled();
+    leave=true;go('current');
+    expect(setWorkConversationOpen).toHaveBeenCalledWith(false);expect(setRailSelectionId).toHaveBeenCalledWith('current');
+  });
+  it('treats a Write rail choice as an attentional act even when it is already open', () => {
+    const {file,node}=findNode(writeView,n=>ts.isVariableDeclaration(n)&&n.name.getText()==='go');
+    const initializer=(node as ts.VariableDeclaration).initializer as ts.CallExpression;
+    const callback=initializer.arguments[0]!.getText(file);
+    const setRailSelectionId=jest.fn(),goToSection=jest.fn(),onFocusSection=jest.fn();
     let deferred:(()=>void)|null=null;
     const requestCraftDeparture=jest.fn((_label:string,act:()=>void)=>{deferred=act;});
     const props={writing:{activeId:'current',goToSection},context:{sections:[{draftSectionId:'current'},{draftSectionId:'next'}]},onFocusSection};
-    /* No conversation binding is supplied: touching one would throw. */
-    const go=evaluateExpression(callback,{props,requestCraftDeparture});
-    go('current');expect(requestCraftDeparture).not.toHaveBeenCalled();expect(goToSection).not.toHaveBeenCalled();
+    const go=evaluateExpression(callback,{props,setRailSelectionId,requestCraftDeparture,workConversationOpen:false,requestConversationDeparture:()=>true,setWorkConversationOpen:jest.fn(),setWorkConversationStarter:jest.fn()});
+    go('current');
+    expect(setRailSelectionId).toHaveBeenCalledWith('current');expect(requestCraftDeparture).not.toHaveBeenCalled();expect(goToSection).not.toHaveBeenCalled();expect(onFocusSection).not.toHaveBeenCalled();
     go('next');expect(requestCraftDeparture).toHaveBeenCalledTimes(1);expect(goToSection).not.toHaveBeenCalled();
-    (deferred as unknown as ()=>void)();
+    expect(deferred).not.toBeNull();(deferred as unknown as ()=>void)();
     expect(goToSection).toHaveBeenCalledWith('next');expect(onFocusSection).toHaveBeenCalledWith('next');
-    goToSection.mockClear();
+    goToSection.mockClear();onFocusSection.mockClear();setRailSelectionId.mockClear();
     go('next');props.context.sections=[{draftSectionId:'current'}];(deferred as unknown as ()=>void)();
-    expect(goToSection).not.toHaveBeenCalled();
+    expect(goToSection).not.toHaveBeenCalled();expect(onFocusSection).not.toHaveBeenCalled();expect(setRailSelectionId).not.toHaveBeenCalled();
     requestCraftDeparture.mockClear();go(null);expect(requestCraftDeparture).not.toHaveBeenCalled();
     expect(writeRoom).toContain('if (onOpenChapter) {');
     expect(writeRoom).toContain('onOpenChapter(c.id);');
@@ -75,8 +88,9 @@ describe('Writer Studio immediate manuscript-selection support', () => {
     expect(developView).toContain('data-develop-locus=');
     expect(developView).toContain('Chapter selected');
     expect(developView).toContain('Section selected');
-    /* MAIA's column no longer restates the place or offers a menu of lenses (founder 2026-12-14). */
+    /* MAIA's column is the conversation (founder 2026-12-14); the place's own actions stay in the centre. */
     expect(developView).not.toContain('data-develop-locus-support=');
+    /* From the saved Develop change (ca195a095, founder 2026-12-14): no restating of the place, no lens menu. */
     expect(developView).not.toContain('I’m with you in this');
     expect(developView).toContain('Talk with MAIA');
     expect(developView).toContain('onSection={selectManuscriptLocus}');

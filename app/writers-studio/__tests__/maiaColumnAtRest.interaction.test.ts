@@ -97,7 +97,7 @@ test('an ACTIVE reading permission keeps its one-line Stop once they are talking
   threadsOn.mockResolvedValue({ kind: 'threads', threads: [B] });
   loadThread.mockResolvedValue({ turns: [turn(0, 'author', 'q'), turn(1, 'maia', 'a')] });
   await mount();
-  expect([...el.querySelectorAll('button')].map((b) => b.textContent)).toContain('Stop');
+  expect([...el.querySelectorAll('button')].map((b) => b.textContent)).toContain('Stop sharing');
 });
 
 test('other rooms keep their own rule: several conversations are still the writer’s choice there', () => {
