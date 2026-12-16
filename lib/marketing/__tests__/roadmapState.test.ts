@@ -26,7 +26,8 @@ jest.mock('@/lib/db/postgres', () => ({
   transaction: async (cb: (tx: { query: typeof txQuery }) => Promise<unknown>) => cb({ query: txQuery }),
 }));
 
-import { applyRoadmapChange } from '../roadmapState';
+import { applyRoadmapChange, readRoadmapState } from '../roadmapState';
+import * as pg from '@/lib/db/postgres';
 
 const actor = { memberId: 'm-heather', role: 'operations' as const };
 
@@ -83,5 +84,15 @@ describe('applyRoadmapChange', () => {
     expect(calls.some((c) => /^\s*UPDATE ops_tasks/.test(c.sql))).toBe(true);
     const log = calls.find((c) => /INSERT INTO ops_activity_log/.test(c.sql))!;
     expect(JSON.parse(String(log.params[2]))).toMatchObject({ before: { done: false }, after: { done: true } });
+  });
+});
+
+describe('readRoadmapState', () => {
+  it('reads progress rows only: corrections and Co-Lab decision links are not progress', async () => {
+    const q = pg.query as unknown as jest.Mock<(sql: string, params: unknown[]) => Promise<{ rows: unknown[] }>>;
+    q.mockResolvedValueOnce({ rows: [] });
+    await readRoadmapState();
+    const sql = String(q.mock.calls[0][0]);
+    expect(sql).toMatch(/COALESCE\(metadata->>'kind', 'task'\) IN \('task', 'studio'\)/);
   });
 });

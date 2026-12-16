@@ -79,7 +79,9 @@ export async function readRoadmapState(): Promise<RoadmapState> {
        FROM ops_tasks
       WHERE category = 'marketing'
         AND metadata->>'source' = $1
-        AND COALESCE(metadata->>'kind', 'task') <> 'edit'
+        -- Progress rows only: corrections ('edit') and Co-Lab decision links ('decision-link')
+        -- share this source and are read by their own modules.
+        AND COALESCE(metadata->>'kind', 'task') IN ('task', 'studio')
         AND deleted_at IS NULL`,
     [ROADMAP_STATE_SOURCE],
   );

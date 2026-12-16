@@ -18,6 +18,7 @@ import {
 import { MAX_ADDED_ROWS, applyRoadmapEdit, countAddedEdits, readEditHistory, readRoadmapEdits } from '@/lib/marketing/roadmapEdits';
 import { isAddedTaskId, taskKey, validateEdit, type EditMap } from '@/lib/marketing/roadmapEditsMerge';
 import { validateStrategyEdit } from '@/lib/marketing/strategyEditsMerge';
+import { applyDecisionLink, readDecisionLinks, readDreamTeamColab, visibleLinks } from '@/lib/marketing/dreamTeamColab';
 
 /** Plan corrections and strategy corrections share storage, versioning and history. */
 function validateAnyEdit(key: string, value: unknown) {
@@ -68,6 +69,19 @@ export async function GET(req: NextRequest) {
     }
   }
 
+  // The Dream Team channel in Co-Lab and the plan's links to its decisions. Served here, not on
+  // a new path, because Caddy lets only named workspace paths through from the internet.
+  if (req.nextUrl.searchParams.get('colab') !== null) {
+    try {
+      const colab = await readDreamTeamColab(auth.memberId);
+      const links = visibleLinks(await readDecisionLinks(), colab);
+      return NextResponse.json({ colab, links }, { headers: NO_STORE });
+    } catch (err) {
+      console.error('[admin/marketing-roadmap] colab read failed:', err);
+      return bad('Co-Lab could not be reached just now.', 500);
+    }
+  }
+
   // Shared progress fails loudly: the page says it's unavailable rather than showing
   // an empty board that looks like "nothing done".
   let state: RoadmapState | null = null;
@@ -105,6 +119,8 @@ export async function GET(req: NextRequest) {
     { headers: NO_STORE },
   );
 }
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function bad(message: string, status = 400) {
   return NextResponse.json({ error: message }, { status, headers: NO_STORE });
@@ -154,6 +170,42 @@ export async function PATCH(req: NextRequest) {
     }
   }
 
+  if (kind === 'decision-link') {
+    // Co-Lab holds the decision, the roadmap holds the plan: this stores a pointer only.
+    const decisionId = body.decisionId;
+    if (decisionId !== null && (typeof decisionId !== 'string' || !UUID_RE.test(decisionId))) {
+      return bad('decisionId must be a decision id, or null to unlink.');
+    }
+    let title = findRoadmapTask(id)?.text;
+    if (!title && isAddedTaskId(id)) {
+      try {
+        const added = (await readRoadmapEdits())[taskKey(id)]?.value as { added?: boolean; retired?: boolean; text?: string } | null | undefined;
+        if (added?.added && !added.retired) title = added.text;
+      } catch (err) {
+        console.error('[admin/marketing-roadmap] added task read failed:', err);
+        return bad('The link could not be saved.', 500);
+      }
+    }
+    if (!title) return bad('Unknown task id.');
+    try {
+      const result = await applyDecisionLink(
+        { taskId: id, taskTitle: title, decisionId: decisionId as string | null, expectedVersion },
+        { memberId: auth.memberId, role: auth.role },
+      );
+      if (!result.ok && 'refused' in result) return bad(result.refused, 403);
+      if (!result.ok) {
+        return NextResponse.json(
+          { error: 'Someone changed this since you loaded it.', current: result.current },
+          { status: 409, headers: NO_STORE },
+        );
+      }
+      return NextResponse.json({ entry: result.entry }, { headers: NO_STORE });
+    } catch (err) {
+      console.error('[admin/marketing-roadmap] decision link failed:', err);
+      return bad('The link could not be saved.', 500);
+    }
+  }
+
   let change: RoadmapChange;
   if (kind === 'task') {
     let title = findRoadmapTask(id)?.text;
@@ -177,7 +229,7 @@ export async function PATCH(req: NextRequest) {
     if (!PLANNING_STATUSES.includes(body.status as PlanningStatus)) return bad('Unknown planning status.');
     change = { kind, id, title: `Studio planning status: ${studio.name}`, status: body.status as PlanningStatus, expectedVersion, via };
   } else {
-    return bad('kind must be task, studio or edit.');
+    return bad('kind must be task, studio, edit or decision-link.');
   }
 
   try {
