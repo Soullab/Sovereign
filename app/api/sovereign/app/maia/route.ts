@@ -20,6 +20,7 @@
 // ═════════════════════════════════════════════════════════════════════════════
 import { NextRequest, NextResponse } from 'next/server';
 import { getMaiaResponse } from '@/lib/sovereign/maiaService';
+import { runInTurnContext, ABORT_PROPAGATION_ENABLED } from '@/lib/ai/turnContext';
 import { withoutClientPromptAuthority } from '@/lib/sovereign/clientPromptAuthority';
 import { ensureSession, initializeSessionTable } from '@/lib/sovereign/sessionManager';
 import { getCognitiveProfile } from '@/lib/consciousness/cognitiveProfileService';
@@ -58,9 +59,11 @@ const SAFE_MODE = process.env.MAIA_SAFE_MODE === 'true';
 //  🔒 Soft timeout for sovereign processing (increased for DEEP path with Opus consultation)
 const SOVEREIGN_TIMEOUT_MS = 25000; // FAST: ~2s, CORE: ~4s, DEEP: ~15-20s (full consciousness + Opus)
 
-function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+function withTimeout<T>(promise: Promise<T>, ms: number, onTimeout?: () => void): Promise<T> {
   return new Promise((resolve, reject) => {
     const timeoutId = setTimeout(() => {
+      // LC-5 D1: release the work behind the member's reply, not only the reply.
+      onTimeout?.();
       const err = new Error('SOVEREIGN_TIMEOUT');
       // @ts-expect-error - attach custom code for logging
       (err as any).code = 'SOVEREIGN_TIMEOUT';
@@ -94,6 +97,8 @@ function defaultSovereignResponse() {
 }
 
 export async function POST(req: NextRequest) {
+  // LC-5 D1 (#1913): one AbortSignal per turn. Declared here so the error path can see it.
+  const turnAbort = new AbortController();
   if (process.env.MAIA_CABIN_MODE === 'offline') {
     return NextResponse.json(
       {
@@ -362,8 +367,14 @@ export async function POST(req: NextRequest) {
     let orchestratorResult;
 
     // 🎯 Use new three-tier processing system with voice integration
+    // LC-5 D1 (#1913): one AbortSignal per turn, aborted on timeout or client
+    // disconnect. Provider clients act on it only with MAIA_ABORT_PROPAGATION=true.
+    const onClientGone = () => turnAbort.abort();
+    if (req.signal?.aborted) turnAbort.abort();
+    else req.signal?.addEventListener?.('abort', onClientGone, { once: true });
+
     orchestratorResult = await withTimeout(
-      getMaiaResponse({
+      runInTurnContext(turnAbort.signal, () => getMaiaResponse({
         sessionId: session.id,
         input: message,
         includeAudio: includeAudio || false,
@@ -389,9 +400,31 @@ export async function POST(req: NextRequest) {
           memoryInfluenceAddendum,
           forwardReadinessAddendum,
         },
-      }),
+      })),
       SOVEREIGN_TIMEOUT_MS,
-    );
+      () => turnAbort.abort(),
+    ).finally(() => req.signal?.removeEventListener?.('abort', onClientGone));
+
+    // LC-5: a released turn (client gone, D1 on) or a capacity refusal (D3) skips
+    // post-processing, so neither is observed or persisted as MAIA's reply.
+    if (ABORT_PROPAGATION_ENABLED() && turnAbort.signal.aborted) {
+      return NextResponse.json({ error: { code: 'MAIA_TURN_ABORTED' } }, { status: 499 });
+    }
+    if ((orchestratorResult as any)?.servingTruth?.reason === 'maia_capacity_busy') {
+      return NextResponse.json(
+        {
+          message: orchestratorResult.text,
+          route: {
+            endpoint: '/api/sovereign/app/maia',
+            type: 'Sovereign Consciousness Interface',
+            operational: false,
+            mode: 'capacity-busy',
+          },
+          error: { code: 'MAIA_CAPACITY_BUSY' },
+        },
+        { status: 200, headers: { 'Retry-After': '60' } },
+      );
+    }
 
     const duration = Date.now() - start;
     if (duration > 500) {
@@ -518,12 +551,14 @@ export async function POST(req: NextRequest) {
 
     // 🛡️ Last resort: try emergency fail-soft response before system failure message
     try {
+      // LC-5 D1: no emergency model work for a turn that has already been released.
+      if (ABORT_PROPAGATION_ENABLED() && turnAbort.signal.aborted) throw err;
       console.log('Attempting emergency fail-soft response...');
-      const emergencyResult = await getMaiaResponse({
+      const emergencyResult = await runInTurnContext(turnAbort.signal, () => getMaiaResponse({
         sessionId: 'emergency-session',
         input: 'Hello',
         meta: { emergency: true, forceFast: true }
-      });
+      }));
       return NextResponse.json(
         {
           message: emergencyResult.text || "I'm present, though experiencing some system complexity right now. What would you like to explore?",
