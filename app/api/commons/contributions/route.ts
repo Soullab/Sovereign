@@ -11,6 +11,7 @@ export const dynamic = 'force-dynamic';
 
 import { NextRequest, NextResponse } from 'next/server';
 import { query } from '@/lib/db/postgres';
+import { getMemberIdFromRequest } from '@/lib/auth/getMemberFromRequest';
 
 // Safety keywords that auto-flag for review
 const SAFETY_KEYWORDS = [
@@ -73,7 +74,7 @@ export async function GET(request: NextRequest) {
         cc.id, cc.type, cc.title, cc.content, cc.tags,
         cc.attribution, cc.safety_notes, cc.when_helpful, cc.when_not,
         cc.published_at, cc.usage_count, cc.save_count,
-        m.id as author_id, m.name as author_name, m.preferred_name as author_preferred_name
+        m.name as author_name, m.preferred_name as author_preferred_name
       FROM commons_contributions cc
       JOIN members m ON cc.created_by = m.id
       WHERE ${whereClause}
@@ -110,7 +111,7 @@ export async function GET(request: NextRequest) {
         usageCount: row.usage_count,
         saveCount: row.save_count,
         author: {
-          id: row.author_id,
+          // MEMBER-ISO-02: public author is a display name only; no internal member id.
           name: row.author_preferred_name || row.author_name,
         },
       })),
@@ -134,7 +135,6 @@ export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
     const {
-      memberId,
       type,
       status, // 'draft' or 'submitted'
       title,
@@ -145,9 +145,15 @@ export async function POST(request: NextRequest) {
       whenNot,
     } = body;
 
-    if (!memberId || !type || !title || !content) {
+    // MEMBER-ISO-05: identity is the verified member; any id the caller sends is ignored.
+    const memberId = await getMemberIdFromRequest(request);
+    if (!memberId) {
+      return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
+    }
+
+    if (!type || !title || !content) {
       return NextResponse.json(
-        { error: 'Missing required fields: memberId, type, title, content' },
+        { error: 'Missing required fields: type, title, content' },
         { status: 400 }
       );
     }

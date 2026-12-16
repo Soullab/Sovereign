@@ -4,6 +4,8 @@
  * These preferences govern PRESENTATION only. They never widen editorial
  * authority, evidence scope, disclosure authority, or theme governance.
  */
+import { getValidMemberId } from '@/lib/http/apiBase';
+
 export type WorkingPace = 'intimate' | 'guided' | 'mapped';
 export type ExplanationDepth = 'plain' | 'guided' | 'craft' | 'deep' | 'expert';
 
@@ -12,11 +14,26 @@ export interface WriterWorkingStyle {
   explanation: ExplanationDepth;
 }
 
-export const WORKING_STYLE_STORAGE_KEY = 'writers-studio:working-style:v1';
+/**
+ * Founder direction 2026-12-14: the quiet, plain-spoken Studio is everyone's starting place, and only a deliberate act saves
+ * something else. The v1 value was per browser and was also written by simply opening a room, so nobody can say which of them a
+ * writer chose. It is left where it is and never read. v2 belongs to one signed-in writer and is marked as their own act.
+ */
+export const LEGACY_WORKING_STYLE_STORAGE_KEY = 'writers-studio:working-style:v1';
+export const WORKING_STYLE_STORAGE_KEY = 'writers-studio:working-style:v2';
+export function workingStyleKeyFor(memberId: string): string { return `${WORKING_STYLE_STORAGE_KEY}:${memberId}`; }
+let memberResolver: () => string | null = () => getValidMemberId();
+/** Test seam only: replace how the signed-in member is resolved. */
+export function __setWorkingStyleMemberResolver(resolve: (() => string | null) | null): void {
+  memberResolver = resolve ?? (() => getValidMemberId());
+}
+function currentMember(): string | null {
+  try { return memberResolver()?.trim() || null; } catch { return null; }
+}
 
 export const DEFAULT_WORKING_STYLE: WriterWorkingStyle = {
   pace: 'intimate',
-  explanation: 'guided',
+  explanation: 'plain',
 };
 
 export const PACE_VALUES: readonly WorkingPace[] = ['intimate', 'guided', 'mapped'];
@@ -78,13 +95,21 @@ export function parseWorkingStyle(raw: string | null): WriterWorkingStyle {
 }
 export function readWorkingStyle(): WriterWorkingStyle {
   if (typeof window === 'undefined') return DEFAULT_WORKING_STYLE;
-  return parseWorkingStyle(window.localStorage.getItem(WORKING_STYLE_STORAGE_KEY));
+  const member = currentMember();
+  if (!member) return DEFAULT_WORKING_STYLE;
+  try {
+    const raw = window.localStorage.getItem(workingStyleKeyFor(member));
+    if (!raw || (JSON.parse(raw) as { deliberate?: unknown })?.deliberate !== true) return DEFAULT_WORKING_STYLE;
+    return parseWorkingStyle(raw);
+  } catch { return DEFAULT_WORKING_STYLE; }
 }
 
+/** Only for the writer's own deliberate choice. Never call this because a room opened, loaded or was moved through. */
 export function writeWorkingStyle(style: WriterWorkingStyle): void {
   if (typeof window === 'undefined') return;
   try {
-    window.localStorage.setItem(WORKING_STYLE_STORAGE_KEY, JSON.stringify(style));
+    const member = currentMember();
+    if (member) window.localStorage.setItem(workingStyleKeyFor(member), JSON.stringify({ ...style, deliberate: true }));
     window.dispatchEvent(new CustomEvent('writers-studio-working-style-changed', { detail: style }));
   } catch {
     // Presentation preference failure must never block writing.

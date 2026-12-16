@@ -3,7 +3,7 @@
  * Render the full polished Elemental Alchemy manuscript as a
  * print-ready PDF.
  *
- * Source of truth: docs/book-studio/ELEMENTAL_ALCHEMY_FROM_ORIGINAL_FULL.md
+ * Source of truth: the sale edition in private book storage (private-book/, never committed)
  * (canonical editorial source — same file rendered by /book-studio/read
  *  via StudioMarkdown. Repointed from ELEMENTAL_ALCHEMY_MANUSCRIPT.md
  *  after MANUSCRIPT.md fell behind editorial state and the dual-canon
@@ -29,7 +29,7 @@ import { pathToFileURL } from 'node:url';
 import { renderHtmlToPdf } from '../lib/manuscript/render/pagedPdf';
 
 const REPO_ROOT = process.cwd();
-const MD_PATH = path.join(REPO_ROOT, 'docs/book-studio/ELEMENTAL_ALCHEMY_FROM_ORIGINAL_FULL.md');
+const MD_PATH = path.join(process.env.BOOK_PRIVATE_DIR || path.join(REPO_ROOT, 'private-book'), 'elemental-alchemy-kdp-2026-07-03.md');
 const CSS_PATH = path.join(REPO_ROOT, 'lib/manuscript/render/print-book.css');
 const OUT_DIR = path.join(REPO_ROOT, 'exports/elemental-alchemy');
 const VERSION = process.argv[2] ?? 'v1';

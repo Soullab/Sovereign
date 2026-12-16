@@ -5,8 +5,11 @@ import P4R1StudioHost from '../dev/writers-studio-p4r1/P4R1StudioHost';
 import '../dev/writers-studio-full-redesign-review/full-redesign-review.css';
 import './insight/insight.css';
 import '../dev/writers-studio-p4r1/p4r1-live.css';
+import './full-redesign/notebook.css';
 import '../dev/writers-studio-pc3-live/craft-editorial-r1.css';
 import '../dev/writers-studio-pc3-live/inspiration-opening.css';
+import '../dev/writers-studio-pc3-live/home-dawn.css';
+import '../dev/writers-studio-pc3-live/maia-atelier.css';
 
 const serif = Newsreader({
   subsets: ['latin'],

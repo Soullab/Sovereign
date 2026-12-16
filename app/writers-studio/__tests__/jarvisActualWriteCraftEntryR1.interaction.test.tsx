@@ -86,6 +86,9 @@ const fictionalWork = {
   expressions: [], materials: [],
 };
 
+/* jsdom has no CSS.escape; the Studio's place-keeping uses it. */
+if (!(globalThis as any).CSS?.escape) (globalThis as any).CSS = { ...(globalThis as any).CSS, escape: (v: string) => v };
+
 describe('JARVIS: canonical Write -> explicitly chosen Craftsman and MAIA', () => {
   let node: HTMLDivElement;
   let root: Root;
@@ -207,6 +210,7 @@ describe('JARVIS: canonical Write -> explicitly chosen Craftsman and MAIA', () =
     const selection = window.getSelection()!;
     selection.removeAllRanges();
     selection.addRange(range);
+    act(() => { (document.querySelector('[data-write-editor]') as HTMLElement).dispatchEvent(new Event('pointerdown', { bubbles: true })); }); // the writer's own gesture
     act(() => document.dispatchEvent(new Event('selectionchange')));
   }
   function clickButton(fragment: string) {

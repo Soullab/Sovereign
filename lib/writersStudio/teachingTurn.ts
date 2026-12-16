@@ -54,7 +54,7 @@ export function teachingQuestion(anchor: TeachingAnchor, subject?: string): stri
  *  3C): end with a question the writer steers by. Taken from the shared shape,
  *  so the two cannot drift apart (roadmap 2a). */
 function conversationClosingLine(): string {
-  const line = CONVERSATION_TURN_SHAPE.find((l) => l.startsWith('End with one short question'));
+  const line = CONVERSATION_TURN_SHAPE.find((l) => l.startsWith('End where the moment calls for'));
   if (!line) throw new Error('CONVERSATION_TURN_SHAPE lost its closing-question line');
   return line;
 }

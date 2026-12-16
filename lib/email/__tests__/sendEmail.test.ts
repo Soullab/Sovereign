@@ -321,6 +321,24 @@ describe('AUTH-RETURN-01 actual SMTP adapter → helper boundary', () => {
     expect(mockSendMail).not.toHaveBeenCalled();
   });
 
+  it('logs a by-design scope refusal as REFUSED_BY_DESIGN, not TRANSPORT_DOWN', async () => {
+    const errSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+    errSpy.mockClear();
+    await sendEmail({ ...request, purpose: 'invite:team', provider: smtp() });
+    const lines = errSpy.mock.calls.map((c) => String(c[0]));
+    expect(lines.some((l) => l.includes('REFUSED_BY_DESIGN') && l.includes('purpose=invite:team'))).toBe(true);
+    expect(lines.some((l) => l.includes('TRANSPORT_DOWN'))).toBe(false);
+  });
+
+  it('a refused sign-in code still logs TRANSPORT_DOWN, never REFUSED_BY_DESIGN', async () => {
+    const errSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+    errSpy.mockClear();
+    await sendEmail({ ...request, purpose: 'auth:email-code', idempotencyKey: 'not-the-auth-key', provider: smtp() });
+    const lines = errSpy.mock.calls.map((c) => String(c[0]));
+    expect(lines.some((l) => l.includes('TRANSPORT_DOWN') && l.includes('smtp_scope_refused'))).toBe(true);
+    expect(lines.some((l) => l.includes('REFUSED_BY_DESIGN'))).toBe(false);
+  });
+
   it('fails closed before SMTP when capacity storage is unavailable', async () => {
     mockTransaction.mockRejectedValue(new Error('Fictional database unavailable'));
     const result = await sendEmail({ ...request, provider: smtp() });

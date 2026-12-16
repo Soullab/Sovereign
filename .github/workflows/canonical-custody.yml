@@ -17,7 +17,9 @@ on:
 #
 # ⛔ This workflow NEVER checks out or runs PR code (E3 T1). pull_request_target, workflow_run
 #    and schedule all execute the BASE branch's copy of this file, and every checkout below is
-#    pinned to clean-main-no-secrets. PR data is read through the API only.
+#    pinned to github.sha: the base commit this workflow definition was read from (audit H3),
+#    so the script and the workflow are always the same commit, never a later tip. Every job
+#    is guarded to github.ref == clean-main-no-secrets. PR data is read through the API only.
 # ⛔ The check is posted by the dedicated custody GitHub App, never by GITHUB_TOKEN, so the
 #    required context can be pinned to the App (E3 T2). Its key lives only in the
 #    canonical-custody environment (E3 T3, E3R1 C1). Absent credentials → the job fails RED.
@@ -32,8 +34,13 @@ on:
 
 permissions: {}
 
+# Audit L3: one group per head for PR events and review relays (a review spam or edit storm on
+# a head queues behind one run, and the newest pending run replaces older pending ones), one
+# group for the sweep. cancel-in-progress stays false: a run is never killed between reading
+# state and posting, so a superseded evaluation cannot land after its successor. The head SHA
+# here is a concurrency key only, never a ref.
 concurrency:
-  group: ${{ format('canonical-custody-{0}-{1}', github.event_name, github.event.pull_request.number || github.run_id) }}
+  group: ${{ format('canonical-custody-{0}', github.event.pull_request.head.sha || github.event.workflow_run.head_sha || 'sweep') }}
   cancel-in-progress: false
 
 jobs:
@@ -44,10 +51,10 @@ jobs:
     permissions:
       contents: read
     steps:
-      - name: Check out the custody code from the base branch only
+      - name: Check out the custody code at the base commit of this workflow definition
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: clean-main-no-secrets
+          ref: ${{ github.sha }}
           persist-credentials: false
           sparse-checkout: |
             scripts/canonical-custody
@@ -65,10 +72,10 @@ jobs:
     permissions:
       contents: read
     steps:
-      - name: Check out the custody code from the base branch only
+      - name: Check out the custody code at the base commit of this workflow definition
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: clean-main-no-secrets
+          ref: ${{ github.sha }}
           persist-credentials: false
           sparse-checkout: |
             scripts/canonical-custody
@@ -86,10 +93,10 @@ jobs:
     permissions:
       contents: read
     steps:
-      - name: Check out the custody code from the base branch only
+      - name: Check out the custody code at the base commit of this workflow definition
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: clean-main-no-secrets
+          ref: ${{ github.sha }}
           persist-credentials: false
           sparse-checkout: |
             scripts/canonical-custody

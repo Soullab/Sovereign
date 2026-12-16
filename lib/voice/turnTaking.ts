@@ -107,6 +107,49 @@ export function resolveTurnSilenceMs(
   return Math.max(baseline, Math.min(config.adaptiveCeilingMs, learned));
 }
 
+/**
+ * Words after which an English sentence is almost never finished: articles, conjunctions,
+ * prepositions, possessives and hesitations. Ambiguous words that often close a sentence
+ * ("that", "this", "her", "it", "going") are deliberately left out.
+ */
+const OPEN_ENDINGS = new Set([
+  'a', 'an', 'the',
+  'and', 'but', 'or', 'nor', 'so', 'because', 'if', 'than', 'while', 'although', 'though', 'unless', 'whether',
+  'of', 'to', 'for', 'with', 'without', 'in', 'into', 'on', 'onto', 'at', 'from', 'about', 'by', 'as', 'like',
+  'between', 'through', 'toward', 'towards', 'over', 'under', 'after', 'before', 'during', 'among', 'per', 'via',
+  'some', 'any', 'every', 'each', 'my', 'your', 'our', 'their', 'his', 'its', 'more', 'most', 'very', 'really',
+  "i'm", "we're", "you're", "they're", "i've", "we've", "i'd", "we'd", "i'll", "we'll",
+  'is', 'are', 'was', 'were', 'am',
+  'um', 'uh', 'er', 'erm', 'hmm', 'mm',
+]);
+
+/**
+ * True when the member's words so far end on a word that leaves the sentence open
+ * ("…and a", "…having some", "…to call the"). Punctuation the recognizer added at the
+ * end (. ? !) means it heard a close, so the sentence is not treated as open.
+ */
+export function utteranceEndsOpen(text: string): boolean {
+  const trimmed = String(text || '').trim();
+  if (!trimmed || /[.?!]["')\]]*$/.test(trimmed)) return false;
+  const words = trimmed.toLowerCase().replace(/[‘’]/g, "'").match(/[a-z']+/g);
+  const last = words?.[words.length - 1]?.replace(/^'+|'+$/g, '');
+  return !!last && OPEN_ENDINGS.has(last);
+}
+
+/**
+ * Silence is evidence of possible completion, never proof (TURN-01). While the member's words
+ * end mid-sentence, a pause is word-finding, not a yield: hold for the selected Space's
+ * adaptive ceiling (Natural 3.5s → 6s). Never shortens the threshold it is given.
+ */
+export function holdForUnfinishedSentence(
+  silenceMs: number,
+  prefs: TurnTakingPreferences,
+  pendingText: string,
+): number {
+  if (!utteranceEndsOpen(pendingText)) return silenceMs;
+  return Math.max(silenceMs, CONVERSATIONAL_SPACE_CONFIG[prefs.conversationalSpace].adaptiveCeilingMs);
+}
+
 export function automaticEndpointingAllowed(prefs: TurnTakingPreferences): boolean {
   return prefs.floorControlMode === 'automatic';
 }

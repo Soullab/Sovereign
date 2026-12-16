@@ -11,6 +11,7 @@ export const dynamic = 'force-dynamic';
 
 import { NextRequest, NextResponse } from 'next/server';
 import { query } from '@/lib/db/postgres';
+import { getMemberIdFromRequest } from '@/lib/auth/getMemberFromRequest';
 
 type ReviewAction = 'approve' | 'request_revision' | 'flag' | 'archive';
 
@@ -59,20 +60,23 @@ export async function POST(
     const { id } = await params;
     const body = await request.json();
     const {
-      curatorId,
       action,
       notes,
       safetyNotes,
     } = body as {
-      curatorId: string;
       action: ReviewAction;
       notes?: string;
       safetyNotes?: string;
     };
 
-    if (!curatorId || !action) {
+    // MEMBER-ISO-05: the curator is the verified member; a body curatorId is ignored.
+    const curatorId = await getMemberIdFromRequest(request);
+    if (!curatorId) {
+      return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
+    }
+    if (!action) {
       return NextResponse.json(
-        { error: 'Missing required fields: curatorId, action' },
+        { error: 'Missing required field: action' },
         { status: 400 }
       );
     }

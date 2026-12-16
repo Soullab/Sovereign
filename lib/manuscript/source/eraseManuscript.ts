@@ -210,6 +210,17 @@ export async function eraseManuscript(
           [arrivalIds, memberId],
         );
 
+    /* New Work's kept conversation leaves with the writing by FK cascade; it is named here too, so a restore from an older
+       backup removes it even if the manuscript row were restored apart from it. */
+    const openings = await tx.query<{ id: string }>(
+      `SELECT t.id FROM ask_threads t
+        WHERE t.manuscript_id = $1 AND t.member_id = $2
+          AND EXISTS (SELECT 1 FROM ask_turns u WHERE u.thread_id = t.id
+                       AND u.answer_provenance->'opening'->>'livingWorkId' IS NOT NULL)
+        FOR UPDATE OF t`,
+      [manuscriptId, memberId],
+    );
+
     const removed = await tx.query<{ id: string }>(
       `DELETE FROM member_manuscripts WHERE id = $1 AND member_id = $2 RETURNING id`,
       [manuscriptId, memberId],
@@ -242,6 +253,10 @@ export async function eraseManuscript(
     for (const arrivalId of arrivalIds) {
       kinds.push('manuscript_source_arrivals');
       ids.push(arrivalId);
+    }
+    for (const opening of openings.rows) {
+      kinds.push('ask_threads');
+      ids.push(opening.id);
     }
     for (const landing of landings.rows) {
       kinds.push('writer_source_landing_intents');

@@ -81,14 +81,16 @@ COPY . .
 # Prisma client + engines for THIS build platform (no arch pinning)
 RUN npx prisma generate
 
-# J6A · production knowledge custody. The Docker build context contains only the
-# governed declaration, its exact authority record, and the one admitted EA
-# subject. Refuse any accidental widening before reproducing the frozen witness.
-RUN test "$(find data/ain/source -type f | wc -l | tr -d ' ')" = "1" \
+# J6A · production knowledge custody (PRIVATE-CORPUS-01, 2026-12-13). The build
+# context carries the governed declaration and its exact authority record, and NO
+# corpus text: the one admitted EA subject is mounted read-only from private server
+# storage at runtime, where the J6 authority plane hashes it when the process
+# first resolves authority (cached until restart).
+# Refuse any corpus text in the image. The frozen EA witness runs wherever the
+# private source is present (tests, and the governed ingest inside the container).
+RUN test "$(find data/ain/source -type f 2>/dev/null | wc -l | tr -d ' ')" = "0" \
   && test -f data/ain/corpus-admission.json \
   && test "$(find docs/corpus-authority -type f | wc -l | tr -d ' ')" = "1"
-# No Ollama or DB access occurs in witness-only mode.
-RUN npx tsx scripts/ingest-elemental-alchemy-governed.ts --runtime-custody
 
 # Next build (standalone output) — increase heap to avoid OOM on large codebase
 RUN NODE_OPTIONS="--max-old-space-size=4096" npm run build
@@ -158,14 +160,13 @@ COPY --from=builder --chown=node:node /app/node_modules ./node_modules
 COPY --from=builder --chown=node:node /app/lib ./lib
 COPY --from=builder --chown=node:node /app/tsconfig.json ./tsconfig.json
 
-# J6A · carry only the mechanically governed corpus bundle into production.
-# .dockerignore excludes every neighboring historical source.
+# J6A · carry only the governed declaration into production. The admitted source
+# itself is mounted read-only at /app/data/ain/source (PRIVATE-CORPUS-01).
 COPY --from=builder --chown=node:node /app/data/ain/corpus-admission.json ./data/ain/corpus-admission.json
-COPY --from=builder --chown=node:node /app/data/ain/source ./data/ain/source
 COPY --from=builder --chown=node:node /app/docs/corpus-authority ./docs/corpus-authority
 
 # Create media storage directory owned by node (volume mounts inherit this)
-RUN mkdir -p /app/data/media /app/data/workbench && chown -R node:node /app/data/media /app/data/workbench
+RUN mkdir -p /app/data/media /app/data/workbench /app/data/team-library && chown -R node:node /app/data/media /app/data/workbench /app/data/team-library
 
 # Audit trail (lib/security/auditLog.ts) — must be writable by the node user;
 # without this every audit write fails EACCES and the trail is silently empty.

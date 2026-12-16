@@ -6,18 +6,22 @@
  * Founder ruling 2026-12-05, "Yes, read-only": the founder and admin support read here.
  * Each source opened is recorded as a read under the reader's own name.
  *
- * Pilot (MKA-10, founder rulings 2026-12-07): the founder, and contributors the founder has
- * named for a collection (F-A), add files here; images arrive as clean review copies with
+ * Founder ruling 2026-12-16, "Yes, build it": the founder alone sees "Add to the Library"
+ * (shown when the server reports canImport; the server checks founder on every call), and
+ * may add each file into a collection.
+ *
+ * Pilot (MKA-10, founder rulings 2026-12-07; B6 2026-12-16): contributors the founder has
+ * named for a collection (F-A) add files there; images arrive as clean review copies with
  * the contributor's words (F-B); anyone can search; contributors withdraw what they added;
- * the founder sees duplicate suggestions (D2) and manages collections (F-A, F-C). Nothing on
- * this page asks MAIA anything.
+ * the founder sees duplicate suggestions (D2) and manages collections (F-A, F-C, B6).
+ * Nothing on this page asks MAIA anything.
  */
 
 import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
-import { ArrowLeft, BookOpen, Map as MapIcon, RefreshCw } from 'lucide-react';
 import { adminFetch } from '@/lib/admin/adminFetch';
+import AddToLibrary from './AddToLibrary';
 import { AddPanel, CollectionsPanel, SearchPanel, SuggestionsPanel, type Collection } from './PilotPanels';
+import { LinkedPageFrame, LinkedPageLoading } from '@/components/admin/marketing/workspace/LinkedPageFrame';
 
 type AuthorityState = 'foundational' | 'current' | 'working' | 'exploratory' | 'historical' | 'superseded';
 
@@ -54,7 +58,7 @@ const AUTHORITY: Record<AuthorityState, { label: string; note: string; cls: stri
   foundational: { label: 'Foundational', note: 'Decided by the founder as foundational.', cls: 'border-teal-400/30 bg-teal-400/10 text-teal-200' },
   current: { label: 'Current', note: 'Decided by the founder as current.', cls: 'border-sky-400/30 bg-sky-400/10 text-sky-200' },
   working: { label: 'Working', note: 'Working material, not a decision.', cls: 'border-white/15 bg-white/[0.04] text-white/70' },
-  exploratory: { label: 'Exploratory', note: 'An exploration, not a decision.', cls: 'border-amber-400/30 bg-amber-400/10 text-amber-100' },
+  exploratory: { label: 'Exploratory', note: 'An exploration, not a decision.', cls: 'border-white/15 bg-white/[0.04] text-white/70' },
   historical: { label: 'Historical', note: 'A record of what was, kept for context.', cls: 'border-white/15 bg-white/[0.04] text-white/55' },
   superseded: { label: 'Superseded', note: 'Replaced by a later source.', cls: 'border-rose-400/30 bg-rose-400/10 text-rose-200' },
 };
@@ -118,7 +122,7 @@ function Reader({
   }, [id]);
 
   return (
-    <article className="space-y-6 rounded-xl border border-white/10 bg-white/[0.02] p-6">
+    <article className="dtw-surface space-y-6 p-6 sm:p-8">
       <button type="button" onClick={onClose} className="text-xs text-white/50 hover:text-white">
         ← All sources
       </button>
@@ -128,7 +132,7 @@ function Reader({
         <>
           <header className="space-y-2">
             <div className="flex flex-wrap items-center gap-3">
-              <h2 className="text-2xl font-semibold tracking-tight">{state.source.title}</h2>
+              <h2 className="dtw-serif text-[30px] font-light leading-tight">{state.source.title}</h2>
               <AuthorityPill state={state.source.authority_state} />
             </div>
             <p className="text-sm text-white/50">{AUTHORITY[state.source.authority_state].note}</p>
@@ -189,10 +193,10 @@ async function fetchSources(): Promise<{ sources: Source[]; viewer: Viewer } | {
       return { error: 'The Team Library is open to the founder and admin support. Sign in with your own account to read it.' };
     }
     if (!res.ok) throw new Error(String(res.status));
-    const body = (await res.json()) as { sources: Source[] } & Partial<Viewer>;
+    const body = (await res.json()) as { sources: Source[]; canImport?: unknown; contributeTo?: string[]; viewerId?: string };
     return {
       sources: body.sources,
-      viewer: { canImport: !!body.canImport, contributeTo: body.contributeTo ?? [], viewerId: body.viewerId ?? '' },
+      viewer: { canImport: body.canImport === true, contributeTo: body.contributeTo ?? [], viewerId: body.viewerId ?? '' },
     };
   } catch {
     return { error: 'The Team Library could not be loaded just now. Try Refresh.' };
@@ -200,7 +204,6 @@ async function fetchSources(): Promise<{ sources: Source[]; viewer: Viewer } | {
 }
 
 export default function TeamLibraryPage() {
-  const router = useRouter();
   const [sources, setSources] = useState<Source[] | null>(null);
   const [phase, setPhase] = useState<'loading' | 'ready' | 'error'>('loading');
   const [error, setError] = useState('');
@@ -209,7 +212,8 @@ export default function TeamLibraryPage() {
   const [viewer, setViewer] = useState<Viewer | null>(null);
   const [collections, setCollections] = useState<Collection[]>([]);
   const [eligible, setEligible] = useState<Array<{ id: string; name: string | null }>>([]);
-  const refresh = () => setReload((n) => n + 1);
+  const [adding, setAdding] = useState(false);
+  const canImport = viewer?.canImport === true;
 
   useEffect(() => {
     let live = true;
@@ -242,54 +246,16 @@ export default function TeamLibraryPage() {
     (g) => g.items.length > 0,
   );
 
-  return (
-    <main className="min-h-screen bg-[#0d1117] text-white">
-      <header className="sticky top-0 z-20 border-b border-white/10 bg-[#0d1117]/90 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-6 py-4">
-          <div className="flex items-center gap-4">
-            <button
-              type="button"
-              aria-label="Back to the marketing roadmap"
-              onClick={() => router.push('/admin/marketing-roadmap')}
-              className="rounded-lg p-2 text-white/50 transition hover:bg-white/5 hover:text-white"
-            >
-              <ArrowLeft className="h-5 w-5" />
-            </button>
-            <div>
-              <div className="flex items-center gap-2">
-                <BookOpen className="h-5 w-5 text-teal-300" />
-                <h1 className="text-lg font-semibold tracking-tight">Team Library</h1>
-              </div>
-              <p className="mt-0.5 text-xs text-white/40">Shared reading · the founder decides what counts</p>
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => router.push('/admin/marketing-roadmap')}
-              className="flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-xs text-white/60 transition hover:bg-white/5 hover:text-white"
-            >
-              <MapIcon className="h-3.5 w-3.5" />
-              Marketing Roadmap
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setPhase('loading');
-                setError('');
-                setReload((n) => n + 1);
-              }}
-              className="flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-xs text-white/60 transition hover:bg-white/5 hover:text-white"
-            >
-              <RefreshCw className="h-3.5 w-3.5" />
-              Refresh
-            </button>
-          </div>
-        </div>
-      </header>
+  const refresh = () => {
+    setPhase('loading');
+    setError('');
+    setReload((n) => n + 1);
+  };
 
-      <div className="mx-auto max-w-6xl space-y-8 px-6 py-10">
-        {phase === 'loading' && !sources && <p className="text-sm text-white/45">Opening the Library…</p>}
+  return (
+    <LinkedPageFrame current="team-library" kicker="For reading · the founder adds and decides" title="Team Library" onRefresh={refresh}>
+      <div className="space-y-8">
+        {phase === 'loading' && !sources && <LinkedPageLoading text="Opening the Library" />}
         {phase === 'error' && <p className="rounded-xl border border-rose-400/30 bg-rose-400/10 p-4 text-sm text-rose-200">{error}</p>}
 
         {sources && open && <Reader id={open} onClose={() => setOpen(null)} titleOf={titleOf} viewer={viewer} onChanged={refresh} />}
@@ -297,29 +263,38 @@ export default function TeamLibraryPage() {
         {sources && !open && (
           <>
             <div className="space-y-3">
-              <h2 className="text-3xl font-semibold tracking-tight">What Soullab has written down</h2>
+              <h2 className="dtw-serif text-[30px] font-light leading-tight sm:text-[34px]">What Soullab has written down</h2>
               <p className="max-w-3xl text-white/65">
                 Each source carries its standing: what the founder has decided is foundational or current, and what is working,
                 exploratory or historical. Read freely. Opening a source is noted under your name, so we know what is being used.
               </p>
             </div>
-            {viewer && (
-              <AddPanel isFounder={viewer.canImport} collections={collections} contributeTo={viewer.contributeTo} onAdded={refresh} />
+            {canImport && (
+              <AddToLibrary
+                onAdded={() => setReload((n) => n + 1)}
+                onBusyChange={setAdding}
+                collections={collections.map((c) => ({ id: c.id, name: c.name }))}
+              />
+            )}
+            {/* Named contributors add here, into their own collections. The founder uses the panel above. */}
+            {viewer && !canImport && viewer.contributeTo.length > 0 && (
+              <AddPanel isFounder={false} collections={collections} contributeTo={viewer.contributeTo} onAdded={refresh} />
             )}
             <SearchPanel onOpen={setOpen} />
-            {viewer?.canImport && <SuggestionsPanel onChanged={refresh} version={reload} />}
-            {viewer?.canImport && <CollectionsPanel collections={collections} eligible={eligible} onChanged={refresh} />}
+            {canImport && <SuggestionsPanel onChanged={refresh} version={reload} />}
+            {canImport && <CollectionsPanel collections={collections} eligible={eligible} onChanged={refresh} />}
             {sources.length === 0 && <p className="text-sm text-white/45">Nothing has been added yet.</p>}
             {grouped.map((g) => (
               <section key={g.state} className="space-y-3" aria-label={AUTHORITY[g.state].label}>
                 <h3 className="font-mono text-[11px] uppercase tracking-[0.2em] text-white/40">{AUTHORITY[g.state].label}</h3>
-                <ul className="divide-y divide-white/5 rounded-xl border border-white/10">
+                <ul className="dtw-surface divide-y divide-white/5 overflow-hidden">
                   {g.items.map((s) => (
                     <li key={s.id}>
                       <button
                         type="button"
                         onClick={() => setOpen(s.id)}
-                        className="flex w-full items-center justify-between gap-4 px-4 py-3 text-left transition hover:bg-white/[0.03]"
+                        disabled={adding}
+                        className="flex w-full items-center justify-between gap-4 px-4 py-3 text-left transition hover:bg-white/[0.03] disabled:cursor-wait disabled:opacity-60"
                       >
                         <span>
                           <span className="block text-white/90">{s.title}</span>
@@ -335,6 +310,6 @@ export default function TeamLibraryPage() {
           </>
         )}
       </div>
-    </main>
+    </LinkedPageFrame>
   );
 }

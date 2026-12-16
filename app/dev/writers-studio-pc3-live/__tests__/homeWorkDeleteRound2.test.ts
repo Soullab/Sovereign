@@ -280,7 +280,7 @@ describe('a Work\'s open question belongs to the Work, not to the card that happ
     await pressDoor('Fictional Work A');
     render({ returnWork: workB, works: [workB] });
     expect(host.querySelector('.p4r1-home-anchor[data-deleting-confirmation]')).toBeNull();
-    expect(host.querySelector('.p4r1-home-anchor h2')?.textContent).toBe('Fictional Work B');
+    expect(host.querySelector('.p4r1-home-anchor [data-work-title]')?.textContent).toBe('Fictional Work B');
   });
 });
 
@@ -377,7 +377,7 @@ describe('the hero Work\'s state belongs to that Work, not to the slot', () => {
     expect(host.querySelector('.p4r1-home-anchor[data-removed]')?.textContent).toBe('“Fictional Work A” was deleted.');
     render({ returnWork: workB, works: [workB] });         // the re-read: B is now the Work the page returns to
     expect(host.querySelector('.p4r1-home-anchor[data-removed]')).toBeNull();
-    expect(host.querySelector('.p4r1-home-anchor h2')?.textContent).toBe('Fictional Work B');
+    expect(host.querySelector('.p4r1-home-anchor [data-work-title]')?.textContent).toBe('Fictional Work B');
     expect(doorOf('Fictional Work B')?.textContent).toBe('Delete');
   });
   it('and an open confirmation does not follow the slot to a different Work either', async () => {

@@ -13,7 +13,8 @@ describe('returning-member identifier contract', () => {
   });
 
   it('keeps the existing username request field for client compatibility', () => {
-    expect(route).toContain('const { username, password } = body;');
+    expect(route).toContain('const username = body?.username;');
+    expect(route).toContain('const password = body?.password;');
   });
 
   it('labels the identifier field as email or username', () => {

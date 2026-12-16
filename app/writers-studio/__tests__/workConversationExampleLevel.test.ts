@@ -88,10 +88,12 @@ test('under an example: the level in plain words, with Lighter and Deeper; none 
   await say('Can you make this sound more like a book?');
   const level = host.querySelector('[data-example-level]')!;
   expect(level.getAttribute('data-example-level')).toBe('2');
-  expect(level.textContent).toContain('How much this example may change your words: Line');
-  expect(level.textContent).toContain('A sentence may be recast.');
-  expect(host.querySelector('[data-example-lighter]')!.textContent).toBe('Lighter (Touch)');
-  expect(host.querySelector('[data-example-deeper]')!.textContent).toBe('Deeper (Passage)');
+  expect(level.getAttribute('aria-label')).toContain('How much this example may change your words: Line');
+  /* Walk 2026-12-15: no boxed label on screen; the level is said by the group's name and title. */
+  expect(level.textContent).not.toContain('How much this example');
+  expect(level.getAttribute('aria-label')).toContain('A sentence may be recast.');
+  expect(host.querySelector('[data-example-lighter]')!.textContent).toBe('Lighter');
+  expect(host.querySelector('[data-example-deeper]')!.textContent).toBe('Deeper');
 
   mockAsk.mockResolvedValue(thread('No example this time.'));
   await say('Thank you.');
@@ -214,7 +216,7 @@ test('an earlier example says which passage it was written for, from that answer
   mockAsk.mockResolvedValue({ ...thread(WITH_EXAMPLE), thread: { ...thread(WITH_EXAMPLE).thread, turns: turns(receipt) } });
   await mount({ onTryExampleOnPage: jest.fn() });
   await say('Why the cold?');
-  expect(host.querySelector('[data-example-earlier="1"] [data-example-written-for]')?.textContent).toBe('This example was written for Chapter Two.');
+  expect(host.querySelector('[data-example-earlier="1"] [data-example-written-for]')?.textContent).toBe('Written for Chapter Two.');
 });
 
 test('with no receipt for that answer, an earlier example names no passage', async () => {

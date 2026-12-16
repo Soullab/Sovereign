@@ -60,7 +60,7 @@ describe('Writer Studio editorial latitude experience', () => {
     expect(dance).toContain('MAIA’s latest response');
     expect(dance).toContain('data-editorial-latest-response');
     expect(dance).toContain("{ proposalPolicy: 'allow', proposalRequested: true }");
-    expect(controller).toContain('options?: { proposalPolicy?: ProposalPolicy; proposalRequested?: boolean; displayText?: string; teachingAnchor?: TeachingAnchor; turnShape?: TurnShape; passageAct?: PassageAct; origin?: ArrivalOriginRef; exampleOrigin?: ExampleOriginRef }');
+    expect(controller).toContain('requestOptions?: { proposalPolicy?: ProposalPolicy; proposalRequested?: boolean; displayText?: string; teachingAnchor?: TeachingAnchor; turnShape?: TurnShape; passageAct?: PassageAct; origin?: ArrivalOriginRef; exampleOrigin?: ExampleOriginRef }');
     // The send outcome reaches the panel so a failed send keeps the writer's words (#1800 P0).
     expect(controller).toContain('onSendEditorial={(text, options) => sendEditorial(text, options)}');
     expect(dance).toContain('{postureGate}');
@@ -68,8 +68,10 @@ describe('Writer Studio editorial latitude experience', () => {
   });
 
   it('fails closed when MAIA proposes beyond the chosen latitude', () => {
-    expect(controller).toContain('editTooStrongMessage(editLatitude, outcome.scope.wouldPassAtLatitude)');
+    /* Still closed: the too-big proposal is never shown or applied. Founder 2026-12-15: MAIA offers to go further, and only the
+       writer's own "yes" asks again (editFurtherOffer.test.ts). */
+    expect(controller).toContain('editFurtherOffer(latitudeForTurn, outcome.scope.wouldPassAtLatitude)');
     expect(controller).toContain('Nothing was changed.');
-    expect(scope).toContain('proposal beyond the latitude is refused');
+    expect(scope).toContain('never shrink it to fit this setting'); // the scope check still holds it; the writer is asked
   });
 });

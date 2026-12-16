@@ -31,7 +31,7 @@ describe('adoption route status for a relationship refusal', () => {
     ['version_unknown', 404],
   ])('ORIG-%s answers %i, with the outcome whole in the body', async (reason, status) => {
     outcome = { kind: 'relationship_refusal', reason };
-    const res = await post({ threadId: 't-1', versionId: 'v-1' });
+    const res = await post({ threadId: 't-1', versionId: 'v-1', sanctuary: false });
     expect(res.status).toBe(status);
     expect(await res.json()).toEqual({ kind: 'relationship_refusal', reason });
   });
@@ -39,7 +39,7 @@ describe('adoption route status for a relationship refusal', () => {
   it('ORIG-flag the route is still off by default: 404 with an empty body, and the seam is never called', async () => {
     process.env.WRITERS_STUDIO_EDITORIAL_ENABLED = '0';
     outcome = { kind: 'relationship_refusal', reason: 'origin_unavailable' };
-    const res = await post({ threadId: 't-1', versionId: 'v-1' });
+    const res = await post({ threadId: 't-1', versionId: 'v-1', sanctuary: false });
     expect(res.status).toBe(404);
     expect(await res.text()).toBe('');
     expect(adoptVersion).not.toHaveBeenCalled();

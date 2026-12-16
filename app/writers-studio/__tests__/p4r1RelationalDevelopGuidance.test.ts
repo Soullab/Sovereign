@@ -105,9 +105,9 @@ describe('Writer Studio relational Develop guidance', () => {
   it('gives a selected chapter plain, relational choices and an explicit chapter read', () => {
     expect(develop).toContain('Talk with MAIA first');
     expect(develop).toContain('Read this ${props.scope.kind === \'chapter\' ? \'chapter\' : \'section\'} for ${LABEL[activeField]}');
-    expect(develop).toContain('See how it is shaped');
-    expect(develop).toContain('Notice what returns');
-    expect(develop).toContain('Meet it as a reader');
+    expect(develop).toContain('How is this shaped?');
+    expect(develop).toContain('What keeps returning?');
+    expect(develop).toContain('How might a reader meet this?');
   });
 
   // Design pass (founder go-ahead 2026-11-05): MAIA's own observation now comes FIRST, in her
@@ -122,7 +122,7 @@ describe('Writer Studio relational Develop guidance', () => {
   });
 
   it('keeps MAIA visibly related to the selected observation before a model call', () => {
-    expect(develop).toContain("? 'With this observation'");
+    expect(develop).toContain('{selectedObservation ? <span>With this observation</span> : null}');
     expect(develop).toContain('p4r1-observation-maia-ready');
   });
   it('routes observation dialogue through the guided MAIA translation law', () => {

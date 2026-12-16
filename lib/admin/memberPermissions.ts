@@ -25,6 +25,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import type { TransactionClient } from '@/lib/db/postgres';
 import { checkAdminAuth, ALL_ADMIN_ROLES, GRANTABLE_ADMIN_ROLES, AdminRole } from '@/lib/admin/adminAuth';
 import { founderGrantRefusal } from '@/lib/admin/founderGrant';
+import { getClientIP } from '@/lib/auth/rateLimiter';
 
 export const OWNER_ROLES: AdminRole[] = ['founder', 'cto'];
 
@@ -277,7 +278,7 @@ export async function writeAudit(
   before: unknown,
   after: unknown,
 ): Promise<void> {
-  const rawIp = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ?? req.headers.get('x-real-ip') ?? '';
+  const rawIp = getClientIP(req);
   const ip = isIP(rawIp) ? rawIp : null;
   await tx.query(
     `INSERT INTO audit_logs (

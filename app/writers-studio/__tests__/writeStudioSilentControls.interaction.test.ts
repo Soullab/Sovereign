@@ -45,14 +45,9 @@ const button = (move: 'previous' | 'next') => container.querySelector<HTMLButton
 const note = () => container.querySelector<HTMLElement>('.fr-write-move-note')!;
 
 describe('Write: Previous / Next never do nothing (F3)', () => {
-  test('one-section Work: Next says it is the last section, and moves nothing', () => {
-    const onNext = jest.fn();
-    mount({ onNext, onPrevious: jest.fn(), hasNext: false, hasPrevious: false });
-    expect(button('next').getAttribute('aria-disabled')).toBe('true');
-    act(() => button('next').click());
-    expect(onNext).not.toHaveBeenCalled();
-    expect(note().getAttribute('role')).toBe('status');
-    expect(note().textContent).toBe(WRITE_MOVE_EDGE_COPY.next);
+  test('one-section Work: no Previous or Next is offered at all (a single piece has nowhere to move)', () => {
+    mount({ onNext: jest.fn(), onPrevious: jest.fn(), hasNext: false, hasPrevious: false });
+    expect(container.querySelector('[data-move]')).toBeNull();
   });
 
   test('first section: Previous says so, and moves nothing', () => {

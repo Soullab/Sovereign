@@ -24,10 +24,12 @@ const config = {
     '**/app/astrology/pro-preview/__tests__/myReading.test.tsx',
     '**/app/astrology/pro-preview/__tests__/soulPortraitPanel.test.tsx',
     '**/app/astrology/pro-preview/__tests__/fourPillarsTimeline.test.tsx',
+    '**/app/astrology/pro-preview/__tests__/voiceInputGate.test.tsx',
     '**/app/writers-studio/__tests__/observationMarkerDialogueInView.interaction.test.tsx',
     '**/app/writers-studio/__tests__/writeViewDeadEnds.interaction.test.tsx',
     '**/app/writers-studio/__tests__/jarvisA2RevalidationActualControllerR1.test.ts',
     '**/app/writers-studio/__tests__/writeViewDeadEndSweep.interaction.test.tsx',
+    '**/app/writers-studio/__tests__/earlierVersions.interaction.test.tsx',
   ],
   moduleNameMapper: {
     '^@/(.*)$': '<rootDir>/$1',

@@ -44,7 +44,7 @@ import { DEVELOPMENTAL_LENSES, type DevelopmentalLens } from '@/lib/manuscript/d
 
 export type StudioActionId = 'develop-overview' | 'editorial-pass' | 'craftsmans-table' | 'new-conversation' | 'read-chapter'
   | 'grant-reading' | 'make-plan' | 'note-settled' | 'open-desk'
-  | 'show' | 'go-chapter' | 'show-keeps' | 'open-in-maia' | 'focus' | 'close-conversation' | 'teach-me';
+  | 'show' | 'go-chapter' | 'go-passage' | 'show-keeps' | 'open-in-maia' | 'focus' | 'close-conversation' | 'teach-me';
 export const SHOW_PLACES = ['plan', 'kind', 'reading', 'settled', 'read'] as const;
 export type ShowPlace = typeof SHOW_PLACES[number];
 const SHOW_LABEL: Record<ShowPlace, string> = { plan: 'Show my plan', kind: 'Say what kind of book this is', reading: 'Show what MAIA can read', settled: 'Show what I have settled', read: 'Show the chapters she read' };
@@ -71,6 +71,10 @@ export const STUDIO_ACTIONS: readonly StudioAction[] = [
   { id: 'open-desk', label: 'Open the passage desk', does: 'takes the writer to Write\'s passage desk on the passage you are discussing, where they can work on it; nothing changes until they decide there', surfaces: ['work-conversation'] },
   { id: 'show', label: 'Show it', does: 'opens Develop’s More at one place for the writer to use: write :plan (their plan, to edit, resolve, set aside, delete or open a step at the desk), :kind (where THEY say what kind of book this is; never choose it for them), :reading (what you may read, and stopping it), :settled (what they have settled, and withdrawing it), or :read (the chapters you read, in place)', surfaces: ['work-conversation'] },
   { id: 'go-chapter', label: 'Go to that chapter', does: 'moves the writer to a chapter; write the chapter’s id exactly as given in brackets in the section list, e.g. [[studio:go-chapter:abc123]]; never invent one', surfaces: ['work-conversation'] },
+  /* Founder walk 2026-12-15 ("MAIA should be able to take me directly to the passage she has identified … If the passage cannot be
+     located reliably, ask rather than guess"): the chapter id she was given, then exact words from that chapter's text. The words are
+     checked against the chapter (exactly once) before the button acts, and again where the passage is held. */
+  { id: 'go-passage', label: 'Take me there', does: 'takes the writer to a passage in another place in the book, held and ready to work on, with what you found carried along; write the chapter id exactly as given in brackets, a bar, then one short sentence copied word for word from that chapter, e.g. [[studio:go-passage:abc123|The exact sentence from the text.]]; never invent or paraphrase the words', surfaces: ['work-conversation'] },
   { id: 'show-keeps', label: 'Show my Keeps', does: 'opens the writer’s kept passages beside this conversation, to offer one into it', surfaces: ['work-conversation'] },
   { id: 'open-in-maia', label: 'Continue in MAIA', does: 'takes the writer to MAIA outside the Studio with this Work', surfaces: ['work-conversation'] },
   { id: 'focus', label: 'Focus on our conversation', does: 'widens this conversation so the writer can concentrate on it', surfaces: ['work-conversation'] },
@@ -80,7 +84,7 @@ export const STUDIO_ACTIONS: readonly StudioAction[] = [
   { id: 'new-conversation', label: 'Start a new conversation', does: 'sets this conversation aside (it stays saved) so the next question starts fresh', surfaces: ['passage-focus', 'work-conversation'] },
 ];
 
-const MARKER = /\[\[studio:([^\]\n]{0,64})\]\]/g;
+const MARKER = /\[\[studio:([^\]\n]{0,420})\]\]/g;
 
 export type ParsedReply = {
   /** The reply with every marker removed, known or not. */
@@ -91,8 +95,10 @@ export type ParsedReply = {
   readonly lens?: DevelopmentalLens;
   /** For `grant-reading`: what the writer would be permitting (default: the chapter). */
   readonly level?: 'chapter' | 'work';
-  /** For `show`: the place; for `go-chapter`: the section id she named (checked against the Work before any button appears). */
+  /** For `show`: the place; for `go-chapter` / `go-passage`: the section id she named (checked against the Work before any button appears). */
   readonly target?: string;
+  /** For `go-passage`: the exact words she quoted from that chapter (checked there before anything moves). */
+  readonly words?: string;
 };
 
 /** Strip every `[[studio:…]]` marker; keep the first one this surface allows. */
@@ -101,9 +107,23 @@ export function parseStudioActions(body: string, surface: StudioActionSurface): 
   let lens: DevelopmentalLens | undefined;
   let level: 'chapter' | 'work' | undefined;
   let target: string | undefined;
+  let words: string | undefined;
   // Answer-choice markers are never shown as text anywhere (answerChoices.ts).
   const text = stripAnswerChoices(body).replace(MARKER, (_m, raw: string) => {
-    const [id, param] = raw.trim().split(':', 2) as [string, string | undefined];
+    const trimmed = raw.trim();
+    const colon = trimmed.indexOf(':');
+    const id = colon < 0 ? trimmed : trimmed.slice(0, colon);
+    const rest = colon < 0 ? undefined : trimmed.slice(colon + 1);
+    const param = id === 'go-passage' ? rest : rest?.split(':')[0];
+    if (id === 'go-passage') {
+      const bar = (param ?? '').indexOf('|');
+      const sid = bar < 0 ? '' : param!.slice(0, bar).trim();
+      const quoted = bar < 0 ? '' : param!.slice(bar + 1).trim().replace(/^["“]|["”]$/g, '').trim();
+      const ok = /^[A-Za-z0-9_-]{1,52}$/.test(sid) && quoted.length >= 12 && quoted.length <= 360;
+      const found = STUDIO_ACTIONS.find((a) => a.id === 'go-passage');
+      if (!action && ok && found && found.surfaces.includes(surface)) { action = found; target = sid; words = quoted; }
+      return '';
+    }
     const paramOk = (a: StudioAction): boolean => param === undefined
       ? a.id !== 'show' && a.id !== 'go-chapter'
       : a.id === 'read-chapter' || (a.id === 'grant-reading' && (param === 'chapter' || param === 'work'))
@@ -117,7 +137,7 @@ export function parseStudioActions(body: string, surface: StudioActionSurface): 
     }
     return '';
   }).replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
-  return { text, action, ...(lens ? { lens } : {}), ...(level ? { level } : {}), ...(target ? { target } : {}) };
+  return { text, action, ...(lens ? { lens } : {}), ...(level ? { level } : {}), ...(target ? { target } : {}), ...(words ? { words } : {}) };
 }
 
 /** Strip markers only, for surfaces that show replies but offer no buttons. */
@@ -155,7 +175,7 @@ export function studioPlaceHref(pathname: string, search: string, place: StudioP
  * acts (`roomActs`), and she is told only about the buttons that room will show. Pinned to `ACTING` by the test.
  */
 export const ROOM_ACTS: ReadonlySet<StudioActionId> = new Set<StudioActionId>(
-  ['read-chapter', 'grant-reading', 'make-plan', 'note-settled', 'open-desk', 'show', 'go-chapter']);
+  ['read-chapter', 'grant-reading', 'make-plan', 'note-settled', 'open-desk', 'show', 'go-chapter', 'go-passage']);
 
 /** What MAIA is told about offering a control, on surfaces that show the button. */
 export function studioActionsInstruction(surface: StudioActionSurface, opts: { roomActs?: boolean } = {}): string {
@@ -177,6 +197,7 @@ export function studioActionsInstruction(surface: StudioActionSurface, opts: { r
       'Offer [[studio:open-desk]] when the writer wants to work on the exact passage you are discussing.',
       'Offer [[studio:show:…]] when the writer asks to see or change their plan, the book’s kind, what you may read (or to stop you reading), what they have settled (or to withdraw it), or the chapters you read. For the book’s kind, the writer chooses; never suggest which.',
       'Offer [[studio:go-chapter:ID]] when the writer asks to go to a chapter, using only an id from the section list.',
+      'WORKING THROUGH THE BOOK TOGETHER: when the writer wants to work on a passage you found somewhere else in the book ("let\'s work on that", "take me there", "let\'s start with the first"), say in a line what you will work on there and why it matters to the larger vision, then offer [[studio:go-passage:ID|exact sentence]] with the chapter id from the section list and one sentence copied word for word from the text you were given. Quote words you can see in the text supplied this turn, or words you already quoted from the text earlier in this conversation: the Studio checks them against the chapter as it is now before anything moves, and tells the writer if they no longer match, so you do not need the chapter in front of you again to take the writer there. If you have neither, say which passage you mean and ask instead of offering the button. When the writer comes back from a passage to move on, carry what you decided together and offer the next passage on your list the same way, one at a time.',
     ] : []),
     ...(surface === 'work-conversation' && !has('grant-reading') ? [
       'In this room those offers that act (reading a chapter, reading permission, a plan, a settled decision, the passage desk, opening Develop’s More at a place, moving chapter) show no button. Do not say "click below" for them: name the control and where it is instead.',

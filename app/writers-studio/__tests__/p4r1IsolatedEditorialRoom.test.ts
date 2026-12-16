@@ -1,4 +1,5 @@
 /** @jest-environment jsdom */
+import { __setWorkingStyleMemberResolver, workingStyleKeyFor } from '@/lib/writersStudio/workingStyle';
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import IsolatedEditorialRoom from '@/app/dev/writers-studio-pc3-live/IsolatedEditorialRoom';
@@ -170,14 +171,18 @@ test('Preferences exposes the author-set revision latitude and paragraph permiss
 });
 
 
+const WRITER = '11111111-1111-4111-8111-111111111111';
 test('Working style exposes pace and explanation sliders with a live plain-language preview', () => {
+  __setWorkingStyleMemberResolver(() => WRITER);
+  /* opening the room saves nothing (founder 2026-12-14) */
+  expect(window.localStorage.getItem(workingStyleKeyFor(WRITER))).toBeNull();
   renderRoom();
   const room = container.querySelector('[data-isolated-editorial]') as HTMLElement;
   const pace = container.querySelector('#p4r1-working-pace') as HTMLInputElement;
   const explanation = container.querySelector('#p4r1-explanation-depth') as HTMLInputElement;
 
   expect(room.dataset.workingPace).toBe('intimate');
-  expect(room.dataset.explanationDepth).toBe('guided');
+  expect(room.dataset.explanationDepth).toBe('plain');
   expect(container.textContent).toContain('How much MAIA shows at once');
   expect(container.textContent).toContain('How MAIA explains what she sees');
   expect(container.textContent).toContain('MAIA would say');
@@ -196,7 +201,8 @@ test('Working style exposes pace and explanation sliders with a live plain-langu
     pace.dispatchEvent(new Event('change', { bubbles: true }));
   });
   expect(room.dataset.workingPace).toBe('mapped');
-  expect(window.localStorage.getItem('writers-studio:working-style:v1')).toContain('"pace":"mapped"');
+  expect(window.localStorage.getItem(workingStyleKeyFor(WRITER))).toContain('"pace":"mapped"');
+  expect(window.localStorage.getItem(workingStyleKeyFor(WRITER))).toContain('"deliberate":true');
 });
 
 

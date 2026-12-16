@@ -5,7 +5,9 @@
 //
 // roles
 //   custody    canonical-custody.yml, canonical-admit.yml, canonical-custody-verify.yml
-//              never check out or run PR code; base-pinned checkout only; no installs;
+//              never check out or run PR code; checkout pinned to ${{ github.sha }}, the base
+//              commit the workflow definition came from (audit H3), never the moving branch
+//              tip; no installs;
 //              no expression interpolation in scripts; App secrets only inside the
 //              canonical-custody environment; pull_request_target jobs bound to the canonical base.
 //   relay      canonical-custody-review-relay.yml: inert trigger, no checkout, no secrets.
@@ -14,11 +16,18 @@
 // founder interim gate: a job in the canonical-admission environment is the founder's approval
 // and nothing else (no checkout, action, secret, expression or permission); only the workflow
 // that runs `custody.cjs admit` may use that environment, and its admitting job must need it.
+//
+// audit L3: a custody workflow on a public trigger (pull_request_target, workflow_run) carries a
+// top-level concurrency group that is not keyed by run id, with cancel-in-progress: false, so
+// runs queue per key (newest pending wins) and none is killed mid-post. A PR head expression is
+// tolerated only as that top-level group key: it is a string, never a ref.
 
 const BASE = 'clean-main-no-secrets';
 const PR_REF = /github\.event\.pull_request\.head\.(sha|ref)|github\.head_ref|refs\/pull\/|merge_commit_sha|github\.event\.workflow_run\.head_(sha|branch)/;
 const ENV_ASSIGN = /^\s+[A-Z][A-Z0-9_]*:\s*\$\{\{.*\}\}\s*$/;
 const BEFORE_REF = /\n?\s+ref:\s*\$\{\{ github\.event\.before \}\}\s*(\n|$)/;
+const SHA_REF = /^\s*ref:\s*\$\{\{ github\.sha \}\}\s*$/;
+const SHA_REF_IN_STEP = /\n\s+ref:\s*\$\{\{ github\.sha \}\}\s*(\n|$)/;
 const EXPR_KEY_LINE = /^\s*(-\s+)?[A-Za-z_][A-Za-z0-9_-]*:\s*\$\{\{.*\}\}\s*$/;
 const GATE_ENV = /^\s{4}environment:\s*canonical-admission\s*$/m;
 const ADMITS = /custody\.cjs admit\b/;
@@ -102,9 +111,18 @@ function lintWorkflow(text, { role } = {}) {
 
   // custody role
   if (trig.includes('pull_request') || trig.includes('pull_request_review')) add('PR_TRIGGER', 'custody workflows run base code only; pull_request/pull_request_review run the PR copy');
+  const conc = ls.findIndex((l) => /^concurrency:\s*$/.test(l));
+  const concBlock = [];
+  if (conc !== -1) for (let j = conc + 1; j < ls.length && /^ {2}\S/.test(ls[j]); j += 1) concBlock.push(j);
+  const groupLine = concBlock.find((j) => /^ {2}group:\s*\S/.test(ls[j]));
+  if (trig.includes('pull_request_target') || trig.includes('workflow_run')) {
+    const cancel = concBlock.map((j) => /^ {2}cancel-in-progress:\s*(\S+)\s*$/.exec(ls[j])).find(Boolean);
+    if (groupLine === undefined || /run_id|run_number|run_attempt/.test(ls[groupLine])) add('CONCURRENCY_UNTHROTTLED', 'a custody workflow on a public trigger needs a top-level concurrency group keyed per head, never per run');
+    if (!cancel || cancel[1] !== 'false') add('CONCURRENCY_UNTHROTTLED', 'cancel-in-progress must be false: a cancelled run could post after its successor');
+  }
   ls.forEach((line, i) => {
-    if (PR_REF.test(line) && !ENV_ASSIGN.test(line)) add('PR_REF', `line ${i + 1}: PR-controlled ref outside an env assignment`);
-    if (/^\s*ref:/.test(line) && !new RegExp(`^\\s*ref:\\s*${BASE}\\s*$`).test(line) && !(pushOnly && BEFORE_REF.test(line))) add('PR_REF', `line ${i + 1}: checkout ref must be ${BASE}`);
+    if (PR_REF.test(line) && !ENV_ASSIGN.test(line) && i !== groupLine) add('PR_REF', `line ${i + 1}: PR-controlled ref outside an env assignment or the top-level concurrency key`);
+    if (/^\s*ref:/.test(line) && !SHA_REF.test(line) && !(pushOnly && BEFORE_REF.test(line))) add('PR_REF', `line ${i + 1}: checkout ref must be \${{ github.sha }}`);
     if (/\b(npm (ci|install|i|run|exec)|npx|yarn|pnpm|pip install)\b/.test(line)) add('INSTALL', `line ${i + 1}: no package install or package script in a custody workflow`);
     if (line.includes('${{') && (!EXPR_KEY_LINE.test(line) || /^\s*(-\s+)?run:/.test(line))) add('RUN_INTERPOLATION', `line ${i + 1}: expressions only as a whole key value, never inside a script`);
   });
@@ -144,7 +162,7 @@ function lintWorkflow(text, { role } = {}) {
     for (const st of steps(job)) {
       const s = st.join('\n');
       if (/uses:\s*actions\/checkout@/.test(s)) {
-        if (!new RegExp(`\\n\\s+ref:\\s*${BASE}\\s*(\\n|$)`).test(s) && !(pushOnly && BEFORE_REF.test(s))) add('CHECKOUT_NOT_BASE', `job ${job.name}: checkout must pin ref: ${BASE}`);
+        if (!SHA_REF_IN_STEP.test(s) && !(pushOnly && BEFORE_REF.test(s))) add('CHECKOUT_NOT_BASE', `job ${job.name}: checkout must pin ref: \${{ github.sha }} (the base commit of this workflow definition)`);
         if (!/persist-credentials:\s*false/.test(s)) add('CHECKOUT_NOT_BASE', `job ${job.name}: checkout must set persist-credentials: false`);
       }
     }

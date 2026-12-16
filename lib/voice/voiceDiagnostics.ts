@@ -170,8 +170,30 @@ export function resetVoiceSession(): void {
   sessionToken = null;
 }
 
+/**
+ * Sanctuary (security review 2026-12-14): canon keeps only a timestamp and duration in a
+ * Sanctuary session, so while it is on no voice event leaves this device at all.
+ */
+let sanctuaryActive: boolean | null = null;
+
+/** The live conversation's state; null when none is mounted, so the saved setting decides. */
+export function setVoiceDiagnosticsSanctuary(on: boolean | null): void {
+  sanctuaryActive = on;
+}
+
+function inSanctuary(): boolean {
+  if (sanctuaryActive !== null) return sanctuaryActive;
+  try {
+    const saved = window.localStorage.getItem('maia_settings');
+    return saved ? JSON.parse(saved)?.sanctuary === true : false;
+  } catch {
+    return true; // unreadable: stay silent rather than guess
+  }
+}
+
 export function logVoiceEvent(event: VoiceDiagEvent, metadata: Meta = {}): void {
   if (typeof window === 'undefined') return;
+  if (inSanctuary()) return;
 
   const payload = {
     event,

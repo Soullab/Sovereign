@@ -14,7 +14,7 @@
  * off until the astrologer turns it on.
  */
 import { Mic, Square, Volume2, VolumeX } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { apiFetch } from '@/lib/http/apiBase';
 import { micErrorMessage, voiceStatusMessage } from './inHand';
 import styles from './pro-ask-maia.module.css';
@@ -30,6 +30,12 @@ function pickMime(): string | undefined {
   return MIME_CANDIDATES.find((m) => MediaRecorder.isTypeSupported(m));
 }
 const extFor = (mime: string) => (mime.includes('mp4') ? 'm4a' : mime.includes('ogg') ? 'ogg' : 'webm');
+
+/**
+ * Whether the server accepts spoken questions. Set once by the page from the server's
+ * own switch; defaults to false so an unknown answer hides the microphone.
+ */
+export const ProVoiceInputContext = createContext<boolean>(false);
 
 export function useVoiceInput(onTranscript: (text: string) => void) {
   const [supported, setSupported] = useState(false);
@@ -192,8 +198,10 @@ export function ProVoiceBar({ onTranscript, disabled, readAloud, setReadAloud, s
   speech: ReturnType<typeof useReadAloud>;
 }) {
   const voice = useVoiceInput(onTranscript);
+  const voiceOn = useContext(ProVoiceInputContext);
   const [asking, setAsking] = useState(false);
-  if (!voice.supported && !speech.supported) return null;
+  const showMic = voiceOn && voice.supported;
+  if (!showMic && !speech.supported) return null;
 
   const listening = voice.phase === 'listening';
   const busy = voice.phase === 'transcribing';
@@ -205,7 +213,7 @@ export function ProVoiceBar({ onTranscript, disabled, readAloud, setReadAloud, s
   return (
     <div className={styles.voice}>
       <div className={styles.voiceRow}>
-        {voice.supported && (listening ? (
+        {showMic && (listening ? (
           <button type="button" className={styles.micOn} aria-pressed="true" onClick={voice.stop}>
             <Square size={14} aria-hidden="true" /> Stop ({voice.seconds}s)
           </button>

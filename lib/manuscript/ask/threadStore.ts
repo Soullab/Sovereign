@@ -154,6 +154,23 @@ export async function openThread(input: {
 }
 
 /**
+ * The same open on a caller-supplied client and under a caller-derived id, so a conversation that already happened (New Work's
+ * opening) is kept whole in one transaction and a retry names the same thread. Same witness rule: no witness, no thread.
+ */
+export async function openThreadWithClient(
+  client: TransactionClient, input: Parameters<typeof openThread>[0] & { id: string },
+): Promise<string> {
+  assertKeepWitness(input.keep, 'ask_threads');
+  await client.query(
+    `INSERT INTO ask_threads
+       (id, manuscript_id, member_id, anchor, reading_identity, canonical_at_open, initiated_by)
+     VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+    [input.id, input.manuscriptId, input.memberId, JSON.stringify(input.anchor),
+     input.reading ? JSON.stringify(input.reading) : null, input.canonicalAtOpen, input.initiatedBy]);
+  return input.id;
+}
+
+/**
  * Append one turn.
  *
  * The index is taken inside the statement rather than read-then-written, so two

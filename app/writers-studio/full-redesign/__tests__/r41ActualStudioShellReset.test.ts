@@ -32,6 +32,8 @@ function renderShell(extra:Record<string,unknown>={}){
   maia:createElement('p',null,'MAIA offering'),
   work:createElement(PersistentWork),...extra,
  })));
+ // The outline waits until it is asked for; these tests are about both columns open.
+ act(()=>container.querySelector<HTMLButtonElement>('[data-column-reopen="manuscript"]')?.click());
  // JSDOM has no layout; give the genuine Shell its normal desktop frame.
  const shell=container.querySelector<HTMLElement>('.fr-shell');
  if(shell) shell.getBoundingClientRect=()=>({width:1440,height:900} as DOMRect);
@@ -74,10 +76,10 @@ describe('R41 real Studio Shell Reset widths',()=>{
  it('persists Reset into existing writer-owned layout storage key',()=>{
   renderShell();
   key('.fr-panel-splitter-left','ArrowRight');
-  const saved=JSON.parse(localStorage.getItem('soullab.studio.panel-layout.v1.write')||'null');
+  const saved=JSON.parse(localStorage.getItem('soullab.studio.panel-layout.v2.write')||'null');
   expect(saved).toMatchObject({leftWidth:324,rightWidth:355});
   act(()=>reset()!.click());
-  const after=JSON.parse(localStorage.getItem('soullab.studio.panel-layout.v1.write')||'null');
+  const after=JSON.parse(localStorage.getItem('soullab.studio.panel-layout.v2.write')||'null');
   expect(after).toMatchObject({leftWidth:300,rightWidth:355});
  });
  it('Reset does not remount manuscript Work or invalidate its DOM identity',()=>{

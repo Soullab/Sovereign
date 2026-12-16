@@ -184,6 +184,8 @@ async function postHandler(
       question,
     ),
     question,
+    /* Founder ruling 2026-12-15 ("Yes, skip caching"): cached only when the turn is kept (a declared ordinary posture). */
+    { providerCache: storing },
   );
 
   if (!outcome.ok) {

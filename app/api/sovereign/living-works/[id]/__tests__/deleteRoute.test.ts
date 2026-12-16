@@ -46,7 +46,7 @@ const NOTE = 'Writer Work removed by verified member request';
  * `lostRace` whether the Work was found but the DELETE then removed nothing (another request took it between the two statements);
  * `returnedId` the id the DELETE ... RETURNING hands back; `failManifest` / `failTombstone` / `manifestEmpty` make the record fail.
  */
-function scriptTx(opts: { visual?: string | null; workRow?: boolean; lostRace?: boolean; returnedId?: string; failManifest?: boolean; failTombstone?: boolean; manifestEmpty?: boolean }) {
+function scriptTx(opts: { visual?: string | null; workRow?: boolean; lostRace?: boolean; returnedId?: string; failManifest?: boolean; failTombstone?: boolean; manifestEmpty?: boolean; openings?: string[] }) {
   const statements: Array<{ sql: string; params: unknown[] }> = [];
   const client = {
     query: jest.fn(async (sql: string, params: unknown[] = []) => {
@@ -54,6 +54,7 @@ function scriptTx(opts: { visual?: string | null; workRow?: boolean; lostRace?: 
       if (/pg_advisory_xact_lock/i.test(sql)) return { rows: [] };
       if (/^\s*SELECT id FROM living_works/i.test(sql)) return { rows: opts.workRow === false ? [] : [{ id: WORK }] };
       if (/FROM living_work_visuals/i.test(sql)) return { rows: opts.visual ? [{ storage_path: opts.visual }] : [] };
+      if (/DELETE FROM ask_threads/i.test(sql)) return { rows: (opts.openings ?? []).map((id) => ({ id })) };
       if (/DELETE FROM living_works/i.test(sql)) return { rows: opts.workRow === false || opts.lostRace ? [] : [{ id: opts.returnedId ?? WORK }] };
       if (/INSERT INTO deletion_manifests/i.test(sql)) {
         if (opts.failManifest) throw new Error('fictional manifest failure');
@@ -83,6 +84,7 @@ const indexes = (statements: Array<{ sql: string }>) => {
     advisoryLock: at(/pg_advisory_xact_lock/i),
     workLock: at(/^\s*SELECT id FROM living_works/i),
     imageRead: at(/FROM living_work_visuals/i),
+    openings: at(/DELETE FROM ask_threads/i),
     deletion: at(/DELETE FROM living_works/i),
     manifest: at(/INSERT INTO deletion_manifests/i),
     tombstone: at(/INSERT INTO provenance_tombstones/i),
@@ -219,8 +221,8 @@ describe('the removal is RECORDED, in the same transaction (a restore from an ol
     const statements = scriptTx({ visual: 'work-visuals/own.png' });
     await del();
     const at = indexes(statements);
-    expect([at.advisoryLock, at.workLock, at.imageRead, at.deletion, at.manifest, at.tombstone, at.queue]).toEqual([0, 1, 2, 3, 4, 5, 6]);
-    expect(statements).toHaveLength(7);
+    expect([at.advisoryLock, at.workLock, at.imageRead, at.openings, at.deletion, at.manifest, at.tombstone, at.queue]).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+    expect(statements).toHaveLength(8);
     expect(tx).toHaveBeenCalledTimes(1);
   });
 
@@ -229,7 +231,19 @@ describe('the removal is RECORDED, in the same transaction (a restore from an ol
     const out = await del();
     expect(out).toEqual({ status: 200, body: { withdrawn: WORK } });
     const at = indexes(statements);
-    expect([at.advisoryLock, at.workLock, at.imageRead, at.deletion, at.manifest, at.tombstone, at.queue]).toEqual([0, 1, 2, 3, 4, 5, -1]);
+    expect([at.advisoryLock, at.workLock, at.imageRead, at.openings, at.deletion, at.manifest, at.tombstone, at.queue]).toEqual([0, 1, 2, 3, 4, 5, 6, -1]);
+  });
+
+  it('the conversation the Work began from goes with it, member-scoped, and is tombstoned so a restore cannot bring it back (founder 2026-12-14)', async () => {
+    const OPENING = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
+    const statements = scriptTx({ openings: [OPENING] });
+    expect((await del()).status).toBe(200);
+    const gone = statements.find((s) => /DELETE FROM ask_threads/i.test(s.sql))!;
+    expect(gone.params).toEqual([WORK, MEMBER]);
+    expect(gone.sql).toMatch(/member_id = \$2/);
+    expect(gone.sql).toMatch(/opening'->>'livingWorkId' = \$1/);
+    const tomb = statements.find((s) => /provenance_tombstones/i.test(s.sql) && s.sql.includes(`'ask_threads'`))!;
+    expect(tomb.params).toEqual([MANIFEST, OPENING]);
   });
 
   it('the manifest and the tombstone are issued on the TRANSACTION client, never on the module-level query (which would commit outside the transaction)', async () => {

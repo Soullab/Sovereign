@@ -5,6 +5,7 @@ human_activity: inhabiting any Soullab room within one coherent visual and platf
 surfaces:
   - app/layout.tsx
   - components/BetaBanner.tsx
+  - components/providers/SystemHealthProvider.tsx
 
 change_class: structural
 # 2026-10-31: the opening `---` was missing, so the gate never read this
@@ -19,6 +20,11 @@ structural_rationale: >-
   where it covered the Room picker and House links (founder iPhone screenshots), to the
   bottom centre; md and wider keep the top-right corner. Same text, same non-interactive
   note; placement only.
+  2026-12-10: components/providers/SystemHealthProvider.tsx (mounted in app/layout.tsx; it
+  renders the shell's "Emergency Mode Active" notice) joins this contract. The notice was
+  showing on every page from browser-local conditions (no service worker, an empty offline
+  cache, one slow check) while the server was healthy (founder screenshot). It now shows
+  only when this browser cannot reach the server. Same text and placement; trigger only.
 principles:
   - SOULLAB_PLATFORM_IDENTITY_CANON_2026-09-28 — Soullab remains the platform while rooms remain distinct
   - INHABITABLE_ARCHITECTURE_STANDARD — the shared shell frames a room without becoming the room

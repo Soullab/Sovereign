@@ -42,6 +42,7 @@
  * crossed, and the claim it accounts for was won long before it.
  */
 
+import { isStudioRoom, type StudioRoom } from '@/lib/writersStudio/roomFraming';
 import { isTeachingAnchor, type TeachingAnchor } from '@/lib/writersStudio/teachingTurn';
 import { isStudioIntent, type StudioIntent } from '@/lib/writersStudio/beginningTurn';
 import { isEditorialLatitude, type EditorialLatitude } from '@/lib/manuscript/editorialScope/contract';
@@ -61,12 +62,13 @@ import { chaptersInPlay, loadCarriedReadings, type CarryScope } from '@/lib/manu
 import { selectSections, movedSince, digestOf, MAX_READ_SECTIONS } from '@/lib/manuscript/ask/workReadScope';
 import { writerSectionLabel } from '@/lib/manuscript/ask/writerSectionLabel';
 import { readRecordOf } from '@/lib/manuscript/ask/readingReceipt';
+import { resolveActs, offerNotPlaced } from '@/lib/writersStudio/editorialActs';
 import { withReceipts, withoutProvenance } from '@/lib/disclosure/readingReceiptProjection';
 import { decisionContextForWork, dismissedObservationKeys } from '@/lib/writersStudio/decisionRecord';
 import { editingHistoryContextForManuscript } from '@/lib/writersStudio/editingHistory';
 import { livingWorkKind } from '@/lib/writersStudio/workKind';
 import { ANONYMISE_OFFER_INSTRUCTION, anonymiseOfferAlreadyMade } from '@/lib/writersStudio/practiceOffers';
-import { checkQuoteFidelity, NO_TEXT_ANSWER, CORRECTION_NOTE } from '@/lib/manuscript/ask/quoteFidelity';
+import { checkQuoteFidelity, markUngrounded, NO_TEXT_ANSWER } from '@/lib/manuscript/ask/quoteFidelity';
 import { formatWorkSituationForPrompt } from '@/lib/writersStudio/workSituation';
 import { confirmDisclosureCrossed } from '@/lib/disclosure/contextDisclosureReceipt';
 import {
@@ -308,6 +310,10 @@ async function postHandler(
   /* WS-STUDIO-GUIDE-WHOLE-01 (2026-11-12): the conversation says whether its room can carry out MAIA's acting offers, so she is told only
      about buttons that will appear. It changes what she may OFFER, never what anyone may do: every click is gated where it lands. */
   const roomActs = body.roomActs === true;
+  /* Founder 2026-12-15 (Refine with MAIA): only a room that can walk the writer through passages says so. */
+  const refine = body.refine === true;
+  /* Founder 2026-12-15: the room the writer is in, declared by the surface (never inferred). Only a known room is carried. */
+  const room = isStudioRoom(body.room) ? body.room : undefined;
 
   const question = typeof body.question === 'string' ? body.question.trim() : '';
   if (!question) return NextResponse.json({ refusal: 'malformed', detail: 'question' }, { status: 400 });
@@ -460,7 +466,7 @@ async function postHandler(
   if (check.anchor.on === 'work') {
     return workTurn({ keep: studioPosture.witness, manuscriptId: id, memberId, anchor: check.anchor, existing,
                       question, sectionId: bodySectionId, carryScope, posture: turnPosture, postureKnown: postureDeclared,
-                      responseStyle, teachingAnchor, roomActs, studioIntent, exampleLatitude });
+                      responseStyle, teachingAnchor, roomActs, refine, room, studioIntent, exampleLatitude });
   }
 
   if (!reading) {
@@ -560,6 +566,8 @@ async function postHandler(
     /* The held turn is dropped from history because `question` carries it. */
     historyFor(priorTurns.map((t) => ({ speaker: t.speaker, body: t.body })), question),
     question,
+    /* Founder ruling 2026-12-15 ("Yes, skip caching"): cached only on a declared ordinary turn. */
+    { providerCache: postureDeclared && !turnPosture.sanctuary },
   );
 
   if (!outcome.ok) {
@@ -636,6 +644,10 @@ async function workTurn(input: {
   carryScope?: CarryScope;
   /** The conversation's room can carry out MAIA's acting offers (the Develop stage). */
   roomActs?: boolean;
+  /** The room can walk the writer through passages one at a time (Refine with MAIA, Write). */
+  refine?: boolean;
+  /** The Studio room the writer is in (founder 2026-12-15). Absent ⇒ no room framing. */
+  room?: StudioRoom;
   /** The writer's selected Revision latitude for examples (founder 2026-11-24); absent ⇒ the smallest. */
   exampleLatitude?: EditorialLatitude;
 }): Promise<NextResponse> {
@@ -805,8 +817,11 @@ async function workTurn(input: {
     ...(teachingAnchor ? { teachingAnchor } : {}),
     ...(input.studioIntent ? { studioIntent: input.studioIntent } : {}),
     ...(input.roomActs ? { roomActs: true } : {}),
+    ...(input.refine ? { refine: true } : {}),
+    ...(input.room ? { room: input.room } : {}),
     ...(programInstructions.length > 0 ? { programInstructions } : {}) };
-  let outcome = await askMaia(workCtx, workHistory, question);
+  /* Founder ruling 2026-12-15 ("Yes, skip caching"): cached only when this turn is declared ordinary (the same rule as keeping). */
+  let outcome = await askMaia(workCtx, workHistory, question, { providerCache: storing });
   /* ⭐ A2 · MECHANICAL QUOTE FIDELITY. A quotation must occur in text she was actually given this turn or in the
      conversation's own words. Regenerate ONCE with a correction; if still ungrounded, a plain "I can't point to that
      wording" answer replaces it. ⛔ Checks that a quote EXISTS, not that her claim about it is true. */
@@ -819,12 +834,11 @@ async function workTurn(input: {
     const sources = [seenForQuotes, question, ...workHistory.filter((h) => h.speaker === 'author').map((h) => h.body), factsWithDecisions.writerUnderstanding];
     const first = checkQuoteFidelity(outcome.answer, sources);
     if (!first.ok) {
-      const again = await askMaia(workCtx, workHistory, question,
-        { correction: CORRECTION_NOTE.replace('QUOTES', first.ungrounded.map((q) => `"${q}"`).join(' ; ')) });
-      /* ⛔ judged against the ORIGINAL sources only: the correction note itself quotes the invented line and must never ground it */
-      outcome = again.ok && checkQuoteFidelity(again.answer, sources).ok
-        ? again
-        : { ...outcome, answer: NO_TEXT_ANSWER };
+      /* Founder 2026-12-15 ("fix it"): no second paid attempt and no discarded answer. The wording that cannot be found loses
+         its quotation marks and is named as her paraphrase; if anything still reads as an ungrounded quote, the plain answer
+         stands in its place as before. ⛔ judged against the ORIGINAL sources only. */
+      const marked = markUngrounded(outcome.answer, first.ungrounded);
+      outcome = checkQuoteFidelity(marked, sources).ok ? { ...outcome, answer: marked } : { ...outcome, answer: NO_TEXT_ANSWER };
     }
   }
   if (outcome.ok) {
@@ -854,6 +868,13 @@ async function workTurn(input: {
     });
   }
 
+  /* EDITORIAL ACTS: her declarations are resolved here, deterministically, against the chapter she was given this turn. Only the
+     writer's own words, standing exactly once, survive; stored with her answer so the page (and a reload) can follow them. */
+  const acts = resolveActs(outcome.acts ?? [], built.facts.locus?.sectionId ?? null, built.facts.locus?.body ?? null,
+    standingRead?.sections.map((x) => ({ id: x.id, body: x.body })) ?? []);
+  /* D-LL1: wording she declared for the page that did not resolve is recorded with her answer, so the Studio can say it is not there. */
+  const notPlaced = offerNotPlaced(outcome.acts ?? [], acts,
+    Boolean(built.facts.locus?.sectionId && typeof built.facts.locus?.body === 'string' && built.facts.locus.body.length > 0));
   const maiaIndex = await appendTurn({ keep,
     threadId: liveThreadId, memberId, speaker: 'maia', body: outcome.answer,
     /* ⭐ PROVENANCE IS PART OF THE ANSWER. What she was supplied and which readings she was given are saved in THIS row, atomically
@@ -874,6 +895,8 @@ async function workTurn(input: {
       readRecord: readRecordOf(supplied, standingRead ? standingRead.notSupplied.map((n) => n.id) : []),
       /* The passage the writer is at, as she was given it this turn (digest only), so a later turn can tell her it changed. */
       ...(built.facts.locus ? { locus: { sectionId: built.facts.locus.sectionId, digest: digestOf(built.facts.locus.body) } } : {}),
+      ...(acts.length > 0 ? { acts } : {}),
+      ...(notPlaced ? { offerNotPlaced: notPlaced } : {}),
     },
   });
 

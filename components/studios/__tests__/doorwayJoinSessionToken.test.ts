@@ -1,7 +1,10 @@
 /**
- * The Studio doorway's sign-up must leave this browser holding ONLY the new member's session (witnessed 2026-11-16:
- * a stale `maia_session_token` from an earlier member, beside the new account's cookie, was refused by the server as
- * a credential conflict, and the new member landed on "Sign in to open your Writer's Studio").
+ * The Studio doorway does not create accounts and does not touch this browser's session.
+ *
+ * A valid code is redeemed for the member who is already signed in. Without a session the server answers 401
+ * SIGN_IN_REQUIRED and the person is sent to sign in by emailed code. The doorway itself never writes or removes
+ * the header session token: signing in is the only place a session is established, so a stale token from an
+ * earlier member can no longer be left beside a new account's cookie by this component.
  * Real component, jsdom, stubbed fetch; not a browser run.
  * @jest-environment jsdom
  */
@@ -13,6 +16,7 @@ import { DoorwayJoin } from '../DoorwayJoin';
 
 let root: Root;
 let host: HTMLDivElement;
+let calls: { url: string; body: Record<string, unknown> }[] = [];
 
 function type(el: HTMLInputElement, value: string) {
   const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
@@ -24,11 +28,13 @@ async function flush() {
   for (let i = 0; i < 5; i++) await act(async () => { await Promise.resolve(); });
 }
 
-async function walk(registerBody: unknown) {
-  global.fetch = jest.fn(async (url: string) => ({
-    ok: true,
-    json: async () => (String(url).includes('/check') ? { valid: true } : registerBody),
-  })) as unknown as typeof fetch;
+async function walk(redeem: { status: number; body: unknown }) {
+  calls = [];
+  global.fetch = jest.fn(async (url: string, init?: { body?: string }) => {
+    calls.push({ url: String(url), body: init?.body ? JSON.parse(init.body) : {} });
+    if (String(url).includes('/check')) return { ok: true, status: 200, json: async () => ({ valid: true }) };
+    return { ok: redeem.status < 400, status: redeem.status, json: async () => redeem.body };
+  }) as unknown as typeof fetch;
   host = document.createElement('div');
   document.body.appendChild(host);
   root = createRoot(host);
@@ -38,14 +44,6 @@ async function walk(registerBody: unknown) {
     }));
   });
   await act(async () => { type(host.querySelector('#doorway-code') as HTMLInputElement, 'WRITER-TEST-CODE-0000'); });
-  await act(async () => { (host.querySelector('form') as HTMLFormElement).requestSubmit(); });
-  await flush();
-  const inputs = host.querySelectorAll('input');
-  await act(async () => {
-    type(inputs[0] as HTMLInputElement, 'New Writer');
-    type(inputs[1] as HTMLInputElement, 'new@example.com');
-    type(inputs[2] as HTMLInputElement, 'throwaway-pass');
-  });
   await act(async () => { (host.querySelector('form') as HTMLFormElement).requestSubmit(); });
   await flush();
 }
@@ -61,14 +59,27 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-test('a new account replaces an earlier member’s header token with its own', async () => {
-  await walk({ success: true, signedIn: true, member: { id: 'm-new' }, next: '/writers-studio?path=college-essay',
-    session: { token: 'NEW-MEMBER-TOKEN', expiresAt: '2027-01-01T00:00:00Z' } });
-  expect(localStorage.getItem('maia_session_token')).toBe('NEW-MEMBER-TOKEN');
-  expect(JSON.parse(localStorage.getItem('beta_user')!).id).toBe('m-new');
+test('a valid code is redeemed at once, with only the studio, code and path: no name, email or password is asked for', async () => {
+  await walk({ status: 200, body: { success: true, signedIn: true, member: { id: 'm1' }, next: '/writers-studio?path=college-essay' } });
+  const redeem = calls.find((c) => c.url.includes('/api/doorway/register'));
+  expect(redeem).toBeDefined();
+  expect(Object.keys(redeem!.body).sort()).toEqual(['code', 'path', 'studio']);
+  expect(host.querySelectorAll('input[type="password"], input[type="email"]')).toHaveLength(0);
 });
 
-test('with no token in the reply, the earlier member’s token is removed rather than left to conflict', async () => {
-  await walk({ success: true, signedIn: true, member: { id: 'm-new' }, next: '/writers-studio' });
-  expect(localStorage.getItem('maia_session_token')).toBeNull();
+test('with no session (401 SIGN_IN_REQUIRED) nothing is created and the browser\'s session token is left alone', async () => {
+  await walk({ status: 401, body: { success: false, code: 'SIGN_IN_REQUIRED', error: 'Sign in with your email to continue.' } });
+  expect(localStorage.getItem('maia_session_token')).toBe('EARLIER-MEMBER-TOKEN');
+  expect(localStorage.getItem('beta_user')).toBeNull();
+});
+
+test('after a successful redemption the doorway does not write or remove the session token', async () => {
+  await walk({ status: 200, body: { success: true, signedIn: true, member: { id: 'm1' }, next: '/writers-studio' } });
+  expect(localStorage.getItem('maia_session_token')).toBe('EARLIER-MEMBER-TOKEN');
+  expect(localStorage.getItem('beta_user')).toBeNull();
+});
+
+test('a refused code shows the server\'s message and stays on the door', async () => {
+  await walk({ status: 403, body: { error: 'This code and email don’t match an open invitation.' } });
+  expect(host.textContent).toContain('don’t match an open invitation');
 });

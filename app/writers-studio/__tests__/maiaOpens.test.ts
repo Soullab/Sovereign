@@ -141,12 +141,12 @@ describe('several conversations on one passage: the writer chooses (founder ruli
     expect(p.onStartNewConversation).toHaveBeenCalled();
   });
 
-  it('what the writer asked while choosing is held, then sent once they choose', () => {
+  it('a question already asked continues the latest conversation, and is sent once (asking is consent, 2026-12-14)', () => {
     const p = render({ thread: null, conversationChoices: [latest, earlier], onChooseConversation: jest.fn(),
       requestedAct: { key: 1, label: 'Make it quieter.', prompt: 'Make it quieter.', options: { turnShape: 'conversation' } } });
     expect(p.onSend).not.toHaveBeenCalled();
-    expect(q('[data-held-act]')).not.toBeNull();
-    render({ ...p, thread: earlier, conversationChoices: [] });
+    expect((p.onChooseConversation as jest.Mock).mock.calls).toEqual([['latest']]);
+    render({ ...p, thread: latest, conversationChoices: [] });
     expect(p.onSend).toHaveBeenCalledTimes(1);
     expect(p.onSend.mock.calls[0][0]).toBe('Make it quieter.');
   });

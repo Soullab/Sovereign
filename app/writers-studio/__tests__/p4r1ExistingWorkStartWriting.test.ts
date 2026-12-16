@@ -71,9 +71,12 @@ describe('C7 — existing Work → begin writing without copying materials', () 
     expect(home).toContain('Notes &amp; sources');
     // BEGIN, returning Work, unclaimed writing, and general many-Works Home
     // all keep creation/import affordances available.
-    // R10 adds a fifth arrival state (the new-work room), which also keeps the
-    // controls visible: every state offers creation/import.
-    expect(home.match(/\{creationControls\}/g)?.length).toBe(5);
+    // R10's fifth state (the new-work room) is, since the founder acceptance of
+    // 2026-12-14, the conversation with MAIA (StudioInspirationOpening). It keeps
+    // both ways on: "Just let me write" and "I already have pages" (import).
+    expect(home.match(/\{creationControls\}/g)?.length).toBe(4);
+    expect(home).toContain('data-new-work-conversation');
+    expect(home).toContain('onHavePages={props.onImport}');
     expect(home).toContain('data-home-return-work={props.returnWork.id}');
     expect(controller).toContain("import P4R1ImportManuscript from './P4R1ImportManuscript';");
     expect(controller).toContain('onImport={openImport}');

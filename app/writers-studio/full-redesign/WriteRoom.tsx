@@ -170,6 +170,8 @@ export type WriteRoomProps = {
    * WS-LIVE-WALK-01 W11: the idea was kept but appeared nowhere inside the Work). Display only; never sent or edited here.
    */
   spark?: string | null;
+  /** The notebook (founder 2026-12-14): chapter heading and words only. Saving and moving on wait quietly at the end of the page. */
+  quiet?: boolean;
 };
 
 /** A saved selection, as live DOM positions inside the editor. */
@@ -180,7 +182,7 @@ function countWords(text: string): number {
   return t ? t.split(/\s+/).length : 0;
 }
 
-export function WriteRoom({ fixture, copy, canvas, onCanvasChange, onAct, live, spark }: WriteRoomProps) {
+export function WriteRoom({ fixture, copy, canvas, onCanvasChange, onAct, live, spark, quiet = false }: WriteRoomProps) {
   const editorRef = useRef<HTMLDivElement>(null);
   const held = useRef<Held | null>(null);
   const liveRef = useRef<WriteRoomLivePorts | undefined>(live);
@@ -272,79 +274,17 @@ export function WriteRoom({ fixture, copy, canvas, onCanvasChange, onAct, live, 
   // Keep the editor's focus when a control is pressed with the pointer.
   const keepFocus = (e: React.MouseEvent) => e.preventDefault();
 
-  return (
-    <div className="fr-write" data-write-room="" data-canvas={canvas ? 'full' : 'resting'}>
-      <div className="fr-write-top">
-        <div className="fr-write-lead">
-          {canvas ? (
-            <button type="button" className="fr-write-return" data-return="" aria-label={copy.returnLabel} onMouseDown={keepFocus} onClick={leave}>
-              <Arrow dir="left" />
-              {copy.ret}
-            </button>
-          ) : null}
-        </div>
-        <nav className="fr-write-crumb" aria-label="Place in the Work">
-          <span>{fixture.work}</span>
-          <Chevron />
-          <span aria-current="location">{fixture.place}</span>
-        </nav>
-        <div className="fr-write-right">
-          <div className="fr-write-state" data-write-state="" role="status" aria-live="polite">
-            <span className="fr-write-saved" data-save-state="">
-              <i aria-hidden="true" data-dirty={saveState === 'Saved' ? undefined : ''} />
-              {saveState}
-            </span>
-            {fixture.version ? (
-              <span className="fr-write-version" data-version="">
-                {fixture.version}
-              </span>
-            ) : null}
-          </div>
-          <div className="fr-write-trail">
-            {canvas ? null : (
-              <button type="button" className="fr-write-fc" data-full-canvas="" aria-label={copy.fullCanvasLabel} onMouseDown={keepFocus} onClick={enter}>
-                {copy.fullCanvas}
-                <ExpandIcon />
-              </button>
-            )}
-          </div>
-        </div>
-      </div>
-
-      <div className="fr-write-scroll">
-        <div className="fr-write-page">
-          {spark?.trim() ? (
-            <p className="fr-write-spark" data-write-spark="true"
-              style={{ margin: '0 0 6px', fontStyle: 'italic', opacity: 0.72, fontSize: '0.95em' }}>
-              What’s calling this one: “{spark.trim()}”
-            </p>
-          ) : null}
-          <h1 className="fr-write-title">{fixture.title}</h1>
-          {fixture.activeStatus === 'conflict' ? (
-            <p className="fr-write-ch-title" data-conflict-marker-section role="note">
-              Needs attention — this section was changed elsewhere. What you wrote here is kept on this page and has not been saved.
-            </p>
-          ) : null}
-          <Editor
-            key={fixture.currentChapterId}
-            editorRef={editorRef}
-            sectionId={fixture.currentChapterId}
-            paragraphs={fixture.paragraphs}
-            blocks={fixture.blocks}
-            heldParagraph={fixture.heldParagraph}
-            label={copy.editorLabel}
-            canonicalBody={live?.canonicalBody}
-            onEdited={onEdited}
-            onReadback={onReadback}
-          />
-        </div>
-      </div>
-
+  const foot = (
       <div className="fr-write-foot">
-        <span className="fr-write-words" data-word-count="">
-          {words} words
-        </span>
-        {canvas ? null : (
+        {quiet ? (
+          <span className="fr-write-words" data-save-state="" role="status" aria-live="polite">{saveState}</span>
+        ) : (
+          <span className="fr-write-words" data-word-count="">
+            {words} words
+          </span>
+        )}
+        {/* Nowhere to go either way (a single piece): no Previous / Next at all. */}
+        {canvas || (live?.hasPrevious === false && live?.hasNext === false) ? null : (
           <nav className="fr-write-move" aria-label="Move through the manuscript">
             <button
               type="button"
@@ -382,6 +322,77 @@ export function WriteRoom({ fixture, copy, canvas, onCanvasChange, onAct, live, 
           {moveEdge ? WRITE_MOVE_EDGE_COPY[moveEdge] : ''}
         </span>
       </div>
+  );
+
+  return (
+    <div className="fr-write" data-quiet={quiet ? 'true' : undefined} data-write-room="" data-canvas={canvas ? 'full' : 'resting'}>
+      {quiet ? null : <div className="fr-write-top">
+        <div className="fr-write-lead">
+          {canvas ? (
+            <button type="button" className="fr-write-return" data-return="" aria-label={copy.returnLabel} onMouseDown={keepFocus} onClick={leave}>
+              <Arrow dir="left" />
+              {copy.ret}
+            </button>
+          ) : null}
+        </div>
+        <nav className="fr-write-crumb" aria-label="Place in the Work">
+          <span>{fixture.work}</span>
+          {fixture.place ? <><Chevron /><span aria-current="location">{fixture.place}</span></> : null}
+        </nav>
+        <div className="fr-write-right">
+          <div className="fr-write-state" data-write-state="" role="status" aria-live="polite">
+            <span className="fr-write-saved" data-save-state="">
+              <i aria-hidden="true" data-dirty={saveState === 'Saved' ? undefined : ''} />
+              {saveState}
+            </span>
+            {fixture.version ? (
+              <span className="fr-write-version" data-version="">
+                {fixture.version}
+              </span>
+            ) : null}
+          </div>
+          <div className="fr-write-trail">
+            {canvas ? null : (
+              <button type="button" className="fr-write-fc" data-full-canvas="" aria-label={copy.fullCanvasLabel} onMouseDown={keepFocus} onClick={enter}>
+                {copy.fullCanvas}
+                <ExpandIcon />
+              </button>
+            )}
+          </div>
+        </div>
+      </div>}
+
+      <div className="fr-write-scroll">
+        <div className="fr-write-page">
+          {spark?.trim() ? (
+            <p className="fr-write-spark" data-write-spark="true"
+              style={{ margin: '0 0 6px', fontStyle: 'italic', opacity: 0.72, fontSize: '0.95em' }}>
+              What’s calling this one: “{spark.trim()}”
+            </p>
+          ) : null}
+          {fixture.title ? <h1 className="fr-write-title">{fixture.title}</h1> : null}
+          {fixture.activeStatus === 'conflict' ? (
+            <p className="fr-write-ch-title" data-conflict-marker-section role="note">
+              Needs attention — this section was changed elsewhere. What you wrote here is kept on this page and has not been saved.
+            </p>
+          ) : null}
+          <Editor
+            key={fixture.currentChapterId}
+            editorRef={editorRef}
+            sectionId={fixture.currentChapterId}
+            paragraphs={fixture.paragraphs}
+            blocks={fixture.blocks}
+            heldParagraph={fixture.heldParagraph}
+            label={copy.editorLabel}
+            canonicalBody={live?.canonicalBody}
+            onEdited={onEdited}
+            onReadback={onReadback}
+          />
+          {quiet ? foot : null}
+        </div>
+      </div>
+
+      {quiet ? null : foot}
     </div>
   );
 }
@@ -953,6 +964,10 @@ const Editor = memo(function Editor({
   );
 });
 
+/* Founder walk 2026-12-15: "Preserve the writer's position when the Outline is closed and reopened." The rail unmounts
+   when closed, so what was open and how far it was scrolled live here, per Work, for the page's lifetime. */
+const outlineMemory = new Map<string, { open: string[]; scroll: number }>();
+
 /** The manuscript context at rest: the whole Work, hierarchically navigable. */
 export function WriteManuscriptRail({
   fixture,
@@ -973,9 +988,37 @@ export function WriteManuscriptRail({
     return null;
   };
   const currentOwner = chapterOwnerOf(fixture.currentChapterId);
-  const [openChapters, setOpenChapters] = useState<ReadonlySet<string>>(
-    () => new Set(currentOwner ? [currentOwner] : []),
-  );
+  const memoryKey = fixture.chapters[0]?.id ?? fixture.heading;
+  const [openChapters, setOpenChapters] = useState<ReadonlySet<string>>(() => {
+    const kept = outlineMemory.get(memoryKey)?.open ?? [];
+    return new Set(currentOwner ? [...kept, currentOwner] : kept);
+  });
+  const railRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const kept = outlineMemory.get(memoryKey);
+    outlineMemory.set(memoryKey, { open: [...openChapters], scroll: kept?.scroll ?? 0 });
+  }, [memoryKey, openChapters]);
+  /* On opening: return to where the writer left the Outline; if their current place is out of view, bring it in. */
+  useEffect(() => {
+    const rail = railRef.current;
+    if (!rail) return;
+    const kept = outlineMemory.get(memoryKey);
+    if (kept && kept.scroll > 0) rail.scrollTop = kept.scroll;
+    const here = rail.querySelector<HTMLElement>('[aria-current="true"]');
+    if (here) {
+      const r = here.getBoundingClientRect();
+      const box = rail.getBoundingClientRect();
+      const head = rail.querySelector<HTMLElement>('.fr-write-rail-head')?.offsetHeight ?? 0;
+      if (r.top < box.top + head || r.bottom > box.bottom) here.scrollIntoView({ block: 'center' });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [memoryKey]);
+  const keepScroll = () => {
+    const rail = railRef.current;
+    if (!rail) return;
+    const kept = outlineMemory.get(memoryKey);
+    outlineMemory.set(memoryKey, { open: kept?.open ?? [...openChapters], scroll: rail.scrollTop });
+  };
 
   useEffect(() => {
     if (!currentOwner) return;
@@ -1024,7 +1067,7 @@ export function WriteManuscriptRail({
   const structured = fixture.chapters.some((c) => c.role === 'part' || c.role === 'chapter');
   if (!structured) {
     return (
-      <div className="fr-write-rail">
+      <div className="fr-write-rail" ref={railRef} onScroll={keepScroll}>
         <p className="fr-write-rail-head">{fixture.heading}</p>
         <ol className="fr-write-chapters">
           {fixture.chapters.map((c) => <li key={c.id}>{navButton(c)}</li>)}
@@ -1049,11 +1092,15 @@ export function WriteManuscriptRail({
         end += 1;
       }
       const children = fixture.chapters.slice(i + 1, end);
-      const open = openChapters.has(item.id);
+      const open = openChapters.has(item.id) && children.length > 0;
+      /* The writer's place inside a folded chapter still shows, on the chapter itself. */
+      const holdsCurrent = !open && children.some((child) => child.id === fixture.currentChapterId);
       rows.push(
-        <li key={item.id} className="fr-write-chapter-group" data-open={open ? 'true' : 'false'}>
+        <li key={item.id} className="fr-write-chapter-group" data-open={open ? 'true' : 'false'}
+          data-holds-current={holdsCurrent ? 'true' : undefined}>
           <div className="fr-write-chapter-row">
-            <button
+            {/* An arrow only where there is something to open (founder walk 2026-12-15). */}
+            {children.length === 0 ? <span className="fr-write-chapter-toggle" data-no-children aria-hidden="true" /> : <button
               type="button"
               className="fr-write-chapter-toggle"
               aria-label={`${open ? 'Collapse' : 'Expand'} ${item.label}${item.title ? ` — ${item.title}` : ''}`}
@@ -1067,7 +1114,7 @@ export function WriteManuscriptRail({
               })}
             >
               <span aria-hidden="true">{open ? '⌄' : '›'}</span>
-            </button>
+            </button>}
             {navButton(item, 'fr-write-chapter-nav')}
           </div>
           {open && children.length > 0 ? (
@@ -1085,7 +1132,7 @@ export function WriteManuscriptRail({
   }
 
   return (
-    <div className="fr-write-rail" data-manuscript-hierarchy="parts-chapters-sections">
+    <div className="fr-write-rail" data-manuscript-hierarchy="parts-chapters-sections" ref={railRef} onScroll={keepScroll}>
       <p className="fr-write-rail-head">{fixture.heading}</p>
       <ol className="fr-write-chapters">{rows}</ol>
     </div>

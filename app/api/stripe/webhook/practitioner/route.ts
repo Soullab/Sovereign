@@ -8,10 +8,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getStripe, isStripeConfigured } from '@/lib/stripe/config';
 import {
+  ClientOwnershipRefusal,
   handleSubscriptionCreated,
   handleSubscriptionUpdated,
   handlePaymentFailed,
 } from '@/lib/practitioner/clientSubscription';
+import { applyStripeEventOnce } from '@/lib/stripe/paymentAuthority';
 import type Stripe from 'stripe';
 
 // Disable body parsing - we need the raw body for signature verification
@@ -87,7 +89,25 @@ export async function POST(request: NextRequest) {
 
   console.log(`[Practitioner Webhook] Processing ${event.type} for practitioner ${practitionerId}`);
 
-  try {
+  // #1819: each event is applied once; failures return 500 so Stripe retries.
+  // The client-subscription helpers write through their own idempotent
+  // upserts/updates, so a retried event after a partial failure converges.
+  const result = await applyStripeEventOnce('connect', event, async () => {
+    try {
+      await routeConnectEvent(event, practitionerId);
+      return { outcome: 'applied' as const };
+    } catch (err) {
+      if (err instanceof ClientOwnershipRefusal) {
+        return { outcome: 'refused' as const, detail: err.message };
+      }
+      throw err;
+    }
+  });
+  return NextResponse.json(result.body, { status: result.status });
+}
+
+async function routeConnectEvent(event: Stripe.Event, practitionerId: string): Promise<void> {
+  {
     switch (event.type) {
       case 'checkout.session.completed': {
         const session = event.data.object as Stripe.Checkout.Session;
@@ -139,14 +159,6 @@ export async function POST(request: NextRequest) {
       default:
         console.log(`[Practitioner Webhook] Unhandled event type: ${event.type}`);
     }
-
-    return NextResponse.json({ received: true });
-  } catch (err) {
-    console.error(`[Practitioner Webhook] Error processing ${event.type}:`, err);
-    return NextResponse.json(
-      { error: 'Webhook processing failed' },
-      { status: 500 }
-    );
   }
 }
 

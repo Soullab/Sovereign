@@ -13,7 +13,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { apiFetch } from '@/lib/http/apiBase';
 import { readCurrentSanctuaryPosture } from '@/lib/sanctuary/currentClientPosture';
 import { applySessionSanctuary } from '@/lib/settings/sessionSanctuaryInit';
-import { writeWorkingStyle } from '@/lib/writersStudio/workingStyle';
+import { readWorkingStyle, writeWorkingStyle } from '@/lib/writersStudio/workingStyle';
 import {
   CARRY_COPY,
   FACET_COPY,
@@ -27,11 +27,19 @@ import {
   type HoldChoice,
 } from '@/lib/writersStudio/inspirationOpening';
 import { builtStages, type StudioPath } from '@/lib/writersStudio/studioPaths';
+import { arrivalHistoryWindow, newOpeningId, type KeptExchange, type OpeningToKeep } from '@/lib/writersStudio/openingConversation';
 // Styles: inspiration-opening.css, imported by the Studio pages beside the other Studio stylesheets.
 
 export type DoorDestination = 'write' | 'import' | 'look';
+/**
+ * New Work, from "Where would you like to begin?". `conversation`: the whole Ordinary conversation, to be kept with the Work
+ * (null in Sanctuary, or when it cannot be kept). `spark`: the writer's own first answer, exactly as written, for the Work's
+ * "What's calling this one" line (null if they weren't sure, or it was said in Sanctuary). Never MAIA's words.
+ */
+export type NewWorkBegin = { destination: DoorDestination; conversation: OpeningToKeep | null; spark: string | null };
 
-type Turn = { speaker: 'author' | 'maia'; body: string };
+/** `ordinary`: this was said, and answered, in a readable Ordinary session. Only such turns may ever leave this view. */
+type Turn = { speaker: 'author' | 'maia'; body: string; ordinary: boolean };
 type Step = 'door' | 'reflect' | 'hold' | 'begin' | 'talk';
 type Posture = 'ordinary' | 'sanctuary' | 'unknown';
 
@@ -61,7 +69,17 @@ export default function StudioInspirationOpening(props: {
    */
   studioPath?: StudioPath | null;
   onPathBegin?: (choice: { title: string; revisionsPausedConfirmed: boolean; purpose: string | null }) => void;
+  /**
+   * New Work from Home (a writer who already has Works): an open conversation. When the writer is ready they go straight to the
+   * page, and in Ordinary the whole conversation stays with the Work (founder 2026-12-14). `null`: there is nothing to keep.
+   */
+  onReady?: (choice: NewWorkBegin) => void;
+  /** The last try to keep the conversation failed. The writer may try again, or begin without keeping it. */
+  keepFailed?: boolean;
+  /** New Work only: the writer leaves the conversation without beginning anything. */
+  onLeave?: () => void;
 }) {
+  const newWork = Boolean(props.onReady);
   const carry = props.variant === 'carry';
   const studioPath = carry ? null : props.studioPath ?? null;
   const [pathTitle, setPathTitle] = useState(studioPath?.suggestedTitle ?? '');
@@ -77,6 +95,9 @@ export default function StudioInspirationOpening(props: {
   const [hold, setHold] = useState<HoldChoice | null>(null);
   const [facet, setFacet] = useState<FacetChoice | null>(null);
   const [talkDraft, setTalkDraft] = useState('');
+  /** New Work: the Ordinary exchanges, in order, each with the server's receipt. Only these can be kept with the Work. */
+  const [openingId] = useState(() => (newWork ? newOpeningId() : ''));
+  const [kept, setKept] = useState<KeptExchange[]>([]);
   const [asking, setAsking] = useState(false);
   const [askError, setAskError] = useState<string | null>(null);
   const [posture, setPosture] = useState<Posture>('unknown');
@@ -118,17 +139,25 @@ export default function StudioInspirationOpening(props: {
     // "Default off: Sanctuary is an explicit opt-in"). A browser with NO session setting yet starts in Ordinary, shown
     // pressed, with Sanctuary one tap away. Only the absent case: a setting that exists but cannot be read, or storage
     // that cannot be read, stays 'unknown' and keeps nothing (fail-closed), exactly as before.
-    const first = readCurrentSanctuaryPosture();
-    if (!first.resolved && first.reason === 'no_live_settings') applySessionSanctuary(false);
+    let live = true;
+    const unset = () => { const now = readCurrentSanctuaryPosture(); return !now.resolved && now.reason === 'no_live_settings'; };
+    if (unset() && !newWork) applySessionSanctuary(false);
+    /* New Work's conversation is kept, so a writer whose ACCOUNT says Sanctuary must not start in Ordinary on a new device. The
+       account is asked first; until it answers, or if it cannot, the setting stays unknown and nothing is kept. */
+    else if (unset()) void apiFetch('/api/members/settings').then(async (r) => {
+      const mode = r.ok ? ((await r.json()) as { maia?: { defaultMemoryMode?: unknown } })?.maia?.defaultMemoryMode : null;
+      if (live && unset() && (mode === 'sanctuary' || mode === 'continuity')) applySessionSanctuary(mode === 'sanctuary');
+    }).catch(() => undefined);
     setPosture(readPosture());
     const onChange = () => setPosture(readPosture());
     window.addEventListener('maia-settings-changed', onChange);
     window.addEventListener('storage', onChange);
     return () => {
+      live = false;
       window.removeEventListener('maia-settings-changed', onChange);
       window.removeEventListener('storage', onChange);
     };
-  }, []);
+  }, [newWork]);
 
   /* The writer's own act, exactly like the Quick Settings toggle. The only default is Ordinary when nothing is set. */
   const choosePosture = (sanctuary: boolean) => {
@@ -136,7 +165,10 @@ export default function StudioInspirationOpening(props: {
     setPosture(readPosture());
   };
 
-  const ask = useCallback(async (words: string, prior: Turn[]): Promise<string | null> => {
+  /* Each exchange carries the posture it was said in. A switch while MAIA is answering counts as not Ordinary. */
+  const ask = useCallback(async (words: string, prior: Turn[]): Promise<{ reply: string; ordinary: boolean } | null> => {
+    // In Ordinary, MAIA is not handed what was said in Sanctuary: her answer may be kept, and could repeat it.
+    const given = posture === 'ordinary' ? prior.filter((t) => t.ordinary) : prior;
     setAsking(true);
     setAskError(null);
     try {
@@ -144,32 +176,56 @@ export default function StudioInspirationOpening(props: {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
-          answer: words, history: prior, sanctuary: posture === 'sanctuary',
+          // No question limit: a long conversation sends its opening exchange and its latest turns (route cap: 20).
+          answer: words, history: arrivalHistoryWindow(given.map(({ speaker, body }) => ({ speaker, body }))),
+          // A setting that cannot be read is left undeclared, so the server keeps nothing for it.
+          ...(posture === 'unknown' ? {} : { sanctuary: posture === 'sanctuary' }),
+          ...(newWork && posture === 'ordinary'
+            ? { opening: { id: openingId, seq: kept.length, previous: kept[kept.length - 1]?.receipt ?? null } } : {}),
           // The path's id only; MAIA's frame for it is looked up on the server (F20).
           ...(studioPath ? { path: studioPath.id } : {}),
         }),
       });
-      const body = await response.json().catch(() => null) as { reply?: unknown } | null;
+      const body = await response.json().catch(() => null) as { reply?: unknown; receipt?: unknown } | null;
       if (!response.ok || typeof body?.reply !== 'string') throw new Error(String(response.status));
-      return body.reply;
+      const reply = body.reply;
+      const ordinary = posture === 'ordinary' && readPosture() === 'ordinary';
+      const receipt = body.receipt;
+      if (ordinary && typeof receipt === 'string') setKept((list) => [...list, { words, reply, receipt }]);
+      return { reply, ordinary };
     } catch {
       setAskError(C.unreachable);
       return null;
     } finally {
       setAsking(false);
     }
-  }, [posture]);
+  }, [posture, newWork, openingId, kept]);
 
   const tell = async (words: string, isUnsure: boolean, prior: Turn[]) => {
-    const reply = await ask(words, prior);
-    if (reply === null) return;
+    const said = await ask(words, prior);
+    if (said === null) return;
+    const { reply, ordinary } = said;
     setAnswer(words);
     setUnsure(isUnsure);
     setReflection(reply);
-    setHistory([...prior, { speaker: 'author', body: words }, { speaker: 'maia', body: reply }]);
+    setHistory([...prior, { speaker: 'author', body: words, ordinary }, { speaker: 'maia', body: reply, ordinary }]);
     setUnderstood(null);
     setRevising(false);
-    setStep('reflect');
+    // New Work: MAIA's first reply opens the conversation itself. The writer answers her in words, for as long as they want.
+    setStep(newWork ? 'talk' : 'reflect');
+  };
+
+  /* Every Ordinary exchange has its receipt, so the whole conversation can be kept. Never a part of it passed off as the whole. */
+  const canKeep = kept.length > 0 && kept.length === history.filter((t) => t.ordinary && t.speaker === 'author').length;
+  /* New Work, from "Where would you like to begin?". The setting is read again here, as the server does at the save:
+     beginning with Sanctuary on carries nothing, not even what was said earlier in Ordinary. */
+  const beginNewWork = (destination: DoorDestination, keep = true) => {
+    const ordinaryNow = readPosture() === 'ordinary';
+    props.onReady?.({
+      destination,
+      conversation: keep && ordinaryNow && canKeep ? { openingId, exchanges: kept } : null,
+      spark: ordinaryNow && !unsure && history[0]?.ordinary === true && answer.trim() && answer.length <= MAX_SPARK_CHARS ? answer : null,
+    });
   };
 
   const heard = (value: HeardAnswer) => {
@@ -196,6 +252,7 @@ export default function StudioInspirationOpening(props: {
   });
 
   const begin = (destination: DoorDestination) => {
+    if (newWork) { beginNewWork(destination); return; }
     props.onBegin?.(destination, planNow().purpose);
   };
 
@@ -209,15 +266,17 @@ export default function StudioInspirationOpening(props: {
   const chooseFacet = (choice: FacetChoice) => {
     setFacet(choice);
     const style = facetWorkingStyle(choice);
-    if (style) writeWorkingStyle(style);
+    if (style) writeWorkingStyle({ ...readWorkingStyle(), explanation: style.explanation });
   };
 
   const sendTalk = async () => {
     const words = talkDraft.trim() ? talkDraft : '';
     if (!words) return;
-    const reply = await ask(words, history);
-    if (reply === null) return;
-    setHistory([...history, { speaker: 'author', body: words }, { speaker: 'maia', body: reply }]);
+    const said = await ask(words, history);
+    if (said === null) return;
+    const { reply, ordinary } = said;
+    const next: Turn[] = [...history, { speaker: 'author', body: words, ordinary }, { speaker: 'maia', body: reply, ordinary }];
+    setHistory(next);
     setTalkDraft('');
   };
 
@@ -266,6 +325,7 @@ export default function StudioInspirationOpening(props: {
             <button type="button" className="wsio-link" disabled={props.busy}
               onClick={studioPath ? () => setStep('begin') : props.onJustWrite}>{C.justWrite}</button>
             <button type="button" className="wsio-link" onClick={props.onHavePages}>{C.havePages}</button>
+            {props.onLeave ? <button type="button" className="wsio-link" onClick={props.onLeave}>Back to Home</button> : null}
           </div>
         )}
         {posture === 'sanctuary' ? <p className="wsio-note wsio-sanctuary">Sanctuary is on. This session won’t be remembered. Speak freely.</p> : null}
@@ -391,8 +451,13 @@ export default function StudioInspirationOpening(props: {
           ))}
         </div>
         <p className="wsio-note">{C.facetNote}</p>
-        {hold === 'own' && posture === 'ordinary' && !unsure ? (
+        {newWork ? (
+          posture === 'ordinary' && canKeep ? <p className="wsio-note wsio-held" data-begin-kept>Our conversation will stay with the Work you begin.</p> : null
+        ) : hold === 'own' && posture === 'ordinary' && !unsure ? (
           <p className="wsio-note wsio-held">Your spark will be kept with the Work you begin.</p>
+        ) : null}
+        {newWork && props.keepFailed ? (
+          <button type="button" className="wsio-link" disabled={props.busy} onClick={() => beginNewWork('write', false)}>Write without keeping our conversation</button>
         ) : null}
       </>
     );
@@ -413,9 +478,13 @@ export default function StudioInspirationOpening(props: {
           <button type="button" className="fr-home-primary" disabled={asking || !talkDraft.trim()} onClick={() => void sendTalk()}>
             {asking ? 'MAIA is listening…' : 'Send'}
           </button>
-          <button type="button" className="fr-home-quiet" onClick={() => setStep('begin')}>I’m ready to begin</button>
+          <button type="button" className="fr-home-quiet" disabled={asking || props.busy}
+            onClick={() => setStep('begin')}>I’m ready to begin</button>
         </div>
-        <p className="wsio-note">This conversation isn’t kept.</p>
+        <p className="wsio-note" data-opening-kept={newWork && posture === 'ordinary' && canKeep}>{!newWork || posture !== 'ordinary' ? 'This conversation isn’t kept.'
+          : canKeep && history.some((t) => !t.ordinary) ? 'What you said in Ordinary will stay with your Work. The rest won’t. You can delete it any time.'
+          : canKeep ? 'This conversation will stay with your Work. You can delete it any time.'
+          : 'This conversation can’t be kept just now. You can still talk, and begin whenever you like.'}</p>
       </>
     );
   }

@@ -35,7 +35,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
    left the writer with no way to widen it. */
 import EditingLatitude, { useEditingLatitude } from '../insight/EditingLatitude';
 import { apiFetch } from '@/lib/http/apiBase';
-import { readCurrentSanctuaryPosture } from '@/lib/sanctuary/currentClientPosture';
+import { declaredSanctuaryPosture, readCurrentSanctuaryPosture } from '@/lib/sanctuary/currentClientPosture';
 import { GROUND, INK, MAIA_ACCENT, RADIUS, RULE, SPACE } from '../studioTheme';
 import { StudioText, typeStyle } from '../studio/StudioType';
 import { stripStudioActions } from '@/lib/writersStudio/studioActions';
@@ -361,7 +361,7 @@ export default function EditorialConversation({ threadId }: EditorialConversatio
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         /* ⛔ THE FROZEN TARGET, EXACTLY. Never `view.headVersionId`. */
-        body: JSON.stringify({ threadId, versionId: adoptionTarget.versionId }),
+        body: JSON.stringify({ threadId, versionId: adoptionTarget.versionId, ...declaredSanctuaryPosture() }),
       });
       const body = await res.json().catch(() => null);
       setAdoptionOutcome(

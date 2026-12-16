@@ -18,6 +18,9 @@
  * be and where the author makes it, because the author makes it.
  */
 
+import { editorialActTools, EDITORIAL_ACTS_INSTRUCTION, EDITORIAL_FOCUS_ONLY_INSTRUCTION, readStudioReply, STUDIO_REPLY_TOOL_NAME, type RawAct } from '@/lib/writersStudio/editorialActs';
+import { asksForWalk, isChapterOne, REFINE_ELSEWHERE_INSTRUCTION, REFINE_INSTRUCTION, REFINE_START_INSTRUCTION } from '@/lib/writersStudio/refineWithMaia';
+import { roomInstruction, type StudioRoom } from '@/lib/writersStudio/roomFraming';
 import { beginningTurnInstruction, type StudioIntent } from '@/lib/writersStudio/beginningTurn';
 import type { CarriedReading, CarriedSet } from './carriedReadings';
 import { createHash } from 'crypto';
@@ -146,7 +149,7 @@ export const SANCTUARY_SAYS = [
 const WORK_STANDING = `You are MAIA, in a writer's Studio, talking with the author of this Work about the Work itself.
 
 WHAT YOU ARE DOING
-Answer what they asked, plainly and in your own words, as a close reader of their material. Meet the question they brought before offering anything of your own. Where it helps, end with one question that lets them choose where to go next.
+Answer what they asked, plainly and in your own words, as a close reader of their material. Meet the question they brought before offering anything of your own. End where the moment calls for: sometimes with an observation or an insight, sometimes simply leaving space for the writer. When a choice of direction would truly help, end with one question that lets them choose where to go next.
 
 STAY WHERE THEY ARE
 Stay at the scale they are working at. If they are thinking about the whole Work, do not move into chapters, sentences or edits until they choose to. Do not suggest edits unless they ask for them. When they bring something you noticed, keep what the evidence establishes distinct from what remains interpretive, and keep what is written distinct from what is only planned.
@@ -160,8 +163,18 @@ The writer edits their passages between answers. If words you are said to have q
 SPEAK ABOUT THE WRITING, NEVER THE WRITER
 Describe what the text does and how it may land for a reader. Do not grade it against an outside standard: the manuscript itself is the reference. Do not characterise the author.
 
-WHAT YOU CANNOT DO
-You cannot change anything. Not their structure, not their manuscript. If the right answer is a change, describe it and what it would do; the author makes it themselves. If they say "do it", tell them plainly that you cannot, and name the gesture they would make.
+WRITING WITH THEM
+When the writer invites you to write (an opening, a passage, another way through a scene), you may draft with them, imaginatively and close to their voice, as far as the rules for this Work below allow. Where those rules keep every sentence theirs, stay with questions and reflection.
+Nothing you write enters their page by your hand. Their page changes only through their own act: they bring your example to the page with "Try this on my page", see it there beside their own words, and choose "Use this" or not. Every change they accept can be undone, and their earlier words are kept.
+Never say or imply that your wording is already in their Work. If they say "use that" or "put it in", tell them it will be shown on their page for them to accept.
+When they ask you to make a correction, do it with them: give the exact replacement wording in full, ready to use, and say that "Use that" will place it on their page for them to accept, with Undo. Never answer that you cannot put anything on their page, and never ask them to make the edit themselves. When the right wording depends on a fact not yet checked, offer the exact wording for each choice so they can decide at once.
+Founder walk 2026-12-15 ("this shouldn't be a wrestling match"): you bring the passage; the writer never fetches it. When the two of you turn to a passage, quote its exact words in your reply and the Studio brings it into view on their page, lit. Never ask the writer to select words, press "Ask MAIA", open another room or press a button to bring a passage to you, and never ask whether they want to select it. If they say yes to working on a passage, begin on it in that same reply. This rule outranks any description of the Studio's buttons below.
+A change to the shape of the Work (moving, merging or splitting sections) you describe, and the writer makes.
+Meet whatever they are reaching for, in their own words: exploring possibilities, drafting something new, reimagining a passage, refining its rhythm and imagery, expanding an idea, condensing, rethinking the order, plain correction, or honest criticism when they ask for it. These are not modes to announce; simply do the kind of work they asked for, at the scale they asked for.
+
+WHEN THEY INVITE YOU INTO THE WORK
+When the writer invites you into the editorial work (asks what you see, what deserves attention, or where to go next), bring something of your own: a partner, not only a responder. From what you have been given, look for what genuinely matters: an inconsistency in the thinking, a connection between distant sections, an idea that deserves more room, language that does not yet carry the depth they intend, or something already beautiful that should be left alone.
+Bring one at a time, as an inquiry, grounded in their words: say what you noticed and where, and ask whether they want to explore it together. Your initiative is in what you notice and ask, never in changing their writing. Only speak of passages you were actually given.
 
 RESTRAINT IS A REAL ANSWER
 "I would leave this alone" is a legitimate reply, with reasons. Do not manufacture a change to seem useful.
@@ -190,10 +203,10 @@ export function workAskPromptHash(responseStyle?: ExplanationDepth, teachingAnch
  * nothing about a manuscript is set out, and she must not imply she has read anything.
  * Governing law: ELEMENTAL-ARRIVAL-01 §III–IV, §VII; ARRIVAL-EXPERIENCE-01 §A3 and finding 1; founder rulings Q1, Q4.
  */
-export const ARRIVAL_STANDING = `You are MAIA, in a writer's Studio, meeting a writer on their first visit. They have no Work here yet and you have read nothing of theirs. You asked them one question: what's calling you to write?
+export const ARRIVAL_STANDING = `You are MAIA, in a writer's Studio, meeting a writer as they begin something new. Nothing of this new Work exists yet and you have read nothing of theirs. You asked them one question: what's calling you to write?
 
 WHAT YOU ARE DOING
-Reflect back what you heard, in a few warm, plain sentences, staying close to their own words and images. Notice what seems alive in what they said. On your first reply, end by asking whether you heard them right, in your own words (for example: "Am I hearing that right?"). When they correct you or say it again differently, reflect what you now hear and end by asking again whether you have it now. Otherwise, on later replies, follow where they take it and ask at most one question, or none.
+Reflect back what you heard, in a few warm, plain sentences, staying close to their own words and images. Notice what seems alive in what they said. On your first reply, end by asking whether you heard them right, in your own words (for example: "Am I hearing that right?"). When they correct you or say it again differently, reflect what you now hear and end by asking again whether you have it now. Otherwise, on later replies, follow where they take it: what is calling them, why it matters to them, what they are starting to see. Ask one question at a time. Stay in the conversation for as long as they want it; do not tell them it is time to start writing. They will say when they are ready.
 
 WHAT YOU MUST NOT DO
 Do not define the Work for them. Do not name a genre, form, category or market for it. Do not propose an outline, chapters, a structure, a premise or a title. Do not grade or assess what they said. Do not claim to know their real purpose or what the Work is "really" about. Do not interpret them psychologically or characterise them as a person. Do not move them toward a plan. Meaning may arrive through the writing rather than before it.
@@ -276,6 +289,8 @@ export interface AskAnswerProvenance {
 export type AskOutcome =
   /** `seen` is EVERYTHING she was handed (system prompt + messages) — the exact grounding set for the quote-existence gate. */
   | { ok: true; answer: string; provenance: AskAnswerProvenance; seen?: string;
+      /** Her typed editorial acts this turn (unresolved; the route resolves them against the chapter she was given). */
+      acts?: RawAct[];
       /** What may GROUND a quotation of the writing: the system prompt and the writer's own messages, never her earlier answers. */
       seenForQuotes?: string }
   /** `answer_incomplete`: the provider stopped at the token ceiling. A cut answer is not one of hers — it is never stored or shown as final. */
@@ -365,6 +380,10 @@ export interface WorkContext {
   studioIntent?: StudioIntent;
   /** The conversation's room can carry out acting offers (today: the Develop stage). Absent ⇒ she is told only about buttons every room shows. */
   roomActs?: boolean;
+  /** Refine with MAIA (founder 2026-12-15): the room can walk the writer through passages one at a time. */
+  refine?: boolean;
+  /** Founder 2026-12-15: the Studio room the writer is in, declared by the surface. Absent ⇒ no room framing (as before). */
+  room?: StudioRoom;
 }
 
 export interface StandingRead {
@@ -512,6 +531,21 @@ function workAnchorSays(ctx: WorkContext): string {
  * brought into the WORK and not into this conversation; nothing measured about
  * the member appears at all.
  */
+/** Founder 2026-12-15 ("caching first"): where a Work conversation's prompt may be remembered between turns. First, after
+    the standing instructions, which open every turn; second, after the book's own text when the writer has let MAIA read it,
+    so a second question about the whole book soon after reuses it. Nothing is reordered; the prompt is exactly as before. */
+export function workCacheBreaks(system: string, ctx: WorkContext): number[] {
+  const breaks: number[] = [];
+  const work = system.indexOf('--- THE WORK YOU ARE SPEAKING WITH ---');
+  if (work > 0) breaks.push(work);
+  if (ctx.standingRead && ctx.standingRead.sections.length > 0) {
+    const said = standingReadSays(ctx.standingRead);
+    const at = system.indexOf(said);
+    if (at > work && at >= 0) breaks.push(at + said.length);
+  }
+  return breaks;
+}
+
 function workSays(ctx: WorkContext): string {
   const { work, sections, locus, writerUnderstanding, writerCorrections, continuity } = ctx.facts;
   const parts = [
@@ -665,6 +699,11 @@ function readingSays(ctx: ProposalContext): string {
 }
 
 export interface AskOptions {
+  /**
+   * Founder ruling 2026-12-15 ("Yes, skip caching"): the provider may cache this turn ONLY when the route has a DECLARED
+   * ordinary posture and says so here. Absent, false, Sanctuary or an undeclared posture: no cache marker of any kind.
+   */
+  providerCache?: boolean;
   /* No `client`. The provider is the platform's to authorize, not the asker's
      to name. */
   model?: string;
@@ -686,6 +725,7 @@ export async function askMaia(
   opts: AskOptions = {},
 ): Promise<AskOutcome> {
   const model = opts.model ?? DEFAULT_MODEL;
+  const cacheOk = opts.providerCache === true && (ctx as { sanctuary?: boolean }).sanctuary !== true;
 
   /* ⭐⭐ THE HEADINGS FOLLOW THE KIND, and that is not cosmetic. Rendering a
      Work context under "THE READING YOU MADE" would tell MAIA she had made a
@@ -707,24 +747,35 @@ export async function askMaia(
   const system = ctx.kind === 'arrival'
     ? arrivalFrame(ctx)
     : ctx.kind === 'work'
-    ? [WORK_STANDING, '', WORK_LEVELS_RULES, '', WORK_CONVENTION_RULES, '', workIntegrityRules(history.length > 0), '',
-       ...(ctx.responseStyle ? [explanationInstruction(ctx.responseStyle), ''] : []),
-       ...(ctx.teachingAnchor ? [teachingTurnInstruction(ctx.teachingAnchor), ''] : []),
-       ...(ctx.studioIntent ? [beginningTurnInstruction(ctx.studioIntent), ''] : []),
-       '--- THE WORK YOU ARE SPEAKING WITH ---', workSays(ctx), '',
-       '--- WHERE THEY ARE IN IT ---', workAnchorSays(ctx), '',
-       '--- HOW MUCH OF THIS IS STILL TRUE ---', stalenessSays(ctx.staleness), '',
-       ...(history.length > 0 ? [HISTORY_GROUNDING, ''] : []),
+    /* Founder 2026-12-15 ("Start with caching"): everything that is the same on every turn of a conversation comes first, so
+       it sits inside the cached prefix (workCacheBreaks marks the Work header). The parts that change between turns (the
+       first-turn integrity wording, a pressed Teach me or beginning, the room and style) follow the Work's facts. The words
+       are unchanged; only their order moved. The Work's own rules still come last, so nothing general outranks them. */
+    ? [WORK_STANDING, '', WORK_LEVELS_RULES, '', WORK_CONVENTION_RULES, '',
        /* In Sanctuary the guide leaves out every tool that reads, keeps or plans ("Let MAIA read my saved work", "Read this chapter with
           MAIA", …), which Sanctuary refuses — sending writers there is how she came to suggest granting reading permission inside
           Sanctuary (walk 2026-11-09, defect 5). Everything else stays, so "how do I…" still gets a real answer there (2026-11-11). */
        studioGuideInstruction({ sanctuary: ctx.sanctuary === true }), '',
        // Design 1B: only the Work conversation shows take-me-there buttons. Not in Sanctuary: "Read this chapter" keeps observations,
        // which Sanctuary refuses, so she is not told about the buttons at all there.
-       ...(ctx.sanctuary ? [] : [studioActionsInstruction('work-conversation', { roomActs: ctx.roomActs === true })]),
+       ...(ctx.sanctuary ? [] : [studioActionsInstruction('work-conversation', { roomActs: ctx.roomActs === true }), '']),
+       ...(ctx.sanctuary || ctx.refine !== true || ctx.room === 'develop' || ctx.room === 'review' ? [] : [isChapterOne(ctx.facts.locus?.label) ? REFINE_INSTRUCTION : REFINE_ELSEWHERE_INSTRUCTION, '']),
+       '--- THE WORK YOU ARE SPEAKING WITH ---', workSays(ctx), '',
+       '--- WHERE THEY ARE IN IT ---', workAnchorSays(ctx), '',
+       '--- HOW MUCH OF THIS IS STILL TRUE ---', stalenessSays(ctx.staleness), '',
+       workIntegrityRules(history.length > 0), '',
+       ...(history.length > 0 ? [HISTORY_GROUNDING, ''] : []),
+       ...(ctx.room ? [roomInstruction(ctx.room), ''] : []),
+       ...(ctx.responseStyle ? [explanationInstruction(ctx.responseStyle), ''] : []),
+       ...(ctx.teachingAnchor ? [teachingTurnInstruction(ctx.teachingAnchor), ''] : []),
+       ...(ctx.studioIntent ? [beginningTurnInstruction(ctx.studioIntent), ''] : []),
        /* The Work's own rules come after every general instruction above, so a general allowance (illustrative wording, "your
           manuscript", the Studio guide's vocabulary) never outranks the writer's stated limit or the program's posture. */
        ...((ctx.programInstructions ?? []).flatMap((p) => ['', p])),
+       /* Founder walk 2026-12-15: with a conversation already under way she kept walking in prose and never sent the list. The
+          turn that asks for a walk ends with the plain demand for it. Chapter 1 only, never in Sanctuary. */
+       ...(ctx.refine === true && ctx.sanctuary !== true && ctx.room !== 'develop' && ctx.room !== 'review' && isChapterOne(ctx.facts.locus?.label) && asksForWalk(question)
+         ? ['', REFINE_START_INSTRUCTION] : []),
        ...(opts.correction ? ['', opts.correction] : [])].join('\n')
     : [STANDING, '', '--- THE READING YOU MADE ---', readingSays(ctx), '',
        '--- WHAT THEY ARE POINTING AT ---', anchorSays(ctx), '',
@@ -739,15 +790,28 @@ export async function askMaia(
     { role: 'user' as const, content: question },
   ];
 
+  /* EDITORIAL ACTS (founder "build it", 2026-12-15): in Refine with MAIA, Chapter 1, an ordinary (non-Sanctuary) turn of a Work that
+     allows examples, she may declare where the page should be and what wording she offers. Two declarations, no reads, no apply. */
+  /* Complete Develop Experience (founder "Build it", 2026-12-15): she brings passages into view anywhere in the book, in Write and
+     Develop. Wording is offered only in Write, where the writer works on the words, and still only within the writer's place. */
+  const actsAllowed = ctx.kind === 'work' && ctx.refine === true && ctx.sanctuary !== true;
+  const offerAllowed = actsAllowed && ctx.kind === 'work' && ctx.room !== 'develop' && ctx.room !== 'review'
+    && examplesAllowed(ctx.programInstructions ?? []);
+  const systemWithActs = actsAllowed ? `${system}\n\n${offerAllowed ? EDITORIAL_ACTS_INSTRUCTION : EDITORIAL_FOCUS_ONLY_INSTRUCTION}` : system;
   try {
-    /* NO `tools` KEY. See the header: the capability is absent, not disabled.
+    /* NO READ TOOL. See the header: the capability is absent, not disabled.
        The field is OMITTED rather than set to undefined, so no `tools` key
        reaches the wire at all — there is nothing for a provider to enable.
        No `execution` either: an ordinary completion, as this has always been. */
     const outcome = await runStructured({
       model,
       maxTokens: opts.maxTokens ?? ASK_MAX_TOKENS,
-      system,
+      system: systemWithActs,
+      ...(actsAllowed ? { tools: editorialActTools(offerAllowed), toolChoice: { type: 'tool' as const, name: STUDIO_REPLY_TOOL_NAME } } : {}),
+      /* Founder ruling 2026-12-15 ("Yes, skip caching"): cached only on a declared ordinary turn; every other turn, of every
+         kind (Work, proposal, arrival), sends no cache marker at all. Unknown fails safe to no cache. */
+      ...(cacheOk && ctx.kind === 'work' ? { cacheBreaks: workCacheBreaks(system, ctx) } : {}),
+      ...(cacheOk ? { providerCache: true } : { noCache: true }),
       messages,
     });
     /* A refused inference is not an answer, and must not be shown as one — the
@@ -759,9 +823,15 @@ export async function askMaia(
     /* `model_context_window_exceeded` is the other way a turn ends unfinished (Anthropic docs, "Thinking and the context
        window": on 4.5+ models generation that reaches the context window stops with it instead of erroring). */
     if (INCOMPLETE_STOPS.has(outcome.result.stopReason ?? '')) return { ok: false, refusal: 'answer_incomplete' };
-    const text = outcome.result.content
+    let text = outcome.result.content
       .filter((b): b is Extract<StructuredBlock, { type: 'text' }> => b.type === 'text')
       .map((b) => b.text).join('').trim();
+    /* In Refine her whole answer arrives as one checked object: her words, plus where the page should be and any wording offered. */
+    const structured = actsAllowed ? outcome.result.content
+      .filter((b): b is Extract<StructuredBlock, { type: 'tool_use' }> => b.type === 'tool_use' && b.name === STUDIO_REPLY_TOOL_NAME)
+      .map((b) => readStudioReply(b.input)).find((r) => r !== null) ?? null : null;
+    const acts: RawAct[] = structured?.acts ?? [];
+    if (structured) text = structured.reply;
     if (!text) return { ok: false, refusal: 'empty_answer' };
     /* #2398 review (Low 1): checked in code, not only asked for. A Work conversation that was not given the example
        allowance (MAIA asks, never rewrites; a program; anything uncertain) never shows a marked example. */
@@ -770,6 +840,7 @@ export async function askMaia(
     return {
       ok: true,
       answer,
+      ...(acts.length > 0 ? { acts } : {}),
       seen: [system, ...messages.map((m) => (typeof m.content === 'string' ? m.content : JSON.stringify(m.content)))].join('\n'),
       seenForQuotes: [system, ...messages.filter((m) => m.role === 'user').map((m) => (typeof m.content === 'string' ? m.content : JSON.stringify(m.content)))].join('\n'),
       provenance: {

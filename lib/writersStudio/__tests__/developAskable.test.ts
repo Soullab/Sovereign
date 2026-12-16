@@ -25,7 +25,12 @@ const NOT_CONTROLS = new Set([
   'data-develop-pass-confirm', 'data-develop-maia-reading-invitation',
   /* Read-only lines and labels (what she read for an answer, a delivery note, a kept or set-aside notice, a conversation's title): */
   'data-answer-read', 'data-answer-receipt', 'data-maia-delivery-note', 'data-keep-words-done', 'data-keep-words-note',
+  /* Write's companion column (2026-12-14): a hint line, MAIA's resting line, and the group holding data-resume. */
+  'data-composer-hint', 'data-maia-at-rest', 'data-other-conversations',
   'data-example-set-aside', 'data-resume-title', 'data-resume-context', 'data-situated-label',
+  /* Complete Develop Experience (2026-12-15): containers and read-only displays of the manuscript-centred stage. */
+  'data-develop-scale-bar', 'data-develop-whole', 'data-develop-passage-scale', 'data-develop-held-in-place', 'data-here',
+  'data-lens-chapter', 'data-maia-thinking', 'data-opening-kept-line', 'data-example-written-for', 'data-offer-not-placed',
 ]);
 
 it('every control on the Develop stage and in its conversation is classified against the rule', () => {
@@ -50,7 +55,7 @@ it('no open defects: every capability is reachable by asking MAIA (14 recorded 2
 
 it('an exemption is a named founder ruling, never a convenience: exactly the acts of authorship ruled exempt', () => {
   const exempt = DEVELOP_CAPABILITIES.filter((c) => c.reach.kind === 'authorship');
-  expect(exempt.map((c) => c.key)).toEqual(['keep-my-words']); // adding one here without a ruling fails this line
+  expect(exempt.map((c) => c.key)).toEqual(['delete-kept-conversation', 'keep-my-words']); // adding one here without a ruling fails this line (2026-12-15: delete-kept-conversation ruled exempt)
   for (const c of exempt) expect((c.reach as { ruling: string }).ruling).toMatch(/Founder ruling \d{4}-\d{2}-\d{2}/);
 });
 

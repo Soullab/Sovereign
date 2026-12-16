@@ -50,6 +50,24 @@ export interface StructuredRequest {
    */
   model: string;
   system: string;
+  /**
+   * PROMPT CACHING (founder 2026-12-15, "caching first"). Character offsets into `system` at which a provider that can
+   * reuse a processed prefix may mark one. The text sent is byte-for-byte `system`: only where the provider may stop and
+   * remember changes. At most two; anything out of range, unordered or empty is ignored. A provider without caching ignores it.
+   */
+  cacheBreaks?: readonly number[];
+  /**
+   * NO PROVIDER CACHE (founder ruling 2026-12-15, "Yes, skip caching"): a Sanctuary turn is never remembered, not even for
+   * minutes in a provider's prompt cache. When true, no cache marker of any kind is sent: `cacheBreaks` is ignored and no
+   * message is marked. Absent or false changes nothing.
+   */
+  noCache?: boolean;
+  /**
+   * PROVIDER CACHE IS OPT-IN (founder ruling 2026-12-15, "Yes, make it default"): no cache marker of any kind is sent unless
+   * the caller sets this to true, which it may do only for a turn it knows is a declared, ordinary (non-Sanctuary) one.
+   * `noCache: true` still wins over it. Absent: nothing is cached.
+   */
+  providerCache?: boolean;
   messages: StructuredMessage[];
   maxTokens: number;
   /** Absent means absent — never an empty array, never a present-but-undefined key. */
@@ -108,7 +126,9 @@ export interface StructuredResult {
    */
   content: StructuredBlock[];
   stopReason: string | null;
-  usage: { inputTokens: number; outputTokens: number };
+  /** `inputTokens` is every input token the provider processed, cached or not; the cache fields say how many were
+      read from or written to a cache (absent when the provider reports none). */
+  usage: { inputTokens: number; outputTokens: number; cacheReadTokens?: number; cacheWriteTokens?: number };
   provenance: {
     provider: ProviderName;
     /**

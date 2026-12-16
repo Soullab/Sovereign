@@ -166,7 +166,7 @@ it('retains the exact draft after a transport refusal instead of clearing it bef
     // No saved settings on this device ⇒ the request says so, and the server uses the member's account default (founder ruling 2026-11-09).
     anchor: { on: 'work' }, sectionId: 'section-a', sanctuary: 'no_live_settings',
     // G-3 (WS-CRAFT-CONVENTIONS-01): the writer's working style travels with every question (no saved style ⇒ the default).
-    responseStyle: 'guided',
+    responseStyle: 'plain',
     // Founder 2026-11-24: how much an example may change the writer's words (no stored Revision latitude ⇒ the smallest).
     exampleLatitude: 1 });
   // WS-F1: no thread to ask, so it is not known whether it arrived; the page must not claim it did not.
@@ -188,7 +188,8 @@ it('does not clear text authored while a previous request is in flight', async (
   let resolve!: (value: typeof response) => void;
   mockAsk.mockImplementation(() => new Promise((done) => { resolve = done; }));
   await mount('First submitted question'); await click('Send');
-  expect(input().value).toBe('First submitted question');
+  /* Founder walk 2026-12-15: the box clears as the question is shown as sent; it returns only if not answered. */
+  expect(input().value).toBe('');
   await type('A new question\nwritten while waiting.'); await act(async () => resolve(response));
   expect(input().value).toBe('A new question\nwritten while waiting.'); expect(mockAsk).toHaveBeenCalledTimes(1);
 });
@@ -258,7 +259,7 @@ it('synchronously rejects duplicate Send events before React can rerender', asyn
   await mount('Only one pending request');
   await act(async () => { button('Send').click(); button('Send').click(); });
   expect(mockAsk).toHaveBeenCalledTimes(1);
-  expect(input().value).toBe('Only one pending request');
+  expect(input().value).toBe('');
   await act(async () => resolve(response));
 });
 

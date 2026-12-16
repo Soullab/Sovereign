@@ -39,7 +39,14 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ an
   if (!body) return NextResponse.json({ refusal: 'malformed' }, { status: 400, headers: privateHeaders });
 
   if (body.action === 'withdraw' && Object.keys(body).length === 1) {
-    const result = await withdrawJourneyAnswer(memberId, answerId);
+    let result: Awaited<ReturnType<typeof withdrawJourneyAnswer>>;
+    try {
+      result = await withdrawJourneyAnswer(memberId, answerId);
+    } catch (err) {
+      // Fail closed (W7): nothing was withdrawn; the server log keeps a code only.
+      console.error('[journey/withdraw] failed:', (err as { code?: string })?.code ?? (err as Error)?.name ?? 'unknown');
+      return NextResponse.json({ refusal: 'unavailable' }, { status: 503, headers: privateHeaders });
+    }
     if (!result.ok) return NextResponse.json({ refusal: result.refusal }, { status: 404, headers: privateHeaders });
     return NextResponse.json({ withdrawn: result.withdrawn }, { headers: privateHeaders });
   }

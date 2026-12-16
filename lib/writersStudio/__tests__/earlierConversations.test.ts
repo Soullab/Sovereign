@@ -188,7 +188,7 @@ describe('UNIT 2: the conversation is kept apart from Undo (founder 2026-12-06)'
     expect(view).toContain('props.onReopenEarlierConversation?.(id);');
     /* Once bound, its room opens with nothing sent (walk 2026-12-06: bound and nothing showed). */
     expect(view).toContain('if (!openingOffered || props.editorialThread?.threadId !== openingOffered) return;');
-    expect(view).toMatch(/setOpeningOffered\(null\);\n    props\.onOpenWorkspace\(\);\n    setIsolatedEditorial\(true\);/);
+    expect(view).toMatch(/setOpeningOffered\(null\);\n    props\.onOpenWorkspace\(\);\n    setCompanion\('passage'\);/);
     expect(controller).toContain('bindEditorialThread(out.thread, { reopenedEarlier: true });');
   });
   it('a bind or a Work switch ends the offer', () => {

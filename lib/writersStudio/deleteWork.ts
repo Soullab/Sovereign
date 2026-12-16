@@ -372,7 +372,7 @@ const WHAT_GOES_WITH_A_WORK =
    a storage distinction a member cannot see. Naming both exactly is what keeps the dialog from promising an erasure that does not
    happen. (Post-merge census, 2026-11-06.) */
 const WHAT_GOES_WITH_A_REMOVED_WORK =
-  'what you told MAIA about it, your corrections, your stage notes, its plans, where you left off, its list of materials, its image, and any conversation you had with MAIA about it while it held no writing';
+  'what you told MAIA about it, your corrections, your stage notes, its plans, where you left off, its list of materials, its image, the conversation it began from in New Work, if there is one, and any conversation you had with MAIA about it while it held no writing';
 /* What stays, and the exit. These say where the conversations live and what ends them. They make NO claim about whether anything can
    still open them: the Develop conversations and the Work's own conversation stay openable from the writing and from any other Work
    that holds it. The editing (passage-by-passage) conversations are different: each is bound to the Work it was opened under, so once
@@ -390,10 +390,10 @@ const WHAT_GOES_WITH_A_REMOVED_WORK =
 const EDITING_CONVERSATIONS_NOT_OFFERED =
   'The conversations you worked through passage by passage are among them, and no Work will offer them again.';
 const CONVERSATIONS_STAY_WITH_THE_WRITING =
-  'Your conversations with MAIA about that writing are not part of the Work, so removing the Work does not remove them: they stay with the writing, and deleting the writing deletes them. '
+  'Your other conversations with MAIA about that writing are not part of the Work, so removing the Work does not remove them: they stay with the writing, and deleting the writing deletes them. '
   + EDITING_CONVERSATIONS_NOT_OFFERED;
 const CONVERSATIONS_STAY_WITH_THE_WRITINGS =
-  'Your conversations with MAIA about those writings are not part of the Work, so removing the Work does not remove them: they stay with the writings, and deleting a writing deletes its conversations. '
+  'Your other conversations with MAIA about those writings are not part of the Work, so removing the Work does not remove them: they stay with the writings, and deleting a writing deletes its conversations. '
   + EDITING_CONVERSATIONS_NOT_OFFERED;
 const NO_UNDO_AND_BACKUPS =
   'It cannot be undone, and private backups already taken can still hold a copy until they are retired on their normal schedule.';

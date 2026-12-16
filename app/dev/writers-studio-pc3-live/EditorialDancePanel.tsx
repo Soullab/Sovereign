@@ -2,8 +2,11 @@
 
 import type { ExampleOriginRef } from '@/lib/writersStudio/exampleOrigin';
 import { MaiaRelationshipPromise } from './MaiaQuestionsOnlyCopy';
+import { apiFetch, getValidMemberId } from '@/lib/http/apiBase';
+import { resolveSessionSanctuaryForMember } from '@/lib/settings/sessionSanctuaryInit';
 import { relationshipGateCopy } from '@/lib/writersStudio/relationshipGateCopy';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { asksToUseExample } from '@/lib/writersStudio/exampleOrigin';
 import { chooseReplyLength } from '@/lib/writersStudio/replyLengthPreference';
 import { parseAnswerChoices } from '@/lib/writersStudio/answerChoices';
 import {
@@ -83,6 +86,11 @@ export interface EditorialDancePanelProps {
   onSend: (text?: string, options?: { proposalPolicy?: 'allow' | 'reply_only'; proposalRequested?: boolean; teachingAnchor?: TeachingAnchor; turnShape?: TurnShape; passageAct?: PassageActId; origin?: ArrivalOriginRef; exampleOrigin?: ExampleOriginRef }) => void | Promise<boolean>;
   onSaveMember: (draft: MemberRevisionDraft) => Promise<boolean>;
   onApply: () => void;
+  /** Founder 2026-12-15: the writer's own typed "use that" in this passage conversation. The panel answers whether it
+   *  acted (placed the latest version, or asked which one); the controller then sends nothing to MAIA. */
+  registerUseByWords?: (handler: ((typed: string) => boolean) | null) => void;
+  /** Founder 2026-12-15: "See it in the whole" — the same crossing as typing "let's step back". */
+  onStepBack?: () => boolean;
   onUndo?: () => void;
   /**
    * The Living Work this passage belongs to. Present → the passage room may offer to keep a
@@ -316,9 +324,20 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
   const workingRef = useRef<HTMLTextAreaElement | null>(null);
   const stageComposerRef = useRef<HTMLTextAreaElement | null>(null);
   const stageEndRef = useRef<HTMLDivElement | null>(null);
+  const useByWordsRef = useRef<((typed: string) => boolean) | null>(null);
+  const registerUseByWords = props.registerUseByWords;
+  useEffect(() => {
+    if (!registerUseByWords) return;
+    registerUseByWords((typed) => useByWordsRef.current?.(typed) ?? false);
+    return () => registerUseByWords(null);
+  }, [registerUseByWords]);
   const [stageChangeFor, setStageChangeFor] = useState<string | null>(null);
   const [stageWhyFor, setStageWhyFor] = useState<number | null>(null);
   const [stageUsing, setStageUsing] = useState<string | null>(null);
+  /* Founder 2026-12-15: "make suggestion box editable … we work it out there and refine it". The writer's own wording
+     for one of MAIA's versions, held here until they use it, ask MAIA about it, or go back to hers. */
+  const [stageEdit, setStageEdit] = useState<{ id: string; text: string } | null>(null);
+  const [usedOwn, setUsedOwn] = useState<Record<string, string>>({});
   useEffect(() => {
     // The newest turn, or MAIA thinking, stays in view at the bottom of the stage.
     if (props.stage) stageEndRef.current?.scrollIntoView?.({ block: 'end', behavior: 'smooth' });
@@ -598,6 +617,62 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
     setHeldAct(null);
     runAct(act);
   };
+  /* ASKING IS CONSENT (founder 2026-12-14, #1800). A question the writer sent answers the gates that only ask "may we talk?":
+     an UNANSWERED privacy choice becomes an ordinary session, the Work's latest relationship with MAIA continues (or begins),
+     and the latest conversation about this passage continues. Nothing happens without a question the writer sent.
+     ⛔ Only "not yet answered" is answered here, and only for a member whose ACCOUNT default is ordinary: "nothing saved on this device"
+     means "use the account default" (studioPosture.ts). A private default, or one that cannot be read, is asked, never assumed.
+     ⛔ Settings that could not be read stay closed, and Sanctuary never sends. */
+  const [accountAsks, setAccountAsks] = useState(false);
+  const postureUnchosen = !props.sessionPosture.resolved && props.sessionPosture.reason === 'no_live_settings' && !accountAsks;
+  const askConsents = Boolean(heldAct) && !props.busy && !(props.sessionPosture.resolved && props.sessionPosture.sanctuary);
+  const consentAskedRef = useRef<string | null>(null);
+  const latestConsent = useRef({ open: false, choose: props.onChooseSessionPosture });
+  latestConsent.current = { open: askConsents && postureUnchosen, choose: props.onChooseSessionPosture };
+  useEffect(() => () => { latestConsent.current.open = false; }, []);
+  useEffect(() => {
+    if (!askConsents) { consentAskedRef.current = null; return; }
+    const step = postureBlocksEditorial ? (postureUnchosen ? 'posture' : null)
+      : relationshipBlocks ? 'relationship' : choiceBlocks ? 'conversation' : null;
+    if (!step || consentAskedRef.current === step) return;
+    if (step === 'posture') {
+      consentAskedRef.current = step;
+      void resolveSessionSanctuaryForMember({ memberId: getValidMemberId(), fetcher: apiFetch }).catch(() => null).then((account) => {
+        const now = latestConsent.current;
+        if (!now.open) return; // the writer answered, withdrew the question or left while this was being read
+        if (account && !account.sanctuary) now.choose(false); else setAccountAsks(true);
+      });
+      return;
+    }
+    if (step === 'relationship') {
+      const relationship = props.maiaRelationship;
+      if (!relationship || relationship.busy) return;
+      consentAskedRef.current = step;
+      const latest = [...relationship.choices].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))[0];
+      if (latest) relationship.onChoose(latest.id); else relationship.onBegin();
+      return;
+    }
+    const latest = props.conversationChoices?.[0];
+    if (latest && props.onChooseConversation) { consentAskedRef.current = step; props.onChooseConversation(latest.threadId); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [askConsents, postureBlocksEditorial, postureUnchosen, relationshipBlocks, choiceBlocks, props.maiaRelationship?.busy]);
+  /* The controller asks "which conversation?" in the middle of sending. The question already sent answers it: the latest one. */
+  useEffect(() => {
+    if (!props.stage || !choiceBlocks || !props.pendingQuestion) return;
+    const latest = props.conversationChoices?.[0];
+    if (latest) props.onChooseConversation?.(latest.threadId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [props.stage, choiceBlocks, props.pendingQuestion]);
+  /* Choosing private while a question is waiting takes the question back: it must not go later because the setting changed again. */
+  const sanctuaryOn = props.sessionPosture.resolved && props.sessionPosture.sanctuary;
+  const wasSanctuary = useRef(sanctuaryOn);
+  useEffect(() => {
+    if (sanctuaryOn && !wasSanctuary.current) setHeldAct(null);
+    wasSanctuary.current = sanctuaryOn;
+  }, [sanctuaryOn]);
+  /* While the question is answering a gate, the gate is not also put to the writer. A refusal shows its message and the gate. */
+  const askInFlight = askConsents && !props.maiaRelationship?.message
+    && ((postureBlocksEditorial && postureUnchosen) || (!postureBlocksEditorial && (relationshipBlocks || choiceBlocks)));
   useEffect(() => {
     if (!heldAct || postureBlocksEditorial || relationshipBlocks || choiceBlocks || props.busy) return;
     const act = heldAct;
@@ -653,7 +728,7 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
       <button type="button" data-held-while-busy-cancel onClick={() => setHeldAct(null)}>Don’t continue</button>
     </p>
   ) : null;
-  const heldNotice = heldWhileBusy ?? (heldAct ? (
+  const heldNotice = heldWhileBusy ?? (heldAct && !askInFlight ? (
     <p className="p4r1-dance-held" role="status" data-held-act>
       When you’ve answered, I’ll continue with “{heldAct.label}”.{' '}
       <button type="button" onClick={() => setHeldAct(null)}>Don’t continue</button>
@@ -663,7 +738,7 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
     <button type="button" data-gate-keep-writing onClick={() => { setHeldAct(null); props.onBackToPage?.(); }}>Just keep writing</button>
   ) : null;
   const gateCopy = relationshipGateCopy(props.maiaRelationship?.choices ?? []);
-  const relationshipGate = relationshipBlocks && !postureBlocksEditorial && props.maiaRelationship ? (
+  const relationshipGate = !askInFlight && relationshipBlocks && !postureBlocksEditorial && props.maiaRelationship ? (
     <div
       ref={relationshipRef}
       className={relationshipNudge ? 'p4r1-dance-posture p4r1-dance-posture--nudge' : 'p4r1-dance-posture'}
@@ -718,7 +793,7 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
     const line = first.replace(/\s+/g, ' ').trim();
     return line.length > 70 ? line.slice(0, 70).trimEnd() + '…' : line;
   };
-  const conversationGate = choiceBlocks && !postureBlocksEditorial && !relationshipBlocks ? (
+  const conversationGate = !askInFlight && choiceBlocks && !postureBlocksEditorial && !relationshipBlocks ? (
     <div className="p4r1-dance-posture ws-stage-choose" role="group" aria-label="Which conversation to continue" data-conversation-chooser>
       <div><b>We’ve talked about this passage before.</b>
         <span>Shall we continue our latest conversation, or an earlier one?</span></div>
@@ -736,7 +811,7 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
       </div>
     </div>
   ) : null;
-  const postureGate = postureBlocksEditorial ? (
+  const postureGate = postureBlocksEditorial && !askInFlight ? (
     <div
       ref={postureRef}
       className={postureNudge ? 'p4r1-dance-posture p4r1-dance-posture--nudge' : 'p4r1-dance-posture'}
@@ -861,6 +936,8 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
      about or undo; gates are MAIA speaking, with their buttons; the box to
      answer her is always at the bottom. Every act below is the same act the
      Focus layout used: nothing here sends, saves or applies on its own. */
+  /* Only the Conversation Stage below answers a typed "use that"; any other layout leaves it to MAIA. */
+  useByWordsRef.current = null;
   if (props.stage) {
     const turns = props.thread?.turns ?? [];
     const versionById = new Map(versions.map((v) => [v.id, v] as const));
@@ -886,8 +963,12 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
     const pending = props.pendingQuestion && props.pendingQuestion !== lastAuthor ? props.pendingQuestion : null;
     const gatesOpen = Boolean(postureGate || relationshipGate || conversationGate);
 
-    const useVersion = async (version: RebuildEditorialVersion) => {
+    const useVersion = async (version: RebuildEditorialVersion, ownText?: string) => {
       if (!props.onUseVersion || !props.thread?.targetSectionId || stageUsing) return;
+      /* ⭐ The writer's edited wording goes through exactly the same act as "Use it": saved as their own version,
+         then applied, with Undo. ⛔ Empty wording is never applied. */
+      const text = ownText !== undefined ? ownText.trim() : version.wording;
+      if (!text) return;
       setStageUsing(version.id);
       setLocalMessage(null);
       try {
@@ -895,10 +976,12 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
           threadId: props.thread.threadId,
           sectionId: props.thread.targetSectionId,
           supersedes: props.thread.headVersionId ?? version.id,
-          text: version.wording,
-          purpose: purposeOf(version, versions.findIndex((v) => v.id === version.id)).slice(0, 80),
+          text,
+          purpose: ownText !== undefined ? 'Writer-shaped version'
+            : purposeOf(version, versions.findIndex((v) => v.id === version.id)).slice(0, 80),
         });
         if (!ok) setLocalMessage('That couldn’t be applied just now. Your passage is unchanged.');
+        else if (ownText !== undefined) { setUsedOwn((m) => ({ ...m, [version.id]: text })); setStageEdit(null); }
       } finally {
         setStageUsing(null);
       }
@@ -908,6 +991,43 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
       setStageChangeFor(null);
       props.onSend(passageActQuestion(act), { proposalPolicy: 'allow', proposalRequested: true, passageAct: act });
     };
+    /* Refine together: MAIA hears the writer's edited wording as the wording now being shaped. Only their words and
+       their wording travel; nothing is applied. */
+    const askAboutOwn = (version: RebuildEditorialVersion, ownText: string) => {
+      if (props.busy || !ownText.trim()) return;
+      props.onSend([
+        'My version of your suggestion (not applied):',
+        ownText.trim(),
+        '',
+        'What do you think? Help me refine it. Treat my version as the wording I am shaping now; do not restore yours.',
+        'If you offer wording, build on mine. Nothing is to be applied automatically.',
+      ].join('\n'), { proposalPolicy: 'allow' });
+      void version;
+    };
+    /* ⭐ "Use that", typed by the writer as their own message, is the same act as pressing Use it / Use my version on the
+       LATEST suggestion in THIS conversation. ⛔ Not in Sanctuary, not in a reopened earlier conversation, not when the
+       place is unconfirmed, not while MAIA is answering. When it is unclear which wording is meant (the writer is editing
+       an older suggestion), the Studio asks and changes nothing. Anything else goes to MAIA as an ordinary message. */
+    useByWordsRef.current = (typed: string): boolean => {
+      if (!asksToUseExample(typed)) return false;
+      if (props.busy || stageUsing || postureBlocksEditorial || placeUnconfirmedNow || props.reopenedEarlier === true) return false;
+      const latestVersionTurn = [...turns].reverse().find((t) => {
+        const adj = (t as { adjunct?: { kind: string; id: string } | null }).adjunct;
+        return t.speaker === 'maia' && adj?.kind === 'version' && versionById.has(adj.id);
+      });
+      const latestId = (latestVersionTurn as { adjunct?: { id: string } } | undefined)?.adjunct?.id;
+      const latest = latestId ? versionById.get(latestId) : undefined;
+      if (!latest) return false;
+      if (stageEdit && stageEdit.id !== latest.id && stageEdit.text.trim() !== (versionById.get(stageEdit.id)?.wording ?? '').trim()) {
+        setLocalMessage('Which one do you mean: your edited version, or MAIA’s latest suggestion? Use the button under the one you want.');
+        return true;
+      }
+      const alreadyOn = appliedWording !== null && (appliedWording === latest.wording || appliedWording === usedOwn[latest.id]);
+      if (alreadyOn) { setLocalMessage('That version is already in your copy.'); return true; }
+      const own = stageEdit?.id === latest.id && stageEdit.text.trim() !== latest.wording.trim() ? stageEdit.text : undefined;
+      void useVersion(latest, own);
+      return true;
+    };
     const talkAbout = () => {
       stageComposerRef.current?.focus();
       stageComposerRef.current?.setAttribute('placeholder', 'What do you think of this option?');
@@ -915,6 +1035,7 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
     const sendStage = () => {
       const q = startPrompt.trim();
       if (!q || props.busy) return;
+      if (useByWordsRef.current?.(q)) { setStartPrompt(''); return; }
       if (postureBlocksEditorial || relationshipBlocks || choiceBlocks) {
         ownWordsRef.current.add(q);
         setHeldAct({ label: q.length > 40 ? q.slice(0, 40) + '…' : q, prompt: q, options: { turnShape: 'conversation' } });
@@ -945,7 +1066,11 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
         ? spokenEdit(said.friction, said.tryNext) || firstUsefulSentence(parsed.text)
         : parsed.text;
       const isForm = human !== parsed.text;
-      const applied = Boolean(version && appliedWording !== null && appliedWording === version.wording);
+      const applied = Boolean(version && appliedWording !== null
+        && (appliedWording === version.wording || appliedWording === usedOwn[version.id]));
+      const editing = Boolean(version && stageEdit?.id === version.id);
+      const ownText = editing ? stageEdit!.text : undefined;
+      const edited = Boolean(version && editing && ownText!.trim() !== version.wording.trim());
       return (
         <li key={keyPrefix + t.turnIndex} className="ws-stage-turn is-maia" data-turn-speaker="maia">
           <p>{human}</p>
@@ -960,11 +1085,24 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
               <p className="ws-stage-option-count" data-stage-change-count>
                 {changeCount(wordDiff(cardBaseFor(props.thread, version.id, props.sectionBody) ?? props.currentText, version.wording))} to your words
               </p>
-              <p className="ws-stage-option-words">
-                {wordDiff(cardBaseFor(props.thread, version.id, props.sectionBody) ?? props.currentText, version.wording).map((part, i) => part.kind === 'remove'
-                  ? <del key={i}>{part.text}</del>
-                  : part.kind === 'add' ? <ins key={i}>{part.text}</ins> : <span key={i}>{part.text}</span>)}
-              </p>
+              {editing ? (
+                <textarea className="ws-stage-option-edit" data-stage-option-edit
+                  aria-label="Edit this suggestion in your own words" autoFocus
+                  value={ownText} rows={Math.min(14, Math.max(4, Math.ceil((ownText ?? '').length / 70)))}
+                  onChange={(e) => setStageEdit({ id: version.id, text: e.target.value })} />
+              ) : (
+                <p className="ws-stage-option-words" data-stage-option-words
+                  {...(!applied ? {
+                    role: 'button', tabIndex: 0, title: 'Click to edit',
+                    'aria-label': 'Edit this suggestion',
+                    onClick: () => setStageEdit({ id: version.id, text: version.wording }),
+                    onKeyDown: (e: { key: string; preventDefault: () => void }) => { if (e.key === 'Enter') { e.preventDefault(); setStageEdit({ id: version.id, text: version.wording }); } },
+                  } : {})}>
+                  {wordDiff(cardBaseFor(props.thread, version.id, props.sectionBody) ?? props.currentText, version.wording).map((part, i) => part.kind === 'remove'
+                    ? <del key={i}>{part.text}</del>
+                    : part.kind === 'add' ? <ins key={i}>{part.text}</ins> : <span key={i}>{part.text}</span>)}
+                </p>
+              )}
               {/* Walk 2026-12-03: this was offered on an edit the writer then undid, so what it would change has moved. */}
               {!applied && version.offeredOnUndoneEdit ? (
                 <p className="ws-stage-option-moved" data-stage-offered-on-undone role="note">
@@ -993,7 +1131,14 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
                        at once: a reopened conversation is bound to no passage, so it has no place to be unconfirmed. */
                     disabled={props.busy || Boolean(stageUsing) || !props.onUseVersion || postureBlocksEditorial || placeUnconfirmedNow || props.reopenedEarlier === true}
                     title={placeUnconfirmedNow ? PLACE_UNCONFIRMED_NOTE : props.reopenedEarlier ? EARLIER_CONVERSATION_NOTE : undefined}
-                    onClick={() => void useVersion(version)}>{stageUsing === version.id ? 'Using…' : 'Use it'}</button>
+                    onClick={() => void useVersion(version, edited ? ownText : undefined)}>{stageUsing === version.id ? 'Using…' : edited ? 'Use my version' : 'Use it'}</button>
+                  {edited ? (
+                    <button type="button" data-stage-ask-own disabled={props.busy || props.reopenedEarlier === true}
+                      onClick={() => askAboutOwn(version, ownText!)}>Ask MAIA about my version</button>
+                  ) : null}
+                  {editing ? (
+                    <button type="button" data-stage-edit-back onClick={() => setStageEdit(null)}>{edited ? 'Back to MAIA’s' : 'Done'}</button>
+                  ) : null}
                   {/* ⛔ Place unconfirmed: "Change it" asks MAIA for another version, and none can be offered here; the
                       request ended in "MAIA couldn't answer that just now" (review 2026-12-05). Talking stays open.
                       ⛔ The same holds in a reopened earlier conversation. */}
@@ -1180,6 +1325,11 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
             </li>
           ) : null}
         </ol>
+        {props.onStepBack && props.thread && !props.busy ? (
+          <p className="ws-stage-step-back" data-stage-step-back>
+            <button type="button" onClick={() => { props.onStepBack?.(); }}>See it in the whole</button>
+          </p>
+        ) : null}
         <div ref={stageEndRef} />
 
         {props.deeper && deeperOpen ? (

@@ -58,7 +58,9 @@ import { query, transaction } from '@/lib/db/postgres';
 import { sweepVaultErasureQueue } from '@/lib/manuscript/source/eraseManuscript';
 import { takeRecoveryCaptureLock, writeWorkDeletionRecord } from '@/lib/manuscript/source/workDeletionRecord';
 import { getMemberIdFromRequest } from '@/lib/auth/getMemberFromRequest';
+import { deleteOpeningConversationsOfWork } from '@/lib/writersStudio/openingConversationStore';
 import { refuseTitle } from '@/lib/livingWork/domain';
+import { resolveStudioPosture } from '@/lib/sanctuary/studioPosture';
 import { cabinStore, cabinMemberFromRequest, setCabinSessionCookie } from '@/lib/cabin/request';
 
 const MAX_TITLE_CHARS = 300;
@@ -151,10 +153,25 @@ export async function PATCH(request: NextRequest, ctx: { params: Promise<{ id: s
       maiaRevisionsPaused?: unknown;
       studioPath?: unknown;
       studioStage?: unknown;
+      carriedFrom?: unknown;
+      sanctuary?: unknown;
     };
     if (!('title' in body) && !('purpose' in body) && !('form' in body) && !('stage' in body) && !('manuscriptState' in body)
         && !('maiaRevisionsPaused' in body) && !('studioPath' in body) && !('studioStage' in body)) {
       return NextResponse.json({ error: 'nothing to change' }, { status: 400 });
+    }
+
+    /* Words carried from New Work's conversation (its inspiration line) are kept only in Ordinary, asked here as at the
+       conversation's own save: Sanctuary, or a posture that cannot be read, keeps nothing (founder 2026-12-14). A writer
+       typing their Work's inspiration themselves is a member act and is not asked. */
+    if (body.carriedFrom !== undefined) {
+      if (body.carriedFrom !== 'opening' || typeof body.purpose !== 'string') {
+        return NextResponse.json({ error: 'malformed' }, { status: 400 });
+      }
+      const posture = await resolveStudioPosture(memberId, body);
+      if (!posture.keep || !posture.witness) {
+        return NextResponse.json({ refusal: posture.sanctuary ? 'sanctuary_not_kept' : 'posture_undeclared' }, { status: 409 });
+      }
     }
 
     /* `null` is allowed on purpose: a member may un-name a work they named too
@@ -427,6 +444,8 @@ export async function DELETE(request: NextRequest, ctx: { params: Promise<{ id: 
         `SELECT storage_path FROM living_work_visuals WHERE living_work_id = $1 AND member_id = $2 FOR UPDATE`,
         [id, memberId],
       );
+      /* The conversation this Work began from hangs from the writing, which stays; it goes with the Work (founder 2026-12-14). */
+      await deleteOpeningConversationsOfWork(tx, owned.rows[0].id, memberId);
       const gone = await tx.query<{ id: string }>(
         `DELETE FROM living_works WHERE id = $1 AND member_id = $2 RETURNING id`,
         [id, memberId],

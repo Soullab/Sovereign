@@ -55,5 +55,6 @@ export function applyExactlyOnce(
   const n = occurrences(body, expected);
   if (n === 0) return { ok: false, reason: 'expected_text_absent' };
   if (n > 1) return { ok: false, reason: 'expected_text_ambiguous' };
-  return { ok: true, applied: body.replace(expected, replacement) };
+  /* A function replacer: the wording lands exactly as written ($&, $$ and the like are never expanded). */
+  return { ok: true, applied: body.replace(expected, () => replacement) };
 }

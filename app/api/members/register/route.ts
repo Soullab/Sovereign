@@ -13,11 +13,13 @@ export const dynamic = 'force-dynamic';
  */
 
 import { NextRequest, NextResponse } from 'next/server';
-import { query } from '@/lib/db/postgres';
+import { query, transaction } from '@/lib/db/postgres';
 import { resolveAdmission, admissionRefusalMessage } from '@/lib/auth/passkeyAdmission';
 import { ADULT_AGE, adultGateBody, ageInYears } from '@/lib/auth/adultStanding';
 import { createSession, revokeSession, validateSession } from '@/lib/auth/serverSessions';
 import { hashPassword } from '@/lib/auth/passwordUtils';
+import { insertMemberWithProvenEmail, memberCreationRefusalResponse } from '@/lib/auth/memberCreation';
+import { accountCreationIpRefusal } from '@/lib/auth/authRateLimits';
 import {
   checkRateLimit,
   getClientIP,
@@ -104,7 +106,7 @@ export async function POST(request: NextRequest) {
 
     const body = await request.json();
     const { passkey, username, password, name, email: rawEmail, preferredName, birthDate } = body;
-    const email = rawEmail ? rawEmail.toLowerCase().trim() : null;
+    const email: string | null = typeof rawEmail === 'string' && rawEmail.trim() ? rawEmail.toLowerCase().trim() : null;
 
     console.log('[MEMBERS] Registration attempt');
 
@@ -126,6 +128,23 @@ export async function POST(request: NextRequest) {
         return NextResponse.json(adultGateBody('minor'), { status: 403, headers: corsHeaders });
       }
     }
+
+    // An email is attached to an account only through the emailed-code flow
+    // (sign in with the email code). This invitation path creates the account
+    // with no email; a request that carries one is refused, not trimmed.
+    if (email !== null) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: 'To save an email, sign in with your email code instead. Your account can be created without one.',
+          code: 'EMAIL_REQUIRES_SIGNIN',
+          reason: 'EMAIL_REQUIRES_SIGNIN',
+        },
+        { status: 400, headers: corsHeaders }
+      );
+    }
+    const creationLimit = await accountCreationIpRefusal(request, corsHeaders);
+    if (creationLimit) return creationLimit;
 
     const normalizedPasskey = passkey.toUpperCase().trim();
     // Preserve user's chosen casing for display, trim whitespace only
@@ -180,19 +199,29 @@ export async function POST(request: NextRequest) {
     const passwordHash = await hashPassword(password);
     const displayName = name || username;
 
-    // Try full insert first (with all columns)
+    // The member row is written through the shared creation helper (no email).
     // birth_date triggers auto-computation of developmental_tier via DB trigger
-    let result = await safeQuery(
-      `INSERT INTO members (
-         passkey, username, password_hash, name, email, onboarding_step, birth_date
-       )
-       VALUES ($1, $2, $3, $4, $5, 'test-elemental', $6)
-       RETURNING id, username, name, onboarded, onboarding_step, created_at, developmental_tier, guardian_required`,
-      [normalizedPasskey, cleanUsername, passwordHash, displayName, email, birthDate || null]
-    );
-
-    if (result.error) {
-      console.error(`[MEMBERS] Insert failed: ${result.error}`);
+    let result: { rows: Record<string, unknown>[] };
+    try {
+      const created = await transaction((client) =>
+        insertMemberWithProvenEmail(client, {
+          email: null,
+          columns: {
+            passkey: normalizedPasskey,
+            username: cleanUsername,
+            password_hash: passwordHash,
+            name: displayName,
+            onboarding_step: 'test-elemental',
+            birth_date: birthDate || null,
+          },
+          returning: ['username', 'name', 'onboarded', 'onboarding_step', 'created_at', 'developmental_tier', 'guardian_required'],
+        })
+      );
+      result = { rows: [created] };
+    } catch (error) {
+      const refusal = memberCreationRefusalResponse(error, corsHeaders);
+      if (refusal) return refusal;
+      console.error(`[MEMBERS] Insert failed: ${error instanceof Error ? error.message : 'unknown'}`);
       return NextResponse.json(
         { error: 'Registration failed. Please try again or contact support.' },
         { status: 500, headers: corsHeaders }

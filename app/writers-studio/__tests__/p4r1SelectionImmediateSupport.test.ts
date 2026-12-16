@@ -71,9 +71,8 @@ describe('Writer Studio immediate manuscript-selection support', () => {
     expect(writeRoom).toContain('if (onOpenChapter) {');
     expect(writeRoom).toContain('onOpenChapter(c.id);');
     expect(writeView).toContain('WRITE_RELATIONAL_GEOMETRY');
-    expect(writeView).toContain('data-write-locus-support');
-    expect(writeView).toContain('Talk about this');
-    expect(writeView).toContain('Develop this place');
+    /* Founder 2026-12-14: choosing a place opens the place. No card about it appears in MAIA's column. */
+    expect(writeView).not.toContain('data-write-locus-support');
   });
 
   it('turns a Develop rail choice into the actual selected scope', () => {
@@ -89,10 +88,8 @@ describe('Writer Studio immediate manuscript-selection support', () => {
     expect(developView).toContain('data-develop-locus=');
     expect(developView).toContain('Chapter selected');
     expect(developView).toContain('Section selected');
-    expect(developView).toContain('data-develop-locus-support=');
-    expect(developView).toContain('I’m with you in this');
-    expect(developView).toContain('Talk with MAIA');
-    expect(developView).toContain('Nothing is read automatically.');
+    /* MAIA's column is the conversation (founder 2026-12-14); the place's own actions stay in the centre. */
+    expect(developView).not.toContain('data-develop-locus-support=');
     expect(developView).toContain('onSection={selectManuscriptLocus}');
   });
 });

@@ -49,6 +49,17 @@ describe('Package C2 · the thread the browser receives', () => {
     expect(mockSupplied.mock.calls[0][2]).toEqual(['s3']);
     expect(out.turns[1].receipt?.supplied).toEqual([{ name: 'a section no longer in this Work', textChangedSince: 'unknown' }]);
   });
+  it('New Work turns carry no receipt (there was no writing yet), and later answers in the same thread still do', async () => {
+    const out = (await withReceipts({ turns: [
+      { speaker: 'author' as const, answerProvenance: null },
+      { speaker: 'maia' as const, answerProvenance: { model: 'x', opening: { livingWorkId: 'w1' } } },
+      { speaker: 'maia' as const, answerProvenance: { model: 'x' } },
+    ] }, 'm1', 'member-1'))! as unknown as { opening?: true; turns: { receipt?: { evidence: string } }[] };
+    expect(out.opening).toBe(true);
+    expect(out.turns[1]!.receipt).toBeUndefined();
+    expect(out.turns[2]!.receipt?.evidence).toBe('not_recorded');
+  });
+
   it('a thread with no recorded reading makes no section query at all', async () => {
     await withReceipts({ turns: [{ speaker: 'maia' as const, answerProvenance: { model: 'x' } }] }, 'm1', 'member-1');
     expect(mockHeads).not.toHaveBeenCalled();

@@ -49,12 +49,12 @@ import type { StudioAct } from '@/app/writers-studio/canvas/WorkConversation';
 import { setReadScope, getReadScope } from '@/lib/writersStudio/readScopeClient';
 import { settleDecisionNote } from '@/lib/writersStudio/decisionClient';
 import { encodePassageHandoff, PASSAGE_HANDOFF_EVENT, PASSAGE_HANDOFF_KEY } from '@/lib/writersStudio/passageHandoff';
-import { HANDOFF_REFUSAL_COPY, PLAN_HANDOFF_KEY, PLAN_HANDOFF_EVENT } from '@/lib/writersStudio/developmentPlan';
+import { decodeStepBack, encodeStepBackReturn, STEP_BACK_KEY, STEP_BACK_RETURN_KEY, stepBackDraft, type StepBack } from '@/lib/writersStudio/stepBack';
+import { HANDOFF_REFUSAL_COPY, PLAN_HANDOFF_KEY, PLAN_HANDOFF_EVENT, locateAnchor } from '@/lib/writersStudio/developmentPlan';
 import { startersFor, type WorkKind } from '@/lib/writersStudio/workKindShared';
 import { getWorkKindClient } from '@/lib/writersStudio/workKindClient';
 import { fetchPlan, makePlanClient, editPlanClient, type PlanView, deletePlanClient } from '@/lib/writersStudio/planClient';
 import { readCurrentSanctuaryPosture } from '@/lib/sanctuary/currentClientPosture';
-import { whatNextInDevelop, WHAT_NEXT_LABEL, WHAT_NEXT_ASK_LABEL, WHAT_NEXT_CLOSE_LABEL } from '@/lib/writersStudio/whatNext';
 import type { Appearance } from '@/app/writers-studio/full-redesign/types';
 import {
   DEFAULT_WORKING_STYLE,
@@ -94,6 +94,20 @@ export const DEVELOP_INTENTS = [
   'help-look',
 ] as const;
 export type DevelopIntentKey = (typeof DEVELOP_INTENTS)[number];
+
+/* Complete Develop Experience (founder "Build it", 2026-12-15): each way of seeing is a question the writer asks MAIA, about the whole
+   book she already has. No lens page to open, no reading to commission first. */
+export const WAY_QUESTION: Partial<Record<DevelopField, string>> = {
+  development: 'How does the book develop from beginning to end?',
+  structure: 'How is the book built? Where does the structure hold, and where does it slip?',
+  arc: 'How does the book move, chapter by chapter, and where does it turn?',
+  themes: 'What keeps returning in the book, and how does it change?',
+  voice: 'Where does the voice hold, and where does it shift?',
+  coherence: 'Where does the book hold together, and where does it contradict itself?',
+  continuity: 'What carries through the book, and what drops away?',
+  reader: 'Where might a first-time reader lose their footing?',
+};
+export const QUOTATIONS_QUESTION = 'Are the quotations and their attributions accurate?';
 
 const LABEL: Record<DevelopField, string> = {
   overview: 'Overview',
@@ -254,6 +268,8 @@ export interface P4R1DevelopViewProps {
   onField: (field: DevelopField) => void;
   onIntent: (intent: DevelopIntentKey, field: Exclude<DevelopField, 'overview'>) => void;
   onMode: (mode: 'home' | 'write' | 'develop' | 'review' | 'publish' | 'listen') => void;
+  /** Founder 2026-12-15 (crossing 2): back to the passage and its conversation. */
+  onReturnToPassage?: (to: { sectionId: string; editorialThread: string | null; relationship: string | null }) => void;
   onSection: (sectionId: string) => void;
   onReading: (readingId: string) => void;
   onScope: (scope: DevelopScopeChoice) => void;
@@ -2105,7 +2121,24 @@ function revealStudioPlace(target: string): () => void {
 }
 
 export default function P4R1DevelopView(props: P4R1DevelopViewProps) {
-  const [whatNextOpen, setWhatNextOpen] = useState(false);
+  /* MAIA's column at rest is her name, one line and one box, as in Write (founder 2026-12-14). The rest is behind •••, per Work. */
+  const [maiaMoreWorkId, setMaiaMoreWorkId] = useState<string | null>(null);
+  const maiaMoreOpen = maiaMoreWorkId !== null && maiaMoreWorkId === (props.work?.id ?? null);
+  const [maiaExpanded, setMaiaExpanded] = useState(false);
+  /* MAIA's column is moved and blurred with CSS, which would hold a fixed panel inside it; while larger, the column lets go. */
+  useEffect(() => {
+    const root = typeof document === 'undefined' ? null : document.querySelector('.fr-root');
+    if (!root) return;
+    if (maiaExpanded) root.setAttribute('data-maia-expanded', 'true'); else root.removeAttribute('data-maia-expanded');
+    const column = root.querySelector<HTMLElement>('.fr-maia');
+    if (maiaExpanded && column) {
+      for (const p of ['transform', 'backdrop-filter', '-webkit-backdrop-filter', 'filter']) column.style.setProperty(p, 'none', 'important');
+    }
+    return () => {
+      root.removeAttribute('data-maia-expanded');
+      if (column) for (const p of ['transform', 'backdrop-filter', '-webkit-backdrop-filter', 'filter']) column.style.removeProperty(p);
+    };
+  }, [maiaExpanded]);
   const livePathname = usePathname() ?? '/dev/writers-studio-p4r1';
   const liveSearchParams = useSearchParams();
   const liveSearch = liveSearchParams?.toString() ?? '';
@@ -2224,6 +2257,33 @@ export default function P4R1DevelopView(props: P4R1DevelopViewProps) {
       return r.ok ? { ok: true, text: 'Noted, in your words. You can see or withdraw it under More → What you have settled.' }
         : { ok: false, message: keepRefusalCopy(r.refusal) ?? 'That could not be noted just now. Nothing was recorded.' };
     }
+    /* Founder walk 2026-12-15: "Take me there." The words MAIA quoted must occur exactly once in that chapter, or nothing moves and
+       the writer is asked; then the whole paragraph around them is held in Write with what she found carried as a draft there.
+       Nothing in the book changes until the writer accepts a revision on the page. */
+    if (act.id === 'go-passage') {
+      const sec = props.sections.find((x) => x.draftSectionId === act.sectionId);
+      if (!sec) return { ok: false, message: 'That passage is not in a chapter of this Work. Ask MAIA which chapter she means. Nothing was changed.' };
+      const body = sec.body ?? '';
+      const at = locateAnchor(body, act.words);
+      const where = sec.heading?.trim() || 'that chapter';
+      if (!at.ok) return { ok: false, message: at.reason === 'ambiguous'
+        ? `Those words appear more than once in ${where}. Ask MAIA for a longer quotation so the right passage is found. Nothing was changed.`
+        : `Those exact words were not found in ${where}. Ask MAIA to quote the passage again. Nothing was changed.` };
+      const from = Math.max(body.lastIndexOf('\n', at.start - 1) + 1, 0);
+      const endNl = body.indexOf('\n', at.end);
+      const paragraph = body.slice(from, endNl < 0 ? body.length : endNl).trim();
+      const held = paragraph && locateAnchor(body, paragraph).ok ? paragraph : at.text;
+      try {
+        window.sessionStorage.setItem(PASSAGE_HANDOFF_KEY(stageManuscriptId), encodePassageHandoff({ sectionId: sec.draftSectionId, text: held }));
+        if (act.carry.trim()) window.sessionStorage.setItem(STEP_BACK_RETURN_KEY(stageManuscriptId), encodeStepBackReturn({ discovery: act.carry, at: Date.now() }));
+        window.sessionStorage.removeItem(STEP_BACK_KEY(stageManuscriptId));
+      } catch { return { ok: false, message: 'The passage could not be opened just now. Nothing was changed.' }; }
+      try { window.dispatchEvent(new Event(PASSAGE_HANDOFF_EVENT)); } catch { /* a fresh mount reads the key */ }
+      setStepBack(null);
+      if (props.onReturnToPassage) props.onReturnToPassage({ sectionId: sec.draftSectionId, editorialThread: null, relationship: null });
+      else navigateMode('write');
+      return { ok: true, text: `Taking you to ${where}.` };
+    }
     // open-desk: navigation only. The exact words go to Write, which holds them only if they occur once in the saved chapter.
     const sid = stageSection?.draftSectionId ?? props.currentSectionId;
     if (act.words && sid) {
@@ -2261,6 +2321,9 @@ export default function P4R1DevelopView(props: P4R1DevelopViewProps) {
   /* The stage conversation has turns on screen: the notices above it go to one line each so MAIA's words have the room (2026-12-03). */
   const [stageTalking, setStageTalking] = useState(false);
   const [stageOpenAt, setStageOpenAt] = useState<{ place: string; n: number } | null>(null);
+  /* Complete Develop Experience (founder "Build it", 2026-12-15): the passage MAIA's reply turns on, anywhere in the book. The stage
+     opens its chapter and lights it; the writer never has to find it. */
+  const [stageLight, setStageLight] = useState<{ sectionId: string; exact: string; n: number } | null>(null);
   const [railSelectionId, setRailSelectionId] = useState<string | null>(null);
   const [stubDismissedFor, setStubDismissedFor] = useState<string | null>(null);
 
@@ -2294,6 +2357,51 @@ export default function P4R1DevelopView(props: P4R1DevelopViewProps) {
      own explicit choice: it is NOT inferred from the depth preference, so a writer whose preference is already "Full" still opens on the work. */
   const [leftStage, setLeftStage] = useState(false);
   const [stagePlaced, setStagePlaced] = useState<{ text: string; n: number }>({ text: '', n: 0 });
+  const [stageAsked, setStageAsked] = useState<{ n: number; words: string } | null>(null);
+  const askOnStage = (words: string) => setStageAsked((p) => ({ n: (p?.n ?? 0) + 1, words }));
+
+  /* ⭐ WRITE ↔ DEVELOP (founder 2026-12-15, lib/writersStudio/stepBack.ts). Arriving from a passage: the Work conversation opens
+     with THEIR passage and question as a draft they send. "Back to my passage" returns to the same words and conversation, with
+     MAIA's latest kept reply carried as a draft there. ⛔ Nothing is sent, saved or read wider by the crossing itself. */
+  const [stepBack, setStepBack] = useState<StepBack | null>(null);
+  const latestReplyRef = useRef<string | null>(null);
+  const onLatestReply = useCallback((text: string | null) => { latestReplyRef.current = text; }, []);
+  useEffect(() => {
+    /* Wait for the Work: the conversation's starter is scoped to it, so offering before it loads would be dropped. */
+    if (typeof window === 'undefined' || !props.work?.id) return;
+    let raw: string | null = null;
+    try { raw = window.sessionStorage.getItem(STEP_BACK_KEY(stageManuscriptId)); } catch { /* none */ }
+    const sb = decodeStepBack(raw);
+    if (!sb) { try { window.sessionStorage.removeItem(STEP_BACK_KEY(stageManuscriptId)); } catch { /* ignore */ } return; }
+    setStepBack(sb);
+    if (sb.question !== '__placed__') {
+      const draft = stepBackDraft(sb.text, sb.question);
+      setStagePlaced((p) => ({ text: draft, n: p.n + 1 }));
+      setWorkConversationState({ scope: workConversationScope, open: true, starter: draft });
+      /* Offer the draft once; a reload keeps the way back but does not offer it again. */
+      try { window.sessionStorage.setItem(STEP_BACK_KEY(stageManuscriptId), JSON.stringify({ ...sb, question: '__placed__' })); } catch { /* ignore */ }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stageManuscriptId, props.work?.id]);
+  const returnToPassage = () => {
+    if (!stepBack || !requestConversationDeparture()) return;
+    try {
+      window.sessionStorage.setItem(PASSAGE_HANDOFF_KEY(stageManuscriptId), encodePassageHandoff({ sectionId: stepBack.sectionId, text: stepBack.text }));
+      const found = latestReplyRef.current;
+      if (found && found.trim()) window.sessionStorage.setItem(STEP_BACK_RETURN_KEY(stageManuscriptId), encodeStepBackReturn({ discovery: found, at: Date.now() }));
+      window.sessionStorage.removeItem(STEP_BACK_KEY(stageManuscriptId));
+    } catch { /* Write then opens the chapter only */ }
+    try { window.dispatchEvent(new Event(PASSAGE_HANDOFF_EVENT)); } catch { /* a fresh mount reads the key */ }
+    const to = { sectionId: stepBack.sectionId, editorialThread: stepBack.editorialThread, relationship: stepBack.relationship };
+    setStepBack(null);
+    if (props.onReturnToPassage) props.onReturnToPassage(to); else props.onMode('write');
+  };
+  const stepBackBar = stepBack ? (
+    <div className="ws-step-back-bar" data-step-back-bar role="note">
+      <span>You stepped back from <em>“{stepBack.text.length > 60 ? `${stepBack.text.slice(0, 60).replace(/\s+\S*$/, '')}…` : stepBack.text}”</em></span>
+      <button type="button" data-step-back-return onClick={returnToPassage}>Back to my passage</button>
+    </div>
+  ) : null;
   /* MAIA reads the opened chapter by herself — under the writer's standing read permission only (see stageReading below). */
   const autoReadAsked = useRef<Set<string>>(new Set());
   const latestReview = useRef({ review: props.chapterReview, busy: props.chapterReviewBusy, error: props.chapterReviewError });
@@ -2322,6 +2430,7 @@ export default function P4R1DevelopView(props: P4R1DevelopViewProps) {
     }, 600);
     return () => { cancelled = true; window.clearTimeout(t); };
   }, [stageOn, autoReadKey, props.manuscriptId, props.chapterReview, props.chapterReviewBusy, props.chapterReviewError, onReadChapter]);
+  /* Moving through Develop opens more for now and saves nothing; only the View control is a choice (founder 2026-12-14). */
   const chooseDevelopView = (next: StudioDepth) => {
     setDevelopView(next);
     writeStudioPresentation({ depth: next });
@@ -2415,7 +2524,7 @@ export default function P4R1DevelopView(props: P4R1DevelopViewProps) {
 
   const beginWholeConversation = (prompt: string) => {
     if (props.preparing) return;
-    if (workTalking && prompt !== attentionConversationDraft && !requestConversationDeparture()) return;
+    if (prompt !== attentionConversationDraft && !requestConversationDeparture()) return;
     setAttentionConversationDraft(prompt);
     setTalking(false);
     setWorkTalking(true);
@@ -2543,7 +2652,7 @@ export default function P4R1DevelopView(props: P4R1DevelopViewProps) {
   const center = (
     <div className="fr-dev">
       {leftStage && process.env.NEXT_PUBLIC_WS_DEVELOP_STAGE === '1' ? (
-        <button type="button" className="p4r1-develop-back" data-develop-back-to-stage="true" onClick={() => setLeftStage(false)}>
+        <button type="button" className="p4r1-develop-back" data-develop-back-to-stage="true" onClick={() => { setLeftStage(false); setDevelopView(readStudioPresentation({ workId: densityWorkId }).depth); }}>
           ← Back to the reading
         </button>
       ) : null}
@@ -2678,7 +2787,7 @@ export default function P4R1DevelopView(props: P4R1DevelopViewProps) {
               </details>
             ) : null}
             <button type="button" className="p4r1-develop-secondary"
-              onClick={() => chooseDevelopView(developView === 'focused' ? 'guided' : 'full')}>
+              onClick={() => setDevelopView(developView === 'focused' ? 'guided' : 'full')}>
               {developView === 'focused' ? 'Show more ways to explore' : 'Show the whole Develop map'}
             </button>
             <p className="p4r1-develop-trust">Nothing is read or changed until you choose it.</p>
@@ -3250,15 +3359,15 @@ export default function P4R1DevelopView(props: P4R1DevelopViewProps) {
         <div className="fr-orb" aria-hidden="true" />
         <div className="fr-maia-name">
           <h2>MAIA</h2>
-          <span>
-            {selectedObservation
-              ? 'With this observation'
-              : hasExplicitPlace
-                ? `With ${contextLabel}`
-                : 'In relation to your Work'}
-          </span>
+          {selectedObservation ? <span>With this observation</span> : null}
         </div>
-        <span className="fr-dots" aria-hidden="true">•••</span>
+        {props.work && !selectedObservation ? (
+        <button type="button" className="fr-dots p4r1-maia-more-button" data-maia-more-toggle="true"
+          aria-label={maiaMoreOpen ? 'Close more with MAIA' : 'More with MAIA'} aria-expanded={maiaMoreOpen}
+          onClick={() => setMaiaMoreWorkId(maiaMoreOpen ? null : props.work?.id ?? null)}>
+          •••
+        </button>
+        ) : null}
       </div>
       <div className="fr-mbody p4r1-develop-maia">
         {needsWork && !focusedAttachShown ? (
@@ -3274,13 +3383,6 @@ export default function P4R1DevelopView(props: P4R1DevelopViewProps) {
           <section className="p4r1-develop-maia-quiet" role="status" aria-live="polite">
             <h3>Preparing your writing for Develop…</h3>
             <p>You can begin another conversation when preparation finishes.</p>
-          </section>
-        ) : props.field === 'overview' && developView !== 'full' && !selectedObservation && !workTalking ? (
-          <section className="p4r1-develop-maia-quiet" data-develop-maia-context>
-            <span className="p4r1-eyebrow">Here with you</span>
-            <h3>{contextLabel}</h3>
-            <p>Tell me what you notice or wonder about. We can talk before choosing an editorial method.</p>
-            <p className="fr-also">Use the invitation beside your Work whenever you're ready. Nothing new is read or edited automatically.</p>
           </section>
         ) : !workTalking && selectedObservation && props.reading && talking ? (
           <>
@@ -3338,18 +3440,20 @@ export default function P4R1DevelopView(props: P4R1DevelopViewProps) {
               }}>Teach me what is happening</button>
             </div>
           </div>
-        ) : props.work && workTalking ? (
-          <div className="p4r1-work-conversation">
-            <p className="p4r1-work-conversation-intro">
-              Start with your question in your own words. This conversation stays with this Work.
-              A new developmental reading still requires an explicit Read action.
-            </p>
+        ) : props.work ? (
+          <div className="p4r1-work-conversation" data-write-conversation-beside="true">
+            {stepBackBar}
             <WorkConversation
-              key={attentionConversationDraft || 'ordinary-work-conversation'}
+              onLatestReply={onLatestReply}
+              room="develop"
+              /* Always on screen, so the key carries the Work: unsent words and starters never reach another Work. */
+              key={`${props.work.id}:${workTalking ? attentionConversationDraft : ''}`}
               work={props.work}
               manuscriptId={props.manuscriptId}
               sectionId={props.currentSectionId}
-              initialDraft={attentionConversationDraft}
+              initialDraft={workTalking ? attentionConversationDraft : ''}
+              companion
+              more={maiaMoreOpen}
               onStudioPlace={onStudioPlace}
               onClose={() => {
                 setAttentionConversationDraft('');
@@ -3357,55 +3461,8 @@ export default function P4R1DevelopView(props: P4R1DevelopViewProps) {
               }}
             />
           </div>
-        ) : railSelectionId && selectedRailSection ? (
-          <div className="p4r1-locus-support" data-develop-locus-support={selectedRailSection.draftSectionId}>
-            <span className="p4r1-eyebrow">
-              {props.scope.kind === 'chapter' ? 'Chapter selected' : 'Section selected'}
-            </span>
-            <h3>{selectedRailLabel}</h3>
-            <p>
-              I’m with you in this {props.scope.kind === 'chapter' ? 'chapter' : 'section'} now.
-              We can talk before analyzing anything, or you can choose the kind of attention you want from me.
-            </p>
-            <div className="p4r1-locus-actions p4r1-locus-actions--relational">
-              <button
-                type="button"
-                className="p4r1-talk"
-                onClick={() => beginWholeConversation(placeStarter(selectedRailLabel))}
-              >
-                Talk with MAIA
-              </button>
-              <button type="button" onClick={() => props.onField('structure')}>See how it is shaped</button>
-              <button type="button" onClick={() => props.onField('arc')}>Follow its movement</button>
-              <button type="button" onClick={() => props.onField('themes')}>Notice what returns</button>
-              <button type="button" onClick={() => props.onField('continuity')}>See what carries through</button>
-              <button type="button" onClick={() => props.onField('reader')}>Meet it as a reader</button>
-              <button type="button" onClick={() => navigateMode('write')}>Open the text</button>
-            </div>
-            <p className="fr-also">I do not read anything new until you ask me to.</p>
-          </div>
-        ) : (
-          <>
-            <div className="fr-say">
-              <p>
-                {props.field === 'overview'
-                  ? (railSelectionId && selectedRailSection) || props.scope.kind === 'section' || props.scope.kind === 'chapter'
-                    // A place is already chosen; don't ask the writer to choose one.
-                    ? `We can stay with ${contextLabel}, or you can tell me what you are trying to understand about the whole Work.`
-                    : 'Select a chapter or section at left and I’ll orient to it immediately, or tell me what you are trying to understand about the whole Work.'
-                  : `We can stay with your question about ${LABEL[props.field].toLowerCase()} and use what I have already read before asking for anything new.`}
-              </p>
-            </div>
-            {props.work ? (
-              <button type="button" className="p4r1-talk" onClick={() => setWorkTalking(true)}>
-                Talk this through with MAIA
-              </button>
-            ) : null}
-            <p className="fr-also">Nothing is read automatically.</p>
-          </>
-        )}
+        ) : null}
       </div>
-      <div className="fr-foot">MAIA reads with you, not ahead of you.</div>
     </div>
   );
 
@@ -3432,6 +3489,7 @@ export default function P4R1DevelopView(props: P4R1DevelopViewProps) {
      saved reading of the same draft is reused rather than read again. The writer's place, focus, selection and conversation are untouched. */
   /* One conversation on the stage, never re-created: starters and selected words are placed into its composer (P0 direction 2026-11-11). */
   const placeInStageConversation = (words: string) => setStagePlaced((p) => ({ text: words, n: p.n + 1 }));
+
   const stageChapterLabel = props.chapterScope?.label ?? stageLabel;
   const stageChapterWords = chapterWordCount(props.sections, props.chapterScope?.fromSectionId ?? null, props.chapterScope?.toSectionId ?? null);
   const stageReading: StageReading = {
@@ -3451,6 +3509,7 @@ export default function P4R1DevelopView(props: P4R1DevelopViewProps) {
   };
   const stageCenter = useStage && props.work ? (
     <DevelopStage
+      cameFrom={stepBack ? { sectionId: stepBack.sectionId, text: stepBack.text } : null}
       workTitle={props.workTitle || null}
       sections={props.sections}
       currentId={stageSection?.draftSectionId ?? null}
@@ -3459,7 +3518,7 @@ export default function P4R1DevelopView(props: P4R1DevelopViewProps) {
       starters={stageStarters}
       onStarter={placeInStageConversation}
       onOpenWrite={() => navigateMode('write')}
-      onMoreWays={() => { setLeftStage(true); chooseDevelopView('full'); }}
+      onMoreWays={() => { setLeftStage(true); setDevelopView('full'); }}
       lastRead={lastRead}
       plan={planView}
       planBusy={planBusy}
@@ -3471,10 +3530,11 @@ export default function P4R1DevelopView(props: P4R1DevelopViewProps) {
       onDeletePlan={deletePlan}
       onAskAbout={(words) => placeInStageConversation(`About “${words}”: `)}
       openAt={stageOpenAt}
+      light={stageLight}
       view={developView}
       onView={chooseDevelopView}
-      ways={DEVELOP_FIELDS.filter((f) => f !== 'overview').map((f) => ({ key: f, label: NAV_LABEL[f] }))}
-      onWay={(key) => props.onField(key as DevelopField)}
+      ways={[...DEVELOP_FIELDS.filter((f) => f !== 'overview').map((f) => ({ key: f as string, label: NAV_LABEL[f] })), { key: 'quotations', label: 'Quotations' }]}
+      onWay={(key) => askOnStage(key === 'quotations' ? QUOTATIONS_QUESTION : (WAY_QUESTION[key as DevelopField] ?? NAV_LABEL[key as DevelopField]))}
       editorialPass={stagePass}
       onEditorialPass={props.onCommissionAttentionMap}
       onOpenEditorialPass={() => { setLeftStage(true); revealStudioPlace('editorial-pass'); }}
@@ -3505,77 +3565,76 @@ export default function P4R1DevelopView(props: P4R1DevelopViewProps) {
   ) : null;
   /* MAIA beside the work, not beneath it: the writer never scrolls away from the words to speak with her. */
   const stageCompanion = useStage && props.work ? (
-    <div className="fr-maia-inner">
+    /* Founder walk 2026-12-15 ("I'll need to be able to expand/contract this. It is still too confining"): one press opens
+       the conversation over most of the window; the same press, or Escape, returns it to its column. */
+    <div className="fr-maia-inner" data-maia-expanded={maiaExpanded ? 'true' : 'false'}
+      onKeyDown={(e) => { if (e.key === 'Escape' && maiaExpanded) { e.stopPropagation(); setMaiaExpanded(false); } }}
+      style={maiaExpanded ? { position: 'fixed', inset: '4vh 5vw', height: 'auto', maxHeight: 'none', width: 'auto', zIndex: 60, display: 'flex', flexDirection: 'column', minHeight: 0,
+        background: 'var(--fr-panel, rgb(23,23,30))', borderRadius: 16, padding: '14px 18px', boxShadow: '0 24px 80px rgba(0,0,0,.55)' } : undefined}>
       <div className="fr-maia-head">
         <div className="fr-orb" aria-hidden="true" />
-        <div className="fr-maia-name"><h2>MAIA</h2><span>Editorial companion</span></div>
+        <div className="fr-maia-name"><h2>MAIA</h2></div>
+        {/* Founder walk 2026-12-15: the first cut was a 9px glyph nobody could find; now a plain, labelled button. */}
+        <button type="button" data-maia-expand-toggle="true"
+          aria-label={maiaExpanded ? 'Make the conversation smaller' : 'Make the conversation larger'} aria-pressed={maiaExpanded}
+          onClick={() => setMaiaExpanded((v) => !v)}
+          style={{ marginLeft: 'auto', marginRight: 8, flex: '0 0 auto', whiteSpace: 'nowrap', fontSize: 13, lineHeight: 1.2, padding: '5px 12px',
+            borderRadius: 999, border: '1px solid rgba(200,205,225,.35)', background: 'transparent', color: 'rgb(214,219,235)', cursor: 'pointer' }}>
+          {maiaExpanded ? '⤡ Smaller' : '⤢ Larger'}
+        </button>
+        <button type="button" className="fr-dots p4r1-maia-more-button" data-maia-more-toggle="true"
+          aria-label={maiaMoreOpen ? 'Close more with MAIA' : 'More with MAIA'} aria-expanded={maiaMoreOpen}
+          onClick={() => setMaiaMoreWorkId(maiaMoreOpen ? null : props.work?.id ?? null)}>
+          •••
+        </button>
       </div>
-      <div className="fr-mbody" style={{ display: 'flex', flexDirection: 'column', minHeight: 0 }}>
-        {/* "What do I do next?" (persona walk 2026-11-19): asked by the writer, answered from what is on screen. Posture is read at
-            the moment of asking and fails closed. Nothing is read, sent or kept; "Ask MAIA more" only places a question, unsent. */}
-        <div data-develop-what-next="true" style={{ flex: '0 0 auto', marginBottom: 10 }}>
-          <button type="button" className="p4r1-talk" aria-expanded={whatNextOpen} data-develop-what-next-button="true"
-            onClick={() => setWhatNextOpen((open) => !open)} style={{ width: '100%', fontSize: 15, fontWeight: 600 }}>
-            {WHAT_NEXT_LABEL}
-          </button>
-          {whatNextOpen ? (() => {
-            const posture = readCurrentSanctuaryPosture();
-            const answer = whatNextInDevelop({
-              chapterLabel: stageChapterLabel || null,
-              reading: stageReading.status,
-              noticed: stageReading.items.length,
-              pass: stagePass.status,
-              posture: !posture.resolved ? 'unresolved' : posture.sanctuary ? 'sanctuary' : 'ordinary',
-            });
-            return (
-              <div role="status" data-develop-what-next-answer="true" style={{ marginTop: 10, fontSize: 15, lineHeight: 1.5 }}>
-                {answer.say.map((line) => <p key={line} style={{ margin: '0 0 8px' }}>{line}</p>)}
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                  <button type="button" className="p4r1-talk" data-develop-what-next-ask="true"
-                    onClick={() => { setWhatNextOpen(false); placeInStageConversation(answer.ask); }}>
-                    {WHAT_NEXT_ASK_LABEL}
-                  </button>
-                  <button type="button" className="p4r1-talk" data-develop-what-next-close="true" onClick={() => setWhatNextOpen(false)}>
-                    {WHAT_NEXT_CLOSE_LABEL}
-                  </button>
-                </div>
-              </div>
-            );
-          })() : null}
-        </div>
+      <div className="fr-mbody" style={{ display: 'flex', flexDirection: 'column', minHeight: 0, ...(maiaExpanded ? { flex: 1 } : {}) }}>
         <DevelopCompanion
           lastRead={lastRead}
           brief={stageTalking}
+          more={maiaMoreOpen}
           coverage={<CoverageLine manuscriptId={props.manuscriptId}
             refreshKey={`${props.chapterReview?.commissionedAt ?? ''}:${props.attentionMap?.commissionedAt ?? ''}`}
             labelOf={(id) => { const sec = props.sections.find((x) => x.draftSectionId === id); return sec ? (sec.heading?.trim() || `Section ${sec.position + 1}`) : 'a section'; }} />}
-          reading={stageReading.status === 'ready' ? (
+          /* Founder walk 2026-12-15 ("this space is far too small to read any of this"): once the writer is talking, her chapter
+             reading steps behind ••• so the conversation has the room; at rest, and with ••• open, it is shown as before. */
+          reading={stageReading.status === 'ready' && stageTalking && !maiaMoreOpen ? null : stageReading.status === 'ready' ? (
             <StageReadingCard key={stageReading.chapterLabel} reading={stageReading}
               onWorkTowardRevision={() => makePlan(`Help me work toward a revision of ${stageChapterLabel}, starting from what you noticed when you read it.`)} />
-          ) : (
+          ) : stageReading.status === 'idle' && !maiaMoreOpen ? null : (
             <StageReadingInvitation key={`${stageReading.status}:${stageReading.chapterLabel}`} reading={stageReading}
               needsCheckpoint={props.chapterNeedsCheckpoint} brief={stageTalking}
               onRead={props.onReadChapter} onCheckpointAndRead={props.onCheckpointAndReadChapter} />
           )}
-          conversation={(
+          conversation={(<>
+            {stepBackBar}
             <WorkConversation
-              key="develop-stage-conversation"
+              onLatestReply={onLatestReply}
+              room="develop"
+              key={`develop-stage-conversation:${props.work.id}`}
               placeDraft={stagePlaced}
+              asked={stageAsked}
               work={props.work}
               manuscriptId={props.manuscriptId}
               sectionId={props.currentSectionId}
               initialDraft={attentionConversationDraft}
               onStudioPlace={onStudioPlace}
-              hideHoldings
+              companion
               quiet
+              more={maiaMoreOpen}
               onRead={setLastRead}
               onHasTurns={setStageTalking}
               onReadChapter={props.onCommissionChapterReading}
               onStudioAct={studioAct}
+              onEditorialAct={(act) => {
+                if (act.kind !== 'focus') return;
+                if (act.sectionId !== props.currentSectionId) selectManuscriptLocus(act.sectionId);
+                setStageLight((was) => ({ sectionId: act.sectionId, exact: act.exact, n: (was?.n ?? 0) + 1 }));
+              }}
               chapterLabel={(id) => { const sec = props.sections.find((x) => x.draftSectionId === id); return sec ? (sec.heading?.trim() || `Section ${sec.position + 1}`) : null; }}
               onClose={() => setAttentionConversationDraft('')}
             />
-          )}
+          </>)}
         />
       </div>
     </div>

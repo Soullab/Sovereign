@@ -42,6 +42,7 @@ import {
   automaticEndpointingAllowed,
   observeContinuedPause,
   resolveTurnSilenceMs,
+  holdForUnfinishedSentence,
   type TurnRhythmState,
   type TurnTakingPreferences,
 } from '@/lib/voice/turnTaking';
@@ -583,10 +584,14 @@ export const ContinuousConversation = forwardRef<ContinuousConversationRef, Cont
     turnTakingPreferencesRef.current = turnTakingPreferences;
   }, [turnTakingPreferences]);
 
-  const effectiveSilenceMs = useCallback(() => resolveTurnSilenceMs(
+  // Every automatic endpoint (web, native partials, native VAD, VAD fallback) reads its wait
+  // from here. While the member's latest words end mid-sentence ("…and a", "…having some"),
+  // the pause is word-finding, so the wait extends to the Space's ceiling (founder 2026-12-13).
+  // The newest words are the live interim when there is one (it is cleared on each final).
+  const effectiveSilenceMs = useCallback(() => holdForUnfinishedSentence(
+    resolveTurnSilenceMs(turnTakingPreferencesRef.current, turnRhythmRef.current, silenceThreshold),
     turnTakingPreferencesRef.current,
-    turnRhythmRef.current,
-    silenceThreshold,
+    lastInterimTextRef.current || accumulatedTranscript.current,
   ), [silenceThreshold]);
 
   const notePauseContinuation = useCallback((armedAt: number, source: string) => {
@@ -1378,7 +1383,8 @@ export const ContinuousConversation = forwardRef<ContinuousConversationRef, Cont
           // result feeds either onTranscript (success → conversation
           // continues with voice) or onVoiceUnavailable (failure → text).
           import('@/lib/voice/androidVoiceFallback')
-            .then(({ recordAndTranscribe }) => recordAndTranscribe(fallbackStream))
+            // The pause that ends the turn is the member's own (TURN-01), never the module's 1.5 s default.
+            .then(({ recordAndTranscribe }) => recordAndTranscribe(fallbackStream, { getSilenceHoldoffMs: effectiveSilenceMs }))
             .then((result) => {
               if (result.ok && result.transcript) {
                 console.log(
@@ -3072,7 +3078,9 @@ export const ContinuousConversation = forwardRef<ContinuousConversationRef, Cont
 
           try {
             const { recordAndTranscribe } = await import('@/lib/voice/androidVoiceFallback');
-            const result = await recordAndTranscribe(stream);
+            // The pause that ends the turn is the member's own (TURN-01), never the module's 1.5 s default.
+            const memberPause = { getSilenceHoldoffMs: effectiveSilenceMs };
+            const result = await recordAndTranscribe(stream, memberPause);
             if (result.ok && result.transcript) {
               addDebug(`✅ fallback succeeded: ${result.transcript.length} chars`);
               console.log(`✅ [Android fallback] Transcript: ${result.transcript.length} chars, ${result.durationMs}ms`);
@@ -3864,6 +3872,10 @@ export const ContinuousConversation = forwardRef<ContinuousConversationRef, Cont
             signal: captureController.signal,
             onMilestone: handleMilestone,
             ...(emitProvisional ? { onPartial: emitProvisional } : {}),
+            // TURN-01 on every platform: the pause that ends the turn is the member's own
+            // Space (with the unfinished-sentence hold), never the module's 1.5 s default.
+            // Firefox/Zen previously inherited 1.5 s here (founder 2026-12-13 diagnosis).
+            getSilenceHoldoffMs: effectiveSilenceMs,
             // ⛔ DESKTOP-SOVEREIGN-STT-UTTERANCE-LIMIT-01 — Desktop turns end in
             // SILENCE, not on a timer. The module default (8 s) is a bound on a
             // one-shot Android recovery attempt; inheriting it here cut members
@@ -3877,7 +3889,6 @@ export const ContinuousConversation = forwardRef<ContinuousConversationRef, Cont
               waitForSpeech: true,
               explicitYield,
               finishSignal: finishController.signal,
-              getSilenceHoldoffMs: effectiveSilenceMs,
               onContinuedPause: observeDesktopPause,
             } : {}),
           });

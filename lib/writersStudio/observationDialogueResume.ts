@@ -68,6 +68,22 @@ export function resumeDecision(discovery: ThreadDiscovery): ResumeDecision {
 }
 
 /**
+ * MAIA's column beside the page (founder direction 2026-12-14: one continuous conversation, immediately available).
+ *
+ * The room used to stop and ask which conversation to continue, and Send waited until the writer chose. Here the conversation
+ * the writer was last in simply continues, and the others are listed behind the column's ••• for when they are wanted.
+ * Only the "many" case differs: a failed lookup is still never rounded to "none", so nothing is ever opened beside a
+ * conversation that could not be found. `resumeDecision` is unchanged for every other room.
+ */
+export function companionDecision(discovery: ThreadDiscovery): ResumeDecision {
+  const decided = resumeDecision(discovery);
+  if (decided.kind !== 'choose') return decided;
+  const at = (t: ThreadSummary) => Date.parse(t.lastAt ?? t.openedAt) || 0;
+  const latest = decided.threads.reduce((best, t) => (at(t) > at(best) ? t : best));
+  return { kind: 'resume', threadId: latest.id };
+}
+
+/**
  * How — and whether — the next question may be sent.
  *
  * THE PAYLOAD AND THE PERMISSION ARE ONE ANSWER. A surface that disabled the

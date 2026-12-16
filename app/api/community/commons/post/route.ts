@@ -18,15 +18,19 @@ import { NextRequest, NextResponse } from 'next/server';
 
 export const revalidate = false;
 import LearningSystemOrchestrator from '@/lib/learning/learningSystemOrchestrator';
+import { getMemberIdFromRequest } from '@/lib/auth/getMemberFromRequest';
 
 // Skip during static export (Capacitor builds)
 
 export async function POST(req: NextRequest) {
   try {
     // ============================================================================
-    // AUTHENTICATION (header-based for mobile compatibility)
+    // AUTHENTICATION — verified session only (cookie on web, x-session-token on iOS)
     // ============================================================================
-    const userId = req.headers.get('x-user-id');
+    // The x-user-id header this route used to trust is set by the client, never
+    // by proxy.ts. With it, a signed-out caller could name any member and read
+    // back that member's average cognitive level in the 403 below.
+    const userId = await getMemberIdFromRequest(req);
 
     if (!userId) {
       return NextResponse.json(
@@ -42,7 +46,7 @@ export async function POST(req: NextRequest) {
     // ============================================================================
     // 🧠 COMMUNITY COMMONS COGNITIVE GATE
     // ============================================================================
-    console.log(`🧠 [Commons Gate] Checking eligibility for userId: ${userId}`);
+    console.log('🧠 [Commons Gate] Checking eligibility');
 
     const eligibility =
       await LearningSystemOrchestrator.checkCommunityCommonsEligibility(userId);
@@ -66,7 +70,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    console.log(`✅ [Commons Gate] User ${userId} is eligible - proceeding with post creation`);
+    console.log('✅ [Commons Gate] Eligible - proceeding with post creation');
 
     // ============================================================================
     // POST CREATION
@@ -93,11 +97,7 @@ export async function POST(req: NextRequest) {
     // 2. Migration in database/migrations/
     // 3. Integration with lib/db/postgres.ts
 
-    console.log(`📝 [Commons] Post submission received (not yet persisted):`, {
-      userId,
-      title: title.trim(),
-      tags: tags || [],
-    });
+    console.log('📝 [Commons] Post submission received (not yet persisted)');
 
     // Return success with note about current limitations
     const mockPostId = `pending-${Date.now()}`;

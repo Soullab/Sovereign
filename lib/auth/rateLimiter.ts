@@ -312,6 +312,40 @@ export async function checkRateLimit(
 }
 
 /**
+ * Read-only: is this bucket currently blocked? Counts nothing. Used where only
+ * failed attempts are counted: the caller peeks before the attempt, and records
+ * a failure with checkRateLimit afterwards. A read failure answers "not blocked";
+ * recording a failure still falls back to the emergency ceiling.
+ */
+export async function peekRateLimit(
+  identifier: string,
+  identifierType: 'ip' | 'email' | 'member_id',
+  endpoint: string
+): Promise<RateLimitResult> {
+  const hashedIdentifier = identifierType === 'member_id' ? identifier : hashIdentifier(identifier);
+  try {
+    const result = await query(
+      `SELECT blocked_until FROM auth_rate_limits
+       WHERE identifier = $1 AND identifier_type = $2 AND endpoint = $3`,
+      [hashedIdentifier, identifierType, endpoint]
+    );
+    const raw = result.rows[0]?.blocked_until;
+    const blockedUntil = raw ? new Date(raw) : null;
+    if (blockedUntil && blockedUntil.getTime() > Date.now()) {
+      return {
+        allowed: false,
+        remainingAttempts: 0,
+        blockedUntil,
+        retryAfterSeconds: Math.max(1, Math.ceil((blockedUntil.getTime() - Date.now()) / 1000)),
+      };
+    }
+  } catch (error) {
+    console.error(`[RateLimiter] peek unavailable endpoint=${endpoint} type=${identifierType}:`, error);
+  }
+  return { allowed: true, remainingAttempts: MAX_ATTEMPTS, blockedUntil: null, retryAfterSeconds: null };
+}
+
+/**
  * Reset rate limit after successful authentication
  */
 export async function resetRateLimit(
@@ -337,13 +371,18 @@ export async function resetRateLimit(
 /**
  * Get client IP from request
  * Handles proxied requests (X-Forwarded-For, X-Real-IP)
+ *
+ * The application is reached through the edge proxy, which sets
+ * X-Forwarded-For to the address it saw. Any entries to the left of that are
+ * whatever the client claimed; the right-most entry is the one the proxy
+ * wrote. Use that one.
  */
 export function getClientIP(request: Request): string {
   // Try various headers in order of preference
   const forwarded = request.headers.get('x-forwarded-for');
   if (forwarded) {
-    // X-Forwarded-For can contain multiple IPs; take the first (client)
-    return forwarded.split(',')[0].trim();
+    const hops = forwarded.split(',').map((hop) => hop.trim()).filter(Boolean);
+    if (hops.length > 0) return hops[hops.length - 1];
   }
 
   const realIP = request.headers.get('x-real-ip');

@@ -62,3 +62,26 @@ export function exampleOriginInstruction(reply: string): string {
     ].join('\n'),
   ].join('\n');
 }
+
+/**
+ * Co-writing (founder ruling 2026-12-14): "use that" / "go with that", typed by the writer as their OWN new message right
+ * after MAIA's example, takes that example to the page exactly as the "Try this on my page" button does. It only SHOWS the
+ * change on the page: the writer still accepts it there with "Use this", and Undo reverses it.
+ * ⛔ The whole message must be one of these short phrases (case, punctuation and "please"/"ok" aside). Anything longer, any
+ *    negation ("don't use that"), or a question goes to MAIA as an ordinary message. Never read from MAIA's text or the page.
+ */
+const USE_EXAMPLE_PHRASES = new Set([
+  'use that', 'use this', 'use it', 'use that one', 'use this one',
+  'put it in', 'put that in', 'put that on my page', 'put it on my page', 'put it on the page', 'put that on the page',
+  'go with that', 'go with that one', 'try that on my page', 'try it on my page', 'try this on my page', 'try that example on my page',
+  'i ll take it', 'i ll take that', 'let s use that', 'let s use it', 'let s try it on the page',
+]);
+/* Founder 2026-12-15: "That's it. Use that." counts; "I like that" is appreciation, never permission (not in the set). */
+export function asksToUseExample(message: string): boolean {
+  if (message.length > 80 || message.includes('?')) return false;
+  const words = message.normalize('NFKC').toLowerCase()
+    .replace(/[‘’']/g, ' ').replace(/[^a-z ]+/g, ' ').replace(/\s+/g, ' ').trim()
+    .replace(/^(?:(?:ok|okay|yes|yeah|great|lovely|perfect|good|please|that s it|that s the one|that s right)\s+)+/, '')
+    .replace(/(?:\s+(?:please|thanks|thank you))+$/, '').trim();
+  return USE_EXAMPLE_PHRASES.has(words);
+}

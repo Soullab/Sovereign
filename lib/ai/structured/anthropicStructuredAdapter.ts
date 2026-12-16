@@ -61,6 +61,44 @@ import type {
   StructuredBlock, StructuredProvider, StructuredRequest, StructuredResult,
 } from './types';
 
+/** The system prompt, split into text blocks at valid cache breaks, each block before a break marked cacheable. The
+    blocks join back to exactly `system`; with no valid break it is the plain string, as before. */
+export function anthropicSystem(system: string, breaks: readonly number[] | undefined): string | Array<Record<string, unknown>> {
+  const at = (breaks ?? []).filter((b) => Number.isSafeInteger(b) && b > 0 && b < system.length);
+  const ordered = at.filter((b, i) => i === 0 || b > at[i - 1]).slice(0, 2);
+  if (ordered.length === 0 || ordered.length !== at.length) return system;
+  const blocks: Array<Record<string, unknown>> = [];
+  let from = 0;
+  for (const b of ordered) {
+    blocks.push({ type: 'text', text: system.slice(from, b), cache_control: { type: 'ephemeral' } });
+    from = b;
+  }
+  blocks.push({ type: 'text', text: system.slice(from) });
+  return blocks;
+}
+
+/** Founder ruling 2026-12-15 ("Yes, allow it"): a conversation re-sends its whole history every turn. When a request carries
+    earlier turns, its last message is marked cacheable, so the next turn reads everything up to here from the cache. A
+    single-message request is sent exactly as before. The words are unchanged; only the marker is added. */
+export function anthropicMessages(messages: StructuredRequest['messages']): Array<{ role: string; content: unknown }> {
+  const out: Array<{ role: string; content: unknown }> = messages.map((m) => ({ role: m.role, content: m.content }));
+  if (out.length < 2) return out;
+  const last = out[out.length - 1];
+  if (typeof last.content === 'string') {
+    if (last.content.length > 0) last.content = [{ type: 'text', text: last.content, cache_control: { type: 'ephemeral' } }];
+  } else if (Array.isArray(last.content) && last.content.length > 0) {
+    const blocks = last.content.map((b) => ({ ...(b as Record<string, unknown>) }));
+    blocks[blocks.length - 1] = { ...blocks[blocks.length - 1], cache_control: { type: 'ephemeral' } };
+    last.content = blocks;
+  }
+  return out;
+}
+
+/** Founder ruling 2026-12-15 ("Yes, make it default"): caching only on the caller's explicit opt-in, and never with noCache. */
+function cacheAllowed(req: StructuredRequest): boolean {
+  return req.providerCache === true && req.noCache !== true;
+}
+
 /** Exported for the equivalence tests: the exact params that go up the wire. */
 export function toAnthropicParams(
   req: StructuredRequest,
@@ -68,8 +106,8 @@ export function toAnthropicParams(
   const params: Record<string, unknown> = {
     model: req.model,
     max_tokens: req.maxTokens,
-    system: req.system,
-    messages: req.messages.map((m) => ({ role: m.role, content: m.content })),
+    system: cacheAllowed(req) ? anthropicSystem(req.system, req.cacheBreaks) : req.system,
+    messages: cacheAllowed(req) ? anthropicMessages(req.messages) : req.messages.map((m) => ({ role: m.role, content: m.content })),
   };
   if (req.tools !== undefined) {
     params.tools = req.tools.map((t) => ({
@@ -115,7 +153,7 @@ function toBlocks(content: readonly unknown[]): StructuredBlock[] {
  * response-observed fact. Never stringify malformed values or invoke their
  * coercion hooks. */
 function readProviderUsage(message: unknown): {
-  inputTokens: number; outputTokens: number;
+  inputTokens: number; outputTokens: number; cacheReadTokens?: number; cacheWriteTokens?: number;
 } {
   let usage: unknown;
   let input: unknown;
@@ -136,7 +174,20 @@ function readProviderUsage(message: unknown): {
     || typeof output !== 'number' || !Number.isSafeInteger(output) || output < 0) {
     throw new StructuredDispatchError('response_observed', { status: 200 });
   }
-  return { inputTokens: input, outputTokens: output };
+  /* With caching, input_tokens counts only the uncached part; the cached parts are reported beside it. Optional and
+     tolerant: an absent or malformed cache field is treated as none, never as a refusal of the whole response. */
+  const extra = (name: string): number => {
+    try {
+      const v = (usage as Record<string, unknown>)[name];
+      return typeof v === 'number' && Number.isSafeInteger(v) && v > 0 ? v : 0;
+    } catch { return 0; }
+  };
+  const read = extra('cache_read_input_tokens');
+  const write = extra('cache_creation_input_tokens');
+  return {
+    inputTokens: input + read + write, outputTokens: output,
+    ...(read > 0 ? { cacheReadTokens: read } : {}), ...(write > 0 ? { cacheWriteTokens: write } : {}),
+  };
 }
 
 /* ⚠ MODULE SCOPE, DELIBERATELY. `executeOnce` is a sibling of the factory, not

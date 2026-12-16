@@ -37,7 +37,7 @@ const q = async (s: string, p: unknown[] = []) => (await pg.query(s, p)).rows as
 const M = randomUUID(), LW = randomUUID(), WK = randomUUID(), DR = randomUUID();
 const S1 = randomUUID(), S2 = randomUUID(), D1 = randomUUID(), D2 = randomUUID();
 const TOKEN = `c1b-${randomUUID()}`;
-/* ⚠️ `explicitRole` recognises only numbered chapters — 'Chapter One' is not a chapter root. */
+/* `explicitRole` recognises 'Chapter 1', 'Chapter IV' and spelled-out 'Chapter One' as chapter roots. */
 const H1 = 'Chapter 1', H2 = 'The river at dusk';
 const B1 = 'The water held the last of the light.';
 const B2 = 'Nothing moved on the far bank. She waited for the sound to come back.';

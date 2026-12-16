@@ -59,10 +59,11 @@ function projectHeading(heading: string | null) {
 }
 
 describe('The visible Write identity matches its editable section', () => {
-  it.each([null, '', '   '])('labels a headingless section consistently without altering its words (%p)', heading => {
+  // Founder ruling 2026-12-14: a lone headingless piece is just the page, with no invented "Section 1" over it.
+  it.each([null, '', '   '])('gives a lone headingless piece no invented heading, without altering its words (%p)', heading => {
     const projection = projectHeading(heading);
-    expect(projection.data.title).toBe('Section 1');
-    expect(projection.data.place).toBe('Section 1');
+    expect(projection.data.title).toBe('');
+    expect(projection.data.place).toBe('');
     expect(projection.data.chapters[0].label).toBe('Section 1');
     expect(projection.canonicalBody).toBe(fictionalBody);
   });

@@ -405,7 +405,7 @@ export default function P4R1ImportManuscript({
               ? 'Bring a PDF, EPUB, Word document, Markdown or plain-text manuscript. You will see the extracted words and confirm every proposed section before anything becomes a manuscript.'
               : sourceIntakeReleased
                 ? 'Bring a PDF, EPUB, Word document, Markdown or plain-text manuscript. Your original is encrypted before durable storage, and you confirm every proposed section before it becomes a manuscript.'
-                : 'Paste writing you already have and confirm every proposed section before anything becomes a manuscript. Original-file import remains held on this Writer image.'}
+                : 'Paste the writing you already have. You confirm every proposed section before anything becomes a manuscript.'}
           </p>
         </div>
         {localReview ? <span className="p4r1-import-local">Local review · not retained</span> : null}
@@ -481,8 +481,8 @@ export default function P4R1ImportManuscript({
             </>
           ) : (
             <div className="p4r1-import-held" role="note">
-              <b>Original-file import is held on this Writer image.</b>
-              <p>PDF, EPUB and Word files are not accepted from member accounts yet. Paste a working copy below; nothing is sent until you review its proposed structure.</p>
+              <b>Paste your writing to begin.</b>
+              <p>Copy your manuscript from Scrivener, Word or any editor and paste it below. You see the proposed sections and confirm each one before anything is saved. Bringing in a whole file opens later.</p>
             </div>
           )}
 
@@ -527,8 +527,15 @@ export default function P4R1ImportManuscript({
                 ? 'This review session keeps the file and extracted manuscript in memory only. Closing the dedicated window clears it.'
                 : sourceIntakeReleased
                   ? 'The original is encrypted before durable storage and remains separate from the editable Working Draft. Nothing is interpreted or rewritten by MAIA during import.'
-                  : 'Paste import creates an editable Working Draft only. Original-file custody remains held on this Writer image.'}
+                  : 'Pasting creates an editable working draft. Your original files stay with you.'}
             </p>
+            {/* Founder walk 2026-12-15 ("Paste doesn't work"): the button waited silently for a title. Say what it needs. */}
+            {busy === null && (!title.trim() || !text.trim()) ? (
+              <small className="p4r1-import-needs" data-import-needs role="status">
+                {!title.trim() && !text.trim() ? 'Add a title and your writing to continue.'
+                  : !title.trim() ? 'Add a title above to continue.' : 'Paste your writing above to continue.'}
+              </small>
+            ) : null}
             <button type="button" className="p4r1-import-primary" disabled={busy !== null || !title.trim() || !text.trim()}
               onClick={() => void previewStructure()}>
               {busy === 'previewing' ? 'Preparing structure…' : 'Review structure'}

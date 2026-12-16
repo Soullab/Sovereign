@@ -83,7 +83,13 @@ docs/
 # Book Studio surfaces (app/book-studio/*) read these markdown files at runtime.
 # Allow only the specific folder; rest of docs/ stays excluded.
 !docs/book-studio/
-!docs/book-studio/*.md
+docs/book-studio/*
+# BOOK-AUTH-01: only the files the public studio pages read. Complete manuscripts and
+# drafts are never baked into the image (the sale edition is mounted privately).
+!docs/book-studio/ELEMENTAL_ALCHEMY_PUBLIC_PREVIEW.md
+!docs/book-studio/PASSAGE_BLOCKS_INDEX.md
+!docs/book-studio/ILLUSTRATION_LIST_v1.md
+!docs/book-studio/ELEMENTAL_ALCHEMY_DESIGN_SYSTEM_v1.md
 Community-Commons/
 
 # Test files
@@ -117,13 +123,13 @@ books/
 artifacts/
 beta-deployment/
 data/qdrant/
-# Governed production corpus custody: expose no historical AIN directory by default.
-# Re-include only the declaration and the one currently admitted exact subject.
+# Governed production corpus custody: expose no historical AIN directory.
+# Only the declaration enters the image. No corpus text is ever built in: the one
+# admitted source is mounted read-only from private server storage at runtime
+# (docker-compose.production.yml, PRIVATE-CORPUS-01).
 data/ain/*
 !data/ain/corpus-admission.json
-!data/ain/source/
-data/ain/source/*
-!data/ain/source/Elemental Alchemy_ The Ancient Art of Living a Phenomenal Life.md
+data/ain/source/
 tmp/
 .DS_Store
 
@@ -137,3 +143,9 @@ packages/**/dist/
 packages/**/node_modules/
 # Local backup trees (nested copies broke Next standalone copyfile during build, 2026-07-05)
 backups/
+
+# BOOK-AUTH-01: protected book files are mounted at runtime, never baked into the image.
+private-book/
+
+# PRIVATE-CORPUS-01: retired January edition of Elemental Alchemy — never in an image.
+app/api/_backend/data/founder-knowledge/elemental-alchemy-full.json

@@ -55,6 +55,8 @@ import { randomUUID } from 'crypto';
 import { getAstrologyContextForUser, type AstrologyContext } from '@/lib/services/maiaAstrologyContextService';
 import { query } from '@/lib/db/postgres';
 import { getCurrentSession } from '@/lib/auth/serverSessions';
+import { resolveSessionBoundIdentity } from '@/lib/auth/sessionBoundIdentity';
+import { unauthenticatedResponse } from '@/lib/auth/authFailure';
 import { persistTrace } from '@/backend/src/services/traceService';
 import type { ConsciousnessTrace } from '@/backend/src/types/consciousnessTrace';
 // ═══════════════════════════════════════════════════════════════════════
@@ -515,14 +517,27 @@ export async function POST(request: NextRequest) {
 
     const parsed = (await request.json()) as ConversationBody;
     body = parsed;
-    const { message, userId, sessionId, askMode } = parsed;
+    const { message, sessionId, askMode } = parsed;
+
+    // Member identity comes only from the verified session. The body `userId` is
+    // a claim: it never selects a member, and a claim naming a different member is
+    // refused (#1819, AUTH-01-D). This lane has no guest path, so no session ⇒ 401.
+    const identity = await resolveSessionBoundIdentity(request, parsed.userId);
+    if (!identity.ok) {
+      console.warn('[Oracle] body userId does not match the verified session — refusing');
+      return unauthenticatedResponse('identity_mismatch');
+    }
+    if (!identity.memberId) {
+      return unauthenticatedResponse('auth_required');
+    }
+    const userId: string = identity.memberId;
 
     // Validate required fields
-    if (!message || !userId || !sessionId) {
+    if (!message || !sessionId) {
       return NextResponse.json(
         {
           success: false,
-          error: 'Missing required fields: message, userId, sessionId'
+          error: 'Missing required fields: message, sessionId'
         },
         { status: 400 }
       );

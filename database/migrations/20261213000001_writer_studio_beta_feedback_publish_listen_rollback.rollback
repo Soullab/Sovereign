@@ -1,0 +1,18 @@
+-- Rollback for 20261213000001_writer_studio_beta_feedback_publish_listen.sql.
+-- Not needed for a code rollback. The previous release already sends publish and listen
+-- (those notes failed against the old 4-value check), so BOTH the previous and the new release
+-- need the widened check; keep it when rolling code back.
+-- Running this file re-breaks Publish and Listen notes for any live release, and it is lossy:
+-- it clears studio_mode on existing publish/listen rows (the notes themselves are kept).
+-- Use it only for a deliberate schema reversal made together with code that no longer sends
+-- publish or listen.
+BEGIN;
+SET LOCAL lock_timeout = '5s';
+UPDATE writer_studio_beta_feedback SET studio_mode = NULL WHERE studio_mode IN ('publish','listen');
+ALTER TABLE writer_studio_beta_feedback
+  DROP CONSTRAINT IF EXISTS writer_studio_beta_feedback_studio_mode_check;
+ALTER TABLE writer_studio_beta_feedback
+  ADD CONSTRAINT writer_studio_beta_feedback_studio_mode_check
+  CHECK (studio_mode IN ('home','write','develop','review'));
+DELETE FROM schema_migrations WHERE filename = '20261213000001_writer_studio_beta_feedback_publish_listen.sql';
+COMMIT;

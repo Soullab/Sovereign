@@ -12,6 +12,28 @@ const D = require('./decision.cjs');
 
 const CHECK_NAME = 'canonical-custody';
 
+// Audit L1 (#1913 issuecomment-7467099973): strings that come from a PR or from an API error
+// (file paths, logins, error messages) must never shape the markdown or the merge message they
+// appear in. plain(): one line, no control or bidi characters, capped. codeSpan(): plain()
+// inside an inline code span whose fence is longer than any backtick run it contains.
+const UNSAFE = /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g;
+const PLAIN_MAX = 300;
+const GAPS_LISTED = 50;
+
+function plain(v, max = PLAIN_MAX) {
+  let t = String(v === undefined || v === null ? '' : v).replace(UNSAFE, ' ');
+  if (t.length > max) t = `${t.slice(0, max - 1)}…`;
+  return t;
+}
+
+function codeSpan(v) {
+  const t = plain(v).replace(/`{4,}/g, '```');
+  const longest = Math.max(0, ...(t.match(/`+/g) || []).map((r) => r.length));
+  const fence = '`'.repeat(longest + 1);
+  const pad = t === '' || t.startsWith('`') || t.endsWith('`') ? ' ' : '';
+  return `${fence}${pad}${t}${pad}${fence}`;
+}
+
 function title(result) {
   return `${result.decision} · ${result.reason}`;
 }
@@ -25,12 +47,13 @@ function summary(result, extra = []) {
   ];
   if (result.custody_mode) lines.push(`- custody_mode: \`${result.custody_mode}\``);
   if (result.custody_label) lines.push(`- **${result.custody_label}**`);
-  if (result.reviewer) lines.push(`- reviewer: \`${result.reviewer.login}\` (id ${result.reviewer.id})`);
-  if (result.approver) lines.push(`- approver: \`${result.approver.login}\` (id ${result.approver.id}), environment \`canonical-admission\` on canonical-admit run ${result.admit_run_id}`);
+  if (result.reviewer) lines.push(`- reviewer: ${codeSpan(result.reviewer.login)} (id ${plain(result.reviewer.id)})`);
+  if (result.approver) lines.push(`- approver: ${codeSpan(result.approver.login)} (id ${plain(result.approver.id)}), environment \`canonical-admission\` on canonical-admit run ${plain(result.admit_run_id)}`);
   if (result.gate_required) lines.push('- founder interim gate: Class A turns green only inside a `canonical-admit` run whose `canonical-admission` environment the founder approved for this PR and head');
   if (result.coverage_gaps && result.coverage_gaps.length) {
     lines.push('- new sacred-looking paths outside the Class A floor and not excluded (E3R1 C4). Add each to the floor, or to the excluded map with a reason, on the base first (a Class A change):');
-    for (const g of result.coverage_gaps) lines.push(`  - \`${g.path}\` (${g.keywords.concat(g.codeowners).join(', ')})`);
+    for (const g of result.coverage_gaps.slice(0, GAPS_LISTED)) lines.push(`  - ${codeSpan(g.path)} (${plain(g.keywords.concat(g.codeowners).join(', '))})`);
+    if (result.coverage_gaps.length > GAPS_LISTED) lines.push(`  - … and ${result.coverage_gaps.length - GAPS_LISTED} more`);
   }
   if (result.custody_chain_satisfied) lines.push('- the custody chain holds; Class A turns green only inside `canonical-admit` (E3R1 B)');
   if (result.diagnostics && result.diagnostics.length) lines.push(`- diagnostics (no decision weight): ${result.diagnostics.map((d) => `\`${d}\``).join(', ')}`);
@@ -44,7 +67,7 @@ async function runCheck(ports, { prNumber, headHint } = {}) {
   } catch (e) {
     if (headHint) {
       const r = D.decide({ contract: null }, { phase: 'check' });
-      await ports.postCompleted({ head_sha: headHint, conclusion: 'failure', title: 'INSTRUMENT_ERROR · CURRENT_PR_STATE_UNAVAILABLE', summary: summary(Object.assign(r, { reason: 'CURRENT_PR_STATE_UNAVAILABLE' }), [`- detail: ${String(e && e.message)}`]) });
+      await ports.postCompleted({ head_sha: headHint, conclusion: 'failure', title: 'INSTRUMENT_ERROR · CURRENT_PR_STATE_UNAVAILABLE', summary: summary(Object.assign(r, { reason: 'CURRENT_PR_STATE_UNAVAILABLE' }), [`- detail: ${codeSpan(e && e.message)}`]) });
       return { posted: 'failure' };
     }
     throw e;
@@ -66,14 +89,14 @@ function mergeMessage(result, fingerprint, prNumber, sha) {
     '',
     `Canonical-Admission: canonical-admit`,
     `Canonical-Admission-Fingerprint: ${fingerprint}`,
-    `Canonical-Custody-Mode: ${result.custody_mode}`,
+    `Canonical-Custody-Mode: ${plain(result.custody_mode)}`,
   ];
   if (result.custody_mode === 'founder_interim_gate') {
-    lines.push(`Canonical-Admit-Run: ${result.admit_run_id}`, `Canonical-Custody-Approver: ${result.approver.login} (${result.approver.id})`);
+    lines.push(`Canonical-Admit-Run: ${plain(result.admit_run_id)}`, `Canonical-Custody-Approver: ${plain(result.approver.login)} (${plain(result.approver.id)})`);
   } else {
-    lines.push(`Canonical-Custody-Reviewer: ${result.reviewer.login} (${result.reviewer.id})`);
+    lines.push(`Canonical-Custody-Reviewer: ${plain(result.reviewer.login)} (${plain(result.reviewer.id)})`);
   }
-  if (result.custody_label) lines.push('', result.custody_label);
+  if (result.custody_label) lines.push('', plain(result.custody_label));
   return lines.join('\n');
 }
 
@@ -104,7 +127,7 @@ async function runAdmit(ports, { prNumber, expectedHeadSha } = {}) {
   try {
     s1 = await read();
   } catch (e) {
-    await red('CURRENT_PR_STATE_UNAVAILABLE', 'INSTRUMENT_ERROR', [`- detail: ${String(e && e.message)}`]);
+    await red('CURRENT_PR_STATE_UNAVAILABLE', 'INSTRUMENT_ERROR', [`- detail: ${codeSpan(e && e.message)}`]);
     return { merged: false, reason: 'CURRENT_PR_STATE_UNAVAILABLE' };
   }
   if (!s1 || !s1.pr || s1.pr.base_ref !== ports.canonicalBranch) return { merged: false, reason: 'NON_CANONICAL_BASE' };
@@ -112,7 +135,7 @@ async function runAdmit(ports, { prNumber, expectedHeadSha } = {}) {
   const run = await ports.startCheck({ head_sha: s1.pr.head_sha, external_id: D.checkExternalId(s1) });
   try {
     if (s1.pr.head_sha !== expectedHeadSha) {
-      await ports.completeCheck(run, { conclusion: 'failure', title: 'REFUSAL · ADMISSION_HEAD_MISMATCH', summary: `canonical-admit was dispatched for ${expectedHeadSha}; the PR head is ${s1.pr.head_sha}.` });
+      await ports.completeCheck(run, { conclusion: 'failure', title: 'REFUSAL · ADMISSION_HEAD_MISMATCH', summary: `canonical-admit was dispatched for ${codeSpan(expectedHeadSha)}; the PR head is ${codeSpan(s1.pr.head_sha)}.` });
       return { merged: false, reason: 'ADMISSION_HEAD_MISMATCH' };
     }
     const r1 = D.decide(s1, { phase: 'admit' });
@@ -147,14 +170,14 @@ async function runAdmit(ports, { prNumber, expectedHeadSha } = {}) {
     try {
       await ports.merge({ prNumber: n, sha: expectedHeadSha, commit_title: `CAE-01 canonical-admit #${n}`, commit_message: mergeMessage(r2, fp2, n, expectedHeadSha) });
     } catch (e) {
-      await red('ADMISSION_MERGE_FAILED', 'INSTRUMENT_ERROR', [`- detail: ${String(e && e.message)}`]);
+      await red('ADMISSION_MERGE_FAILED', 'INSTRUMENT_ERROR', [`- detail: ${codeSpan(e && e.message)}`]);
       return { merged: false, reason: 'ADMISSION_MERGE_FAILED' };
     }
     return { merged: true, reason: r2.reason, custody_mode: r2.custody_mode, custody_label: r2.custody_label || null, admit_run_id: r2.admit_run_id };
   } catch (e) {
     // never leave a success behind on an unfinished admission
-    if (successPosted) await red('ADMISSION_FAULT', 'INSTRUMENT_ERROR', [`- detail: ${String(e && e.message)}`]);
-    else await ports.completeCheck(run, { conclusion: 'failure', title: 'INSTRUMENT_ERROR · ADMISSION_FAULT', summary: String(e && e.message) });
+    if (successPosted) await red('ADMISSION_FAULT', 'INSTRUMENT_ERROR', [`- detail: ${codeSpan(e && e.message)}`]);
+    else await ports.completeCheck(run, { conclusion: 'failure', title: 'INSTRUMENT_ERROR · ADMISSION_FAULT', summary: `- detail: ${codeSpan(e && e.message)}` });
     return { merged: false, reason: 'ADMISSION_FAULT' };
   }
 }
@@ -269,8 +292,8 @@ function verifierComment(sha, v) {
     '',
     `- **${v.custody_label}**`,
     r.approver
-      ? `- custody_mode: \`${v.custody_mode}\` · approver \`${r.approver.login}\` (id ${r.approver.id}) · environment \`canonical-admission\` · canonical-admit run ${r.admit_run_id}`
-      : `- custody_mode: \`${v.custody_mode}\` · reviewer \`${r.reviewer ? r.reviewer.login : '?'}\``,
+      ? `- custody_mode: ${codeSpan(v.custody_mode)} · approver ${codeSpan(r.approver.login)} (id ${plain(r.approver.id)}) · environment \`canonical-admission\` · canonical-admit run ${plain(r.admit_run_id)}`
+      : `- custody_mode: ${codeSpan(v.custody_mode)} · reviewer ${codeSpan(r.reviewer ? r.reviewer.login : '?')}`,
     v.pr_number ? `- PR: #${v.pr_number}` : '',
     '',
     'Admitted through `canonical-admit` under founder interim custody. Recorded as not independent concurrence; it is not two-person review.',
@@ -315,4 +338,4 @@ async function runVerify(ports, { issueNumber, forced = false } = {}) {
   return { exceptions, records };
 }
 
-module.exports = { CHECK_NAME, runCheck, runAdmit, runSweep, runRelay, runVerify, sweepPlan, summary };
+module.exports = { CHECK_NAME, runCheck, runAdmit, runSweep, runRelay, runVerify, sweepPlan, summary, mergeMessage, codeSpan, plain };

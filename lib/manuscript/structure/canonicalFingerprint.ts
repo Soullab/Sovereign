@@ -19,7 +19,7 @@
  * because a digest can only show that nothing moved, never that nothing could.
  */
 
-import { query } from '@/lib/db/postgres';
+import { query, type TransactionClient } from '@/lib/db/postgres';
 import {
   fingerprintStructureRows,
   type CanonicalMemberRow,
@@ -33,8 +33,12 @@ import {
  * reader; it selects exactly the columns it always has, in the same order, and
  * hands them to the one digest. The value it returns is unchanged.
  */
-export async function canonicalFingerprint(manuscriptId: string): Promise<string> {
-  const units = await query<CanonicalUnitRow>(
+export async function canonicalFingerprint(
+  manuscriptId: string,
+  /** A caller that has already proven ownership under its own transaction reads through it. */
+  db: TransactionClient = { query },
+): Promise<string> {
+  const units = await db.query<CanonicalUnitRow>(
     `SELECT id, parent_id, position, kind, title, origin, adopted_from_id
        FROM manuscript_structure_units
       WHERE manuscript_id = $1
@@ -43,7 +47,7 @@ export async function canonicalFingerprint(manuscriptId: string): Promise<string
   /* Memberships are joined through units so the scope is the same manuscript,
      and ordered by both columns so two identical structures digest identically
      whatever order the planner returns rows in. */
-  const members = await query<CanonicalMemberRow>(
+  const members = await db.query<CanonicalMemberRow>(
     `SELECT m.unit_id, m.draft_section_id
        FROM manuscript_structure_members m
        JOIN manuscript_structure_units u ON u.id = m.unit_id

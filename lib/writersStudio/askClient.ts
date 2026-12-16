@@ -34,12 +34,18 @@ export interface AskTurnView {
   staleness: StalenessState;
   /** Package C: what MAIA read for THIS answer, as the server projected it (no ids, digests, model or hash). MAIA turns only. */
   receipt?: ReadingReceipt;
+  /** MAIA's resolved editorial acts on this turn (focus / offered wording), when she made any. */
+  acts?: import('./editorialActs').EditorialAct[];
+  /** D-LL1: wording she declared for the page that was not placed there. */
+  offerNotPlaced?: import('./editorialActs').OfferNotPlaced;
 }
 
 export interface AskThreadView {
   id: string;
   anchor: AskAnchor;
   openedAt: string;
+  /** The conversation this Work began from (New Work). The writer is told it is kept, and can delete it. */
+  opening?: true;
   turns: AskTurnView[];
 }
 
@@ -113,6 +119,10 @@ export async function ask(input: {
   carryScope?: 'here' | 'whole_book';
   /** The conversation's room can carry out MAIA's acting offers (WorkConversation with `onStudioAct`). */
   roomActs?: boolean;
+  /** Refine with MAIA: this room follows her editorial acts (focus, offered wording). Dropped here before 2026-12-15. */
+  refine?: boolean;
+  /** The Studio room the writer is in (founder 2026-12-15). */
+  room?: 'develop';
   /** The writer's selected Revision latitude: how much an example MAIA shows may change their words (founder 2026-11-24). */
   exampleLatitude?: EditorialLatitude;
 }): Promise<AskOutcome> {
@@ -131,6 +141,8 @@ export async function ask(input: {
         ...(input.studioIntent ? { studioIntent: input.studioIntent } : {}),
         ...(input.carryScope === 'whole_book' ? { carryScope: 'whole_book' } : {}),
         ...(input.roomActs ? { roomActs: true } : {}),
+        ...(input.refine ? { refine: true } : {}),
+        ...(input.room ? { room: input.room } : {}),
         ...(input.exampleLatitude !== undefined ? { exampleLatitude: input.exampleLatitude } : {}),
         // Every request to this route declares its Sanctuary posture when it can; the server keeps nothing for one that does not.
         ...(input.sanctuary !== undefined ? { sanctuary: input.sanctuary } : declaredSanctuaryPosture()),

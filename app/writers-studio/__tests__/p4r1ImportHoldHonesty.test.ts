@@ -18,7 +18,7 @@ const release = read('lib/writersStudio/releaseAuthority.ts');
 
 describe('W3 — integrated import truth', () => {
   it('keeps Import inside the six-room Studio rather than leaving for legacy Press', () => {
-    const matches = home.match(/>Import writing<\/button>/g) ?? [];
+    const matches = home.match(/>Import writing\s*<\/button>/g) ?? [];
     expect(matches).toHaveLength(2);
     expect(home).toContain('onClick={props.onImport}');
     expect(controller).toContain("params?.get('import') === '1'");
@@ -33,15 +33,24 @@ describe('W3 — integrated import truth', () => {
     expect(room).toContain('{fileIntakeAvailable ? (');
     expect(room).toContain('type="file"');
     expect(room).toContain('.docx,.pdf,.epub,.txt,.md,.markdown');
-    expect(room).toContain('Original-file import is held on this Writer image.');
-    expect(room).toContain('PDF, EPUB and Word files are not accepted from member accounts yet.');
-    expect(controller).toContain('sourceIntakeReleased={releaseCapabilities.authority.sourceIntakeReleased}');
+    // Founder 2026-12-15: never invite through a closed door; when files cannot be taken, paste leads, in plain words.
+    expect(room).toContain('<b>Paste your writing to begin.</b>');
+    expect(room).toContain('Bringing in a whole file opens later.');
+    // Released is not possible: the door shows only when the server can also take the file (key provider configured).
+    expect(controller).toContain('sourceIntakeReleased={releaseCapabilities.authority.sourceIntakeReleased && releaseCapabilities.intakeConfigured}');
+    const hook = read('lib/writersStudio/useWriterReleaseCapabilities.ts');
+    expect(hook).toContain('intakeConfigured: admitted && body.sourceIntakeConfigured === true');
+    expect(hook).toMatch(/authority: HELD,\n    intakeConfigured: false,/);
+    const access = read('app/api/sovereign/writers-studio/beta-access/route.ts');
+    expect(access).toContain('sourceIntakeConfigured: writerSourceKeyProviderConfigured()');
     expect(room).toContain("'/api/writers-studio/local-review/import'");
     expect(room).toContain("'/api/sovereign/manuscripts/ingest'");
   });
 
   it('makes the writer review source and confirm structure before save', () => {
     expect(room).toContain('Review structure');
+    // A disabled button says what it waits for (founder walk 2026-12-15).
+    expect(room).toContain("'Add a title above to continue.'");
     expect(room).toContain("body?.lossless === false");
     expect(room).toContain('Merge ↑');
     expect(room).toContain('Confirm and open in Write');

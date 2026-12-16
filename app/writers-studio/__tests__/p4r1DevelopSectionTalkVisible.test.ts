@@ -38,10 +38,11 @@ function hiddenFor(classes: string[]): boolean {
 }
 
 describe('Develop section panel: talking to MAIA stays reachable', () => {
-  it('renders Talk with MAIA inside the relational actions', () => {
-    const at = view.indexOf('p4r1-locus-actions p4r1-locus-actions--relational');
-    expect(at).toBeGreaterThan(-1);
-    expect(view.slice(at, at + 900)).toMatch(/Talk with MAIA/);
+  it('MAIA’s box itself is always in the column, not behind a section button (founder 2026-12-14)', () => {
+    const column = view.slice(view.indexOf('  const maia = ('), view.indexOf('THE DEVELOP STAGE'));
+    expect(column).toMatch(/\) : props\.work \? \(\s*<div className="p4r1-work-conversation" data-write-conversation-beside="true">/);
+    expect(column).toMatch(/<WorkConversation[\s\S]*?\scompanion\s/);
+    for (const gone of ['Select a chapter or section at left', 'Here with you', 'Nothing is read automatically', 'ahead of you']) expect(column).not.toContain(gone);
   });
 
   it('does not hide the relational section actions', () => {

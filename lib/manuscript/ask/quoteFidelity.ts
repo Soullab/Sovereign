@@ -37,7 +37,9 @@ export function checkQuoteFidelity(answer: string, sources: readonly string[]): 
     const n = norm(span).replace(/^\.\.\.|\.\.\.$/g, '').trim();
     if (n.length < QUOTE_FLOOR) continue;
     // an ellipsis inside a quote splits it into fragments, each of which must be grounded
-    const parts = n.split(/\s*\.\.\.\s*/).filter((p) => p.length >= QUOTE_FLOOR);
+    /* Founder walk 2026-12-15: a quotation that stops mid-sentence ends with MAIA's own full stop or comma, where the text
+       goes on; edge punctuation is not wording, so it is set aside before the match. Every word must still be found. */
+    const parts = n.split(/\s*\.\.\.\s*/).map((p) => p.replace(/^[\s.,;:!?'"]+|[\s.,;:!?'"]+$/g, '')).filter((p) => p.length >= QUOTE_FLOOR);
     if (parts.some((p) => !hay.includes(p))) ungrounded.push(span);
   }
   return { ok: ungrounded.length === 0, ungrounded };
@@ -50,3 +52,23 @@ export const NO_TEXT_ANSWER =
 export const CORRECTION_NOTE =
   'CORRECTION: your previous draft put these quotations in quotation marks, but they do not appear in the text you were given: '
   + 'QUOTES. Answer again. Quote only words that appear in the supplied text or in this conversation; otherwise paraphrase, or say you do not have the text.';
+
+/** Founder 2026-12-15 ("fix it"): a whole-book answer was discarded twice because some quoted wording was not in the text
+    word for word, and the writer saw nothing. Keep her answer; take the quotation marks off any wording that cannot be
+    found, and say plainly that those words are hers. Nothing she writes is then presented as a quotation of the writer. */
+export const PARAPHRASE_MARK = ' (MAIA’s paraphrase)';
+
+export function markUngrounded(answer: string, ungrounded: readonly string[]): string {
+  let out = answer;
+  for (const span of ungrounded) {
+    for (const [open, close] of [['“', '”'], ['"', '"'], ['«', '»']] as const) {
+      out = out.split(`${open}${span}${close}`).join(`${span}${PARAPHRASE_MARK}`);
+    }
+  }
+  // a block quote that could not be found: its lines lose the quote marker and gain the plain note
+  out = out.replace(/(?:^>[^\n]*(?:\n|$))+/gm, (block) => {
+    const body = block.replace(/^>\s?/gm, '');
+    return ungrounded.includes(body) ? `${body.replace(/\n$/, '')}${PARAPHRASE_MARK}\n` : block;
+  });
+  return out;
+}

@@ -125,8 +125,8 @@ describe('the writing is shared with another Work (409 declared_in_other_works)'
     // LAW CHANGED DELIBERATELY (same follow-up): this used to assert that the dialog did NOT contain 'conversations about the writing',
     // with a comment that the copy made no promise about where conversations live. It now says where they live and what ends them:
     // after the stays-sentence, never inside the goes-list, and with no claim about whether anything can still open them.
-    expect(text).toContain('Your conversations with MAIA about that writing are not part of the Work, so removing the Work does not remove them: they stay with the writing, and deleting the writing deletes them.');
-    expect(text.indexOf('Your conversations with MAIA about that writing')).toBeGreaterThan(text.indexOf('The writing itself is not deleted'));
+    expect(text).toContain('Your other conversations with MAIA about that writing are not part of the Work, so removing the Work does not remove them: they stay with the writing, and deleting the writing deletes them.');
+    expect(text.indexOf('Your other conversations with MAIA about that writing')).toBeGreaterThan(text.indexOf('The writing itself is not deleted'));
     // The dialog's body paragraph ENDS with it (the card's own text goes on with the buttons).
     // LAW CHANGED DELIBERATELY (2026-11-08, lane record 6.9.5(e)): the paragraph now ENDS with the editing-conversations clause, which
     // follows the retention sentence and says what the Studio offers, never what can be reached.
@@ -655,7 +655,7 @@ describe('a Work that holds several writings has no Delete, only Remove', () => 
     // plural retention-and-exit sentence ends the dialog, after what stays.
     expect(text).not.toContain('its conversations with MAIA');
     expect(text).toContain('any conversation you had with MAIA about it while it held no writing');
-    expect(text).toContain('Your conversations with MAIA about those writings are not part of the Work, so removing the Work does not remove them: they stay with the writings, and deleting a writing deletes its conversations.');
+    expect(text).toContain('Your other conversations with MAIA about those writings are not part of the Work, so removing the Work does not remove them: they stay with the writings, and deleting a writing deletes its conversations.');
     expect(dialog!.querySelector('p')!.textContent!.endsWith('deleting a writing deletes its conversations. The conversations you worked through passage by passage are among them, and no Work will offer them again.')).toBe(true);
     expect(text).toContain('It cannot be undone');
     expect(text).not.toContain(DELETE_WORK_COPY.confirm);

@@ -18,7 +18,8 @@ import { execSync } from 'node:child_process';
 import { renderHtmlToPdf } from '../lib/manuscript/render/pagedPdf';
 
 const REPO_ROOT = process.cwd();
-const MD_PATH = path.join(REPO_ROOT, 'docs/book-studio/ELEMENTAL_ALCHEMY_MANUSCRIPT.md');
+// The manuscript is private (PRIVATE-CORPUS-01): render the sale edition from private book storage.
+const MD_PATH = path.join(process.env.BOOK_PRIVATE_DIR || path.join(REPO_ROOT, 'private-book'), 'elemental-alchemy-kdp-2026-07-03.md');
 const CSS_PATH = path.join(REPO_ROOT, 'lib/manuscript/render/print-book.css');
 const OUT_DIR = path.join(REPO_ROOT, 'exports/elemental-alchemy');
 
@@ -36,6 +37,7 @@ async function main(): Promise<void> {
   if (!fs.existsSync(OUT_DIR)) fs.mkdirSync(OUT_DIR, { recursive: true });
 
   console.log(`[1/5] Extracting Ch ${chapterNum} + referenced image definitions...`);
+  if (!fs.existsSync(MD_PATH)) throw new Error(`The sale edition is not in private book storage: ${MD_PATH}`);
   const fullContent = fs.readFileSync(MD_PATH, 'utf-8');
 
   // Find chapter boundaries — handle both single and double space after `#`

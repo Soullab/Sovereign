@@ -83,6 +83,11 @@ export interface AdoptVersionInput {
    * so.
    */
   readonly versionId: string;
+  /**
+   * ⭐ The writer's own separate yes to changing a detected quotation (founder ruling 2026-12-15: "Yes, with my yes").
+   * Absent or false ⇒ the detected-quotation refusal below stands, exactly as before.
+   */
+  readonly quotationChangeConfirmed?: boolean;
 }
 
 /**
@@ -324,7 +329,7 @@ export async function adoptVersion(input: AdoptVersionInput): Promise<AdoptionOu
     `SELECT formulation FROM proposal_versions WHERE id = $1 AND chain_id = $2`,
     [input.versionId, chainId]);
   const wording = proposed.rows[0]?.formulation ?? null;
-  if (wording !== null
+  if (wording !== null && input.quotationChangeConfirmed !== true
       && altersProtectedText(t.rows[0]!.expected_text ?? '', wording)) {
     return { kind: 'protected_quotation', permission: { established: false } };
   }

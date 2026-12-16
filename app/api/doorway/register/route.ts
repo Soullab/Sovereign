@@ -1,47 +1,44 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { query, transaction } from '@/lib/db/postgres';
-import { hashPassword } from '@/lib/auth/passwordUtils';
-import { createSession, setSessionCookie, setAccessCookies } from '@/lib/auth/serverSessions';
+import { getMemberIdFromRequest } from '@/lib/auth/getMemberFromRequest';
 import { logAuthEvent } from '@/lib/security/authAudit';
 import { doorwayById, doorwaysEnabled } from '@/lib/studios/doorways';
 import { CLAIM_INVITATION_SQL, GRANT_FROM_INVITATION_SQL, hashInvitationCode, hashInvitedEmail } from '@/lib/studios/doorwayInvitations';
-import { randomBytes } from 'crypto';
 import { applyChange, writeAudit } from '@/lib/admin/memberPermissions';
 import { doorwayReturnPath } from '@/lib/studios/doorwayReturnPath';
+import { invitationRedeemIpRefusal } from '@/lib/auth/authRateLimits';
 
 /**
- * POST /api/doorway/register — a Studio's own front door (STUDIO-A-LA-CARTE-01 Phase 3).
+ * POST /api/doorway/register — redeem a Studio doorway invitation as the signed-in member.
  *
- * Founder rulings: R1/R2 2026-11-12 (a Studio may be entered at its own door, one identity underneath, MAIA off
- * until connected); invitation-gated sign-up 2026-11-13. Shape follows /api/now-what/register: a normal members row
- * (one identity system, no shadow accounts) with a generated passkey nobody sees, onboarded so middleware never
- * detours the person to /begin.
+ * This route does not create accounts. An account is created in one place only: the emailed-code flow
+ * (email-code, then verify, then register-email). Here the invitation is redeemed for the member who is
+ * already signed in. With no session the answer is 401 SIGN_IN_REQUIRED and the client sends the person to
+ * /signin?method=code.
  *
- * The invitation is the gate, enforced here: the use is claimed atomically INSIDE the same transaction as the member
- * insert, so a failed sign-up gives it back and two people cannot both take the last use. Each invitation is bound to
- * the email it was sent to (hash only), so it cannot be used to register — and so lock out — someone else's address.
- * By itself the invitation admits no one INTO a Studio; that Studio's own gate still decides. A Writer's Studio invitation
- * may carry a dated beta grant chosen by its issuer (founder choice 2026-11-13); it is written in the same transaction,
- * and admission + Pro then follow from it for this member at every entrance (writer.soullab.life and soullab.life Home).
+ * The invitation is the gate, enforced here: the use is claimed atomically INSIDE the same transaction as the
+ * redemption record, so a failed redemption gives it back and two people cannot both take the last use. Each
+ * invitation is bound to the email it was sent to (hash only); it redeems only for a signed-in member whose
+ * own email matches. By itself the invitation admits no one INTO a Studio; that Studio's own gate still decides.
+ * A Writer's Studio invitation may carry a dated beta grant chosen by its issuer; it is written in the same
+ * transaction, and admission + Pro then follow from it for this member at every entrance.
  *
  * 404 unless STUDIO_DOORWAYS_ENABLED === 'true'.
  */
 export const dynamic = 'force-dynamic';
 
 const REFUSED = 'This door opens with an invitation code. Ask the person who invited you to send it again.';
-/** At registration the code AND the email must match one open invitation (an invitation is bound to its address). */
+/** The code AND the signed-in member's email must match one open invitation (an invitation is bound to its address). */
 const REFUSED_AT_REGISTER =
   'This code and email don’t match an open invitation. Use the email address your invitation was sent to, or ask the person who invited you.';
 
-function passkeyToken(): string {
-  const alphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
-  const bytes = randomBytes(8);
-  let out = '';
-  for (let i = 0; i < 8; i++) out += alphabet[bytes[i] % alphabet.length];
-  return out;
-}
-
 class InvitationRefused extends Error {}
+
+const SIGN_IN_REQUIRED = {
+  success: false,
+  error: 'Sign in with your email to continue.',
+  code: 'SIGN_IN_REQUIRED',
+};
 
 export async function POST(request: NextRequest) {
   if (!doorwaysEnabled()) return NextResponse.json({ error: 'Not found' }, { status: 404 });
@@ -50,9 +47,6 @@ export async function POST(request: NextRequest) {
     const body = await request.json().catch(() => ({}));
     const doorway = doorwayById(typeof body.studio === 'string' ? body.studio : null);
     const code = typeof body.code === 'string' ? body.code : '';
-    const name = (typeof body.name === 'string' ? body.name : '').trim();
-    const email = (typeof body.email === 'string' ? body.email : '').trim().toLowerCase();
-    const password = typeof body.password === 'string' ? body.password : '';
     const selectedPath = typeof body.path === 'string' ? body.path : null;
 
     if (!doorway || code.trim().length < 6 || code.length > 64) {
@@ -60,33 +54,33 @@ export async function POST(request: NextRequest) {
     }
     const returnPath = doorwayReturnPath(doorway.id, doorway.studioPath, selectedPath);
 
-    if (!name || name.length < 2 || name.length > 120) {
-      return NextResponse.json({ error: 'Please tell us your name.' }, { status: 400 });
+    const memberId = await getMemberIdFromRequest(request);
+    const signedIn = memberId
+      ? (await query<{ id: string; email: string | null; onboarded: boolean | null }>(
+          `SELECT id, email, onboarded FROM members WHERE id = $1`,
+          [memberId],
+        )).rows[0]
+      : undefined;
+    if (!signedIn) {
+      return NextResponse.json(SIGN_IN_REQUIRED, { status: 401, headers: { 'Cache-Control': 'private, no-store' } });
     }
-    if (!email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      return NextResponse.json({ error: 'Please use a valid email address.' }, { status: 400 });
-    }
-    if (!password || password.length < 8 || password.length > 200) {
-      return NextResponse.json({ error: 'Please choose a password of at least 8 characters.' }, { status: 400 });
-    }
-
-    // One identity per email: an existing member signs in instead of forking a second account.
-    const existing = await query(`SELECT id FROM members WHERE LOWER(email) = $1 LIMIT 1`, [email]);
-    if (existing.rows.length > 0) {
+    const memberEmail = (signedIn.email ?? '').trim().toLowerCase();
+    if (!memberEmail) {
       return NextResponse.json(
-        { error: 'This email already has a Soullab account. Sign in instead.', signIn: true },
-        { status: 409 },
+        { success: false, error: REFUSED_AT_REGISTER, code: 'MEMBER_EMAIL_REQUIRED' },
+        { status: 403 },
       );
     }
 
-    const passwordHash = await hashPassword(password);
-    const codeHash = hashInvitationCode(code);
-    const base = email.split('@')[0].replace(/[^a-z0-9._-]/gi, '').slice(0, 24) || 'member';
+    const limited = await invitationRedeemIpRefusal(request);
+    if (limited) return limited;
 
-    let member: { id: string; username: string; name: string; tier: string | null; roles: string[] | null; betaGrantUntil: string | null };
+    const codeHash = hashInvitationCode(code);
+
+    let betaGrantUntil: string | null = null;
     try {
-      member = await transaction(async (tx) => {
-        const claimed = await tx.query(CLAIM_INVITATION_SQL, [codeHash, doorway.id, hashInvitedEmail(email)]);
+      betaGrantUntil = await transaction(async (tx) => {
+        const claimed = await tx.query(CLAIM_INVITATION_SQL, [codeHash, doorway.id, hashInvitedEmail(memberEmail)]);
         if (claimed.rows.length !== 1) throw new InvitationRefused();
         const invitationId = claimed.rows[0].id;
         // Invitation-carried Writer privileges require current issuer authority
@@ -108,58 +102,37 @@ export async function POST(request: NextRequest) {
             ? { until: claimed.rows[0].beta_grant_until, cohort: claimed.rows[0].beta_grant_cohort ?? null, issuer: claimed.rows[0].issuer_member_id }
             : null;
 
-        let created: any = null;
-        let username = base;
-        for (let attempt = 0; attempt < 4 && !created; attempt++) {
-          // A savepoint keeps the transaction usable after a unique-violation on username/passkey.
-          await tx.query('SAVEPOINT member_insert');
-          try {
-            const result = await tx.query(
-              `INSERT INTO members (passkey, username, password_hash, name, email, onboarded, onboarding_step)
-               VALUES ($1, $2, $3, $4, $5, TRUE, 'complete')
-               RETURNING id, username, name, tier, roles`,
-              [`STUDIO-${doorway.id.toUpperCase()}-${passkeyToken()}`, username, passwordHash, name, email],
-            );
-            created = result.rows[0];
-            await tx.query('RELEASE SAVEPOINT member_insert');
-          } catch (e: any) {
-            await tx.query('ROLLBACK TO SAVEPOINT member_insert');
-            if (e?.code !== '23505') throw e;
-            username = `${base}-${passkeyToken().slice(0, 4).toLowerCase()}`;
-          }
-        }
-        if (!created) throw new Error('could not allocate a username');
-
+        // Provenance only; a member records the door they came through once.
         await tx.query(
-          `INSERT INTO studio_doorway_redemptions (invitation_id, member_id, studio) VALUES ($1, $2, $3)`,
-          [invitationId, created.id, doorway.id],
+          `INSERT INTO studio_doorway_redemptions (invitation_id, member_id, studio) VALUES ($1, $2, $3)
+             ON CONFLICT (member_id) DO NOTHING`,
+          [invitationId, signedIn.id, doorway.id],
         );
-        // The invitation's dated beta grant, if the issuer attached one: same transaction, so either the person gets
-        // both the account and the grant, or neither. Admission and Pro then follow from this grant at every entrance.
+        // The invitation's dated beta grant, if the issuer attached one: same transaction, so either the member gets
+        // the grant or nothing changes. Admission and Pro then follow from this grant at every entrance.
         if (carried) {
           await tx.query(GRANT_FROM_INVITATION_SQL, [
-            created.id, carried.until, carried.cohort, carried.issuer, `Studio doorway invitation #${invitationId}`,
+            signedIn.id, carried.until, carried.cohort, carried.issuer, `Studio doorway invitation #${invitationId}`,
           ]);
         }
-        // Writer's Studio access the invitation itself carries (ledger #1938, 2026-11-13): exactly the owner act an
-        // owner would make at /studio/settings, the legacy roster row plus its audit record, with the invitation's
-        // founder/CTO issuer as the actor, in this same transaction. A refusal aborts the whole sign-up and gives
-        // the use back.
+        // Writer's Studio access the invitation itself carries: exactly the owner act an owner would make at
+        // /studio/settings, the legacy roster row plus its audit record, with the invitation's founder/CTO issuer as
+        // the actor, in this same transaction. A refusal aborts the redemption and gives the use back.
         if (claimed.rows[0].grants_writers_studio === true && doorway.id === 'writer') {
           const issuer: string | null = claimed.rows[0].issuer_member_id ?? null;
           if (!issuer) throw new InvitationRefused();
 
           const change = { permission: 'writers_studio' as const, grant: true };
-          const applied = await applyChange(tx, issuer, created.id, change);
+          const applied = await applyChange(tx, issuer, signedIn.id, change);
           if (applied.status !== 200) throw new Error(`studio access not applied: ${applied.error}`);
-          await writeAudit(tx, request, issuer, created.id, change, applied.before, applied.after);
+          await writeAudit(tx, request, issuer, signedIn.id, change, applied.before, applied.after);
         }
-        return { ...created, betaGrantUntil: carried ? new Date(carried.until).toISOString() : null };
+        return carried ? new Date(carried.until).toISOString() : null;
       });
     } catch (e) {
       if (e instanceof InvitationRefused) {
         await logAuthEvent(
-          { action: 'register_failed', result: 'failure', metadata: { door: 'studio_doorway', studio: doorway.id, reason: 'invitation' } },
+          { action: 'register_failed', memberId: signedIn.id, result: 'failure', metadata: { door: 'studio_doorway', studio: doorway.id, reason: 'invitation' } },
           request,
         );
         return NextResponse.json({ error: REFUSED_AT_REGISTER }, { status: 403 });
@@ -167,36 +140,20 @@ export async function POST(request: NextRequest) {
       throw e;
     }
 
-    const clientIP = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown';
-    const userAgent = request.headers.get('user-agent') || 'unknown';
-    // The account exists once the transaction commits. If the session then fails, say so plainly: the person is NOT
-    // signed in, and is sent to sign in with the account they just made instead of to a Studio that will bounce them.
-    let session: Awaited<ReturnType<typeof createSession>> | undefined;
-    try {
-      session = await createSession({ memberId: member.id, ipAddress: clientIP, userAgent });
-      await setSessionCookie(session.sessionToken, session.expiresAt);
-      await setAccessCookies(member.id, member.tier || 'free', member.roles || ['member'], session.expiresAt);
-    } catch {
-      session = undefined;
-      console.error('[DoorwayRegister] session creation failed');
-    }
-    const signedIn = !!session;
-
     await logAuthEvent(
       {
-        action: 'register_success', memberId: member.id, result: 'success',
-        metadata: { door: 'studio_doorway', studio: doorway.id, signedIn },
+        action: 'register_success', memberId: signedIn.id, result: 'success',
+        metadata: { door: 'studio_doorway', studio: doorway.id },
       },
       request,
     );
 
     return NextResponse.json({
       success: true,
-      signedIn,
-      betaGrantUntil: member.betaGrantUntil,
-      member: { id: member.id, username: member.username, name: member.name, onboarded: true },
-      next: signedIn ? returnPath : `/signin?next=${encodeURIComponent(returnPath)}`,
-      session: session ? { expiresAt: session.expiresAt.toISOString(), token: session.sessionToken } : undefined,
+      signedIn: true,
+      betaGrantUntil,
+      member: { id: signedIn.id, onboarded: signedIn.onboarded === true },
+      next: returnPath,
     });
   } catch {
     console.error('[DoorwayRegister] error');

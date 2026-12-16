@@ -55,6 +55,7 @@ jest.mock('@/lib/stellium/clients', () => ({
 jest.mock('@/lib/auth/rateLimiter', () => ({
   checkRateLimit: (...args: unknown[]) => checkRateLimitMock(...args),
   resetRateLimit: (...args: unknown[]) => resetRateLimitMock(...args),
+  peekRateLimit: async () => ({ allowed: true, remainingAttempts: 5, blockedUntil: null, retryAfterSeconds: null }),
   getClientIP: () => '127.0.0.1',
   buildRateLimitHeaders: () => ({}),
 }));

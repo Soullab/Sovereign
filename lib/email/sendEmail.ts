@@ -39,7 +39,7 @@ import { resolvePriority, type EmailPriority } from './purpose';
 import { openAttempt, settleAttempt, stateForFailure } from './ledger';
 import { memberRef } from '@/lib/privacy/memberRef';
 import { redactEmails } from '@/lib/privacy/redactEmails';
-import { reserveManagedAuthSend } from './senderCapacity';
+import { reserveManagedAuthSend, SMTP_SCOPE_REFUSED_CODE, MANAGED_AUTH_PURPOSE } from './senderCapacity';
 import { isPractitionerPurpose, reservePractitionerSend } from './practitionerMailCapacity';
 import { notifyMailTransportDown } from '@/lib/ops/mailTransportAlert.server';
 
@@ -394,9 +394,19 @@ function logSend(
   // failing — not just this one. It should not have to be inferred from a
   // per-request error line during an outage.
   if (result.failureKind && TRANSPORT_WIDE.has(result.failureKind)) {
-    console.error(
-      `[MAIA/email] TRANSPORT_DOWN kind=${result.failureKind} providerCode=${result.providerCode ?? 'unnamed'} purpose=${purpose} — email delivery is failing for ALL recipients. Check the provider account.`
-    );
+    // A by-design scope refusal (only sign-in codes may use managed SMTP) is
+    // not an outage: say so, in a line distinct from TRANSPORT_DOWN.
+    // Not delegated to isScopeRefusal: tests mock that module. Same rule — a
+    // refused sign-in code is a real outage, so it keeps TRANSPORT_DOWN.
+    if (result.providerCode === SMTP_SCOPE_REFUSED_CODE && purpose !== MANAGED_AUTH_PURPOSE) {
+      console.error(
+        `[MAIA/email] REFUSED_BY_DESIGN kind=${result.failureKind} providerCode=${result.providerCode} purpose=${purpose} — only sign-in codes may be sent; this email was not sent. Sign-in email is not affected.`
+      );
+    } else {
+      console.error(
+        `[MAIA/email] TRANSPORT_DOWN kind=${result.failureKind} providerCode=${result.providerCode ?? 'unnamed'} purpose=${purpose} — email delivery is failing for ALL recipients. Check the provider account.`
+      );
+    }
     // Log lines reach no one. Page a human over a non-email path; never awaited,
     // never allowed to change the send's outcome.
     // `.catch` is load-bearing: a rejection nobody handles crashes the Node

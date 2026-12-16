@@ -112,13 +112,10 @@ describe('every Teach me sends only the button’s words (F1)', () => {
         "teachingQuestion('continue'), 'learning', { proposalPolicy: 'reply_only', teachingAnchor: 'continue' }",
       ]],
       ['app/dev/writers-studio-pc3-live/P4R1Pc3WriteEditView.tsx', [
-        // The passage menu now sends every act through one hold-or-send helper
-        // (2026-11-03 dead-end fix). The law is unchanged: the prompt is exactly the
-        // button's question and the act names its anchor.
-        "prompt: teachingQuestion('passage'),",
-        "options: { proposalPolicy: 'reply_only', teachingAnchor: 'passage' }",
+        // The selection menu is gone (founder 2026-12-14): a plain ask to be taught is read in notebookSelection.ts.
         "{ teachingAnchor: 'change' }",
       ]],
+      ['app/dev/writers-studio-pc3-live/P4R1Pc3WriteEditView.tsx', ["asked === 'teaching' ? { proposalPolicy: 'reply_only', teachingAnchor: 'passage' }"]],
       ['app/dev/writers-studio-pc3-live/MaiaCraftCompanionR1.tsx', ["teachingQuestion('passage')", "teachingAnchor: 'passage'"]],
       ['app/dev/writers-studio-pc3-live/CraftsmansTableR1.tsx', ["teachingQuestion('change', subject)", "teachingAnchor: 'change'"]],
       ['app/dev/writers-studio-pc3-live/ObservationManuscriptLayer.tsx', ["teachingQuestion('observation')", "teachingAnchor: 'observation'"]],
@@ -166,7 +163,7 @@ describe('the server-owned teaching turn is one idea and a question the writer s
   it('asks for one idea and one closing question, and never for the full lesson', () => {
     for (const p of instructions) {
       expect(p).toContain('one idea');
-      expect(p).toContain('End with one short question');
+      expect(p).toContain('End where the moment calls for');
       expect(p).not.toMatch(/what (the move|it) may cost|professional terminology second|then professional terminology/i);
     }
   });
@@ -208,17 +205,17 @@ describe('Learning teaching governs length; Guided and Direct are unchanged', ()
 });
 
 describe('the teaching shape builds on the shared conversation shape (roadmap 2a)', () => {
-  const shared = CONVERSATION_TURN_SHAPE.find((l) => l.startsWith('End with one short question'));
+  const shared = CONVERSATION_TURN_SHAPE.find((l) => l.startsWith('End where the moment calls for'));
 
   it('the shared shape still has its closing-question line', () => {
     expect(shared).toBeDefined();
   });
 
   it('teaching’s closing line is the shared line plus its examples, so the two cannot drift', () => {
-    const teachingClosing = TEACHING_TURN_SHAPE.find((l) => l.startsWith('End with one short question'));
+    const teachingClosing = TEACHING_TURN_SHAPE.find((l) => l.startsWith('End where the moment calls for'));
     expect(teachingClosing?.startsWith(shared!.replace(/\.$/, ''))).toBe(true);
     expect(teachingClosing).toBe(
-      'End with one short question that lets me choose where we go next — for example whether to say it more simply, look at why it works, or see what it costs.',
+      'End where the moment calls for: an observation, an insight, or simply space for me; when a choice of direction would truly help, one short question that lets me choose where we go next — for example whether to say it more simply, look at why it works, or see what it costs.',
     );
   });
 });

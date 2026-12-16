@@ -32,18 +32,23 @@ afterAll(() => {
 });
 
 describe('JARVIS Class A acceptance STOP — current Undo posture boundary', () => {
-  it('characterizes the gap: verified Undo reaches a write helper with no posture', async () => {
+  it('closed: an undeclared posture is refused before the write helper', async () => {
     const response = await POST(req({ authorizationId }));
-    expect(response.status).toBe(200);
-    expect(undo).toHaveBeenCalledTimes(1);
-    expect(undo).toHaveBeenCalledWith('fiction-member-a', authorizationId);
-    // Passing = a source behavior GAP; this is not approval to undo in Sanctuary.
-  });
-
-  it('rejects a client Sanctuary field only because it is an unknown key', async () => {
-    const response = await POST(req({ authorizationId, sanctuary: true }));
     expect(response.status).toBe(400);
     expect(undo).not.toHaveBeenCalled();
+  });
+
+  it('closed: Sanctuary is refused by current-posture authority', async () => {
+    const response = await POST(req({ authorizationId, sanctuary: true }));
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ reason: 'sanctuary_unavailable', persisted: false });
+    expect(undo).not.toHaveBeenCalled();
+  });
+
+  it('a declared ordinary posture reaches Undo', async () => {
+    const response = await POST(req({ authorizationId, sanctuary: false }));
+    expect(response.status).toBe(200);
+    expect(undo).toHaveBeenCalledWith('fiction-member-a', authorizationId);
   });
 
   it('does not admit an anonymous request', async () => {
@@ -61,14 +66,14 @@ describe('JARVIS Class A acceptance STOP — current Undo posture boundary', () 
   });
 
   it('refuses malformed authorization identifiers before the underlying write', async () => {
-    const response = await POST(req({ authorizationId: 'foreign-or-made-up' }));
+    const response = await POST(req({ authorizationId: 'foreign-or-made-up', sanctuary: false }));
     expect(response.status).toBe(400);
     expect(undo).not.toHaveBeenCalled();
   });
 
   it('reports a recovery refusal rather than manufacturing an Undo success', async () => {
     undo.mockResolvedValue({ kind: 'refused' });
-    const response = await POST(req({ authorizationId }));
+    const response = await POST(req({ authorizationId, sanctuary: false }));
     expect(response.status).toBe(409);
     expect(undo).toHaveBeenCalledTimes(1);
   });

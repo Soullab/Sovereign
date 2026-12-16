@@ -3,7 +3,7 @@
  */
 
 import { focusOn, focusRequest, scopeLabel, composerPrompt } from '../studioFocus';
-import { outlineTree, pathTo, chapterOf } from '../outlineTree';
+import { outlineTree, pathTo, chapterOf, explicitRole } from '../outlineTree';
 
 const ch10 = {
   draftSectionId: 'd198', sourceSectionId: 's198', position: 198,
@@ -123,3 +123,26 @@ describe('the outline is a book, and 198/199 are not rivals', () => {
     expect(outlineTree(flat).map((n) => n.draftSectionId)).toEqual(['a', 'b']);
   });
 });
+
+describe('spelled-out chapter headings (WS beta case study 2026-12-13, blocker 1)', () => {
+  it('"Chapter One" is a chapter, as "Chapter 1" and "Chapter IV" are', () => {
+    for (const h of ['Chapter One — The Late Frost', 'Chapter Twelve', 'chapter twenty-one', 'Chapter Ninety Nine: End', 'Chapter 1', 'Chapter IV']) {
+      expect([h, explicitRole(h)]).toEqual([h, 'chapter']);
+    }
+  });
+  it('words that only begin like a number are not chapters', () => {
+    for (const h of ['Chapter Oneness', 'Chapters', 'Chapter and verse', 'Chapter tenth']) {
+      expect([h, explicitRole(h)]).toEqual([h, 'other']);
+    }
+  });
+  it('a Work headed "Chapter One…" has chapters for Develop and Review to read', () => {
+    const t = outlineTree([
+      { draftSectionId: 'c1', position: 1, heading: 'Chapter One — The Late Frost', depth: 1 },
+      { draftSectionId: 's1', position: 2, heading: 'The orchard', depth: 2 },
+      { draftSectionId: 'c2', position: 3, heading: 'Chapter Two — Thaw', depth: 1 },
+    ]);
+    expect(t.map((n) => [n.draftSectionId, n.role])).toEqual([['c1', 'chapter'], ['c2', 'chapter']]);
+    expect(chapterOf(t, 's1')?.draftSectionId).toBe('c1');
+  });
+});
+

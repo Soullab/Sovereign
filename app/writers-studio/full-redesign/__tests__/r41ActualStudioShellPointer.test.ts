@@ -67,6 +67,8 @@ beforeEach(() => {
     manuscript: createElement('p', null, 'Fictional manuscript outline'),
     maia: createElement('p', null, 'Fictional MAIA response'),
   })));
+  // The outline waits until it is asked for; these tests are about both columns open.
+  act(() => host.querySelector<HTMLButtonElement>('[data-column-reopen="manuscript"]')!.click());
   const shell = host.querySelector<HTMLElement>('.fr-shell')!;
   shell.getBoundingClientRect = () => ({ width: 1440 } as DOMRect);
   for (const which of ['left', 'right'] as const) {
@@ -104,7 +106,7 @@ describe('R41 real Shell pointer resize without remount', () => {
     expect(host.querySelector('[data-fictional-original-work]')).toBe(paper);
     expect(mounted).toBe(1);
     expect(unmounted).toBe(0);
-    expect(JSON.parse(localStorage.getItem('soullab.studio.panel-layout.v1.write')!))
+    expect(JSON.parse(localStorage.getItem('soullab.studio.panel-layout.v2.write')!))
       .toMatchObject({ leftWidth: 372, rightWidth: 407 });
   });
   it('releases pointer capture and ignores subsequent stray movement', () => {

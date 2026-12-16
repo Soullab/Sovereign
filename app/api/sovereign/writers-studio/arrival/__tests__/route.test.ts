@@ -8,6 +8,7 @@ import path from 'path';
 import { NextRequest } from 'next/server';
 import { getMemberIdFromRequest } from '@/lib/auth/getMemberFromRequest';
 import { writersStudioStanding } from '@/lib/writersStudio/betaAccessServer';
+import { readOpeningReceipt } from '@/lib/writersStudio/openingReceipt';
 import { askMaia } from '@/lib/manuscript/ask/askReader';
 import { POST } from '../route';
 
@@ -180,19 +181,53 @@ describe('F17/F20 · Studio paths: the member’s own path, framed by the regist
   });
 });
 
-describe('F7 · the opening conversation is never kept (founder Q1)', () => {
+describe('New Work · the receipt an Ordinary exchange needs before it can be kept (founder 2026-12-14)', () => {
+  const opening = { id: '33333333-3333-4333-8333-333333333333', seq: 0, previous: null };
+  const was = process.env.JWT_SECRET;
+  beforeEach(() => { process.env.JWT_SECRET = 'fictional-test-secret-'.repeat(3); });
+  afterEach(() => { if (was === undefined) delete process.env.JWT_SECRET; else process.env.JWT_SECRET = was; });
+  const receiptFor = async (body: object) => (await (await POST(post({ answer: 'a garden', ...body }))).json()).receipt;
+
+  it('is given to a declared Ordinary exchange, and is for this member, place and words only', async () => {
+    const receipt = await receiptFor({ sanctuary: false, opening });
+    const at = { memberId: ME, openingId: opening.id, seq: 0, previous: null, history: [], words: 'a garden', reply: 'I hear a garden. Am I hearing that right?' };
+    expect(readOpeningReceipt(receipt, at)).not.toBeNull();
+    expect(readOpeningReceipt(receipt, { ...at, words: 'a desert' })).toBeNull();
+  });
+  it('is never given in Sanctuary, for an undeclared posture, without a secret, or when not asked for', async () => {
+    expect(await receiptFor({ sanctuary: true, opening })).toBeUndefined();
+    expect(await receiptFor({ opening })).toBeUndefined();
+    expect(await receiptFor({ sanctuary: false })).toBeUndefined();
+    delete process.env.JWT_SECRET;
+    expect(await receiptFor({ sanctuary: false, opening })).toBeUndefined();
+  });
+  it('refuses a malformed place', async () => {
+    for (const bad of [null, {}, { ...opening, id: 'x' }, { ...opening, seq: -1 }, { ...opening, seq: 1 }, { ...opening, previous: 'x' }]) {
+      expect((await POST(post({ answer: 'a garden', sanctuary: false, opening: bad }))).status).toBe(400);
+    }
+  });
+});
+
+describe('F7 · this route never keeps anything (founder Q1; New Work is kept elsewhere, by its own save)', () => {
   it('the route cannot write: it imports no database, store, thread, or keep module', () => {
     const src = fs.readFileSync(path.join(__dirname, '..', 'route.ts'), 'utf8');
     const imports = [...src.matchAll(/from\s+'([^']+)'/g)].map((m) => m[1]);
     expect(imports.sort()).toEqual([
       '@/lib/auth/getMemberFromRequest',
       '@/lib/manuscript/ask/askReader',
+      // Founder ruling 2026-12-14: the posture READ (one SELECT of the account default) and a pure receipt. Neither can store.
+      '@/lib/sanctuary/studioPosture',
       // Founder ruling 2026-11-16 (#1900): the age-attestation READ (a single SELECT). It can never store: pinned below.
       '@/lib/studios/ageAttestationRead',
       // Walk 2026-11-16 (#1900): the age gate by the Work's RECORDED program (SELECTs only). It can never store: pinned below.
       '@/lib/studios/workAgeGate',
       '@/lib/writersStudio/betaAccessServer',
       '@/lib/writersStudio/inspirationOpening',
+      // Founder ruling 2026-12-14 (Kelly, "Yes", relayed by the Writer's Studio coordinator): the shadow MAIA meter. One
+      // content-free row per Ordinary turn (member, act, token counts, model); never the words, never Sanctuary. Pinned in
+      // lib/writersStudio/__tests__/arrivalMetered.test.ts. It stores nothing of the conversation.
+      '@/lib/writersStudio/maiaMeter',
+      '@/lib/writersStudio/openingReceipt',
       // Studio paths (2026-11-13): a pure, import-free registry; it reads and writes nothing.
       '@/lib/writersStudio/studioPaths',
       'next/server',
