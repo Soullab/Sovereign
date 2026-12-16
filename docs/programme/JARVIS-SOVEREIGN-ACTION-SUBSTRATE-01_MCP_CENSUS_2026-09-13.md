@@ -57,15 +57,52 @@ The founder's containment clause — *"explicitly scoped so it cannot alter MAIA
 - **old psychological authority — DO NOT SALVAGE.** Confirmed by name: `awareness-detect.ts`, `knowledge-gate.ts`, `evolution-guidance.ts` (`ain_guidance`), `collective-insight.ts`. These assert developmental state *about a member* and must be adjudicated against Invariant 16 (Constitutional Direction of Authority) and `refusal-16-developmental-state-shaping-guard.ts` before any re-registration.
 - ⭐ **ADDITION — `lib/mcp/integrations/*ConsciousnessIntegration.ts` inherits the same suspicion.** These name themselves as consciousness inference over calendar, health and task data. The proposal's salvage list did not cover them because it did not know they existed.
 
-## 5. Open founder questions (not decided here)
+## 5. Founder ruling (2026-09-13) and re-landing (2026-12-16)
 
-- **Q1 — Containment.** Does the lane's first act **quarantine** the `maiaOrchestrator:440–465` enrichment call (making the "cannot alter MAIA cognition" scope structurally true), or leave it untouched as inert legacy (scope true only by accident)?
+⭐ **Q1 RULED: QUARANTINE FIRST**, with the law **sharpened** — the census had framed the refusal around MCP; the ruling refused that as too narrow:
+
+> **No externally acquired member-specific context may be acquired for, attached to, or admitted into MAIA cognition without an explicit authorized acquisition/admission path.**
+
+⭐ **TWO BOUNDARIES, HELD SEPARATE:** **ACQUISITION** — may Soullab obtain this information *for this turn*? · **ADMISSION** — may it *participate in MAIA cognition*? *Connecting Apple Health is not consent to read it on every conversational turn.* Collapsing them lets a technical connector stand in for an admission authority.
+
+⛔ **The zero-consumer finding was refused as a defence.** Founder: *"Dormancy is not sovereignty. A path nobody currently consumes is still a path."* The census's own de-escalating fact establishes only that the path is **dormant downstream, not absent upstream**; one added read would have activated a member-data ingress **with no architectural decision required**. `currently nobody reads it` is contingent; `cannot enter` is a boundary.
+
+⭐ **Mirror finding:** the inward twin of the outward custody boundary. Information crossing **outward** needs custody; member-specific information crossing **inward** needs **admission authority**.
+
+### 🔴 The ruling reverted, by maintenance rather than by decision
+
+⛔ **The September repair never merged.** The repository was **transferred and its history rewritten** (`SoullabTech/Sovereign` → `Soullab/Sovereign`; the then-base `e1c6f527b` is **not an ancestor** of the December tip). The remediation branch was orphaned and could not merge. ⚠️ **This census landed; the ruling, the quarantine and the refusal did not** — so for three months the production record said Q1 was open, which was true, while the fix that closed it sat unreachable. *A ruling that can be undone by repository maintenance was recorded but not enforced.*
+
+### Re-landed 2026-12-16
+
+Re-verified against live history **before** re-applying — nothing had changed: call site **byte-identical**, `mcpContext` still **zero readers**, `MCPConsciousnessIntegration.ts` still **zero consent references**, `config.ts` still **four default-on integrations**.
+
+1. **Crossing cut.** `lib/consciousness/maiaOrchestrator.ts` — acquisition block, `mcpContext` / `mcpEnrichment` admission assignments, and the `@/lib/mcp/integrations` import removed; quarantine comment at the site records the ruling and its reversion.
+2. **Law named.** `tests/constitutional/refusal-registry/refusal-33-external-member-context-admission.ts`, registered. ⚠️ **Renumbered 32 → 33**: `refusal-32` was taken by `no-covert-developmental-steering` while this repair sat unmerged.
+
+### Evidence
+
+- **Registry: `113 passed · 0 failed · 0 warned` (25 refusals).** R33 PASS.
+- ⭐ **R33 falsified in all three assertions independently**, each reverted: substrate re-import → RED · `generateOracleEnrichment(` → RED · `mcpContext:` → RED · clean → GREEN. The September proof was **not** carried over — a file re-edited is a detector unproven.
+- `npm run check:no-supabase` — clean.
+- ⚠️ **`npm run typecheck` is RED, and was RED before this change** — `tsconfig.ship.json` TS5101 / TS5107 (TypeScript-7 deprecations), reproducing identically on the stashed clean tree, in **September and again in December**. Not caused here, not repaired here; an unowned toolchain finding now three months old.
+- **Delta owned by this change: `COVERAGE LOST (7)`** — the five `lib/mcp/adapters/*` and two `lib/mcp/integrations/*` files left the `tsconfig.ship.json` program while remaining on disk. ⭐ **Intended, and itself evidence the crossing is severed**: cognition no longer reaches `lib/mcp` by any import edge. ⛔ **NOT re-baselined** — a governed act, and not performable here without also absorbing the two unrelated diagnostics.
+
+### Bounded — deliberately NOT done
+
+⛔ MCP not redesigned · ⛔ no consent UX · ⛔ `lib/mcp/**` untouched and undeleted (quarantine is not deletion) · ⛔ adapters NOT folded into the action lane · ⛔ no server registered · ⛔ no acquisition/admission path designed · ⛔ production unread.
+
+## 5b. Still open (not decided here)
+
+- **Q1 — Containment.** ⭐ **RULED and re-landed; see §5.** Does the lane's first act **quarantine** the `maiaOrchestrator:440–465` enrichment call (making the "cannot alter MAIA cognition" scope structurally true), or leave it untouched as inert legacy (scope true only by accident)?
 - **Q2 — Default-on posture.** Do the four `!== 'false'` defaults get inverted to explicit opt-in as a standalone hygiene act, independent of the lane?
 - **Q3 — Refusal coverage.** Should "no MCP-sourced member data reaches MAIA cognition without a named consent gate" become refusal-32, before any adapter work?
 
 ## 6. Standing
 
-**LANE NOT OPENED · NO CODE CHANGED · NO SERVER REGISTERED · NO ADAPTER BUILT · NO DEPLOY · PRODUCTION UNREAD.**
+**LANE NOT OPENED · CROSSING QUARANTINED (re-landed 2026-12-16) · R33 FALSIFIED · NO SERVER REGISTERED · NO ADAPTER BUILT · NO ACQUISITION/ADMISSION PATH DESIGNED · NO DEPLOY · PRODUCTION UNREAD.**
+
+⛔ **Not deployed.** The quarantine is on a branch; production still runs whatever is live. *Merged is not deployed, and this is not yet merged.*
 
 Classification is deliberately conservative: nothing here is called a violation whose semantics were never constituted. An unconsumed variable is not a disclosure; a default-on flag with no working transport is not an active channel. **But neither is a defence — it is an absence of consequence, not an absence of authority.**
 
