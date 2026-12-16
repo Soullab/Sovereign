@@ -247,9 +247,15 @@ const MEMORY_LIVE: Row[] = [
   },
   {
     name: 'Export and delete',
-    layer: 'live',
-    what: 'A member can export all their data and delete their account, which removes turns, marked moments and related records.',
-    third: 'Self-service.',
+    // Downgraded live -> partial 2026-12-16. "All their data" and "removes turns,
+    // marked moments and related records" were both false. The export route reads a
+    // scoped set, and F5 erasure conformance stands at FAIL / STOP, with account
+    // closure refusing rather than completing while governed content is held. Partly
+    // live is the honest chip: the export works and closure works, the completeness
+    // did not. See docs/programme/F5_ERASURE_TRACE_ADJUDICATION_2026-09-17.md.
+    layer: 'partial',
+    what: 'A member can export a scoped copy of their record — profile, settings, session summaries, developmental memory and limited connector metadata — and can close their account, which revokes their sign-in credentials. Where other content of theirs is still held, closure refuses rather than completing, and tells them what remains. Complete erasure is not established.',
+    third: 'Self-service, scoped.',
   },
 ];
 
