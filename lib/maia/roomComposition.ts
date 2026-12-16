@@ -198,7 +198,11 @@ async function assemblePresenceContext(
     const atomsBlock = formatAtomsForPrompt(atoms);
     if (atomsBlock) blocks.push({ key: 'atoms', text: atomsBlock });
 
-    const recallEnabled = await loadConversationalRecallPref(memberId);
+    const recallPermission = await loadConversationalRecallPref(memberId);
+    if (recallPermission.basis === 'unconfirmed') {
+      console.warn('[roomComposition] conversational recall withheld: permission unconfirmed');
+    }
+    const recallEnabled = recallPermission.allowed;
     const prior = await loadPriorCrossSessionExchanges(memberId, ephemeralSessionId, 6);
     const recall = formatPriorExchangesForPrompt(prior, {
       recallEnabled,

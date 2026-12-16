@@ -22,7 +22,20 @@ describe('episodic recall consent surface', () => {
   it('has a durable member preference in schema and loader', () => {
     expect(schema).toContain('episodic_recall_enabled BOOLEAN NOT NULL DEFAULT TRUE');
     expect(loader).toContain('SELECT episodic_recall_enabled FROM members');
-    expect(loader).toContain('episodic_recall_enabled !== false');
+
+    // A stored false declines. This was pinned as the literal expression
+    // `episodic_recall_enabled !== false`. That expression also returned true on a
+    // failed lookup, so a member who had withdrawn permission got recall back for
+    // the duration of any outage — reversed by the founder ruling of 2026-12-16
+    // (#1819 step 1). Pinned as the law now rather than one spelling of it.
+    const fn = loader.slice(loader.indexOf('export async function loadEpisodicRecallPref'));
+    const body = fn.slice(0, fn.indexOf('\n}'));
+    expect(body).toMatch(/episodic_recall_enabled === false \? DECLINED : ALLOWED/);
+
+    // ⭐ STRENGTHENED: the original assertion never checked the failure path, which is
+    // where the defect lived. An unconfirmed lookup must withhold, never allow.
+    expect(body).toMatch(/catch[\s\S]*return UNCONFIRMED;/);
+    expect(body).not.toMatch(/catch[\s\S]*return ALLOWED;/);
   });
 
   it('admits episodic recall through the same governed preference endpoint', () => {

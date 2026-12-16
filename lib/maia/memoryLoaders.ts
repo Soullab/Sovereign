@@ -227,6 +227,25 @@ export async function loadPriorCrossSessionExchanges(
 }
 
 /**
+ * Whether a member's recall permission could be confirmed, and on what basis.
+ *
+ * Three states and no fourth, deliberately:
+ *   member_allowed  — the member's stored preference permits this recall.
+ *   member_declined — the member's stored preference refuses it.
+ *   unconfirmed     — no member id, no member row, or the lookup failed. ⛔ NOT a
+ *                     decline. The member may have allowed it; we cannot say. Recall
+ *                     stays out, and an explanation must not claim they refused.
+ */
+export type RecallPermission = {
+  allowed: boolean;
+  basis: 'member_allowed' | 'member_declined' | 'unconfirmed';
+};
+
+const ALLOWED: RecallPermission = { allowed: true, basis: 'member_allowed' };
+const DECLINED: RecallPermission = { allowed: false, basis: 'member_declined' };
+const UNCONFIRMED: RecallPermission = { allowed: false, basis: 'unconfirmed' };
+
+/**
  * Conversational recall preference — checks members.conversational_recall_enabled.
  *
  * Phase 2 consent gate (§II.A of spec, Option 3 — default-on with opt-out).
@@ -235,22 +254,72 @@ export async function loadPriorCrossSessionExchanges(
  * block is suppressed entirely (count still feeds memoryHealth for observability
  * but no content reaches MAIA's prompt).
  *
- * Graceful: returns true (default) on missing input or DB error so the
- * conversation never blocks on preference lookup.
+ * ⭐ FAILS CLOSED ON RECALL, NEVER ON THE CONVERSATION (founder ruling, #1819 step 1,
+ * 2026-12-16): *if the system cannot confirm permission, the affected recall stays out
+ * and the conversation can continue.*
+ *
+ * This previously returned `true` on a missing member id, an absent member row AND a
+ * database error, with the comment "so the conversation never blocks on preference
+ * lookup". That conflated two different things. Not blocking the conversation is right;
+ * allowing recall is not the way to achieve it. A member who had withdrawn permission
+ * got recall back for the duration of any lookup failure, and nothing said so.
+ *
+ * ⛔ The three unconfirmed cases are NOT a declined preference and must never be
+ * reported as one: the member may well have allowed it. `basis` keeps them distinct so
+ * an omission can be explained truthfully, and so telemetry can tell a withdrawal from
+ * an outage. This is the same law the receipts carry — no state that asserts a negative
+ * the database cannot prove.
  */
-export async function loadConversationalRecallPref(userId: string): Promise<boolean> {
-  if (!userId) return true;
+export async function loadConversationalRecallPref(userId: string): Promise<RecallPermission> {
+  if (!userId) return UNCONFIRMED;
   try {
     const result = await query<{ conversational_recall_enabled: boolean | null }>(
       `SELECT conversational_recall_enabled FROM members WHERE id = $1 LIMIT 1`,
       [userId],
     );
-    if (result.rows.length === 0) return true; // member not found → default-on
-    return result.rows[0].conversational_recall_enabled !== false;
+    // No row is not a decline and not an allowance: it is an absence of evidence.
+    if (result.rows.length === 0) return UNCONFIRMED;
+    return result.rows[0].conversational_recall_enabled === false ? DECLINED : ALLOWED;
   } catch (err) {
-    console.warn('[memoryLoaders] loadConversationalRecallPref failed (non-fatal):', err);
-    return true; // graceful: default-on
+    console.warn('[memoryLoaders] loadConversationalRecallPref unconfirmed (recall withheld):', err);
+    return UNCONFIRMED;
   }
+}
+
+/**
+ * Cross-session conversational recall, gated by the member's permission.
+ *
+ * ⭐ #1819 step 1: the conversational recall preference governed only the dedicated
+ * block. Three tier paths in `lib/sovereign/maiaService.ts` loaded cross-session turns
+ * for continuity and consulted no preference at all, so a member who switched recall
+ * off still received prior-session content on FAST, CORE and DEEP. Those reads exist
+ * for exactly the purpose the preference governs.
+ *
+ * ⭐ The fetch does not run when permission is absent. The turns are never read, not
+ * read and then discarded: a refusal is not an occasion to read someone's history.
+ *
+ * ⛔ Deliberately NOT a gate on `TurnsStore.getRecentTurns` itself — that store also
+ * serves the developmental bundle, the orchestrator, session management and Cabin,
+ * which are other arenas with their own authority. Gating it globally here would
+ * silently decide questions that belong to the tier-parity ruling.
+ */
+export async function loadCrossSessionTurnsForRecall<T>(
+  userId: string,
+  fetchTurns: () => Promise<T[]>,
+  label: string,
+): Promise<{ turns: T[]; permission: RecallPermission }> {
+  const permission = await loadConversationalRecallPref(userId);
+  if (!permission.allowed) {
+    console.warn(
+      `[${label}] cross-session recall withheld: ${
+        permission.basis === 'unconfirmed'
+          ? 'permission unconfirmed'
+          : 'member declined'
+      }`,
+    );
+    return { turns: [], permission };
+  }
+  return { turns: await fetchTurns(), permission };
 }
 
 /**
@@ -325,17 +394,18 @@ export async function loadRecentMarkedEpisodes(
  * Graceful: returns true (default) on missing input or DB error so the
  * conversation never blocks on preference lookup.
  */
-export async function loadEpisodicRecallPref(userId: string): Promise<boolean> {
-  if (!userId) return true;
+/** Fails closed on recall, never on the conversation. See loadConversationalRecallPref. */
+export async function loadEpisodicRecallPref(userId: string): Promise<RecallPermission> {
+  if (!userId) return UNCONFIRMED;
   try {
     const result = await query<{ episodic_recall_enabled: boolean | null }>(
       `SELECT episodic_recall_enabled FROM members WHERE id = $1 LIMIT 1`,
       [userId],
     );
-    if (result.rows.length === 0) return true; // member not found → default-on
-    return result.rows[0].episodic_recall_enabled !== false;
+    if (result.rows.length === 0) return UNCONFIRMED;
+    return result.rows[0].episodic_recall_enabled === false ? DECLINED : ALLOWED;
   } catch (err) {
-    console.warn('[memoryLoaders] loadEpisodicRecallPref failed (non-fatal):', err);
-    return true; // graceful: default-on
+    console.warn('[memoryLoaders] loadEpisodicRecallPref unconfirmed (recall withheld):', err);
+    return UNCONFIRMED;
   }
 }

@@ -683,7 +683,13 @@ export async function POST(request: NextRequest) {
     // pattern). The block formatter applies opt-out / Sanctuary / empty /
     // session-resumption suppression before emission.
     const priorCrossSessionExchanges = await loadPriorCrossSessionExchanges(userId, sessionId, 6);
-    const conversationalRecallEnabled = await loadConversationalRecallPref(userId);
+    const conversationalRecallPermission = await loadConversationalRecallPref(userId);
+    if (conversationalRecallPermission.basis === 'unconfirmed') {
+      // Visible, and distinguishable from a withdrawal: recall is withheld because we
+      // could not confirm permission, not because the member refused.
+      console.warn('[oracle] conversational recall withheld: permission unconfirmed');
+    }
+    const conversationalRecallEnabled = conversationalRecallPermission.allowed;
 
     // CUT 1 — member_memory_atoms reader (Phase 1 of Psyche Engagement Layer surfacing).
     // Loads ONLY atoms the member has opted into ambient surfacing of

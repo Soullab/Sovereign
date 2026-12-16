@@ -1373,7 +1373,11 @@ ${studioCtx?.clientId ? `Client context ID: ${studioCtx.clientId}` : 'No specifi
         // structurally blocked above by allowCrossSessionMemory, but mode is
         // passed explicitly as defense-in-depth.
         try {
-          const conversationalRecallEnabled = await loadConversationalRecallPref(userId);
+          const conversationalRecallPermission = await loadConversationalRecallPref(userId);
+          if (conversationalRecallPermission.basis === 'unconfirmed') {
+            console.warn('[MAIA/sovereign] conversational recall withheld: permission unconfirmed');
+          }
+          const conversationalRecallEnabled = conversationalRecallPermission.allowed;
           const priorCrossSessionExchanges = await loadPriorCrossSessionExchanges(userId, session.id, 6);
           priorExchangesCount = priorCrossSessionExchanges.length;
           const conversationalRecall = formatPriorExchangesForPrompt(priorCrossSessionExchanges, {
@@ -1401,7 +1405,11 @@ ${studioCtx?.clientId ? `Client context ID: ${studioCtx.clientId}` : 'No specifi
         // is structurally blocked above by allowCrossSessionMemory, but mode is
         // passed explicitly as defense-in-depth.
         try {
-          const episodicRecallEnabled = await loadEpisodicRecallPref(userId);
+          const episodicRecallPermission = await loadEpisodicRecallPref(userId);
+          if (episodicRecallPermission.basis === 'unconfirmed') {
+            console.warn('[MAIA/sovereign] episodic recall withheld: permission unconfirmed');
+          }
+          const episodicRecallEnabled = episodicRecallPermission.allowed;
           const markedEpisodes = await loadRecentMarkedEpisodes(userId, 5);
           markedEpisodesCount = markedEpisodes.length;
           const episodicRecall = formatMarkedEpisodesForPrompt(markedEpisodes, {

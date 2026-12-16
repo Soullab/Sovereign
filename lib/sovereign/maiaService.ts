@@ -102,6 +102,9 @@ import {
   type RelationshipMemoryContext
 } from '../memory/RelationshipMemoryService';
 import { TurnsStore } from '../memory/stores/TurnsStore';
+// #1819 step 1: cross-session recall is gated by the member's conversational recall
+// permission, and fails closed on recall while the conversation continues.
+import { loadCrossSessionTurnsForRecall } from '@/lib/maia/memoryLoaders';
 import { ConversationMemoryUsesStore } from '../memory/stores/ConversationMemoryUsesStore';
 import { memoryOrchestrator, type SessionRecallContext } from '../memory/MemoryOrchestrator';
 // 📡 CC-A: per-turn memory provenance telemetry. Observational only — see module contract.
@@ -971,7 +974,11 @@ async function fastPathResponse(
   } else if (effectiveUserId) {
     // New session - load cross-session turns for continuity
     try {
-      const crossSessionTurns = await TurnsStore.getRecentTurns(effectiveUserId, 6);
+      const { turns: crossSessionTurns } = await loadCrossSessionTurnsForRecall(
+        effectiveUserId,
+        () => TurnsStore.getRecentTurns(effectiveUserId, 6),
+        'Cross-Session Recall FAST',
+      );
       if (crossSessionTurns.length > 0) {
         recentContext = crossSessionTurns.slice(-3).map(t =>
           `${t.role === 'user' ? 'User' : 'MAIA'}: ${t.content.substring(0, 100)}${t.content.length > 100 ? '...' : ''}`
@@ -1869,10 +1876,16 @@ async function corePathResponse(
 
     // 3. Cross-session recall (only if current session is empty)
     (conversationHistory.length === 0 && effectiveUserId && !isSanctuary)
-      ? TurnsStore.getRecentTurns(effectiveUserId, 8).catch(err => {
-          console.warn('⚠️ Could not load cross-session turns for CORE path:', err);
-          return [] as any[];
-        })
+      ? loadCrossSessionTurnsForRecall(
+          effectiveUserId,
+          () => TurnsStore.getRecentTurns(effectiveUserId, 8),
+          'Cross-Session Recall CORE',
+        )
+          .then(r => r.turns)
+          .catch(err => {
+            console.warn('⚠️ Could not load cross-session turns for CORE path:', err);
+            return [] as any[];
+          })
       : Promise.resolve([] as any[]),
 
     // 4. Elemental oracle (pattern matching, ~50ms)
@@ -2449,7 +2462,11 @@ The current user has not provided their name. Address them as "friend" or "there
   let effectiveHistory = conversationHistory;
   if (conversationHistory.length === 0 && effectiveUserId && !isSanctuaryDeep) {
     try {
-      const crossSessionTurns = await TurnsStore.getRecentTurns(effectiveUserId, 10);
+      const { turns: crossSessionTurns } = await loadCrossSessionTurnsForRecall(
+        effectiveUserId,
+        () => TurnsStore.getRecentTurns(effectiveUserId, 10),
+        'Cross-Session Recall DEEP',
+      );
       if (crossSessionTurns.length > 0) {
         // Convert turns to conversation exchange format
         const pairs = pairCrossSessionTurns(crossSessionTurns);
