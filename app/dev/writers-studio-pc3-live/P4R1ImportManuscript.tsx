@@ -33,7 +33,8 @@ export type P4R1ImportManuscriptProps = {
   localReview: boolean;
   sourceIntakeReleased?: boolean;
   onCancel: () => void;
-  onComplete: (manuscriptId: string) => void | Promise<void>;
+  /** `alreadyHeld`: "Open" on writing already in the library — an existing Work, not a new one. */
+  onComplete: (manuscriptId: string, opened?: { alreadyHeld: true }) => void | Promise<void>;
 };
 
 function fileSize(bytes: number): string {
@@ -460,7 +461,7 @@ export default function P4R1ImportManuscript({
                   </p>
                   <p>
                     <button type="button" disabled={busy !== null}
-                      onClick={() => { void Promise.resolve(onComplete(alreadyHeld.manuscriptId)).catch(() => setError('That writing could not be opened. Try again from your library.')); }}>
+                      onClick={() => { void Promise.resolve(onComplete(alreadyHeld.manuscriptId, { alreadyHeld: true })).catch(() => setError('That writing could not be opened. Try again from your library.')); }}>
                       Open
                     </button>
                     {' '}

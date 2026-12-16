@@ -292,7 +292,7 @@ it('Bring what I’ve written carries the conversation and the words too; I don�
   await say('A fictional orchard.');
   await click('I’m ready to begin');
   await click('I don’t know yet');
-  expect(cb.onDoorLookWithSpark).toHaveBeenCalledWith('A fictional orchard.', true); // carried from New Work: the server asks the posture again
+  expect(cb.onDoorLookWithSpark).toHaveBeenCalledWith('A fictional orchard.', true, null); // nothing said for the form; carried from New Work: the server asks the posture again
 });
 
 it('the Write page shows the Work’s inspiration line (the words New Work keeps as living_works.purpose) above the page', () => {

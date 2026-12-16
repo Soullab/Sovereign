@@ -109,3 +109,5 @@
 
 /* A disabled button must look disabled (live walk 2026-11-16: the 13–17 Continue looked clickable before the supervision tick). */
 .wsio button:disabled, .wsio-age button:disabled { opacity: .45; cursor: not-allowed; box-shadow: none; filter: saturate(.4); }
+.wsio-form { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 100%; max-width: 520px; margin-bottom: 18px; }
+.wsio-form .wsio-input { width: 100%; }

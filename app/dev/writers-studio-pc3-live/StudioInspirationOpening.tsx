@@ -20,7 +20,9 @@ import {
   INSPIRATION_COPY as C,
   INSPIRATION_UNSURE_ANSWER,
   MAX_SPARK_CHARS,
+  MAX_WORK_FORM_CHARS,
   facetWorkingStyle,
+  formCommitPlan,
   sparkCommitPlan,
   type FacetChoice,
   type HeardAnswer,
@@ -36,7 +38,11 @@ export type DoorDestination = 'write' | 'import' | 'look';
  * (null in Sanctuary, or when it cannot be kept). `spark`: the writer's own first answer, exactly as written, for the Work's
  * "What's calling this one" line (null if they weren't sure, or it was said in Sanctuary). Never MAIA's words.
  */
-export type NewWorkBegin = { destination: DoorDestination; conversation: OpeningToKeep | null; spark: string | null };
+export type NewWorkBegin = {
+  destination: DoorDestination; conversation: OpeningToKeep | null; spark: string | null;
+  /** What the writer said they are making, in their own words, for the Work's form (null if unsaid, or said in Sanctuary). */
+  form?: string | null;
+};
 
 /** `ordinary`: this was said, and answered, in a readable Ordinary session. Only such turns may ever leave this view. */
 type Turn = { speaker: 'author' | 'maia'; body: string; ordinary: boolean };
@@ -57,8 +63,8 @@ export default function StudioInspirationOpening(props: {
    * asked inside import before anyone reads a word, ending by handing back what may be kept instead of asking where to begin.
    */
   variant?: 'door' | 'carry';
-  /** The writer chose where to begin. `purpose` is exactly what `sparkCommitPlan` allows, or null. */
-  onBegin?: (destination: DoorDestination, purpose: string | null) => void;
+  /** The writer chose where to begin. `purpose` is exactly what `sparkCommitPlan` allows, `form` what `formCommitPlan` allows, or null. */
+  onBegin?: (destination: DoorDestination, purpose: string | null, form?: string | null) => void;
   /** 'carry' only: the import's question is finished. `purpose` is exactly what `sparkCommitPlan` allows, or null. */
   onCarry?: (purpose: string | null) => void;
   onJustWrite?: () => void;
@@ -94,6 +100,8 @@ export default function StudioInspirationOpening(props: {
   const [holdReached, setHoldReached] = useState(false);
   const [hold, setHold] = useState<HoldChoice | null>(null);
   const [facet, setFacet] = useState<FacetChoice | null>(null);
+  /* What the writer says they are making, in their own words. Optional; never a category of ours. */
+  const [workForm, setWorkForm] = useState('');
   const [talkDraft, setTalkDraft] = useState('');
   /** New Work: the Ordinary exchanges, in order, each with the server's receipt. Only these can be kept with the Work. */
   const [openingId] = useState(() => (newWork ? newOpeningId() : ''));
@@ -225,6 +233,7 @@ export default function StudioInspirationOpening(props: {
       destination,
       conversation: keep && ordinaryNow && canKeep ? { openingId, exchanges: kept } : null,
       spark: ordinaryNow && !unsure && history[0]?.ordinary === true && answer.trim() && answer.length <= MAX_SPARK_CHARS ? answer : null,
+      form: formCommitPlan(workForm, !ordinaryNow),
     });
   };
 
@@ -253,7 +262,7 @@ export default function StudioInspirationOpening(props: {
 
   const begin = (destination: DoorDestination) => {
     if (newWork) { beginNewWork(destination); return; }
-    props.onBegin?.(destination, planNow().purpose);
+    props.onBegin?.(destination, planNow().purpose, formCommitPlan(workForm, posture !== 'ordinary'));
   };
 
   /* The hold answer. On the door it leads to "Where would you like to begin?"; inside import (C) it finishes. */
@@ -429,6 +438,17 @@ export default function StudioInspirationOpening(props: {
     body = (
       <>
         <p className="wsio-who">MAIA</p>
+        <div className="wsio-form" data-work-form>
+          <p className="wsio-maia wsio-small">{C.formQuestion}</p>
+          <label className="wsio-label" htmlFor="wsio-work-form">{C.formLabel}</label>
+          <input id="wsio-work-form" className="wsio-input" type="text" value={workForm} maxLength={MAX_WORK_FORM_CHARS + 20}
+            onChange={(e) => setWorkForm(e.target.value)} aria-describedby="wsio-work-form-hint" />
+          <p className="wsio-note" id="wsio-work-form-hint">
+            {workForm.trim().length > MAX_WORK_FORM_CHARS ? C.formTooLong
+              : workForm.trim() && posture === 'ordinary' ? C.formKept
+              : workForm.trim() ? C.sanctuaryFormNote : C.formHint}
+          </p>
+        </div>
         <p className="wsio-maia wsio-small">{C.beginQuestion}</p>
         <div className="wsio-choices">
           <button type="button" className="wsio-choice" disabled={props.busy} onClick={() => begin('write')}>
