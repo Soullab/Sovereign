@@ -7,9 +7,10 @@
  * turnRetrieval.ts (Sanctuary first, identity re-verified from the session), which the
  * orchestrator calls beside the governed knowledge retrieval (D-3, one governed path).
  *
- * Built for the destination without rebuilding (MKA-10 R3.2): retrieval takes an access
- * context, and who may have MAIA read team collections is one policy line below. Opening
- * this to authorized team members (B6) changes that line, after its own ruling (D3).
+ * B6 (founder ruling 2026-12-16, "Everything, now"): team members may ask too. Each
+ * collection carries a reader_scope the founder alone sets: 'founder' (the default) or
+ * 'team'. The founder reaches every maia_readable collection; a team asker reaches only
+ * those scoped 'team'. The scope is applied in SQL, before any search runs.
  *
  * The asker's role is read from the database here, never taken from the caller. Passages
  * come back quarantined as quoted material, each with a citation key, so the model can cite
@@ -21,8 +22,13 @@ import { teamLibraryEnabled } from './flag';
 import { localEmbed } from './ingest';
 import { searchPassages, type SearchHit } from './search';
 
-/** F-C pilot policy. B6 (team members asking MAIA) changes this line, and only after its ruling. */
-export const TEAM_RETRIEVAL_ASKER_ROLES: readonly string[] = ['founder'];
+/** Who MAIA may read the Team Library for (F-C, then B6). `tester` is deliberately absent. */
+export const FOUNDER_ASKER_ROLES: readonly string[] = ['founder'];
+export const TEAM_ASKER_ROLES: readonly string[] = ['cto', 'practitioner_admin', 'operations', 'admin_support'];
+export const TEAM_RETRIEVAL_ASKER_ROLES: readonly string[] = [...FOUNDER_ASKER_ROLES, ...TEAM_ASKER_ROLES];
+
+/** Which collections an asker reaches: the founder every readable one, the team only 'team'. */
+export type ReaderScope = 'founder' | 'team';
 
 export interface AccessContext {
   memberId: string;
@@ -50,7 +56,7 @@ export interface TeamRetrieval {
 export interface RetrieveDeps {
   enabled: () => boolean;
   askerRole: (memberId: string) => Promise<string | null>;
-  maiaReadableCollections: () => Promise<string[]>;
+  maiaReadableCollections: (scope: ReaderScope) => Promise<string[]>;
   embed: (text: string) => Promise<number[]>;
   search: typeof searchPassages;
 }
@@ -61,8 +67,12 @@ export const defaultRetrieveDeps: RetrieveDeps = {
     const r = await query<{ admin_role: string | null }>(`SELECT admin_role FROM members WHERE id = $1`, [memberId]);
     return r.rows[0]?.admin_role ?? null;
   },
-  maiaReadableCollections: async () => {
-    const r = await query<{ id: string }>(`SELECT id FROM team_library_collections WHERE maia_readable = TRUE`);
+  maiaReadableCollections: async (scope) => {
+    const r = await query<{ id: string }>(
+      scope === 'founder'
+        ? `SELECT id FROM team_library_collections WHERE maia_readable = TRUE`
+        : `SELECT id FROM team_library_collections WHERE maia_readable = TRUE AND reader_scope = 'team'`,
+    );
     return r.rows.map((row) => row.id);
   },
   embed: localEmbed,
@@ -73,8 +83,10 @@ export const defaultRetrieveDeps: RetrieveDeps = {
 export async function teamScopeFor(ctx: AccessContext, deps: RetrieveDeps = defaultRetrieveDeps): Promise<string[]> {
   if (!deps.enabled() || ctx.sanctuary || !ctx.memberId) return [];
   const role = await deps.askerRole(ctx.memberId);
-  if (!role || !TEAM_RETRIEVAL_ASKER_ROLES.includes(role)) return [];
-  return deps.maiaReadableCollections();
+  if (!role) return [];
+  if (FOUNDER_ASKER_ROLES.includes(role)) return deps.maiaReadableCollections('founder');
+  if (TEAM_ASKER_ROLES.includes(role)) return deps.maiaReadableCollections('team');
+  return [];
 }
 
 function quarantine(text: string): string {

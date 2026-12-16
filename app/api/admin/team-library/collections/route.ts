@@ -7,6 +7,7 @@
  *        { action: 'create', name }
  *        { action: 'add_contributor' | 'remove_contributor', collectionId, memberId }
  *        { action: 'set_maia_readable', collectionId, readable }
+ *        { action: 'set_reader_scope', collectionId, scope: 'founder' | 'team' }   (B6)
  *
  * Naming a contributor is a founder act, one person at a time (F3). It grants contribution
  * into that collection only; reading the Team Library is unchanged.
@@ -16,6 +17,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { query } from '@/lib/db/postgres';
 import {
   addContributor, CONTRIBUTOR_ROLE, createCollection, listCollections, removeContributor, setMaiaReadable,
+  setReaderScope,
 } from '@/lib/teamLibrary/collections';
 import { json, teamLibraryAccess, UUID } from '@/lib/teamLibrary/routeAuth';
 
@@ -87,6 +89,13 @@ export async function POST(req: NextRequest) {
         }
         const ok = await setMaiaReadable(collectionId, body.readable, who.memberId);
         return ok ? json({ status: 'set', readable: body.readable }) : json({ error: 'That collection does not exist.' }, 404);
+      }
+      case 'set_reader_scope': {
+        if (!UUID.test(collectionId) || (body.scope !== 'founder' && body.scope !== 'team')) {
+          return json({ error: "Expected collectionId and scope ('founder' or 'team')." }, 422);
+        }
+        const ok = await setReaderScope(collectionId, body.scope, who.memberId);
+        return ok ? json({ status: 'set', scope: body.scope }) : json({ error: 'That collection does not exist.' }, 404);
       }
       default:
         return json({ error: 'Unknown action' }, 400);

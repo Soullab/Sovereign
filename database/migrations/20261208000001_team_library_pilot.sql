@@ -9,6 +9,9 @@
 --        contributor's description. Originals never reach this server.
 --   F-C  scoped #1972 lift: MAIA may read a collection the founder marks maia_readable, only
 --        in the founder's own conversation, through the governed path. (Wiring waits on D-3.)
+--   B6   (2026-12-16, "Everything, now") team members may ask MAIA about collections the
+--        founder scopes to the team. reader_scope: 'founder' (default) or 'team', set by the
+--        founder only. A team asker never reaches a founder-scoped collection.
 --   D1   pilot build authorized (local, fictional data); D2 local non-model duplicate
 --        suggestions, founder approves every change.
 --
@@ -86,6 +89,16 @@ CREATE TABLE IF NOT EXISTS team_library_collections (
   created_at             TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- B6: who MAIA may read a collection for. Added separately so a database that already has
+-- the table gains the columns too. Every existing collection stays 'founder'.
+ALTER TABLE team_library_collections
+  ADD COLUMN IF NOT EXISTS reader_scope        TEXT NOT NULL DEFAULT 'founder',
+  ADD COLUMN IF NOT EXISTS reader_scope_set_by UUID REFERENCES members(id),
+  ADD COLUMN IF NOT EXISTS reader_scope_set_at TIMESTAMPTZ;
+ALTER TABLE team_library_collections DROP CONSTRAINT IF EXISTS team_library_collections_reader_scope_check;
+ALTER TABLE team_library_collections ADD CONSTRAINT team_library_collections_reader_scope_check
+  CHECK (reader_scope IN ('founder', 'team'));
+
 -- Who may contribute into a collection. One row per named person (F-A, F3).
 CREATE TABLE IF NOT EXISTS team_library_collection_members (
   collection_id  UUID NOT NULL REFERENCES team_library_collections(id) ON DELETE CASCADE,
@@ -111,7 +124,7 @@ ALTER TABLE team_library_events ADD CONSTRAINT team_library_events_action_check 
   'import', 'duplicate_refused', 'authority_set', 'read',
   'contribute', 'refused', 'withdraw', 'search',
   'collection_create', 'contributor_added', 'contributor_removed', 'maia_readable_set',
-  'injection_cleared'
+  'injection_cleared', 'reader_scope_set'
 ));
 
 -- ── Post-change shape check ─────────────────────────────────────────────────
@@ -121,7 +134,9 @@ BEGIN
       WHERE table_schema = 'public'
         AND table_name IN ('team_library_collections','team_library_collection_members','team_library_collection_items')) <> 3
      OR NOT EXISTS (SELECT 1 FROM information_schema.columns
-                    WHERE table_name = 'team_library_sources' AND column_name = 'text_fingerprint') THEN
+                    WHERE table_name = 'team_library_sources' AND column_name = 'text_fingerprint')
+     OR NOT EXISTS (SELECT 1 FROM information_schema.columns
+                    WHERE table_name = 'team_library_collections' AND column_name = 'reader_scope') THEN
     RAISE EXCEPTION 'Team Library pilot: shape check failed';
   END IF;
 END $$;

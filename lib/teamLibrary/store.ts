@@ -118,7 +118,7 @@ const SOURCE_SELECT = `${SOURCE_COLUMNS.split(',').map((c) => 's.' + c.trim()).j
 export type EventAction =
   | 'import' | 'duplicate_refused' | 'authority_set' | 'read'
   | 'contribute' | 'refused' | 'withdraw' | 'search'
-  | 'collection_create' | 'contributor_added' | 'contributor_removed' | 'maia_readable_set'
+  | 'collection_create' | 'contributor_added' | 'contributor_removed' | 'maia_readable_set' | 'reader_scope_set'
   | 'injection_cleared';
 
 export async function logEvent(

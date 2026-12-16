@@ -1,5 +1,7 @@
 -- Rollback for 20261208000001_team_library_pilot.sql (Team Library pilot, MKA-10, #1819).
 --
+-- reader_scope (B6) lives on team_library_collections and goes with that table.
+--
 -- Refuses while any image review copy or collection exists: those are people's contributions,
 -- and removing them is a deliberate act (withdrawal), never a side effect of a rollback.
 BEGIN;

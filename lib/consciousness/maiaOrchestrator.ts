@@ -490,7 +490,7 @@ export async function generateMaiaTurn(input: MaiaConsciousnessInput): Promise<M
       process.env.AIN_KNOWLEDGE_GATE_ENABLED === '1'
         ? retrieveGovernedKnowledge(message).catch(() => [] as GovernedRetrievalHit[])
         : Promise.resolve([] as GovernedRetrievalHit[]),
-      // Team Library (B4, ruling F-C): founder-only, re-verified from the session inside.
+      // Team Library (B4/F-C, B6): asker scope and identity are re-verified from the session inside.
       teamLibraryMaterialForTurn({ message, userId, sanctuary: isSanctuary, sessionId, exchangeId }),
     ]);
     governedHits = governed;
@@ -850,7 +850,7 @@ export async function generateMaiaTurn(input: MaiaConsciousnessInput): Promise<M
     console.log('🛡️ [MemoryWriteback] Skipped - Sanctuary mode (absolute boundary)');
     writebackResult = { wrote: false, reason: 'sanctuary' };
   } else if (teamTurn) {
-    // Team Library material is the team's, not the founder's own: an answer quoting it is
+    // Team Library material is the team's, not the asker's own: an answer quoting it is
     // never promoted into personal memory. The turn's link to its sources is in the ledger.
     console.log('📝 [MemoryWriteback] Skipped - turn used Team Library material');
     writebackResult = { wrote: false, reason: 'team_material' };

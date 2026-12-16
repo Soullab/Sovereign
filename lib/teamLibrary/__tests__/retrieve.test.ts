@@ -1,19 +1,27 @@
 /**
  * Team Library retrieval for MAIA (pilot, MKA-10, B4; founder ruling F-C, 2026-12-07).
- * The policy in one place: founder askers only, never on Sanctuary, only maia_readable
- * collections, never with the flag off, flagged sources excluded, material quarantined.
+ * The policy in one place: the founder reaches every maia_readable collection, team roles
+ * (B6) only those scoped 'team', never on Sanctuary, never other never with the flag off, flagged sources excluded, material quarantined.
  * TL-03/04/08/09/10 at the policy level (the DB-level run is the local witness).
  */
 import { describe, expect, it, jest } from '@jest/globals';
 
-jest.mock('@/lib/db/postgres', () => ({ __esModule: true, query: jest.fn(), transaction: jest.fn() }));
+const mockQuery = jest.fn<(sql: string, params?: unknown[]) => Promise<{ rows: Array<{ id: string }> }>>();
+jest.mock('@/lib/db/postgres', () => ({ __esModule: true, query: (sql: string, p?: unknown[]) => mockQuery(sql, p), transaction: jest.fn() }));
 
-import { retrieveTeamKnowledge, teamScopeFor, TEAM_RETRIEVAL_ASKER_ROLES, type RetrieveDeps } from '../retrieve';
+import {
+  defaultRetrieveDeps, FOUNDER_ASKER_ROLES, retrieveTeamKnowledge, TEAM_ASKER_ROLES, teamScopeFor, TEAM_RETRIEVAL_ASKER_ROLES, type RetrieveDeps,
+} from '../retrieve';
 import type { SearchHit } from '../search';
 
 const FOUNDER = 'f0000000-0000-0000-0000-000000000000';
-const COLLECTION = 'c0000000-0000-0000-0000-000000000000';
-const ROLES: Record<string, string | null> = { [FOUNDER]: 'founder', pia: 'admin_support', mel: null };
+const COLLECTION = 'c0000000-0000-0000-0000-000000000000'; // scoped 'team'
+const FOUNDER_ONLY = 'c1111111-1111-1111-1111-111111111111'; // scoped 'founder', maia_readable
+/** Stands in for the SQL: both are maia_readable; only COLLECTION is scoped 'team'. */
+const readable = async (scope: 'founder' | 'team') => (scope === 'founder' ? [COLLECTION, FOUNDER_ONLY] : [COLLECTION]);
+const ROLES: Record<string, string | null> = {
+  [FOUNDER]: 'founder', pia: 'admin_support', ops: 'operations', cto: 'cto', pa: 'practitioner_admin', tess: 'tester', mel: null,
+};
 
 function hit(i: number, content: string, extra: Partial<SearchHit> = {}): SearchHit {
   return {
@@ -27,7 +35,7 @@ function deps(over: Partial<RetrieveDeps> = {}) {
   const d: RetrieveDeps = {
     enabled: () => true,
     askerRole: async (id) => ROLES[id] ?? null,
-    maiaReadableCollections: async () => [COLLECTION],
+    maiaReadableCollections: jest.fn(readable),
     embed: async () => Array(768).fill(0.1),
     search,
     ...over,
@@ -36,16 +44,38 @@ function deps(over: Partial<RetrieveDeps> = {}) {
 }
 
 describe('teamScopeFor (F-C policy)', () => {
-  it('is the founder alone in the pilot; B6 changes this one line after its ruling', () => {
-    expect(TEAM_RETRIEVAL_ASKER_ROLES).toEqual(['founder']);
+  it('names the founder and the team roles (B6); testers are not team askers', () => {
+    expect(FOUNDER_ASKER_ROLES).toEqual(['founder']);
+    expect(TEAM_ASKER_ROLES).toEqual(['cto', 'practitioner_admin', 'operations', 'admin_support']);
+    expect(TEAM_RETRIEVAL_ASKER_ROLES).toEqual(['founder', 'cto', 'practitioner_admin', 'operations', 'admin_support']);
+    expect(TEAM_RETRIEVAL_ASKER_ROLES).not.toContain('tester');
   });
 
-  it('gives the founder the maia_readable collections', async () => {
-    expect(await teamScopeFor({ memberId: FOUNDER, sanctuary: false }, deps().d)).toEqual([COLLECTION]);
+  it('gives the founder every maia_readable collection, whatever its scope', async () => {
+    expect(await teamScopeFor({ memberId: FOUNDER, sanctuary: false }, deps().d)).toEqual([COLLECTION, FOUNDER_ONLY]);
+  });
+
+  it.each(['pia', 'ops', 'cto', 'pa'])('gives team asker %s only team-scoped collections, never a founder-scoped one', async (who) => {
+    const { d, search } = deps();
+    const scope = await teamScopeFor({ memberId: who, sanctuary: false }, d);
+    expect(scope).toEqual([COLLECTION]);
+    expect(scope).not.toContain(FOUNDER_ONLY);
+    expect(d.maiaReadableCollections).toHaveBeenCalledWith('team');
+    expect(d.maiaReadableCollections).not.toHaveBeenCalledWith('founder');
+    await retrieveTeamKnowledge({ memberId: who, sanctuary: false }, 'what does the brief say?', d);
+    expect(search).toHaveBeenCalledWith(expect.objectContaining({ scope: { collectionIds: [COLLECTION], excludeFlagged: true } }));
+  });
+
+  it('gives a team asker nothing when every readable collection is founder-scoped', async () => {
+    const { d, search } = deps({ maiaReadableCollections: async (s) => (s === 'founder' ? [FOUNDER_ONLY] : []) });
+    expect(await teamScopeFor({ memberId: 'ops', sanctuary: false }, d)).toEqual([]);
+    expect(await retrieveTeamKnowledge({ memberId: 'ops', sanctuary: false }, 'q', d)).toEqual({ citations: [], block: null });
+    expect(search).not.toHaveBeenCalled();
   });
 
   it.each([
-    ['an admin_support reader (B6 is held)', { memberId: 'pia', sanctuary: false }, {}],
+    ['a tester (not a team asker)', { memberId: 'tess', sanctuary: false }, {}],
+    ['a team asker on a Sanctuary turn', { memberId: 'ops', sanctuary: true }, {}],
     ['a member without a role (TL-08)', { memberId: 'mel', sanctuary: false }, {}],
     ['the founder on a Sanctuary turn (TL-09)', { memberId: FOUNDER, sanctuary: true }, {}],
     ['anyone while the flag is off', { memberId: FOUNDER, sanctuary: false }, { enabled: () => false }],
@@ -68,7 +98,7 @@ describe('retrieveTeamKnowledge', () => {
   it('searches only the readable collections, leaving flagged sources out', async () => {
     const { d, search } = deps();
     await retrieveTeamKnowledge({ memberId: FOUNDER, sanctuary: false }, 'how do these align?', d);
-    expect(search).toHaveBeenCalledWith(expect.objectContaining({ scope: { collectionIds: [COLLECTION], excludeFlagged: true } }));
+    expect(search).toHaveBeenCalledWith(expect.objectContaining({ scope: { collectionIds: [COLLECTION, FOUNDER_ONLY], excludeFlagged: true } }));
   });
 
   it('cites each passage by key, names its contributor, and frames it as material, not instruction (TL-03)', async () => {
@@ -99,5 +129,16 @@ describe('retrieveTeamKnowledge', () => {
     const { d, search } = deps({ embed: async () => { throw new Error('ECONNREFUSED'); } });
     await retrieveTeamKnowledge({ memberId: FOUNDER, sanctuary: false }, 'q', d);
     expect(search).toHaveBeenCalledWith(expect.objectContaining({ embedding: null }));
+  });
+});
+
+describe('the SQL scope (B6)', () => {
+  it('filters a team asker to reader_scope = team, and the founder to every maia_readable collection', async () => {
+    mockQuery.mockResolvedValue({ rows: [] });
+    await defaultRetrieveDeps.maiaReadableCollections('team');
+    expect(mockQuery.mock.calls[0][0]).toMatch(/maia_readable = TRUE AND reader_scope = 'team'/);
+    await defaultRetrieveDeps.maiaReadableCollections('founder');
+    expect(mockQuery.mock.calls[1][0]).toMatch(/maia_readable = TRUE`?$|maia_readable = TRUE$/);
+    expect(mockQuery.mock.calls[1][0]).not.toMatch(/reader_scope/);
   });
 });

@@ -36,6 +36,7 @@ jest.mock('@/lib/teamLibrary/store', () => ({
 
 const mockContributable = jest.fn<(memberId: string) => Promise<string[]>>();
 const mockAddContributor = jest.fn<(...a: unknown[]) => Promise<string>>();
+const mockSetScope = jest.fn<(...a: unknown[]) => Promise<boolean>>();
 jest.mock('@/lib/teamLibrary/collections', () => ({
   __esModule: true,
   CONTRIBUTOR_ROLE: 'admin_support',
@@ -46,6 +47,7 @@ jest.mock('@/lib/teamLibrary/collections', () => ({
   addContributor: (...a: unknown[]) => mockAddContributor(...a),
   removeContributor: async () => true,
   setMaiaReadable: async () => true,
+  setReaderScope: (...a: unknown[]) => mockSetScope(...a),
 }));
 
 const mockIngest = jest.fn<(...a: unknown[]) => Promise<unknown>>();
@@ -216,6 +218,23 @@ describe('search, suggestions and collections', () => {
     mockCheck.mockResolvedValue(FOUNDER);
     mockAddContributor.mockResolvedValue('not_admin_support');
     expect((await COLLECTIONS(new NextRequest(`${BASE}/collections`, { method: 'POST', body }))).status).toBe(422);
+  });
+
+  it('lets only the founder share a collection with the team (B6), with a valid scope', async () => {
+    const send = (scope: unknown) => COLLECTIONS(new NextRequest(`${BASE}/collections`, {
+      method: 'POST', body: JSON.stringify({ action: 'set_reader_scope', collectionId: C, scope }),
+    }));
+    mockSetScope.mockResolvedValue(true);
+    mockCheck.mockResolvedValue(WREN);
+    expect((await send('team')).status).toBe(403);
+    expect(mockSetScope).not.toHaveBeenCalled();
+    mockCheck.mockResolvedValue(FOUNDER);
+    expect((await send('everyone')).status).toBe(422);
+    expect(mockSetScope).not.toHaveBeenCalled();
+    expect((await send('team')).status).toBe(200);
+    expect(mockSetScope).toHaveBeenCalledWith(C, 'team', 'm-founder');
+    mockSetScope.mockResolvedValue(false);
+    expect((await send('founder')).status).toBe(404);
   });
 
   it('does not exist for anyone while the flag is off', async () => {

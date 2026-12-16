@@ -89,11 +89,12 @@ describe('teamLibraryMaterialForTurn', () => {
     expect((await teamLibraryMaterialForTurn({ message: 'q', userId: FOUNDER, sanctuary: false }, b.d)).reason).toBe('failed');
   });
 
-  it('serves nothing to a verified contributor: the founder-only policy is applied by role from the database', async () => {
+  it('serves a verified team member only team-scoped collections (B6), applied by role from the database', async () => {
     const rdeps: RetrieveDeps = {
       enabled: () => true,
       askerRole: async (id) => (id === FOUNDER ? 'founder' : 'admin_support'),
-      maiaReadableCollections: async () => ['c1'],
+      // 'c1' is maia_readable but scoped 'founder': a team asker never reaches it.
+      maiaReadableCollections: async (scope) => (scope === 'founder' ? ['c1'] : []),
       embed: async () => [],
       search: (async () => [{ source_id: 'src-1', title: 't', kind: 'document', uploaded_by: WREN, contributor_name: 'Wren', authority_state: 'working', chunk_index: 0, anchor: null, content: 'x', score: 1 }]) as unknown as RetrieveDeps['search'],
     };

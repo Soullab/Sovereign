@@ -17,6 +17,10 @@ export interface CollectionRow {
   maia_readable: boolean;
   maia_readable_set_by: string | null;
   maia_readable_set_at: string | null;
+  /** B6: 'founder' (default) or 'team'. Founder-set only. */
+  reader_scope: 'founder' | 'team';
+  reader_scope_set_by: string | null;
+  reader_scope_set_at: string | null;
   created_by: string;
   created_at: string;
   item_count: number;
@@ -25,7 +29,8 @@ export interface CollectionRow {
 
 export async function listCollections(): Promise<CollectionRow[]> {
   const r = await query<CollectionRow>(
-    `SELECT c.id, c.name, c.maia_readable, c.maia_readable_set_by, c.maia_readable_set_at, c.created_by, c.created_at,
+    `SELECT c.id, c.name, c.maia_readable, c.maia_readable_set_by, c.maia_readable_set_at,
+            c.reader_scope, c.reader_scope_set_by, c.reader_scope_set_at, c.created_by, c.created_at,
             (SELECT COUNT(*)::int FROM team_library_collection_items i WHERE i.collection_id = c.id) AS item_count,
             COALESCE((
               SELECT json_agg(json_build_object('member_id', m.member_id, 'name', mem.name, 'added_at', m.added_at)
@@ -123,6 +128,24 @@ export async function setMaiaReadable(collectionId: string, readable: boolean, f
     await tx.query(
       `INSERT INTO team_library_events (source_id, member_id, action, detail) VALUES (NULL, $1, 'maia_readable_set', $2)`,
       [founderId, JSON.stringify({ collection_id: collectionId, maia_readable: readable })],
+    );
+    return true;
+  });
+}
+
+/** B6: the founder alone decides whether team members' MAIA may read a collection. */
+export async function setReaderScope(collectionId: string, scope: 'founder' | 'team', founderId: string): Promise<boolean> {
+  return transaction(async (tx) => {
+    const r = await tx.query(
+      `UPDATE team_library_collections
+          SET reader_scope = $2, reader_scope_set_by = $3, reader_scope_set_at = NOW()
+        WHERE id = $1`,
+      [collectionId, scope, founderId],
+    );
+    if (!r.rowCount) return false;
+    await tx.query(
+      `INSERT INTO team_library_events (source_id, member_id, action, detail) VALUES (NULL, $1, 'reader_scope_set', $2)`,
+      [founderId, JSON.stringify({ collection_id: collectionId, reader_scope: scope })],
     );
     return true;
   });

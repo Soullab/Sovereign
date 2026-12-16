@@ -9,8 +9,8 @@
  *                   is never authority on its own. The session member must also BE the
  *                   turn's member.
  *   4. Policy     → retrieveTeamKnowledge reads the asker's role from the database and
- *                   applies TEAM_RETRIEVAL_ASKER_ROLES (founder only in the pilot) and the
- *                   founder's maia_readable collections, in SQL, before ranking.
+ *                   applies the asker policy (founder: every maia_readable collection;
+ *                   team roles, B6: only those scoped 'team'), in SQL, before ranking.
  *   5. Record     → which sources were read, under the asker's name, with the session and
  *                   exchange the answer is recorded under (provenance). Never the question text.
  *

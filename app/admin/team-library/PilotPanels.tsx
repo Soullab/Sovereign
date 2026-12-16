@@ -19,6 +19,7 @@ export interface Collection {
   id: string;
   name: string;
   maia_readable: boolean;
+  reader_scope?: 'founder' | 'team';
   item_count: number;
   contributors: Array<{ member_id: string; name: string | null }>;
 }
@@ -363,7 +364,7 @@ export function CollectionsPanel({
       <h3 className="text-lg font-semibold">Collections</h3>
       <p className="text-sm text-white/55">
         You name each contributor, one person at a time. Everyone with admin support reads the whole Library as before.
-        MAIA reads a collection only when you allow it, and only in your own conversation.
+        MAIA reads a collection only when you allow it. Share it with the team, and team members can ask MAIA about it too.
       </p>
       {message && <p className="text-sm text-white/70">{message}</p>}
       {collections.map((c) => (
@@ -384,6 +385,19 @@ export function CollectionsPanel({
                 }
               />
               MAIA may read this in my conversations
+            </label>
+            <label className="flex items-center gap-2 text-xs text-white/70">
+              <input
+                type="checkbox"
+                checked={c.reader_scope === 'team'}
+                onChange={(e) =>
+                  act(
+                    { action: 'set_reader_scope', collectionId: c.id, scope: e.target.checked ? 'team' : 'founder' },
+                    e.target.checked ? `Let team members ask MAIA about “${c.name}”?` : undefined,
+                  )
+                }
+              />
+              Team members can ask MAIA about this
             </label>
           </div>
           <div className="flex flex-wrap items-center gap-2">
