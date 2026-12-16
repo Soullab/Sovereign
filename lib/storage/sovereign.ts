@@ -127,11 +127,24 @@ export function setDataTypeConsent(dataType: DataType, saveLocal: boolean, saveS
   }
 }
 
-export function setSanctuaryDefault(enabled: boolean): void {
-  // Stub
-  if (typeof window !== 'undefined') {
-    localStorage.setItem('maia_sanctuary_default', String(enabled));
-  }
+/**
+ * ⛔ WRONG STORE — do not use. `localStorage.maia_sanctuary_default` is read back
+ * only by `getConsentSummary()` below; no runtime path consults it, so writing it
+ * tells the system nothing.
+ *
+ * The account default that IS enforced is `member_settings.default_memory_mode`
+ * ('sanctuary' | 'continuity'), written through PUT /api/members/settings and read
+ * by `lib/sanctuary/studioPosture.ts`, `lib/writersStudio/studio/passRun.ts` and
+ * `lib/writersStudio/maiaMeter.ts`. Account Settings now writes that.
+ *
+ * Kept and made loud rather than deleted: a member setting a standing Sanctuary
+ * default and having nothing told is the defect this replaced, and a silent
+ * localStorage setter sitting beside the real one invites it straight back.
+ */
+export function setSanctuaryDefault(_enabled: boolean): void {
+  throw new Error(
+    'setSanctuaryDefault writes a flag nothing reads. Set defaultMemoryMode via PUT /api/members/settings.',
+  );
 }
 
 export function getConsentSummary(): ConsentSummary {
@@ -139,6 +152,9 @@ export function getConsentSummary(): ConsentSummary {
 
   const mode = (localStorage.getItem('maia_storage_mode') as StorageMode) || DEFAULT_STORAGE_CONSENT.mode;
   const autoSync = localStorage.getItem('maia_auto_sync') === 'true';
+  // ⛔ Vestigial and always false: nothing writes this key any more (see
+  // setSanctuaryDefault above). Do not read this field to learn the member's
+  // Sanctuary default — ask the server for `defaultMemoryMode`.
   const sanctuaryDefault = localStorage.getItem('maia_sanctuary_default') === 'true';
 
   const dataTypes: Record<DataType, boolean> = {

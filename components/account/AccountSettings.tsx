@@ -36,7 +36,6 @@ import {
   setStorageMode,
   setAutoSync,
   setDataTypeConsent,
-  setSanctuaryDefault,
   getConsentSummary,
   getSyncState,
   subscribeSyncState,
@@ -212,6 +211,10 @@ export function AccountSettings() {
   const [passwordSuccess, setPasswordSuccess] = useState(false);
 
   // Delete account state
+  // The account default that is ACTUALLY enforced: member_settings.default_memory_mode.
+  // Not localStorage.maia_sanctuary_default, which the toggle used to write and which
+  // nothing outside lib/storage/sovereign.ts ever read back.
+  const [sanctuaryDefault, setSanctuaryDefaultState] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState('');
   const [deleting, setDeleting] = useState(false);
   // A refused or failed export / closure is shown, never swallowed.
@@ -356,6 +359,7 @@ export function AccountSettings() {
             notifications: settingsData.notifications,
             privacy: settingsData.privacy,
           });
+          setSanctuaryDefaultState(settingsData.defaultMemoryMode === 'sanctuary');
         }
 
         // Load sovereignty/consent data (local first, then reconcile with server)
@@ -2090,20 +2094,43 @@ export function AccountSettings() {
     }
   }, [showSaveIndicator, profile?.id]);
 
+  /**
+   * Writes the account default that Writer's Studio actually reads
+   * (`member_settings.default_memory_mode`, via the governed settings route).
+   *
+   * It previously wrote `localStorage.maia_sanctuary_default`, which only this
+   * panel read back: the member set a standing Sanctuary default and nothing in
+   * the system was told. 'continuity' is the column's own default, so turning the
+   * switch off restores ordinary retention rather than leaving it unset.
+   */
   const updateSanctuaryDefault = useCallback(async (enabled: boolean) => {
     if ('vibrate' in navigator) navigator.vibrate(5);
-    await setSanctuaryDefault(enabled);
-    const summary = await getConsentSummary();
-    setConsentSummary(summary);
-    showSaveIndicator();
-  }, [showSaveIndicator]);
+    const previous = sanctuaryDefault;
+    setSanctuaryDefaultState(enabled);
+    try {
+      const res = await apiFetch('/api/members/settings', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          memberId: userId,
+          defaultMemoryMode: enabled ? 'sanctuary' : 'continuity',
+        }),
+      });
+      if (!res.ok) throw new Error(`settings PUT ${res.status}`);
+      showSaveIndicator();
+    } catch (err) {
+      // Never leave the switch showing a setting the server did not take.
+      console.error('[AccountSettings] Sanctuary default not saved:', err);
+      setSanctuaryDefaultState(previous);
+    }
+  }, [showSaveIndicator, userId, sanctuaryDefault]);
 
   const renderDataPrivacy = () => {
     const details = consentSummary?.details;
 
     // Compute live status
     const getStatusLabel = () => {
-      if (consentSummary?.sanctuaryDefault) {
+      if (sanctuaryDefault) {
         return { text: 'Sanctuary mode — not saved', color: 'text-emerald-400', icon: Shield };
       }
       const hasLocal = consentSummary?.localEnabled;
@@ -2148,7 +2175,7 @@ export function AccountSettings() {
       <div className="space-y-6">
         {/* Live Status Indicator */}
         <div className={`flex items-center gap-3 p-4 rounded-xl border ${
-          consentSummary?.sanctuaryDefault
+          sanctuaryDefault
             ? 'bg-emerald-500/10 border-emerald-500/30'
             : 'bg-white/5 border-white/10'
         }`}>
@@ -2197,20 +2224,21 @@ export function AccountSettings() {
               <Shield size={18} />
             </div>
             <div>
-              <div className="text-sm font-medium text-emerald-200">Sanctuary Mode Default</div>
+              <div className="text-sm font-medium text-emerald-200">Sanctuary by default in Writer&apos;s Studio</div>
               <div className="text-xs text-stone-400">
-                Ephemeral sessions — no conversations, journals, transcripts, or audio saved
+                MAIA keeps nothing from your Work — no passes, readings or letters. It does not
+                change conversations, journals or recordings; turn Sanctuary on per session for those.
               </div>
             </div>
           </div>
           {renderToggle(
-            consentSummary?.sanctuaryDefault ?? false,
-            () => updateSanctuaryDefault(!consentSummary?.sanctuaryDefault)
+            sanctuaryDefault,
+            () => updateSanctuaryDefault(!sanctuaryDefault)
           )}
         </div>
 
         {/* Per-Data-Type Toggles */}
-        {!consentSummary?.sanctuaryDefault && (() => {
+        {!sanctuaryDefault && (() => {
           // Paid feature gate: server audio requires paid membership
           const memberTier = profile?.membership?.tier || 'explorer';
           const canSaveAudioServer = memberTier !== 'explorer';
