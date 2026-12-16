@@ -1,0 +1,6 @@
+{"items":[
+ {"summary":"Dream Team Co-Lab welcome","start":{"dateTime":"2026-12-10T16:00:00Z"},"end":{"dateTime":"2026-12-10T16:45:00Z"},"attendees":[{"displayName":"Alex Example"},{"email":"sam@example.org"}],"description":"PRIVATE TEXT THAT MUST NOT APPEAR"},
+ {"summary":"Dentist","start":{"dateTime":"2026-12-10T09:00:00Z"},"end":{"dateTime":"2026-12-10T09:30:00Z"}},
+ {"summary":"Cancelled thing","status":"cancelled","start":{"dateTime":"2026-12-10T11:00:00Z"},"end":{"dateTime":"2026-12-10T12:00:00Z"}},
+ {"summary":"Studio Field #2642 review","start":{"dateTime":"2026-12-10T14:00:00Z"},"end":{"dateTime":"2026-12-10T14:30:00Z"},"attendees":["kelly@example.org"]}
+]}
