@@ -213,12 +213,14 @@ describe('the caller no longer sends an account identifier', () => {
   it('the delete request body carries no memberId', () => {
     // userId here is `user.id || user.passkey` from localStorage — a passkey
     // would never match the session and would 403 a legitimate closure.
-    const call = caller.slice(
-      caller.indexOf("apiFetch('/api/members/delete-account'"),
-      caller.indexOf("apiFetch('/api/members/delete-account'") + 400,
-    );
-    expect(call).toMatch(/confirmUsername/);
-    expect(call).not.toMatch(/memberId/);
+    // Read the call up to its closing `});`, then check only the request body:
+    // the comment above the body is free to mention memberId.
+    const start = caller.indexOf("apiFetch('/api/members/delete-account'");
+    expect(start).toBeGreaterThan(-1);
+    const call = caller.slice(start, caller.indexOf('});', start) + 3);
+    const body = call.slice(call.indexOf('body:'));
+    expect(body).toMatch(/confirmUsername/);
+    expect(body).not.toMatch(/memberId/);
   });
 });
 
