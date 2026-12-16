@@ -187,6 +187,7 @@ export default function AdminPage() {
                 { label: 'Command Center', href: '/labtools/admin/command-center' },
                 { label: 'Platform Overview', href: '/admin/platform-overview' },
                 { label: 'Security', href: '/admin/security' },
+                { label: 'Legal & Regulatory', href: '/admin/legal' },
                 { label: 'Content Pipeline', href: '/admin/content-pipeline' },
                 { label: 'Agent Monitor', href: '/admin/agent-monitor' },
                 { label: 'System Monitor', href: '/admin/monitoring' },

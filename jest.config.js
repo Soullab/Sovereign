@@ -18,6 +18,7 @@ const config = {
     '**/?(*.)+(spec|test).ts',
     '**/app/dev/writers-studio-pc3-live/__tests__/developAddToWork.test.tsx',
     '**/app/dev/writers-studio-pc3-live/__tests__/historyPage.test.tsx',
+    '**/app/admin/legal/__tests__/page.test.tsx',
     '**/app/astrology/pro-preview/__tests__/systemsWorkState.test.tsx',
     '**/app/astrology/pro-preview/__tests__/panelMemory.test.tsx',
     '**/app/astrology/pro-preview/__tests__/askMaiaClearing.test.tsx',
