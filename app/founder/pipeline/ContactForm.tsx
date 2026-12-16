@@ -118,9 +118,9 @@ export default function ContactForm({ contact, stages, onSaved, onClose }: Props
           <textarea className={FIELD} rows={3} value={values.notes} onChange={set('notes')} />
         </label>
 
-        {contact?.member_id && (
+        {(contact?.member_id || contact?.source === 'source-custody-migration') && (
           <p className="text-xs text-[var(--sl-text-muted)]">
-            This person has a member account. Changing Type or Stage can change their access and which emails they get.
+            This contact is tied to access or mailing lists. Changing Type or Stage can change what this person can reach and which emails they get.
           </p>
         )}
 
