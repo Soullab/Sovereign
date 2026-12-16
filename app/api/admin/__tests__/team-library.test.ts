@@ -125,7 +125,7 @@ describe('access', () => {
     expect(mockApply).not.toHaveBeenCalled();
   });
 
-  it.each(['cto', 'operations', 'practitioner_admin', 'tester'])('answers 403 to a signed-in %s, on every handler', async (role) => {
+  it.each(['practitioner_admin', 'tester'])('answers 403 to a signed-in %s, on every handler', async (role) => {
     mockCheck.mockResolvedValue({ authed: true, via: 'member', role, memberId: 'm-other' });
     for (const res of [
       await LIST(new NextRequest(BASE)),

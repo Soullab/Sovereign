@@ -42,7 +42,7 @@ export async function teamLibraryAccess(req: NextRequest, need: 'read' | 'founde
   if (auth.via !== 'member' || !auth.memberId) {
     return json({ error: 'The Team Library requires an individual sign-in; the shared admin password is not accepted.' }, 403);
   }
-  if (!canReadTeamLibrary(auth.role)) return json({ error: 'The Team Library is open to the founder and admin support.' }, 403);
+  if (!canReadTeamLibrary(auth.role)) return json({ error: 'The Team Library is open to the founder and the Soullab team.' }, 403);
   const isFounder = auth.role === 'founder';
   if (need === 'founder' && !isFounder) return json({ error: 'Only the founder can do this in the Team Library.' }, 403);
   return { memberId: auth.memberId, role: auth.role, isFounder };

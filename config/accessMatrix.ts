@@ -600,7 +600,7 @@ export const ACCESS_RULES: AccessRule[] = [
   { exact: '/admin/creative-field', minTier: 'free', adminRolesAnyOf: MARKETING_WORKSPACE_ROLES, notes: 'Creative Field — marketing workspace by admin_role; API enforces the same list' },
   // Team Library reading page (founder ruling 2026-12-05, "Yes, read-only"): founder and
   // admin support only. Import and authority changes stay founder-only in the API.
-  { exact: '/admin/team-library', minTier: 'free', adminRolesAnyOf: TEAM_LIBRARY_READERS, notes: 'Team Library — read by founder and admin support; API enforces the same list and keeps import founder-only' },
+  { exact: '/admin/team-library', minTier: 'free', adminRolesAnyOf: TEAM_LIBRARY_READERS, notes: 'Team Library — read by founder, admin support and the team (cto, operations); API enforces the same list and keeps import founder-only' },
   { prefix: '/admin', minTier: 'pro', rolesAnyOf: ['admin'], notes: 'Admin panel - admin only' },
   { prefix: '/founder', minTier: 'free', rolesAnyOf: ['admin'], notes: 'Founder ops console - admin only' },
   { prefix: '/api/founder', minTier: 'free', rolesAnyOf: ['admin'], notes: 'Founder ops API - admin only' },
