@@ -133,32 +133,22 @@ export async function POST(request: NextRequest) {
   }
 }
 
-async function validateConversationalAccess(userId: string) {
-  try {
-    if (!userId || userId === 'guest') {
-      return { authorized: false, reason: 'Registration required for IPP assessments' };
-    }
-
-    // Check user subscription for IPP access
-    const subscriptionResponse = await fetch(`/api/billing/subscriptions?userId=${userId}`);
-    if (!subscriptionResponse.ok) {
-      return { authorized: true, level: 'basic' }; // Allow basic access
-    }
-
-    const subscriptionData = await subscriptionResponse.json();
-    const hasIPPAccess = subscriptionData.subscriptions?.some(
-      (sub: any) => sub.features?.includes('ipp_assessment') || sub.tier !== 'consumer'
-    );
-
-    return {
-      authorized: true,
-      level: hasIPPAccess ? 'premium' : 'basic',
-      subscriptions: subscriptionData.subscriptions
-    };
-
-  } catch (error) {
-    return { authorized: true, level: 'basic' }; // Default to basic access
+/**
+ * Access for IPP conversations (#1819).
+ *
+ * There is no subscription source for IPP access, so no request is treated as
+ * premium. Registered members get the basic level; guests are asked to
+ * register. When a real entitlement source exists, read it here from the
+ * server's own records, and treat any failure to read it as basic, never as
+ * an upgrade.
+ */
+async function validateConversationalAccess(
+  userId: string
+): Promise<{ authorized: boolean; level?: 'basic'; reason?: string }> {
+  if (!userId || userId === 'guest') {
+    return { authorized: false, reason: 'Registration required for IPP assessments' };
   }
+  return { authorized: true, level: 'basic' };
 }
 
 async function processConversationalPhase(
