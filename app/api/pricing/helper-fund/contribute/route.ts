@@ -3,7 +3,8 @@
  *
  * POST /api/pricing/helper-fund/contribute
  *
- * Initiate a Helper Fund contribution (redirects to Stripe).
+ * POST: contributions wait for payment (see below).
+ * GET: the signed-in member's own contribution status.
  */
 
 import { NextRequest, NextResponse } from 'next/server';
