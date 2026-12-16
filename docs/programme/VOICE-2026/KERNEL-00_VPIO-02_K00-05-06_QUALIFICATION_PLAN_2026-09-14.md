@@ -1053,3 +1053,8 @@ Fresh SOURCE-03 completed N=10 under PRELIGHT-03 CLEAN with PRE-PLAY/JIT harness
 ### §10.105 — SOURCE-03 null attribution read: level shortfall against the predeclared V1 bar, gate present; no qualification change; level calibration proposed (2026-09-20; discriminator plan §18.87; implementation record §10.62)
 
 No qualification change. K00-06 built-in remains CHARACTERIZE ONLY / INCOMPLETE; the ten SOURCE-03 rows stay UNMEASURED-SRC and are never re-read under a changed threshold.
+
+
+### §10.106 — CALIBRATION-03 never ran; launch-viability read drafted, not run (2026-12-16; discriminator plan §18.88; implementation record §10.63)
+
+No qualification change. Source attribution remains UNMEASURED-SRC; no level pin exists; KERNEL-00 NOT ACCEPTED.
