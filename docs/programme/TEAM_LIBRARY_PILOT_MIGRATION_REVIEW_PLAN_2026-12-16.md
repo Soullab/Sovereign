@@ -40,6 +40,28 @@ Harness observations, 2026-12-16 (read-only):
   gate and the conversation-path tests that touch `maiaOrchestrator` or the between-chat
   route.
 
+## Founder disposition of prior review findings
+
+A first independent review of this migration (target `669e2344b`) returned APPROVED with
+one medium finding, TL-1: a team asker's MAIA turn that receives Library material writes an
+append-only `search` event under the asker's `member_id` (`NO ACTION` foreign key), and named
+contributors write `contribute` events the same way, so `/api/members/delete-account`
+refuses to close that account (409).
+
+**Founder ruling 2026-12-16, given directly: "Record them anyway."** The founder was shown
+both options — stop recording team askers until account closure is solved, or record them —
+and chose to record team members' Library questions and contributor acts under their own
+name, knowingly accepting that those accounts cannot be closed through delete-account until
+a Team Library closure path is built. That closure path is an open follow-up, outside this
+release. TL-1 is therefore a founder-accepted, disclosed consequence, not an open defect of
+this migration; a reviewer should not re-raise it as material unless the code differs from
+the description above.
+
+The three low findings (rollback guard misses a no-collection founder import; foreign-key
+locks on `members` while migrating, bounded by the 5s lock timeout; a contributor's upload
+into a team-scoped, MAIA-readable collection is readable at once) are recorded and accepted
+as low for this release.
+
 ## Minimum physical Reads
 
 Target paths (bundle root):
