@@ -1,8 +1,9 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { Users, Plus } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import type { OpsContact, PipelineStage } from '@/lib/founder/types';
+import ContactForm from './ContactForm';
 
 const STAGES: { key: PipelineStage; label: string; color: string }[] = [
   { key: 'new', label: 'New', color: 'var(--sl-text-muted)' },
@@ -16,14 +17,26 @@ const STAGES: { key: PipelineStage; label: string; color: string }[] = [
 export default function PipelinePage() {
   const [contacts, setContacts] = useState<OpsContact[]>([]);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  // undefined = closed, null = adding, contact = editing
+  const [editing, setEditing] = useState<OpsContact | null | undefined>(undefined);
 
   useEffect(() => {
     fetch('/api/founder/contacts')
-      .then(r => r.ok ? r.json() : { contacts: [] })
+      .then(r => { if (!r.ok) throw new Error(String(r.status)); return r.json(); })
       .then(d => setContacts(d.contacts || []))
-      .catch(() => setContacts([]))
+      .catch(() => setFailed(true))
       .finally(() => setLoading(false));
   }, []);
+
+  const saved = (contact: OpsContact) => {
+    setContacts(list =>
+      list.some(c => c.id === contact.id)
+        ? list.map(c => (c.id === contact.id ? contact : c))
+        : [contact, ...list],
+    );
+    setEditing(undefined);
+  };
 
   const byStage = (stage: PipelineStage) => contacts.filter(c => c.pipeline_stage === stage);
 
@@ -34,11 +47,17 @@ export default function PipelinePage() {
           <h1 className="text-2xl font-bold text-[var(--sl-text-primary)]">Pipeline</h1>
           <p className="text-sm text-[var(--sl-text-muted)]">Leads, partners, practitioners, beta testers</p>
         </div>
-        <button className="flex items-center gap-2 px-3 py-2 rounded-lg bg-[var(--sl-accent-admin)] text-white text-sm font-medium hover:opacity-90 transition-opacity">
+        <button type="button" onClick={() => setEditing(null)} className="flex items-center gap-2 px-3 py-2 rounded-lg bg-[var(--sl-accent-admin)] text-white text-sm font-medium hover:opacity-90 transition-opacity">
           <Plus className="w-4 h-4" />
           Add Contact
         </button>
       </div>
+
+      {failed && (
+        <p role="alert" className="text-sm text-[var(--sl-state-error)]">
+          Contacts could not be loaded. Check that you are signed in with a founder account.
+        </p>
+      )}
 
       {loading ? (
         <p className="text-sm text-[var(--sl-text-muted)]">Loading pipeline...</p>
@@ -65,7 +84,13 @@ export default function PipelinePage() {
                     </div>
                   ) : (
                     stageContacts.map(c => (
-                      <div key={c.id} className="rounded-lg border border-[var(--sl-border-subtle)] bg-[var(--sl-bg-surface)] p-3">
+                      <button
+                        type="button"
+                        key={c.id}
+                        onClick={() => setEditing(c)}
+                        aria-label={`Edit ${c.name}`}
+                        className="block w-full text-left rounded-lg border border-[var(--sl-border-subtle)] bg-[var(--sl-bg-surface)] p-3 hover:border-[var(--sl-accent-admin)] transition-colors"
+                      >
                         <p className="text-sm font-medium text-[var(--sl-text-primary)] truncate">{c.name}</p>
                         {c.email && (
                           <p className="text-xs text-[var(--sl-text-muted)] truncate">{c.email}</p>
@@ -83,7 +108,12 @@ export default function PipelinePage() {
                             Next: {c.next_action}
                           </p>
                         )}
-                      </div>
+                        {c.next_action_date && (
+                          <p className="text-xs text-[var(--sl-text-muted)] mt-1">
+                            Due {c.next_action_date.slice(0, 10)}
+                          </p>
+                        )}
+                      </button>
                     ))
                   )}
                 </div>
@@ -91,6 +121,15 @@ export default function PipelinePage() {
             );
           })}
         </div>
+      )}
+
+      {editing !== undefined && (
+        <ContactForm
+          contact={editing}
+          stages={STAGES}
+          onSaved={saved}
+          onClose={() => setEditing(undefined)}
+        />
       )}
     </div>
   );
