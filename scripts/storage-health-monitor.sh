@@ -228,9 +228,10 @@ run_health_check() {
     log_with_timestamp "Starting storage health check"
 
     # Check disk usage
-    local disk_check_result
-    check_disk_usage
-    disk_check_result=$?
+    # `|| ...` keeps `set -e` from ending the script on a non-zero disk level,
+    # which silently skipped the trend update and the alert below.
+    local disk_check_result=0
+    check_disk_usage || disk_check_result=$?
 
     # Update trends
     update_storage_trends
@@ -245,7 +246,8 @@ run_health_check() {
     case $disk_check_result in
         2) # Critical
             send_alert "Critical disk usage detected! Immediate action required." "CRITICAL"
-            perform_safe_cleanup
+            # No automatic cleanup from the daily check: this line was never
+            # reached before, so enabling unattended deletion is a separate decision.
             suggest_optimizations
             echo -e "\n${RED}🚨 CRITICAL ACTION REQUIRED${NC}"
             echo "1. Run manual cleanup: ./scripts/emergency-cleanup.sh"
