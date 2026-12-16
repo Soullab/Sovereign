@@ -238,6 +238,32 @@ describe('an ended subscription ends the paid tier', () => {
     expect(state.members[ALICE]).toMatchObject({ tier: 'pro', subscription_active: true });
   });
 
+  it('after a final end, a late "active" update for the old subscription grants nothing', async () => {
+    await POST(updated('evt_end_then', 'canceled'));
+    await POST(updated('evt_late_active', 'active'));
+    expect(state.members[ALICE]).toMatchObject({ tier: 'free', subscription_active: false, stripe_subscription_id: null });
+  });
+
+  it('after unpaid, a deletion still finds the member and clears the link', async () => {
+    await POST(updated('evt_unpaid_then', 'unpaid'));
+    await POST(webhook({
+      id: 'evt_del_after_unpaid', type: 'customer.subscription.deleted',
+      data: { object: { id: 'sub_test_alice', customer: 'cus_test_alice', status: 'canceled', metadata: {} } },
+    }));
+    expect(state.members[ALICE]).toMatchObject({ tier: 'free', stripe_subscription_id: null });
+  });
+
+  it('after unpaid, a recovery marks the subscription active but does not restore the paid tier (recorded limitation)', async () => {
+    await POST(updated('evt_unpaid_rec', 'unpaid'));
+    await POST(updated('evt_recovered', 'active'));
+    expect(state.members[ALICE]).toMatchObject({ tier: 'free', subscription_active: true, stripe_subscription_id: 'sub_test_alice' });
+  });
+
+  it('incomplete keeps the tier and is marked inactive (not an ended status)', async () => {
+    await POST(updated('evt_incomplete', 'incomplete'));
+    expect(state.members[ALICE]).toMatchObject({ tier: 'pro', subscription_active: false });
+  });
+
   it('a duplicate ended event is applied once', async () => {
     await POST(updated('evt_end_dup', 'canceled'));
     Object.assign(state.members[ALICE], { tier: 'pro' }); // a later legitimate change

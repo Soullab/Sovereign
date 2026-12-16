@@ -144,7 +144,7 @@ export function makeFakeDb(state: FakeState, opts: { failOn?: RegExp } = {}) {
     }
     if (sql.startsWith("UPDATE members SET tier = 'free'")) {
       const m = state.members[p[0] as string];
-      const unlink = sql.includes('stripe_subscription_id = NULL');
+      const unlink = /stripe_subscription_id\s*=\s*NULL/i.test(sql);
       if (m) Object.assign(m, { tier: 'free', subscription_active: false, subscription_expires_at: null, ...(unlink ? { stripe_subscription_id: null } : {}) });
       return rows([]);
     }
