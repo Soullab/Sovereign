@@ -7,6 +7,7 @@ import { query, transaction } from '@/lib/db/postgres';
 import { getMemberIdFromRequest } from '@/lib/auth/getMemberFromRequest';
 import { clearSessionCookie } from '@/lib/auth/serverSessions';
 import { hashInvitedEmail } from '@/lib/studios/doorwayInvitations';
+import { withdrawFromAllMeetings } from '@/lib/meetingReview/store';
 
 /**
  * POST /api/members/delete-account
@@ -275,6 +276,13 @@ export async function POST(request: NextRequest) {
           WHERE member_id = $1 AND revoked = FALSE`,
         [memberId],
       );
+
+      // Meetings (#1895, B3a): the person's own withdrawal, performed for them, before the
+      // member row goes. Their words leave every meeting record, what rests on those words is
+      // quarantined, and their notes go. NOT savepointed: if it cannot complete, nothing is
+      // deleted, because an account erased while its meeting words remain would be the orphan
+      // this route exists to refuse.
+      await withdrawFromAllMeetings(tx, memberId);
 
       await tx.query(`DELETE FROM member_settings WHERE member_id = $1`, [memberId]);
       await tx.query(`DELETE FROM member_sessions WHERE member_id = $1`, [memberId]);

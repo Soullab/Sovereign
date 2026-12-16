@@ -47,7 +47,7 @@ export async function POST(request: NextRequest, { params }: Params) {
       `SELECT e.*, array_agg(ep.display_name || ' (' || ep.role || ')') FILTER (WHERE ep.id IS NOT NULL) AS participant_labels
        FROM encounters e
        LEFT JOIN encounter_participants ep ON ep.encounter_id = e.id
-       WHERE e.id = $1 AND e.practitioner_id = $2
+       WHERE e.id = $1 AND e.practitioner_id = $2 AND e.review_mode IS NULL
        GROUP BY e.id`,
       [encounterId, practitionerId]
     );

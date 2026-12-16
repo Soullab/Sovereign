@@ -139,6 +139,35 @@ describe('the authorized path', () => {
     expect(revokeAt).toBeLessThan(deleteAt);
   });
 
+  it('11. meeting withdrawal (#1895 B3a) runs inside the transaction, before the member row goes', async () => {
+    mockResolve.mockResolvedValue(ME);
+    const statements = captureTx();
+    await POST(req({ confirmUsername: 'my-name' }));
+
+    const withdrawAt = statements.findIndex((s) => /to_regclass\('public\.encounter_contributions'\)/.test(s));
+    const deleteAt = statements.findIndex((s) => /DELETE FROM members/.test(s));
+    expect(withdrawAt).toBeGreaterThanOrEqual(0);
+    expect(withdrawAt).toBeLessThan(deleteAt);
+  });
+
+  it('12. a meeting withdrawal that fails aborts the whole deletion (it is not savepointed)', async () => {
+    mockResolve.mockResolvedValue(ME);
+    const statements: string[] = [];
+    mockTx.mockImplementation(async (cb: never) => {
+      const tx = {
+        query: async (sql: string) => {
+          statements.push(sql);
+          if (/to_regclass\('public\.encounter_contributions'\)/.test(sql)) throw new Error('meeting store unavailable');
+          return { rows: [] };
+        },
+      };
+      return (cb as unknown as (c: unknown) => Promise<unknown>)(tx);
+    });
+    const res = await POST(req({ confirmUsername: 'my-name' }));
+    expect(res.status).toBe(500);
+    expect(statements.some((s) => /DELETE FROM members/.test(s))).toBe(false);
+  });
+
   it('8. a failure propagates so the transaction rolls back — no partial deletion', async () => {
     mockResolve.mockResolvedValue(ME);
     mockTx.mockRejectedValue(new Error('db exploded'));
@@ -184,12 +213,14 @@ describe('the caller no longer sends an account identifier', () => {
   it('the delete request body carries no memberId', () => {
     // userId here is `user.id || user.passkey` from localStorage — a passkey
     // would never match the session and would 403 a legitimate closure.
-    const call = caller.slice(
-      caller.indexOf("apiFetch('/api/members/delete-account'"),
-      caller.indexOf("apiFetch('/api/members/delete-account'") + 400,
-    );
-    expect(call).toMatch(/confirmUsername/);
-    expect(call).not.toMatch(/memberId/);
+    // Read the call up to its closing `});`, then check only the request body:
+    // the comment above the body is free to mention memberId.
+    const start = caller.indexOf("apiFetch('/api/members/delete-account'");
+    expect(start).toBeGreaterThan(-1);
+    const call = caller.slice(start, caller.indexOf('});', start) + 3);
+    const body = call.slice(call.indexOf('body:'));
+    expect(body).toMatch(/confirmUsername/);
+    expect(body).not.toMatch(/memberId/);
   });
 });
 

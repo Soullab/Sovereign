@@ -61,7 +61,7 @@ export async function POST(request: NextRequest, { params }: Params) {
     const { id: encounterId } = await params;
 
     const encounterRes = await db.query(
-      `SELECT id, title, transcription_status FROM encounters WHERE id = $1 AND practitioner_id = $2`,
+      `SELECT id, title, transcription_status FROM encounters WHERE id = $1 AND practitioner_id = $2 AND review_mode IS NULL`,
       [encounterId, practitionerId]
     );
     if (encounterRes.rows.length === 0) {

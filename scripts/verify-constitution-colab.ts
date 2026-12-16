@@ -50,6 +50,7 @@
 
 import { Pool } from 'pg';
 import { requireDatabaseUrl } from '../lib/db/databaseUrl';
+import { MEETING_GATE_CHECKS, MEETING_GATE_TABLES } from '../lib/meetingReview/gateChecks';
 
 const DATABASE_URL = requireDatabaseUrl(process.env.DATABASE_URL);
 const pool = new Pool({ connectionString: DATABASE_URL });
@@ -363,6 +364,24 @@ async function main() {
     String(await n(
       `SELECT COUNT(*)::int AS n FROM team_reactions r JOIN team_messages rm ON rm.id = r.message_id JOIN team_channels rc ON rc.id = rm.channel_id
        WHERE rc.is_private AND NOT EXISTS (SELECT 1 FROM team_channel_members cm WHERE cm.channel_id = rc.id AND cm.member_id = r.member_id)`)));
+
+  // ── 9. Meeting review ──
+  // Added 2026-12-06 (#1895, Stage 1b). The four checks docs/design/contracts/session-room-meeting.md requires, plus
+  // the Q3.1 integrity check, shared with the rehearsal tests (lib/meetingReview/gateChecks.ts). Before the Stage 1b
+  // migration is applied the tables do not exist: that is reported as a warning, never as a pass.
+  section('9. Meeting review');
+  const missingTables = (await q<{ t: string }>(
+    `SELECT t FROM unnest($1::text[]) AS t WHERE to_regclass('public.' || t) IS NULL`, [[...MEETING_GATE_TABLES]]))
+    .map((r) => r.t);
+  if (missingTables.length > 0) {
+    console.log(`  ⚠️  WARN  Meeting review tables are not present; section 9 not evaluated  (${missingTables.join(', ')})`);
+    warned++;
+  } else {
+    for (const check of MEETING_GATE_CHECKS) {
+      const violations = await n(check.sql);
+      if (violations === 0) pass(check.pass); else fail(`${violations} ${check.fail}`);
+    }
+  }
 
   const total = passed + failed + warned;
   console.log('\n╔══════════════════════════════════════════════════════════════╗');

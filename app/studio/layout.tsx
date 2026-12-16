@@ -28,6 +28,7 @@ import { apiFetch } from '@/lib/http/apiBase';
 import { getLocalMemberId } from '@/lib/auth/getLocalMemberId';
 import { studioSignInRedirect } from '@/lib/studio/studioSignInRedirect';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
+import { decideStudioAccess, isMeetingReviewPath, studioShellFor } from '@/lib/studio/meetingGuestAccess';
 import {
   getVisibleModules,
   MODULE_DEFINITIONS,
@@ -149,6 +150,11 @@ export default function StudioLayout({
 
   // Skip practitioner check on /studio/create page
   const isCreatePage = pathname === '/studio/create';
+  // A meeting review is opened by being one of its participants (or an approved reviewer),
+  // never by having a practice (#1895, F3). A signed-in member without a practice gets a
+  // plain meeting shell; the meeting route itself decides whether they may see the meeting.
+  const isMeetingReview = isMeetingReviewPath(pathname);
+  const [meetingGuest, setMeetingGuest] = useState(false);
 
   // Check if user is a practitioner and load their modules
   useEffect(() => {
@@ -167,9 +173,14 @@ export default function StudioLayout({
           return;
         }
         const data = await response.json();
+        const decision = decideStudioAccess(
+          data.isPractitioner ? 'practitioner' : 'member_without_practice',
+          pathname,
+        );
 
-        if (data.isPractitioner) {
+        if (decision === 'practice_shell') {
           setIsPractitioner(true);
+          setMeetingGuest(false); // e.g. a guest who has just set up a practice
           setPractitionerName(data.identity?.name ?? null);
           setCoLabName(data.identity?.coLabName ?? null);
           setCoLabRole(data.identity?.coLabRole ?? null);
@@ -191,11 +202,18 @@ export default function StudioLayout({
             router.replace('/studio/field');
             return;
           }
+        } else if (decision === 'meeting_guest') {
+          setMeetingGuest(true);
+          return;
         } else {
           router.replace('/studio/create');
           return;
         }
       } catch {
+        if (decideStudioAccess('check_failed', pathname) === 'meeting_guest') {
+          setMeetingGuest(true);
+          return;
+        }
         router.replace('/studio/create');
         return;
       } finally {
@@ -204,7 +222,7 @@ export default function StudioLayout({
     }
 
     checkPractitioner();
-  }, [isCreatePage, router, pathname]);
+  }, [isCreatePage, isMeetingReview, router, pathname]);
 
   // Callback for StudioModeWatcher — re-filters nav when mode changes
   const handleModeChange = useCallback((mode: StudioMode) => {
@@ -290,8 +308,11 @@ export default function StudioLayout({
     }
   };
 
-  // Show loading while checking practitioner status
-  if (checkingPractitioner && !isCreatePage) {
+  // Show loading while checking practitioner status. A meeting guest who navigates on to
+  // another Studio page waits here too, until the check for that page redirects them: the
+  // practice shell never renders for a member without a practice (review finding).
+  const shell = studioShellFor({ checking: checkingPractitioner, meetingGuest, pathname, isCreatePage });
+  if (shell === 'loading') {
     return (
       <MaiaBoundaryLayout boundary="studio" railRecede>
       <div className="min-h-screen bg-[#1a1a2e] flex items-center justify-center">
@@ -304,8 +325,9 @@ export default function StudioLayout({
     );
   }
 
-  // Create page gets minimal layout (no sidebar)
-  if (isCreatePage) {
+  // Create page, and a meeting opened by a member without a practice, get the minimal
+  // layout: no sidebar and no practice tools.
+  if (shell === 'minimal') {
     return (
       <MaiaBoundaryLayout boundary="studio" railRecede>
       <div className="min-h-screen bg-[#1a1a2e]">

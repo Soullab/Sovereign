@@ -282,6 +282,13 @@ export interface MeetingState {
   consentEvents: import('@/lib/encounters/consentDecision').EncounterConsentEvent[];
   mode: MeetingMode;
   stopped: boolean;
+  /**
+   * Who paused MAIA, each pause standing until lifted. A pause is lifted by the person who
+   * pressed it, or by every participant together (contract session-room-meeting.md v2.1).
+   */
+  stoppedBy: ParticipantId[];
+  /** Participants who have asked to lift every standing pause together. */
+  resumeAgreement: ParticipantId[];
   ended: boolean;
   turns: SourceTurn[];
   attributions: AttributionRecord[];

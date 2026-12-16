@@ -6,7 +6,7 @@ import {decideStoredEncounterConsent} from '@/lib/encounters/consentLedgerStore'
 import {mintThresholdToken} from '@/lib/encounters/threshold';
 async function loadOwnedEncounter(encounterId:string,practitionerId:string){
  const result=await db.query(`SELECT id,title,status,consent_agreement_version,consent_generation
-   FROM encounters WHERE id=$1 AND practitioner_id=$2`,[encounterId,practitionerId]);
+   FROM encounters WHERE id=$1 AND practitioner_id=$2 AND review_mode IS NULL`,[encounterId,practitionerId]);
  return result.rows[0]??null;
 }
 export async function POST(request:NextRequest,{params}:{params:Promise<{id:string}>}){

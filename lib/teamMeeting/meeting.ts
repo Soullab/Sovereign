@@ -66,6 +66,8 @@ export function createMeeting(setup: MeetingSetup): MeetingState {
     // Witness by default: MAIA never speaks unless the host deliberately chooses Companion.
     mode: 'witness',
     stopped: false,
+    stoppedBy: [],
+    resumeAgreement: [],
     ended: false,
     turns: [],
     attributions: [],
@@ -262,16 +264,28 @@ async function apply(state: MeetingState, e: MeetingEvent, cognition: MeetingCog
     case 'stop': {
       if (!isParticipant(state, e.actorId)) return refuse('unknown_participant');
       state.stopped = true;
+      if (!state.stoppedBy.includes(e.actorId)) state.stoppedBy.push(e.actorId);
+      // A new pause starts any agreement to lift over again.
+      state.resumeAgreement = [];
       state.epoch += 1;
       return done(discardPending(state) ? ['pending_reply_discarded'] : []);
     }
 
     case 'resume': {
       if (!isParticipant(state, e.actorId)) return refuse('unknown_participant');
-      if (!isHost(state, e.actorId)) return refuse('not_host');
       if (revocationStands(state)) return refuse('revocation_stands');
       if (!state.stopped) return refuse('not_stopped');
+      // The person who paused lifts their own pause. Anyone else adds their voice to lifting
+      // every pause together, which takes effect only once every participant has asked.
+      if (state.stoppedBy.includes(e.actorId)) {
+        state.stoppedBy = state.stoppedBy.filter((p) => p !== e.actorId);
+      } else if (!state.resumeAgreement.includes(e.actorId)) {
+        state.resumeAgreement.push(e.actorId);
+      }
+      if (state.setup.participants.every((p) => state.resumeAgreement.includes(p.id))) state.stoppedBy = [];
+      if (state.stoppedBy.length > 0) return done(['still_paused']);
       state.stopped = false;
+      state.resumeAgreement = [];
       state.epoch += 1;
       return done();
     }
