@@ -21,11 +21,11 @@ describe('resolveNotificationPreference — fail-open to default', () => {
   });
 
   // ── Defaults (no explicit override) ────────────────────────────────────────
-  it('missing row → default ON for personal/intentional events', async () => {
+  it('missing row → default ON for DMs and mentions, OFF for thread replies (email not live)', async () => {
     mockQuery.mockResolvedValue({ rows: [] });
     expect(await resolveNotificationPreference('m', 'dm_received', 'email')).toBe(true);
     expect(await resolveNotificationPreference('m', 'mentioned', 'email')).toBe(true);
-    expect(await resolveNotificationPreference('m', 'thread_reply', 'email')).toBe(true);
+    expect(await resolveNotificationPreference('m', 'thread_reply', 'email')).toBe(false);
   });
 
   it('missing row → default OFF for ambient channel_activity (opt-in)', async () => {
@@ -57,7 +57,7 @@ describe('resolveNotificationPreference — fail-open to default', () => {
 
   it('missing table (relation does not exist) → default ON', async () => {
     mockQuery.mockRejectedValue(new Error('relation "member_notification_preferences" does not exist'));
-    expect(await resolveNotificationPreference('m', 'thread_reply', 'email')).toBe(true);
+    expect(await resolveNotificationPreference('m', 'dm_received', 'email')).toBe(true);
   });
 
   it('malformed row (non-boolean enabled) → default, not suppressed', async () => {

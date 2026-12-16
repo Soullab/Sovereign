@@ -1,0 +1,12 @@
+-- Rollback for 20261216000002_team_notice_reservations.sql (Team Soullab message notices).
+--
+-- The table holds only content-free admission records (budget and debounce state), so
+-- dropping it loses no member content. With it gone the boundary refuses every team
+-- notice (fail closed) and sign-in codes are unaffected.
+
+BEGIN;
+SET LOCAL lock_timeout = '5s';
+
+DROP TABLE IF EXISTS team_notice_reservations;
+
+COMMIT;

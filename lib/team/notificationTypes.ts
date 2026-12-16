@@ -30,15 +30,17 @@ export const EVENT_LABELS: Record<NotificationEventType, { title: string; detail
 };
 
 // ── Code-resolved defaults ───────────────────────────────────────────────────
-// The product's consent posture. DMs / mentions / thread replies are personal or
-// intentional → email ON. Channel activity is ambient → email OFF (opt-in). This
+// The product's consent posture. DMs and mentions are personal or
+// intentional → email ON. Thread replies and channel activity → email OFF (not live). This
 // is the pattern most collaboration tools converge toward: the moment Co-lab
 // succeeds, blanket email-per-message gets muted; distinct classes of attention
 // get distinct defaults.
 const DEFAULTS: Record<NotificationEventType, Record<NotificationChannel, boolean>> = {
   dm_received: { in_app: true, email: true, sms: false },
   mentioned: { in_app: true, email: true, sms: false },
-  thread_reply: { in_app: true, email: true, sms: false },
+  // Email for thread replies is not live (the mail boundary admits only DM and mention
+  // notices), so the default must not promise it. In-app badge is unchanged.
+  thread_reply: { in_app: true, email: false, sms: false },
   channel_activity: { in_app: true, email: false, sms: false },
 };
 

@@ -472,6 +472,7 @@ export async function sendEmail(opts: SendEmailOptions): Promise<SendEmailResult
       : await reserveManagedAuthSend({
           purpose: opts.purpose, from, to: opts.to,
           correlationId: opts.correlationId, idempotencyKey: opts.idempotencyKey,
+          memberId: opts.memberId,
         });
     if (!admission.admitted) {
       const result = failure(admission.kind, admission.detail, admission.code, ctx);
