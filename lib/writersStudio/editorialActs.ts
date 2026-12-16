@@ -71,13 +71,17 @@ export const EDITORIAL_ACTS_INSTRUCTION = [
   'original and your complete replacement in offer_wording: it appears beside the original on their page, and the writer accepts it',
   'by saying "Use that" (with Undo). Never ask the writer to select text or press a button to bring a passage to you. Never say you',
   'cannot put wording on their page. Copy the writer\'s words exactly, character for character, from the chapter you were given.',
-  'offer_wording holds a sentence or a short paragraph: original and replacement each at most 1,200 characters, from the chapter the',
-  'writer is in. A longer rewrite, or one in another chapter, stays in your reply as an example: then say it is here in the',
+  'offer_wording holds up to a scene: original and replacement each at most 8,000 characters, from the chapter the writer is in.',
+  'A longer rewrite, or one in another chapter, stays in your reply as an example: then say it is here in the',
   'conversation, and never say it is beside their words or on their page.',
   ACTS_ORDER,
 ].join(' ');
 
 export const MAX_ACT_WORDS = 1200;
+/** Founder ruling 2026-12-15 (Kelly, "Yes, scene-length"): one proposal may hold a scene-length rewrite, so a rewrite MAIA and
+ *  the writer arrive at can reach the page for the writer's own "Use that" (with Undo). Taking the writer to a passage keeps
+ *  MAX_ACT_WORDS. */
+export const MAX_OFFER_CHARS = 8000;
 
 export type RawAct = { name: string; input: unknown };
 
@@ -107,9 +111,9 @@ function folded(text: string): { s: string; at: number[] } {
 
 /** The writer's own words that `words` names: exact once, else the same letters ignoring case, quote, dash and spacing style,
  *  once. Returns the span exactly as it stands in `body`, or null when absent or ambiguous. */
-export function resolveWords(body: string, words: string): string | null {
+export function resolveWords(body: string, words: string, max: number = MAX_ACT_WORDS): string | null {
   const w = words.trim();
-  if (w.length < 4 || w.length > MAX_ACT_WORDS) return null;
+  if (w.length < 4 || w.length > max) return null;
   const first = body.indexOf(w);
   if (first >= 0) return body.indexOf(w, first + 1) < 0 ? w : null;
   const b = folded(body); const q = folded(w).s.trim();
@@ -141,9 +145,9 @@ export function resolveActs(
     } else if (!here) {
       continue;
     } else if (a.name === 'offer_wording' && typeof input.original === 'string' && typeof input.replacement === 'string') {
-      const exact = resolveWords(here.body, input.original);
+      const exact = resolveWords(here.body, input.original, MAX_OFFER_CHARS);
       const replacement = input.replacement.trim();
-      if (exact && replacement.length > 0 && replacement.length <= MAX_ACT_WORDS && replacement !== exact) {
+      if (exact && replacement.length > 0 && replacement.length <= MAX_OFFER_CHARS && replacement !== exact) {
         out.push({ kind: 'offer', sectionId: here.id, exact, replacement });
       }
     }
@@ -160,8 +164,8 @@ export function offerNotPlaced(raw: readonly RawAct[], acts: readonly EditorialA
   if (!here) return 'not_here';
   const long = declared.some((a) => {
     const x = (a.input ?? {}) as Record<string, unknown>;
-    return (typeof x.original === 'string' && x.original.trim().length > MAX_ACT_WORDS)
-      || (typeof x.replacement === 'string' && x.replacement.trim().length > MAX_ACT_WORDS);
+    return (typeof x.original === 'string' && x.original.trim().length > MAX_OFFER_CHARS)
+      || (typeof x.replacement === 'string' && x.replacement.trim().length > MAX_OFFER_CHARS);
   });
   return long ? 'too_long' : 'not_found';
 }

@@ -142,8 +142,14 @@ describe('wording declared for the page that was not placed', () => {
   const body = 'Iven closed the book. The snow kept falling over Ostwick.';
   const offer = (original: string, replacement: string) => ({ name: 'offer_wording', input: { original, replacement } });
 
-  it('is marked too_long when the replacement exceeds what a proposal holds, and nothing is placed', () => {
-    const raw = [offer('Iven closed the book.', 'x'.repeat(1300))];
+  it('places a scene-length rewrite that the old 1,200-character limit dropped (founder ruling 2026-12-15)', () => {
+    const raw = [offer('Iven closed the book.', 'The page he had thought blank was not blank. '.repeat(60))];
+    const acts = resolveActs(raw, 's1', body);
+    expect(acts.filter((a: { kind: string }) => a.kind === 'offer')).toHaveLength(1);
+    expect(offerNotPlaced(raw, acts, true)).toBeNull();
+  });
+  it('is marked too_long when the replacement exceeds a scene, and nothing is placed', () => {
+    const raw = [offer('Iven closed the book.', 'x'.repeat(8001))];
     const acts = resolveActs(raw, 's1', body);
     expect(acts.some((a: { kind: string }) => a.kind === 'offer')).toBe(false);
     expect(offerNotPlaced(raw, acts, true)).toBe('too_long');
@@ -167,7 +173,7 @@ describe('wording declared for the page that was not placed', () => {
     expect(offerNotPlacedOf(null)).toBeNull();
   });
   it('tells MAIA the size of a proposal and never to claim a long rewrite is on the page', () => {
-    expect(EDITORIAL_ACTS_INSTRUCTION).toMatch(/at most 1,200 characters/);
+    expect(EDITORIAL_ACTS_INSTRUCTION).toMatch(/at most 8,000 characters/);
     expect(EDITORIAL_ACTS_INSTRUCTION).toMatch(/never say it is beside their words or on their page/);
   });
 });
