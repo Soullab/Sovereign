@@ -1,0 +1,27 @@
+-- Rollback for 20261129000001_founder_ops_expenses.sql (founder expense ledger).
+--
+-- Refuses if any expense row exists (deleted or not) or if the ops activity log holds any
+-- expense entry: both are the founder's financial record and its audit trail. Export both
+-- deliberately first (ops_expenses, and ops_activity_log WHERE entity_type = 'expense'),
+-- remove them, then run this rollback.
+BEGIN;
+SET LOCAL lock_timeout = '5s';
+
+DO $$
+BEGIN
+  IF to_regclass('public.ops_expenses') IS NOT NULL
+     AND EXISTS (SELECT 1 FROM ops_expenses) THEN
+    RAISE EXCEPTION 'ops_expenses holds rows; export them before rolling back';
+  END IF;
+  IF EXISTS (SELECT 1 FROM ops_activity_log WHERE entity_type = 'expense') THEN
+    RAISE EXCEPTION 'ops_activity_log holds expense entries; export them before rolling back';
+  END IF;
+END $$;
+
+ALTER TABLE ops_activity_log DROP CONSTRAINT IF EXISTS ops_activity_log_entity_type_check;
+ALTER TABLE ops_activity_log ADD CONSTRAINT ops_activity_log_entity_type_check
+  CHECK (entity_type IN ('task','contact','content'));
+
+DROP TABLE IF EXISTS ops_expenses;
+
+COMMIT;
