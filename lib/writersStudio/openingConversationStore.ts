@@ -46,11 +46,6 @@ export async function saveOpeningConversation(input: {
   if (provenances.length === 0) return { ok: false, refusal: 'not_genuine' };
 
   const threadId = openingThreadId(memberId, openingId);
-  const canonical = await canonicalFingerprint(manuscriptId);
-  const staleness = computeStaleness({
-    frozen: null, canonicalAtOpen: canonical, now: { canonicalFingerprint: canonical }, frozenProposalId: null,
-  });
-
   return transaction(async (tx): Promise<SaveOpeningResult> => {
     // The same order as Remove and the writing's Delete (the recovery-capture lock, then the Work row), so none can deadlock.
     await takeRecoveryCaptureLock(tx);
@@ -67,6 +62,12 @@ export async function saveOpeningConversation(input: {
     );
     const livingWorkId = work.rows[0]?.id;
     if (!livingWorkId) return { ok: false, refusal: 'not_found' };
+
+    // Read only once the writing is proven the member's own: another writer's structure is never read here.
+    const canonical = await canonicalFingerprint(manuscriptId, tx);
+    const staleness = computeStaleness({
+      frozen: null, canonicalAtOpen: canonical, now: { canonicalFingerprint: canonical }, frozenProposalId: null,
+    });
 
     // Looked for first, and the tombstone second: a delete that lands between the two is then always seen.
     const held = await tx.query<{ manuscript_id: string }>(`SELECT manuscript_id FROM ask_threads WHERE id = $1`, [threadId]);
