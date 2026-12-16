@@ -149,7 +149,27 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     if (completed.has(f.lens)) return NextResponse.json({ refusal: 'lens_both_completed_and_failed' }, { status: 409 });
     completed.add(f.lens);
   }
-  if (completed.size !== REVIEW_DEVELOPMENTAL_LENSES.length || REVIEW_DEVELOPMENTAL_LENSES.some((lens) => !completed.has(lens))) {
+  /* ── TWO WAYS TO MISCOUNT, AND THEY ARE NOT THE SAME FACT ────────────────
+     This was one condition answering `incomplete_lens_accounting`, and it
+     fired most often on a SURPLUS: a caller accounting for the whole nine-lens
+     vocabulary where a chapter accounts for seven. The refusal then sent its
+     reader hunting for a lens that was never missing. A name that asserts the
+     opposite of what happened is worse than a vague one, because it is
+     believed. */
+  const outside = [...completed].filter(
+    (lens) => !REVIEW_DEVELOPMENTAL_LENSES.some((allowed) => allowed === lens),
+  );
+  if (outside.length > 0) {
+    /* A Work-scoped or pre-lens reading cannot belong to a chapter's
+       accounting. ⛔ The remedy is for the caller to commission the chapter's
+       lenses, never for this gate to widen to the vocabulary. */
+    return NextResponse.json(
+      { refusal: 'lens_outside_chapter_review', lenses: outside },
+      { status: 409 },
+    );
+  }
+  if (REVIEW_DEVELOPMENTAL_LENSES.some((lens) => !completed.has(lens))) {
+    /* Genuinely incomplete: a required lens neither completed nor failed. */
     return NextResponse.json({ refusal: 'incomplete_lens_accounting' }, { status: 409 });
   }
 

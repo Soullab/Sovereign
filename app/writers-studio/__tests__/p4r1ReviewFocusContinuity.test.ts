@@ -71,7 +71,14 @@ describe('C4 Review finding → Focus continuity', () => {
     expect(reviewHost).toContain('REVIEW_DEVELOPMENTAL_LENSES,');
     expect(flagshipReview).toContain('REVIEW_DEVELOPMENTAL_LENSES,');
     expect(chapterReviewRoute).toContain("import { REVIEW_DEVELOPMENTAL_LENSES }");
-    expect(chapterReviewRoute).toContain('completed.size !== REVIEW_DEVELOPMENTAL_LENSES.length');
+    /* The law is that the route accounts for exactly the chapter's lenses.
+       The `completed.size !== …length` half of the old single condition is
+       gone because it was doing two jobs at once and misnaming one of them:
+       it fired on a SURPLUS and answered `incomplete_lens_accounting`, sending
+       its reader to hunt a lens that was never missing. Both halves are still
+       enforced, as two refusals that say which happened. */
+    expect(chapterReviewRoute).toContain("refusal: 'lens_outside_chapter_review'");
+    expect(chapterReviewRoute).toContain("refusal: 'incomplete_lens_accounting'");
     expect(chapterReviewRoute).toContain('REVIEW_DEVELOPMENTAL_LENSES.some((lens) => !completed.has(lens))');
     expect(reviewHost).toContain("next.set('reviewRun', kept.run.id)");
     expect(reviewHost).toContain('What is working now');

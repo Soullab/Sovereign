@@ -11,6 +11,7 @@ import { readCurrentSanctuaryPosture } from '@/lib/sanctuary/currentClientPostur
 import { AppearanceMenu } from '../atmosphere/AppearanceMenu';
 import { useCanvasSurfaceVariables } from '../atmosphere/StudioAtmosphere';
 import { StudioModeBar } from '../studio/StudioModeBar';
+import { OUTSIDE_CHAPTER_REVIEW, REVIEW_DEVELOPMENTAL_LENSES } from '@/lib/writersStudio/studio/wholeReview';
 import { SERIF, SANS, writingFieldLayout } from '../studioTheme';
 import { useLivingWorks } from '../useLivingWorks';
 import { useStudioSources } from '../useStudioSources';
@@ -663,7 +664,15 @@ export default function RebuildStudioClient({ reviewDiscussEnabled = false }: Re
     reviewDiscussGen.current += 1;
     setReviewDiscussion(null);
     setReviewContinuityMessage(null);
-    const asked = lenses ?? DEVELOPMENTAL_LENSES;
+    /* ⭐ The CHAPTER's lenses, not the whole vocabulary.
+       This defaulted to DEVELOPMENTAL_LENSES — all nine — which cost twice.
+       The manifest POST then carried nine where the route accounts for seven,
+       so every fresh review was refused and no run was ever kept. And it
+       commissioned `themes`, a lens defined as reading ACROSS THE WORK,
+       against one chapter's section range: a Work question asked of a chapter.
+       The two sibling callers (P4R1ReviewController, Pc3LiveReviewHost) have
+       always passed this list explicitly; this room was never brought along. */
+    const asked = lenses ?? REVIEW_DEVELOPMENTAL_LENSES;
     const carried = lenses && review
       ? { readingIds: [...review.readingIds], payloads: [...review.payloads],
           findings: [...review.findings], failures: [...review.failures], remaining: [] }
@@ -1964,15 +1973,21 @@ export default function RebuildStudioClient({ reviewDiscussEnabled = false }: Re
                        that they failed in different places. Short here, full
                        sentence below. */
                     const failedAt = FAILED_AT[failure?.stage ?? ''] ?? 'Could not be confirmed';
-                    const status = failure ? failedAt
+                    /* ⭐ Still rendered — the member sees the whole vocabulary —
+                       but told what it is rather than left waiting for a
+                       reading that is never coming. Before this, these two sat
+                       at "Waiting in this review." forever. */
+                    const outside = OUTSIDE_CHAPTER_REVIEW[lens as keyof typeof OUTSIDE_CHAPTER_REVIEW];
+                    const status = outside ? outside
+                      : failure ? failedAt
                       : readingNow ? 'Reading…'
                         : complete ? (count === 0 ? 'Complete · no observations' : active ? 'Showing findings from this lens.' : 'Open findings from this lens.')
                           : reviewPhase === 'reading' ? 'Waiting in this review.' : review ? 'No completed reading in this review.' : 'Waiting for MAIA’s chapter reading.';
-                    const badge = failure ? '!' : readingNow ? '…' : complete ? String(count) : '—';
+                    const badge = outside ? '·' : failure ? '!' : readingNow ? '…' : complete ? String(count) : '—';
                     return (
-                      <button key={lens} type="button" data-review-lens={lens} data-review-lens-state={failure ? 'failed' : readingNow ? 'reading' : complete ? 'complete' : 'waiting'}
+                      <button key={lens} type="button" data-review-lens={lens} data-review-lens-state={outside ? 'outside' : failure ? 'failed' : readingNow ? 'reading' : complete ? 'complete' : 'waiting'}
                         aria-pressed={active} aria-expanded={active && reviewFindingsOpen}
-                        disabled={!review} onClick={() => { setReviewLens(lens); setReviewFindingsOpen((open) => reviewLens === lens ? !open : true); }}
+                        disabled={!review || Boolean(outside)} onClick={() => { setReviewLens(lens); setReviewFindingsOpen((open) => reviewLens === lens ? !open : true); }}
                         style={{ border: `1px solid ${active ? C.gold : C.soft}`, borderRadius: 11, background: active ? C.active : C.field, padding: 12, minHeight: 74, textAlign: 'left', color: C.secondary, cursor: review ? 'pointer' : 'default', opacity: review ? 1 : .72 }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: 11.5, fontWeight: 700 }}>
                           <span>{reviewLensLabel(lens)}</span><span style={{ color: failure ? C.muted : C.gold }}>{badge}</span>

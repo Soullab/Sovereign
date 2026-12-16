@@ -19,10 +19,50 @@ import { DEVELOPMENTAL_LENSES, type DevelopmentalLens } from '@/lib/manuscript/d
 import type { ChapterReviewManifest } from '@/lib/writersStudio/rebuild/chapterReviewManifest';
 import type { LensAvailability } from './reading';
 
-type ReviewDevelopmentalLens = Exclude<DevelopmentalLens, 'overview' | 'themes'>;
+/**
+ * The lenses a CHAPTER review accounts for — the vocabulary, less two.
+ *
+ * ── WHY TWO ARE OUT, WRITTEN WHERE THE EXCLUSION IS ───────────────────────
+ *
+ * Both were added to the vocabulary and excluded here in the same act
+ * (`aecc799a73`, "make chapter reading the Develop front door"). The grounds
+ * differ, and neither is about either lens being lesser:
+ *
+ *   overview  is "a first whole-chapter impression BEFORE choosing a deeper
+ *             lens". It precedes lens choice; it is not one of the lenses
+ *             whose findings are counted beside each other.
+ *
+ *   themes    is "what recurs, where it recurs, and how its presence changes
+ *             ACROSS THE WORK". It is Work-scoped. A chapter review cannot
+ *             account for it without reading outside its own range — and a
+ *             chapter-ranged commission of it would ask a Work question of a
+ *             chapter and present the answer as if the scope matched.
+ *
+ * ⛔ Do not widen this to the whole vocabulary to make a caller's accounting
+ * balance. The 2026-12-16 reachability audit found exactly that pressure: the
+ * rebuilt room commissioned all nine and could not persist the run. The room
+ * was wrong, not this list.
+ *
+ * ⭐ Derived by filter, never hand-written, so a tenth lens joins automatically
+ * and only a deliberate edit can exclude it.
+ */
+export type ReviewDevelopmentalLens = Exclude<DevelopmentalLens, 'overview' | 'themes'>;
 export const REVIEW_DEVELOPMENTAL_LENSES: readonly ReviewDevelopmentalLens[] = DEVELOPMENTAL_LENSES.filter(
   (lens): lens is ReviewDevelopmentalLens => lens !== 'overview' && lens !== 'themes',
 );
+
+/**
+ * Why a lens the member can see is not part of a chapter reading.
+ *
+ * Exhaustive BY TYPE over exactly the excluded lenses: excluding a third
+ * without saying why to the member will not compile.
+ */
+export const OUTSIDE_CHAPTER_REVIEW: Record<
+  Exclude<DevelopmentalLens, ReviewDevelopmentalLens>, string
+> = {
+  overview: 'A first impression of the whole chapter, before a lens is chosen.',
+  themes: 'Reads across the whole Work, so it is not part of one chapter’s reading.',
+};
 
 export interface WholeReviewInput {
   readonly manifest: ChapterReviewManifest;
