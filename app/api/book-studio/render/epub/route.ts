@@ -25,6 +25,7 @@
  */
 
 import { NextResponse } from 'next/server';
+import { requireFounder } from '@/lib/founder/founderAuth';
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -46,6 +47,13 @@ function fail(step: string, message: string, details?: string, status = 500) {
 }
 
 export async function POST() {
+  // Founder only (security review 2026-12-07, #1962): this runs pandoc and
+  // writes files on the server, so it is never open to any signed-in member.
+  const auth = await requireFounder();
+  if (!auth.ok) {
+    return NextResponse.json({ error: auth.error }, { status: auth.status });
+  }
+
   if (!fs.existsSync(MD_PATH)) {
     return fail(
       'validate-source',
