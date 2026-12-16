@@ -94,7 +94,10 @@ export function computeIncome(i: IncomeInputs): IncomeResult {
   const gross = revenue.stewardship + revenue.writersStudio + revenue.otherStudios + revenue.practitioners;
   const payments = stewards + i.ws + i.os + i.pr;
   const fees = (gross * i.feep) / 100 + payments * i.feef;
-  // Studio and practitioner members use MAIA too, so they cost the same to serve.
+  // Legacy simplification: every subscriber is costed as a separate person at the same
+  // cost to serve. Under STUDIO-A-LA-CARTE R1 (MAIA off by default in a Studio) that no
+  // longer holds by default; computeRefinedIncome below separates people, offerings and
+  // MAIA use (WU-E1, #2422). This function is kept unchanged until the page moves over.
   const serve = (i.free + i.ws + i.os + i.pr) * i.cpm;
   const costs = i.fixed + serve + fees;
   const net = gross - costs;
@@ -112,6 +115,187 @@ export function computeIncome(i: IncomeInputs): IncomeResult {
     goalShare: i.goal > 0 ? net / i.goal : null,
     stewardCoverage: freeCost > 0 ? revenue.stewardship / freeCost : null,
     paybackMonths: i.invest > 0 && surplus > 0 ? i.invest / surplus : null,
+  };
+}
+
+/**
+ * WU-E1 (#2422, authorized by the founder 2026-12-11): refined arithmetic.
+ *
+ * Separates unique people from products bought, gives each offering its own cost to
+ * serve, costs MAIA only for those who use it, and names each measure. Every field is
+ * optional: with none set, the results equal computeIncome's (gross, fees and the cost
+ * of serving are identical).
+ *
+ * Reading `free` with overlap: when any overlap is set, `free` means every active
+ * Sanctuary/MAIA participant, paying or not.
+ *
+ * Known limitation (one level of overlap): subscribers OUTSIDE that pool are assumed
+ * to be distinct from one another, because overlap between Studios outside the pool is
+ * unknown. The person count is therefore an upper bound, not an exact count, whenever
+ * more than one offering has subscribers outside the pool (see `peopleIsExact`).
+ *
+ * Validation: every number must be finite and ≥ 0, each opt-in share ≤ 1, and
+ * reservesPct + reinvestPct ≤ 100; otherwise computeRefinedIncome throws a RangeError
+ * (use refinementProblem to check first). An overlap larger than is possible (more
+ * than the offering's subscribers or the Sanctuary population) is bounded to what is
+ * possible and named in `adjusted`.
+ *
+ * No real cost figure lives here. Cost facts are founder-supplied (ruling Q1, #1974).
+ */
+export type IncomeRefinement = {
+  /** Cost to serve per person per month, by service. Each defaults to `cpm`. */
+  cost?: { sanctuary?: number; writersStudio?: number; otherStudios?: number; practitioners?: number };
+  /** How many of each offering's subscribers are also counted in `free`. Default 0. */
+  overlap?: { writersStudio?: number; otherStudios?: number; practitioners?: number };
+  /**
+   * Share (0–1) of subscribers NOT in `free` who have connected MAIA (opt-in, R1) and
+   * so also incur the Sanctuary cost. Default 0.
+   */
+  maiaOptIn?: { writersStudio?: number; otherStudios?: number; practitioners?: number };
+  /** Fixed cost allocated to the Sanctuary, for full stewardship coverage. Part of `fixed`, not added to it. */
+  sanctuaryFixed?: number;
+  /** Team compensation per month, outside the founder goal. Default 0. */
+  compensation?: number;
+  /** Percent of positive operating income set aside as reserves / for reinvestment. Default 0. */
+  reservesPct?: number;
+  reinvestPct?: number;
+};
+
+export type RefinedIncomeResult = {
+  /**
+   * People served: the free/Sanctuary pool plus subscribers outside it. An upper bound
+   * on unique people, because cross-Studio overlap outside the pool is unknown.
+   */
+  peopleUpperBound: number;
+  /** True only when at most one offering has subscribers outside the pool, so the count is exact. */
+  peopleIsExact: boolean;
+  /** Refinement values that were bounded to what is possible (e.g. 'overlap.writersStudio'). */
+  adjusted: string[];
+  stewards: number;
+  revenue: IncomeResult['revenue'];
+  /** All money in, before fees. */
+  gross: number;
+  fees: number;
+  /** Variable cost to serve, by service, and in total. */
+  variable: { sanctuary: number; writersStudio: number; otherStudios: number; practitioners: number; total: number };
+  /** gross − fees − variable. */
+  contributionMargin: number;
+  /** contributionMargin / gross, or null when there is no money in. */
+  contributionMarginRate: number | null;
+  /** Stewardship after its own payment fees. */
+  netStewardship: number;
+  /** netStewardship / Sanctuary variable cost, or null when that cost is 0. */
+  stewardCoverageVariable: number | null;
+  /**
+   * FOUNDER-ONLY: netStewardship / (Sanctuary variable + sanctuaryFixed), or null when
+   * sanctuaryFixed is not given or the total is 0. Founder-only because sanctuaryFixed
+   * (a share of `fixed`) can be worked back from it and the team-visible figures.
+   */
+  stewardCoverageFull: number | null;
+  /** FOUNDER-ONLY (uses `fixed`): contributionMargin − fixed − compensation. */
+  operatingIncome: number;
+  /** FOUNDER-ONLY: set aside from positive operating income. */
+  reserves: number;
+  reinvest: number;
+  /** FOUNDER-ONLY: operating income after reserves and reinvestment. */
+  available: number;
+};
+
+/**
+ * Results derived from founder figures (MKT-D6/LCC-2), or from which one can be worked
+ * back: never shown to anyone but the founder unless explicitly cleared.
+ */
+export const REFINED_FOUNDER_ONLY_RESULTS = [
+  'stewardCoverageFull', 'operatingIncome', 'reserves', 'reinvest', 'available',
+] as const satisfies readonly (keyof RefinedIncomeResult)[];
+
+const OFFERINGS = ['writersStudio', 'otherStudios', 'practitioners'] as const;
+const okNumber = (v: unknown) => typeof v === 'number' && Number.isFinite(v) && v >= 0;
+
+/** The first problem with a refinement, or null when it is valid. */
+export function refinementProblem(r: IncomeRefinement): string | null {
+  const groups = { cost: r.cost, overlap: r.overlap, maiaOptIn: r.maiaOptIn } as const;
+  for (const [name, g] of Object.entries(groups)) {
+    if (g === undefined) continue;
+    for (const [k, v] of Object.entries(g)) {
+      if (v === undefined) continue;
+      if (!okNumber(v)) return `${name}.${k} must be a finite number ≥ 0`;
+      if (name === 'maiaOptIn' && (v as number) > 1) return `maiaOptIn.${k} must be ≤ 1`;
+    }
+  }
+  for (const k of ['sanctuaryFixed', 'compensation', 'reservesPct', 'reinvestPct'] as const) {
+    if (r[k] !== undefined && !okNumber(r[k])) return `${k} must be a finite number ≥ 0`;
+  }
+  if ((r.reservesPct ?? 0) + (r.reinvestPct ?? 0) > 100) {
+    return 'reservesPct + reinvestPct must not exceed 100';
+  }
+  return null;
+}
+
+export function computeRefinedIncome(i: IncomeInputs, r: IncomeRefinement = {}): RefinedIncomeResult {
+  const problem = refinementProblem(r);
+  if (problem) throw new RangeError(`income refinement: ${problem}`);
+  const base = computeIncome(i);
+  const cost = {
+    sanctuary: r.cost?.sanctuary ?? i.cpm,
+    writersStudio: r.cost?.writersStudio ?? i.cpm,
+    otherStudios: r.cost?.otherStudios ?? i.cpm,
+    practitioners: r.cost?.practitioners ?? i.cpm,
+  };
+  const subs = { writersStudio: i.ws, otherStudios: i.os, practitioners: i.pr };
+
+  const adjusted: string[] = [];
+  let people = i.free;
+  let sanctuaryUsers = i.free;
+  let offeringsOutside = 0;
+  for (const o of OFFERINGS) {
+    const asked = r.overlap?.[o] ?? 0;
+    // Overlap cannot exceed the offering's subscribers or the Sanctuary population.
+    const inPool = Math.min(asked, subs[o], i.free);
+    if (inPool < asked) adjusted.push(`overlap.${o}`);
+    const outside = subs[o] - inPool;
+    if (outside > 0) offeringsOutside += 1;
+    people += outside;
+    sanctuaryUsers += outside * (r.maiaOptIn?.[o] ?? 0);
+  }
+
+  const variable = {
+    sanctuary: sanctuaryUsers * cost.sanctuary,
+    writersStudio: subs.writersStudio * cost.writersStudio,
+    otherStudios: subs.otherStudios * cost.otherStudios,
+    practitioners: subs.practitioners * cost.practitioners,
+    total: 0,
+  };
+  variable.total = variable.sanctuary + variable.writersStudio + variable.otherStudios + variable.practitioners;
+
+  const contributionMargin = base.gross - base.fees - variable.total;
+  const netStewardship =
+    base.revenue.stewardship - (base.revenue.stewardship * i.feep) / 100 - base.stewards * i.feef;
+  const fullBase = r.sanctuaryFixed === undefined ? 0 : variable.sanctuary + r.sanctuaryFixed;
+
+  const operatingIncome = contributionMargin - i.fixed - (r.compensation ?? 0);
+  const positive = Math.max(0, operatingIncome);
+  const reserves = (positive * (r.reservesPct ?? 0)) / 100;
+  const reinvest = (positive * (r.reinvestPct ?? 0)) / 100;
+
+  return {
+    peopleUpperBound: people,
+    peopleIsExact: offeringsOutside <= 1,
+    adjusted,
+    stewards: base.stewards,
+    revenue: base.revenue,
+    gross: base.gross,
+    fees: base.fees,
+    variable,
+    contributionMargin,
+    contributionMarginRate: base.gross > 0 ? contributionMargin / base.gross : null,
+    netStewardship,
+    stewardCoverageVariable: variable.sanctuary > 0 ? netStewardship / variable.sanctuary : null,
+    stewardCoverageFull: fullBase > 0 ? netStewardship / fullBase : null,
+    operatingIncome,
+    reserves,
+    reinvest,
+    available: operatingIncome - reserves - reinvest,
   };
 }
 

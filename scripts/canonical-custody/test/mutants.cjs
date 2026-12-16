@@ -112,7 +112,7 @@ module.exports = [
   { id: 'MV9', family: 'verifier', title: 'direct push to the floor ignored', file: D, find: "return K.floorOf(evidence.paths, contract).floor_class === 'class-a' ? exception(['CLASS_A_WITHOUT_PR'])", replace: "return K.floorOf(evidence.paths, contract).floor_class === 'never' ? exception(['CLASS_A_WITHOUT_PR'])" },
 
   // ── static lint falsifier ──
-  { id: 'MLb', family: 'lint', title: 'checkout ref pin not required', file: L, find: "        if (!new RegExp(`\\\\n\\\\s+ref:\\\\s*${BASE}\\\\s*(\\\\n|$)`).test(s) && !(pushOnly && BEFORE_REF.test(s))) add('CHECKOUT_NOT_BASE'", replace: "        if (false) add('CHECKOUT_NOT_BASE'" },
+  { id: 'MLb', family: 'lint', title: 'checkout ref pin not required (audit H3: github.sha)', file: L, find: "        if (!SHA_REF_IN_STEP.test(s) && !(pushOnly && BEFORE_REF.test(s))) add('CHECKOUT_NOT_BASE'", replace: "        if (false) add('CHECKOUT_NOT_BASE'" },
   { id: 'MLc', family: 'lint', title: 'pull_request trigger allowed', file: L, find: "  if (trig.includes('pull_request') || trig.includes('pull_request_review')) add('PR_TRIGGER',", replace: "  if (false) add('PR_TRIGGER'," },
   { id: 'MLd', family: 'lint', title: 'App secret allowed outside the environment', file: L, find: "    if (/secrets\\.CANONICAL_CUSTODY_/.test(body) && !hasEnv) add(", replace: '    if (false) add(' },
   { id: 'MLe', family: 'lint', title: 'pull_request_target job not bound to the canonical base', file: L, find: "    if (trig.includes('pull_request_target') && /pull_request_target/.test(ifLine)", replace: '    if (false && /pull_request_target/.test(ifLine)' },
@@ -182,7 +182,7 @@ module.exports = [
   { id: 'MSGg', family: '#2574 review 4', title: 'adapter takes the head custodian copy as authority', file: G, find: '    state.custodians_head = await readFileAt(gh, repo, K.CUSTODIANS_PATH, pr.head.sha, { absentOk: true });', replace: '    state.custodians_head = await readFileAt(gh, repo, K.CUSTODIANS_PATH, pr.head.sha, { absentOk: true });\n    state.custodians = state.custodians_head;' },
   // items 3, 5, 6, 7, 9: integration review
   { id: 'MI3', family: '#2574 review 3', title: 'closed PR re-posted (reset step paints a merged head)', file: O, find: "  if (state.pr.state !== undefined && state.pr.state !== 'open') return { posted: null };\n", replace: '' },
-  { id: 'MI5', family: '#2574 review 5', title: 'marker from any author suppresses the record', file: G, find: "      return items.some((c) => c.user && c.user.login === 'github-actions[bot]' && c.user.type === 'Bot' && (c.body || '').includes(marker));", replace: "      return items.some((c) => (c.body || '').includes(marker));" },
+  { id: 'MI5', family: '#2574 review 5', title: 'marker from any author suppresses the record', file: G, find: "      return items.some((c) => c.user && c.user.login === 'github-actions[bot]' && c.user.type === 'Bot' && (c.body || '').includes(marker)", replace: "      return items.some((c) => (c.body || '').includes(marker)" },
   { id: 'MI6', family: '#2574 review 6', title: 'merger matched by login, not immutable id', file: D, find: '    else if (!evidence.merged_by || evidence.merged_by.id !== app.bot_user_id)', replace: '    else if (!evidence.merged_by || evidence.merged_by.login !== app.bot_login)' },
   { id: 'MI7a', family: '#2574 review 7', title: 'forced push not recorded', file: O, find: "  if (forced) pushReasons.push('HISTORY_REWRITTEN');\n", replace: '' },
   { id: 'MI7b', family: '#2574 review 7', title: 'incomplete walk not recorded', file: O, find: "  if (!Array.isArray(walk) && walk.incomplete) pushReasons.push('VERIFIER_WALK_INCOMPLETE');\n", replace: '' },
@@ -215,7 +215,7 @@ module.exports = [
   { id: 'MG24', family: 'gate', title: 'fingerprint omits the gate evidence', file: D, find: '    gate: gateFingerprint(state.gate),', replace: '' },
   { id: 'MG25', family: 'gate', title: 'canonical-admit does not read the gate', file: O, find: '        s.gate = await ports.getGateEvidence();', replace: '        s.gate = undefined;' },
   { id: 'MG26', family: 'gate', title: 'gate evidence read failure reported as an absent approval (wrong reason)', file: O, find: "        s.gate = { unavailable: true, error: String(e && e.message) };", replace: "        s.gate = { current_run_id: 0, run: {}, approvals: { items: [] } };" },
-  { id: 'MG27', family: 'gate', title: 'merge message omits the canonical-admit run', file: O, find: "    lines.push(`Canonical-Admit-Run: ${result.admit_run_id}`, ", replace: '    lines.push(' },
+  { id: 'MG27', family: 'gate', title: 'merge message omits the canonical-admit run', file: O, find: "    lines.push(`Canonical-Admit-Run: ${plain(result.admit_run_id)}`, ", replace: '    lines.push(' },
   { id: 'MG28', family: 'gate', title: 'gate admissions not recorded by the verifier', file: O, find: "(v.custody_mode === 'founder_interim' || v.custody_mode === 'founder_interim_gate')", replace: "(v.custody_mode === 'founder_interim')" },
   { id: 'MG29', family: 'gate adapter', title: 'gate evidence read with the App client, not the gate token', file: G, find: '    getGateEvidence: () => readGateEvidence(gateGh, repo, runId),', replace: '    getGateEvidence: () => readGateEvidence(gh, repo, runId),' },
   { id: 'MG30', family: 'gate adapter', title: 'verifier accepts any of several named runs', file: G, find: '    if (ids.length !== 1) return', replace: '    if (ids.length < 1) return' },
@@ -227,6 +227,30 @@ module.exports = [
   { id: 'MG36', family: 'gate lint', title: 'any workflow may use canonical-admission', file: L, find: "      if (!ADMITS.test(text)) add('GATE_ENVIRONMENT_MISUSE'", replace: "      if (false) add('GATE_ENVIRONMENT_MISUSE'" },
   { id: 'MG37', family: 'gate lint', title: 'gate job exempt from the ref guard', file: L, find: '    if ((hasEnv || isGate) && !ifLine', replace: '    if (hasEnv && !ifLine' },
   { id: 'MG38', family: 'gate lint', title: 'mapping-form environment not caught', file: L, find: "    if (!isGate && /canonical-admission/.test(body)) add(", replace: "    if (false) add(" },
+  // ── audit hardening (#1913 issuecomment-7467099973): L1, L2, L3, H3 ──
+  { id: 'MA-L1a', family: 'audit L1', title: 'control characters kept', file: O, find: "  let t = String(v === undefined || v === null ? '' : v).replace(UNSAFE, ' ');", replace: "  let t = String(v === undefined || v === null ? '' : v);" },
+  { id: 'MA-L1b', family: 'audit L1', title: 'no length cap', file: O, find: '  if (t.length > max) t = `${t.slice(0, max - 1)}…`;', replace: '' },
+  { id: 'MA-L1c', family: 'audit L1', title: 'single-backtick fence regardless of content', file: O, find: "  const fence = '`'.repeat(longest + 1);", replace: "  const fence = '`';" },
+  { id: 'MA-L1d', family: 'audit L1', title: 'no padding for edge backticks', file: O, find: "  const pad = t === '' || t.startsWith('`') || t.endsWith('`') ? ' ' : '';", replace: "  const pad = '';" },
+  { id: 'MA-L1e', family: 'audit L1', title: 'long backtick runs not collapsed (fence unbounded)', file: O, find: "  const t = plain(v).replace(/`{4,}/g, '```');", replace: '  const t = plain(v);' },
+  { id: 'MA-L1f', family: 'audit L1', title: 'gap path rendered raw', file: O, find: '    for (const g of result.coverage_gaps.slice(0, GAPS_LISTED)) lines.push(`  - ${codeSpan(g.path)} (', replace: '    for (const g of result.coverage_gaps.slice(0, GAPS_LISTED)) lines.push(`  - \\`${g.path}\\` (' },
+  { id: 'MA-L1g', family: 'audit L1', title: 'every gap listed', file: O, find: '    for (const g of result.coverage_gaps.slice(0, GAPS_LISTED))', replace: '    for (const g of result.coverage_gaps)' },
+  { id: 'MA-L1h', family: 'audit L1', title: 'check-path error detail raw', file: O, find: "summary(Object.assign(r, { reason: 'CURRENT_PR_STATE_UNAVAILABLE' }), [`- detail: ${codeSpan(e && e.message)}`])", replace: "summary(Object.assign(r, { reason: 'CURRENT_PR_STATE_UNAVAILABLE' }), [`- detail: ${String(e && e.message)}`])" },
+  { id: 'MA-L1i', family: 'audit L1', title: 'admit-path state error detail raw', file: O, find: "    await red('CURRENT_PR_STATE_UNAVAILABLE', 'INSTRUMENT_ERROR', [`- detail: ${codeSpan(e && e.message)}`]);", replace: "    await red('CURRENT_PR_STATE_UNAVAILABLE', 'INSTRUMENT_ERROR', [`- detail: ${String(e && e.message)}`]);" },
+  { id: 'MA-L1j', family: 'audit L1', title: 'merge-message approver login raw', file: O, find: '`Canonical-Custody-Approver: ${plain(result.approver.login)}', replace: '`Canonical-Custody-Approver: ${result.approver.login}' },
+  // L2
+  { id: 'MA-L2a', family: 'audit L2', title: 'marker trusted without the run binding', file: G, find: " && (c.body || '').split('\\n').includes(runLine));", replace: ');' },
+  { id: 'MA-L2b', family: 'audit L2', title: 'run binding matched as a substring (1234 matches 12345)', file: G, find: " && (c.body || '').split('\\n').includes(runLine));", replace: " && (c.body || '').includes(`cae-verifier-run:${runId}`));" },
+  { id: 'MA-L2d', family: 'audit L2', title: 'comments posted without the run binding', file: G, find: '{ body: runLine ? `${body}\\n${runLine}` : body }', replace: '{ body }' },
+  { id: 'MA-L2e', family: 'audit L2', title: 'any run id string accepted as a binding', file: G, find: "  const runLine = /^[0-9]+$/.test(String(runId || '')) ? `<!-- cae-verifier-run:${runId} -->` : null;", replace: '  const runLine = `<!-- cae-verifier-run:${runId} -->`;' },
+  // L3
+  { id: 'MA-L3a', family: 'audit L3', title: 'run-id-keyed concurrency accepted', file: L, find: "    if (groupLine === undefined || /run_id|run_number|run_attempt/.test(ls[groupLine])) add(", replace: '    if (groupLine === undefined) add(' },
+  { id: 'MA-L3b', family: 'audit L3', title: 'missing concurrency accepted', file: L, find: "    if (groupLine === undefined || /run_id|run_number|run_attempt/.test(ls[groupLine])) add(", replace: "    if (groupLine !== undefined && /run_id|run_number|run_attempt/.test(ls[groupLine])) add(" },
+  { id: 'MA-L3c', family: 'audit L3', title: 'cancel-in-progress true accepted', file: L, find: "    if (!cancel || cancel[1] !== 'false') add(", replace: '    if (!cancel) add(' },
+  { id: 'MA-L3d', family: 'audit L3', title: 'PR head expression tolerated on any group line', file: L, find: '!ENV_ASSIGN.test(line) && i !== groupLine)', replace: "!ENV_ASSIGN.test(line) && !/^\\s+group:/.test(line))" },
+  // H3
+  { id: 'MA-H3a', family: 'audit H3', title: 'moving branch tip accepted as checkout ref', file: L, find: "    if (/^\\s*ref:/.test(line) && !SHA_REF.test(line) && !(pushOnly", replace: "    if (/^\\s*ref:/.test(line) && !SHA_REF.test(line) && !/ref:\\s*clean-main-no-secrets\\s*$/.test(line) && !(pushOnly" },
+  { id: 'MA-H3c', family: 'audit H3', title: 'any expression accepted as checkout ref', file: L, find: "const SHA_REF = /^\\s*ref:\\s*\\$\\{\\{ github\\.sha \\}\\}\\s*$/;", replace: "const SHA_REF = /^\\s*ref:\\s*\\$\\{\\{ [^}]+ \\}\\}\\s*$/;" },
   { id: 'MLi', family: 'lint', title: 'before-ref checkout allowed outside push-only workflows', file: L, find: "  const pushOnly = trig.length === 1 && trig[0] === 'push';", replace: '  const pushOnly = true;' },
   { id: 'MK7', family: 'contract', title: 'floor lookup ignores Class A', file: K, find: "  if (hit('class-a')) floor = 'class-a';", replace: "  if (false) floor = 'class-a';" },
 ];

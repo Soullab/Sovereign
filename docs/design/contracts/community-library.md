@@ -5,7 +5,7 @@ surfaces:
   - components/community/CommunityLibrary.tsx
 change_class: structural
 structural_rationale: >
-  This act adds one curated foundation article to the existing Philosophical Foundations shelf
+  This act adds one curated research paper (not canon) to the existing Philosophical Foundations shelf
   and production manifest. It changes no Library layout, typography, interaction, navigation,
   article reader behavior, search behavior, or visual hierarchy.
 principles:
@@ -43,7 +43,11 @@ MAIA may later help a member think with a source, but:
 This preserves both source fidelity and the one-MAIA relationship law.
 ## Current structural act
 
-`One MAIA, Many Fields` is added to **Philosophical Foundations** as a curated member teaching.
+`Alien Intelligence: Beyond the Human Model of Mind` is added to **Philosophical Foundations** as a curated **research paper**, on founder approval (10 December 2026).
+
+It is labelled as research, not canon, in its Library description and in its own opening lines. It describes no MAIA capability and must not be read as one.
+
+_Previous act: `One MAIA, Many Fields` was added as a curated member teaching._
 
 The source markdown remains in Community Commons and is baked into the existing allowlisted production manifest.
 

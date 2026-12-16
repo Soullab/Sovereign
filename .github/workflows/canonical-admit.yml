@@ -60,10 +60,10 @@ jobs:
       contents: read
       actions: read
     steps:
-      - name: Check out the custody code from the base branch only
+      - name: Check out the custody code at the base commit of this workflow definition
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: clean-main-no-secrets
+          ref: ${{ github.sha }}
           persist-credentials: false
           sparse-checkout: |
             scripts/canonical-custody
