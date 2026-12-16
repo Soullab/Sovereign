@@ -36,6 +36,8 @@ export interface AskTurnView {
   receipt?: ReadingReceipt;
   /** MAIA's resolved editorial acts on this turn (focus / offered wording), when she made any. */
   acts?: import('./editorialActs').EditorialAct[];
+  /** D-LL1: wording she declared for the page that was not placed there. */
+  offerNotPlaced?: import('./editorialActs').OfferNotPlaced;
 }
 
 export interface AskThreadView {

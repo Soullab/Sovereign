@@ -1196,6 +1196,16 @@ function ScopedWorkConversation({
                 this themselves (onRead, e.g. the Develop stage) keep theirs; everywhere else it is said here, under her answer. */}
             {/* Package C (R20 decision 1): the server now sends each answer's own receipt, so the line is under EVERY answer and
                 survives reopening. The live `read` remains the fallback for a server that sends no receipt. */}
+            {/* D-LL1: her wording did not reach the page, so the Studio says where it is, whatever her reply says. */}
+            {t.speaker === 'maia' && t.offerNotPlaced ? (
+              <StudioText role="metadata" as="p" data-offer-not-placed={t.offerNotPlaced}>
+                {t.offerNotPlaced === 'too_long'
+                  ? 'This wording is here in the conversation. It is longer than one proposal can hold, so your page is as you left it.'
+                  : t.offerNotPlaced === 'not_here'
+                    ? 'This wording is here in the conversation. Your page is as you left it.'
+                    : 'This wording is here in the conversation. The words it would replace were not found exactly on your page, so your page is as you left it.'}
+              </StudioText>
+            ) : null}
             {!onRead && t.speaker === 'maia' && t.receipt ? (
               <StudioText role="metadata" as="p" data-answer-read={t.receipt.evidence === 'not_recorded' ? 'not_recorded' : t.receipt.reading === 'some_supplied' ? 'sections' : 'none'}
                 data-answer-receipt={t.receipt.evidence}>

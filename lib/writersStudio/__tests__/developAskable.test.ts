@@ -30,7 +30,7 @@ const NOT_CONTROLS = new Set([
   'data-example-set-aside', 'data-resume-title', 'data-resume-context', 'data-situated-label',
   /* Complete Develop Experience (2026-12-15): containers and read-only displays of the manuscript-centred stage. */
   'data-develop-scale-bar', 'data-develop-whole', 'data-develop-passage-scale', 'data-develop-held-in-place', 'data-here',
-  'data-lens-chapter', 'data-maia-thinking', 'data-opening-kept-line', 'data-example-written-for',
+  'data-lens-chapter', 'data-maia-thinking', 'data-opening-kept-line', 'data-example-written-for', 'data-offer-not-placed',
 ]);
 
 it('every control on the Develop stage and in its conversation is classified against the rule', () => {

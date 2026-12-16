@@ -135,3 +135,39 @@ describe('quotation change needs the writer’s explicit yes', () => {
     expect(readSrc('app/dev/writers-studio-pc3-live/PassageLight.tsx')).toMatch(/data-offer-quote-yes onClick=\{onConfirmQuotation\}>Yes, change the quotation/);
   });
 });
+
+/* D-LL1 (Lantern Ledger run 1, 2026-12-15): MAIA said her rewrite was beside the writer's words; it had been dropped for length. */
+describe('wording declared for the page that was not placed', () => {
+  const { offerNotPlaced, offerNotPlacedOf, resolveActs, EDITORIAL_ACTS_INSTRUCTION } = require('../editorialActs');
+  const body = 'Iven closed the book. The snow kept falling over Ostwick.';
+  const offer = (original: string, replacement: string) => ({ name: 'offer_wording', input: { original, replacement } });
+
+  it('is marked too_long when the replacement exceeds what a proposal holds, and nothing is placed', () => {
+    const raw = [offer('Iven closed the book.', 'x'.repeat(1300))];
+    const acts = resolveActs(raw, 's1', body);
+    expect(acts.some((a: { kind: string }) => a.kind === 'offer')).toBe(false);
+    expect(offerNotPlaced(raw, acts, true)).toBe('too_long');
+  });
+  it('is marked not_found when the original is not the writer\'s words', () => {
+    const raw = [offer('Iven opened the book.', 'Iven shut it.')];
+    expect(offerNotPlaced(raw, resolveActs(raw, 's1', body), true)).toBe('not_found');
+  });
+  it('is marked not_here when the writer is not at a passage', () => {
+    const raw = [offer('Iven closed the book.', 'Iven shut it.')];
+    expect(offerNotPlaced(raw, resolveActs(raw, null, null), false)).toBe('not_here');
+  });
+  it('is not marked when the wording was placed, or when none was declared', () => {
+    const raw = [offer('Iven closed the book.', 'Iven shut the book.')];
+    expect(offerNotPlaced(raw, resolveActs(raw, 's1', body), true)).toBeNull();
+    expect(offerNotPlaced([{ name: 'take_writer_to_passage', input: { words: 'Iven closed the book.' } }], [], true)).toBeNull();
+  });
+  it('reads back only a known mark from provenance', () => {
+    expect(offerNotPlacedOf({ offerNotPlaced: 'too_long' })).toBe('too_long');
+    expect(offerNotPlacedOf({ offerNotPlaced: 'something else' })).toBeNull();
+    expect(offerNotPlacedOf(null)).toBeNull();
+  });
+  it('tells MAIA the size of a proposal and never to claim a long rewrite is on the page', () => {
+    expect(EDITORIAL_ACTS_INSTRUCTION).toMatch(/at most 1,200 characters/);
+    expect(EDITORIAL_ACTS_INSTRUCTION).toMatch(/never say it is beside their words or on their page/);
+  });
+});

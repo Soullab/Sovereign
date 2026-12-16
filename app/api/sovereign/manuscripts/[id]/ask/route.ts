@@ -62,7 +62,7 @@ import { chaptersInPlay, loadCarriedReadings, type CarryScope } from '@/lib/manu
 import { selectSections, movedSince, digestOf, MAX_READ_SECTIONS } from '@/lib/manuscript/ask/workReadScope';
 import { writerSectionLabel } from '@/lib/manuscript/ask/writerSectionLabel';
 import { readRecordOf } from '@/lib/manuscript/ask/readingReceipt';
-import { resolveActs } from '@/lib/writersStudio/editorialActs';
+import { resolveActs, offerNotPlaced } from '@/lib/writersStudio/editorialActs';
 import { withReceipts, withoutProvenance } from '@/lib/disclosure/readingReceiptProjection';
 import { decisionContextForWork, dismissedObservationKeys } from '@/lib/writersStudio/decisionRecord';
 import { editingHistoryContextForManuscript } from '@/lib/writersStudio/editingHistory';
@@ -872,6 +872,9 @@ async function workTurn(input: {
      writer's own words, standing exactly once, survive; stored with her answer so the page (and a reload) can follow them. */
   const acts = resolveActs(outcome.acts ?? [], built.facts.locus?.sectionId ?? null, built.facts.locus?.body ?? null,
     standingRead?.sections.map((x) => ({ id: x.id, body: x.body })) ?? []);
+  /* D-LL1: wording she declared for the page that did not resolve is recorded with her answer, so the Studio can say it is not there. */
+  const notPlaced = offerNotPlaced(outcome.acts ?? [], acts,
+    Boolean(built.facts.locus?.sectionId && typeof built.facts.locus?.body === 'string' && built.facts.locus.body.length > 0));
   const maiaIndex = await appendTurn({ keep,
     threadId: liveThreadId, memberId, speaker: 'maia', body: outcome.answer,
     /* ⭐ PROVENANCE IS PART OF THE ANSWER. What she was supplied and which readings she was given are saved in THIS row, atomically
@@ -893,6 +896,7 @@ async function workTurn(input: {
       /* The passage the writer is at, as she was given it this turn (digest only), so a later turn can tell her it changed. */
       ...(built.facts.locus ? { locus: { sectionId: built.facts.locus.sectionId, digest: digestOf(built.facts.locus.body) } } : {}),
       ...(acts.length > 0 ? { acts } : {}),
+      ...(notPlaced ? { offerNotPlaced: notPlaced } : {}),
     },
   });
 

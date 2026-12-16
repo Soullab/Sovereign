@@ -71,6 +71,9 @@ export const EDITORIAL_ACTS_INSTRUCTION = [
   'original and your complete replacement in offer_wording: it appears beside the original on their page, and the writer accepts it',
   'by saying "Use that" (with Undo). Never ask the writer to select text or press a button to bring a passage to you. Never say you',
   'cannot put wording on their page. Copy the writer\'s words exactly, character for character, from the chapter you were given.',
+  'offer_wording holds a sentence or a short paragraph: original and replacement each at most 1,200 characters, from the chapter the',
+  'writer is in. A longer rewrite, or one in another chapter, stays in your reply as an example: then say it is here in the',
+  'conversation, and never say it is beside their words or on their page.',
   ACTS_ORDER,
 ].join(' ');
 
@@ -146,6 +149,27 @@ export function resolveActs(
     }
   }
   return out.slice(-4);
+}
+
+/** D-LL1 (Lantern Ledger run 1, 2026-12-15): she declared wording for the page and none of it resolved, so nothing is beside the
+ *  writer's words, whatever her reply says. The Studio says so under her answer. Null when she declared none, or one was placed. */
+export type OfferNotPlaced = 'too_long' | 'not_found' | 'not_here';
+export function offerNotPlaced(raw: readonly RawAct[], acts: readonly EditorialAct[], here: boolean): OfferNotPlaced | null {
+  const declared = raw.filter((a) => a.name === 'offer_wording');
+  if (declared.length === 0 || acts.some((a) => a.kind === 'offer')) return null;
+  if (!here) return 'not_here';
+  const long = declared.some((a) => {
+    const x = (a.input ?? {}) as Record<string, unknown>;
+    return (typeof x.original === 'string' && x.original.trim().length > MAX_ACT_WORDS)
+      || (typeof x.replacement === 'string' && x.replacement.trim().length > MAX_ACT_WORDS);
+  });
+  return long ? 'too_long' : 'not_found';
+}
+
+/** Read the D-LL1 mark back from a turn's provenance (shape-checked). */
+export function offerNotPlacedOf(provenance: unknown): OfferNotPlaced | null {
+  const v = (provenance as { offerNotPlaced?: unknown } | null)?.offerNotPlaced;
+  return v === 'too_long' || v === 'not_found' || v === 'not_here' ? v : null;
 }
 
 /** Read stored acts back from a turn's provenance (shape-checked; anything else is ignored). */
