@@ -7,9 +7,9 @@ founder's ship approval for the exact target commit is asked for separately, aft
 review. This plan governs only the review of the one production-pending migration. It
 confers no other authority.
 
-**Old reader (running in production):** `94a4d03c4` (full SHA in `MIGRATION_COMPATIBILITY_CONTEXT.json`)
+**Old reader (running in production):** `c97d5f48b` (full SHA in `MIGRATION_COMPATIBILITY_CONTEXT.json`)
 **Target reader:** the commit that contains this plan (old reader + the Team Library pilot,
-merged as `f97b6aa8d`, plus the origin commit `a95152157`).
+merged as `f97b6aa8d`, plus the origin commit `a95152157`, merged with the live Writer's Studio release `c97d5f48b`, which adds no migration).
 **Deploy lane:** `scripts/deploy-production.sh deploy <target>` — migrate while the old
 reader is live, then swap to the target reader.
 
