@@ -58,8 +58,7 @@ app.use(helmet({
 const allowedOrigins = process.env.CORS_ORIGIN?.split(',') || [
   'http://localhost:3000',
   'http://localhost:3001', 
-  'https://spiralogic-oracle-system.vercel.app',
-  'https://soullab-frontend.onrender.com'
+  'https://spiralogic-oracle-system.vercel.app'
 ];
 
 app.use(cors({
