@@ -321,6 +321,13 @@ export async function saveQuickJournal(
   };
 }
 
+/**
+ * ⚠️ UNREPAIRED STUB, named not fixed: it discards a member's consent change and
+ * resolves as though it persisted. Same silent-false-success class as
+ * requestDataDeletion above, but about consent rather than erasure, so it is out
+ * of this change's scope. No callers. The governed write is
+ * POST /api/account/storage-consent.
+ */
 export async function updateStorageConsent(
   userId: string,
   consent: Partial<StorageDecision>
@@ -329,10 +336,20 @@ export async function updateStorageConsent(
   console.log('Storage consent updated:', userId, consent);
 }
 
-export async function requestDataDeletion(userId: string): Promise<{ success: boolean }> {
-  // Stub
-  console.log('Data deletion requested:', userId);
-  return { success: true };
+/**
+ * F5-S1 (2026-12-16): this logged and returned `{ success: true }` without
+ * requesting anything. It has no callers, and it fails loudly so it cannot
+ * acquire one silently: a deletion control wired to this would tell a member
+ * their data was deleted when no request was ever made.
+ *
+ * The governed member erasure surface is POST /api/sovereignty/delete-my-memory,
+ * which derives identity from the session and reports success only when the
+ * deletion service confirms completion.
+ */
+export async function requestDataDeletion(_userId: string): Promise<{ success: boolean }> {
+  throw new Error(
+    'requestDataDeletion is not implemented. Do not report deletion success to a member from this path.',
+  );
 }
 
 export async function getStorageUsage(userId: string): Promise<{
