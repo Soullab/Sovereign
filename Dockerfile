@@ -166,7 +166,7 @@ COPY --from=builder --chown=node:node /app/data/ain/corpus-admission.json ./data
 COPY --from=builder --chown=node:node /app/docs/corpus-authority ./docs/corpus-authority
 
 # Create media storage directory owned by node (volume mounts inherit this)
-RUN mkdir -p /app/data/media /app/data/workbench && chown -R node:node /app/data/media /app/data/workbench
+RUN mkdir -p /app/data/media /app/data/workbench /app/data/team-library && chown -R node:node /app/data/media /app/data/workbench /app/data/team-library
 
 # Audit trail (lib/security/auditLog.ts) — must be writable by the node user;
 # without this every audit write fails EACCES and the trail is silently empty.

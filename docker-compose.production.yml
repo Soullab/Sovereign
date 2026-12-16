@@ -226,6 +226,8 @@ services:
       - media_data:/app/data/media
       # Writer source originals/transcriptions - must survive container replacement
       - workbench_data:/app/data/workbench
+      # Team Library originals (#2422) - must survive container replacement
+      - team_library_data:/app/data/team-library
       # Proton SMTP credential: host file, read-only, owned by uid 1000 (soullab on the host == node in the container), mode 0600 (no group/other bits).
       # create_host_path: false makes a missing file a loud deploy failure instead of Docker silently creating a directory there.
       - type: bind
@@ -1101,6 +1103,8 @@ volumes:
   media_data:
     driver: local
   workbench_data:
+    driver: local
+  team_library_data:
     driver: local
   palisades_data:
     driver: local
