@@ -203,6 +203,50 @@ describe('later subscription events change only the stored owner', () => {
   });
 });
 
+describe('an ended subscription ends the paid tier', () => {
+  beforeEach(() => {
+    Object.assign(state.members[ALICE], {
+      tier: 'pro', stripe_customer_id: 'cus_test_alice', stripe_subscription_id: 'sub_test_alice', subscription_active: true,
+    });
+  });
+
+  const updated = (id: string, status: string, customer = 'cus_test_alice') =>
+    webhook({
+      id, type: 'customer.subscription.updated',
+      data: { object: { id: 'sub_test_alice', customer, status, current_period_end: 2000000000, metadata: {} } },
+    });
+
+  it.each(['canceled', 'incomplete_expired'])('updated to %s: free tier, subscription unlinked (as deletion)', async (status) => {
+    const res = await POST(updated(`evt_end_${status}`, status));
+    expect(res.status).toBe(200);
+    expect(state.members[ALICE]).toMatchObject({ tier: 'free', subscription_active: false, stripe_subscription_id: null });
+  });
+
+  it('updated to unpaid: free tier, link kept so later events still find the member', async () => {
+    const res = await POST(updated('evt_unpaid', 'unpaid'));
+    expect(res.status).toBe(200);
+    expect(state.members[ALICE]).toMatchObject({ tier: 'free', subscription_active: false, stripe_subscription_id: 'sub_test_alice' });
+  });
+
+  it('updated to past_due: tier kept for the grace period, marked inactive', async () => {
+    await POST(updated('evt_past_due', 'past_due'));
+    expect(state.members[ALICE]).toMatchObject({ tier: 'pro', subscription_active: false, stripe_subscription_id: 'sub_test_alice' });
+  });
+
+  it('an ended status for a subscription the member does not own changes nothing', async () => {
+    await POST(updated('evt_end_foreign', 'canceled', 'cus_test_other'));
+    expect(state.members[ALICE]).toMatchObject({ tier: 'pro', subscription_active: true });
+  });
+
+  it('a duplicate ended event is applied once', async () => {
+    await POST(updated('evt_end_dup', 'canceled'));
+    Object.assign(state.members[ALICE], { tier: 'pro' }); // a later legitimate change
+    const res = await POST(updated('evt_end_dup', 'canceled'));
+    expect(res.status).toBe(200);
+    expect(state.members[ALICE].tier).toBe('pro');
+  });
+});
+
 describe('ledger: once-only and recoverable', () => {
   it('a duplicate delivery is processed once', async () => {
     aliceIntent();

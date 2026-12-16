@@ -144,7 +144,8 @@ export function makeFakeDb(state: FakeState, opts: { failOn?: RegExp } = {}) {
     }
     if (sql.startsWith("UPDATE members SET tier = 'free'")) {
       const m = state.members[p[0] as string];
-      if (m) Object.assign(m, { tier: 'free', subscription_active: false, subscription_expires_at: null, stripe_subscription_id: null });
+      const unlink = sql.includes('stripe_subscription_id = NULL');
+      if (m) Object.assign(m, { tier: 'free', subscription_active: false, subscription_expires_at: null, ...(unlink ? { stripe_subscription_id: null } : {}) });
       return rows([]);
     }
     if (sql.startsWith('UPDATE members SET subscription_active = $1, updated_at')) {

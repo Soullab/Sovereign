@@ -8,9 +8,10 @@
  *
  * Key events handled:
  * - checkout.session.completed → Set tier to paid tier
- * - customer.subscription.updated → Handle tier changes
+ * - customer.subscription.updated → Active state; canceled / incomplete_expired /
+ *   unpaid end the paid tier; past_due keeps it (grace period)
  * - customer.subscription.deleted → Downgrade to free
- * - invoice.payment_failed → Mark past_due (grace period)
+ * - invoice.payment_failed → Mark inactive (grace period)
  *
  * #1819 / GHSA-4x75-4w7h-7966 — ownership rules:
  * - The Stripe signature proves an event came from Stripe. It does not prove
@@ -240,6 +241,19 @@ async function handleSubscriptionChange(
     return { outcome: 'ignored', detail: 'no member owns this customer+subscription' };
   }
 
+  // A subscription that has ended ends the paid tier (#1819), as deletion does.
+  // `canceled` and `incomplete_expired` are final, so the link is cleared too.
+  // `unpaid` can still recover in Stripe, so the link is kept; the tier is not
+  // restored automatically on recovery. `past_due` keeps its grace period.
+  if (ENDED_SUBSCRIPTION_STATUSES.has(subscription.status)) {
+    await downgradeToFree(client, memberId, { unlinkSubscription: true });
+    return { outcome: 'applied', detail: `subscription ${subscription.status}: tier ended` };
+  }
+  if (subscription.status === 'unpaid') {
+    await downgradeToFree(client, memberId, { unlinkSubscription: false });
+    return { outcome: 'applied', detail: 'subscription unpaid: tier ended, link kept' };
+  }
+
   const isActive = ['active', 'trialing'].includes(subscription.status);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const subAny = subscription as any;
@@ -274,17 +288,28 @@ async function handleSubscriptionCanceled(
     return { outcome: 'ignored', detail: 'no member owns this customer+subscription' };
   }
 
+  await downgradeToFree(client, memberId, { unlinkSubscription: true });
+  return { outcome: 'applied' };
+}
+
+/** Subscription statuses that are final in Stripe and end the paid tier. */
+const ENDED_SUBSCRIPTION_STATUSES: ReadonlySet<string> = new Set(['canceled', 'incomplete_expired']);
+
+async function downgradeToFree(
+  client: TransactionClient,
+  memberId: string,
+  { unlinkSubscription }: { unlinkSubscription: boolean }
+): Promise<void> {
   await client.query(
     `UPDATE members SET
       tier = 'free',
       subscription_active = false,
       subscription_expires_at = NULL,
-      stripe_subscription_id = NULL,
+      stripe_subscription_id = ${unlinkSubscription ? 'NULL' : 'stripe_subscription_id'},
       updated_at = NOW()
     WHERE id = $1`,
     [memberId]
   );
-  return { outcome: 'applied' };
 }
 
 /**
