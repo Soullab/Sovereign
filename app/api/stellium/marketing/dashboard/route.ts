@@ -8,6 +8,7 @@ export const dynamic = 'force-dynamic';
 
 import { NextRequest, NextResponse } from 'next/server';
 import { getMarketingDashboard, getMarketingAnalytics } from '@/lib/stellium/marketing';
+import { sessionMember } from '@/lib/stellium/sessionPractice';
 
 export async function GET(request: NextRequest) {
   // Static export: return stub response during pre-rendering
@@ -16,14 +17,11 @@ export async function GET(request: NextRequest) {
   }
   try {
     const { searchParams } = new URL(request.url);
-    const practitionerId = searchParams.get('practitionerId');
-
-    if (!practitionerId) {
-      return NextResponse.json(
-        { error: 'practitionerId is required' },
-        { status: 400 }
-      );
-    }
+    // The owner is the verified session's member (marketing tables reference members.id); a practitionerId
+    // sent with the request is ignored.
+    const member = await sessionMember(request);
+    if ('response' in member) return member.response;
+    const practitionerId = member.memberId;
 
     // Get view type
     const view = searchParams.get('view') || 'dashboard';

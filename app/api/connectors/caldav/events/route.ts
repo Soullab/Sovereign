@@ -8,6 +8,7 @@
 export const dynamic = 'force-dynamic';
 
 import { NextRequest, NextResponse } from 'next/server';
+import { getMemberIdFromRequest } from '@/lib/auth/getMemberFromRequest';
 import { getConnector, touchLastUsed } from '@/lib/connectors/connectorDb';
 import { CalDAVService } from '@/lib/calendar/CalDAVService';
 import type { CalDAVConnectorConfig } from '@/lib/connectors/caldav/types';
@@ -41,11 +42,11 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ events: [] });
   }
 
-  const userId = request.nextUrl.searchParams.get('userId');
+  const userId = await getMemberIdFromRequest(request);
   const start = request.nextUrl.searchParams.get('start');
   const end = request.nextUrl.searchParams.get('end');
 
-  if (!userId) return NextResponse.json({ error: 'userId is required' }, { status: 400 });
+  if (!userId) return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
 
   try {
     const startDate = start ? new Date(start) : new Date();
@@ -68,10 +69,12 @@ export async function POST(request: NextRequest) {
   }
 
   try {
+    // The account is the verified session's; any userId the caller sends is ignored.
+    const userId = await getMemberIdFromRequest(request);
+    if (!userId) return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
     const body = await request.json();
-    const { userId, title, description, startTime, endTime, location } = body;
+    const { title, description, startTime, endTime, location } = body;
 
-    if (!userId) return NextResponse.json({ error: 'userId is required' }, { status: 400 });
     if (!title || !startTime || !endTime) {
       return NextResponse.json({ error: 'title, startTime, and endTime are required' }, { status: 400 });
     }

@@ -8,6 +8,7 @@
 export const dynamic = 'force-dynamic';
 
 import { NextRequest, NextResponse } from 'next/server';
+import { getMemberIdFromRequest } from '@/lib/auth/getMemberFromRequest';
 import { getConnectors } from '@/lib/connectors/connectorDb';
 import { CONNECTOR_DEFINITIONS } from '@/lib/connectors/registry';
 
@@ -16,10 +17,9 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ connectors: [], definitions: [] });
   }
 
-  const userId = request.nextUrl.searchParams.get('userId');
-  if (!userId) {
-    return NextResponse.json({ error: 'userId is required' }, { status: 400 });
-  }
+  // The account is the verified session's; any userId the caller sends is ignored.
+  const userId = await getMemberIdFromRequest(request);
+  if (!userId) return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
 
   try {
     const connectors = await getConnectors(userId);

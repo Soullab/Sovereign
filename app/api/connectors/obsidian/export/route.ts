@@ -8,6 +8,7 @@
 export const dynamic = 'force-dynamic';
 
 import { NextRequest, NextResponse } from 'next/server';
+import { getMemberIdFromRequest } from '@/lib/auth/getMemberFromRequest';
 import { getConnector, touchLastUsed, upsertConnector } from '@/lib/connectors/connectorDb';
 import { exportToObsidian } from '@/lib/connectors/obsidian/obsidianExport';
 import type { ObsidianConfig } from '@/lib/connectors/obsidian/types';
@@ -19,12 +20,14 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const body = await request.json();
-    const { userId, ...payload } = body as { userId: string } & ObsidianExportPayload;
-
+    // The account is the verified session's; any userId the caller sends is ignored.
+    const userId = await getMemberIdFromRequest(request);
     if (!userId) {
-      return NextResponse.json({ error: 'userId is required' }, { status: 400 });
+      return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
     }
+    const body = await request.json();
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    const { userId: _ignored, ...payload } = body as { userId?: string } & ObsidianExportPayload;
     if (!payload.type || !payload.title) {
       return NextResponse.json({ error: 'type and title are required' }, { status: 400 });
     }

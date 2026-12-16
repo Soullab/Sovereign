@@ -8,8 +8,7 @@ export const dynamic = 'force-dynamic';
 export async function generateStaticParams() { return []; }
 
 import { NextRequest, NextResponse } from 'next/server';
-import { query } from '@/lib/db/postgres';
-import { getMemberIdFromRequest } from '@/lib/auth/getMemberFromRequest';
+import { sessionPractice } from '@/lib/stellium/sessionPractice';
 import {
   getClient,
   updateClient,
@@ -18,23 +17,6 @@ import {
   getClientTimeline,
   updateClientBirthData,
 } from '@/lib/stellium/clients';
-
-/**
- * The practice is always the verified session member's own; a practitionerId sent with the request is ignored.
- * Returns the practice id, or the response to send when there is none.
- */
-async function sessionPractice(request: NextRequest): Promise<{ practitionerId: string } | { response: NextResponse }> {
-  const memberId = await getMemberIdFromRequest(request);
-  if (!memberId) {
-    return { response: NextResponse.json({ error: 'Authentication required' }, { status: 401 }) };
-  }
-  const own = await query<{ id: string }>('SELECT id FROM practitioners WHERE member_id = $1', [memberId]);
-  const practitionerId = own.rows[0]?.id;
-  if (!practitionerId) {
-    return { response: NextResponse.json({ error: 'Not a practitioner' }, { status: 403 }) };
-  }
-  return { practitionerId };
-}
 
 interface RouteParams {
   params: Promise<{ id: string }>;

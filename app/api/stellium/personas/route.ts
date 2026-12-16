@@ -22,13 +22,15 @@ import {
   getPersonaTemplate,
 } from '@/lib/stellium/personas';
 import { Modality } from '@/lib/stellium/types';
+import { sessionMember } from '@/lib/stellium/sessionPractice';
 
 /**
  * GET /api/stellium/personas
  * Get practitioner's persona or template
  *
+ * The owner is the verified session's member (practitioner_personas.practitioner_id = members.id); a
+ * practitionerId sent with the request is ignored.
  * Query params:
- * - practitionerId: required
  * - personaId: get specific persona by ID
  * - template: get starter template for a modality
  * - context: if 'true', return full MAIA context with system prompt
@@ -40,7 +42,6 @@ export async function GET(request: NextRequest) {
   }
   try {
     const searchParams = request.nextUrl.searchParams;
-    const practitionerId = searchParams.get('practitionerId');
     const personaId = searchParams.get('personaId');
     const templateModality = searchParams.get('template') as Modality;
     const withContext = searchParams.get('context') === 'true';
@@ -51,12 +52,9 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ template });
     }
 
-    if (!practitionerId) {
-      return NextResponse.json(
-        { error: 'Practitioner ID required' },
-        { status: 400 }
-      );
-    }
+    const member = await sessionMember(request);
+    if ('response' in member) return member.response;
+    const practitionerId = member.memberId;
 
     // Return full MAIA context
     if (withContext) {
@@ -90,21 +88,18 @@ export async function GET(request: NextRequest) {
  * Create a new persona
  *
  * Body:
- * - practitionerId: required
  * - fromTemplate: modality to use as template
  * - ...persona fields
  */
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const { practitionerId, fromTemplate, ...personaData } = body;
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    const { practitionerId: _ignored, fromTemplate, ...personaData } = body;
 
-    if (!practitionerId) {
-      return NextResponse.json(
-        { error: 'Practitioner ID required' },
-        { status: 400 }
-      );
-    }
+    const member = await sessionMember(request);
+    if ('response' in member) return member.response;
+    const practitionerId = member.memberId;
 
     // Merge with template if specified
     let input = personaData;
@@ -147,7 +142,6 @@ export async function POST(request: NextRequest) {
  * Update a persona or record training
  *
  * Body:
- * - practitionerId: required
  * - personaId: required
  * - recordTraining: if true, increment training count
  * - addMaterial: material name to add to indexed list
@@ -158,7 +152,7 @@ export async function PUT(request: NextRequest) {
   try {
     const body = await request.json();
     const {
-      practitionerId,
+      practitionerId: _ignored, // eslint-disable-line @typescript-eslint/no-unused-vars
       personaId,
       recordTraining,
       addMaterial,
@@ -166,11 +160,20 @@ export async function PUT(request: NextRequest) {
       ...updateData
     } = body;
 
-    if (!practitionerId || !personaId) {
+    const member = await sessionMember(request);
+    if ('response' in member) return member.response;
+    const practitionerId = member.memberId;
+
+    if (!personaId) {
       return NextResponse.json(
-        { error: 'Practitioner ID and Persona ID required' },
+        { error: 'Persona ID required' },
         { status: 400 }
       );
+    }
+
+    // Every branch below acts on a persona only when it is this member's own.
+    if (!(await getPersonaById(practitionerId, personaId))) {
+      return NextResponse.json({ error: 'Persona not found' }, { status: 404 });
     }
 
     // Record training session

@@ -10,6 +10,7 @@ export async function generateStaticParams() { return []; }
 
 import { NextRequest, NextResponse } from 'next/server';
 import { getClient } from '@/lib/stellium/clients';
+import { sessionPractice } from '@/lib/stellium/sessionPractice';
 import { calculateBirthChart, BirthData } from '@/lib/astrology/ephemerisCalculator';
 import { calculateCurrentTransits, findTransitAspects } from '@/lib/astrology/transitCalculator';
 
@@ -41,7 +42,6 @@ function longitudeToZodiac(longitude: number): { sign: string; degree: number } 
  * Calculate chart for a client
  *
  * Query params:
- * - practitionerId: required
  * - includeTransits: if 'true', include current transits and aspects
  */
 export async function GET(request: NextRequest, { params }: RouteParams) {
@@ -53,17 +53,14 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
   try {
     const { clientId } = await params;
     const searchParams = request.nextUrl.searchParams;
-    const practitionerId = searchParams.get('practitionerId');
     const includeTransits = searchParams.get('includeTransits') === 'true';
 
-    if (!practitionerId) {
-      return NextResponse.json(
-        { error: 'Practitioner ID required' },
-        { status: 400 }
-      );
-    }
+    // The practice is the verified session's; a practitionerId sent with the request is ignored.
+    const practice = await sessionPractice(request);
+    if ('response' in practice) return practice.response;
+    const { practitionerId } = practice;
 
-    // Get client
+    // Get client (practitioner_clients.practitioner_id = practitioners.id)
     const client = await getClient(practitionerId, clientId);
     if (!client) {
       return NextResponse.json({ error: 'Client not found' }, { status: 404 });
