@@ -53,6 +53,23 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // Session Support gate: a Session Room recording started with Support Off
+    // (stored on the linked audio session) gets no live MAIA.
+    const supportRow = await query<{ support: string | null }>(
+      `SELECT metadata->>'sessionSupport' AS support
+         FROM supervision_sessions
+        WHERE metadata->>'scribeSessionId' = $1
+        ORDER BY created_at DESC
+        LIMIT 1`,
+      [sessionId]
+    );
+    if (supportRow.rows[0]?.support === 'false') {
+      return NextResponse.json(
+        { error: 'Session Support is off for this session', code: 'SUPPORT_OFF' },
+        { status: 403 }
+      );
+    }
+
     // Gather context: last 5 minutes of transcript
     const fiveMinAgo = new Date(Date.now() - 5 * 60 * 1000);
     const transcriptResult = await query(

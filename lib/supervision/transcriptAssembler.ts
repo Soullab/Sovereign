@@ -190,7 +190,7 @@ export async function assembleSessionTranscript(sessionId: string): Promise<Asse
   const phantom = detectPhantomPrefix(rawTexts);
   const cleanedAfterPhantom = phantom ? stripPhantomPrefix(rawTexts, phantom) : rawTexts;
   if (phantom) {
-    console.log(`[Assembler] Phantom prefix detected and stripped: "${phantom.slice(0, 60)}..."`);
+    console.log(`[Assembler] Phantom prefix detected and stripped: ${phantom.length} chars`);
   }
 
   // 3. Adjacent overlap removal
