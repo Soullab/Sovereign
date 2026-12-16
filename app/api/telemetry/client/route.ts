@@ -7,7 +7,9 @@
  *
  * Dispatch:
  *   redirect_loop_detected  → onboarding_events (via trackOnboarding)
- *   voice_*                 → server console.log only (visible in docker logs)
+ *   voice_*                 → server console.log (docker logs), and
+ *   voice_* / ios_voice_*   → voice_turn_events, content-free, signed-in member only, 30 days
+ *                             (lib/voice/voiceTurnEvents.ts; founder direction 2026-12-13)
  *
  * Always returns 204 — telemetry never blocks user flow.
  */
@@ -94,6 +96,15 @@ const ALLOWED_EVENTS = new Set([
   // only 1 behind the guards. Metadata is counts/booleans only.
   'voice_dedup_blocked',
   'voice_transcript_dispatched',
+  // ── TURN-01 floor and pause witness ───────────────────────────────────
+  // Emitted by the client since TURN-01 but never admitted here, so they were
+  // silently dropped (telemetry-receiver-vocabulary test). They are the events
+  // that show whether a pause was held or a member continued after one.
+  'voice_partial_summary',
+  'voice_turn_pause_continued',
+  'voice_floor_held',
+  'voice_explicit_yield',
+  'voice_explicit_yield_ignored',
 ] as const);
 
 type AllowedEvent = typeof ALLOWED_EVENTS extends Set<infer T> ? T : never;
@@ -151,8 +162,7 @@ export async function POST(req: NextRequest) {
       // never throw from telemetry
     }
   } else {
-    // Voice diagnostics: server-side log only (visible via `docker logs maia-sovereign`)
-    // No DB write yet — table will be added in a follow-up if voice events prove load-bearing.
+    // Voice diagnostics: server-side log (visible via `docker logs maia-sovereign`).
     console.log('[client-telemetry]', JSON.stringify({
       event: payload.event,
       member_id: memberId,
@@ -160,6 +170,24 @@ export async function POST(req: NextRequest) {
       metadata: safeMetadata,
       ts: new Date().toISOString(),
     }));
+    // A container swap discards that log, so speak-mode events are also kept, content-free,
+    // keyed only to the session-authenticated member (never the client's cookie claim).
+    if (payload.event.startsWith('voice_') || payload.event.startsWith('ios_voice_')) {
+      try {
+        const [{ getMemberIdIfAuthenticated }, { query }, { recordVoiceTurnEvent }] = await Promise.all([
+          import('@/lib/auth/session'), import('@/lib/db/postgres'), import('@/lib/voice/voiceTurnEvents'),
+        ]);
+        const signedIn = await getMemberIdIfAuthenticated().catch(() => null);
+        await recordVoiceTurnEvent(query, {
+          event: payload.event,
+          memberId: signedIn,
+          userAgent: req.headers.get('user-agent'),
+          metadata: payload.metadata,
+        });
+      } catch {
+        // never throw from telemetry
+      }
+    }
   }
 
   return new NextResponse(null, { status: 204 });
