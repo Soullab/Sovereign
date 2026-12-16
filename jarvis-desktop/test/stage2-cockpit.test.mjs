@@ -65,15 +65,29 @@ test('cockpit headline: never reassuring when the list cannot be read', () => {
   assert.equal(M.headline(M.build(createSharedWork(workDir(LIST)).read())), '2 things need you. 2 pieces of work are moving.');
 });
 
-test('cockpit rhythm: Dune by day, Noir by night, cooler in winter, quieter at the weekend; fixed themes stay fixed', () => {
+test('cockpit rhythm: warm by day, Noir by night, cooler in winter, quieter at the weekend; fixed themes stay fixed', () => {
   const winterTueEvening = new Date(2026, 11, 8, 19, 0);
   const summerSatNoon = new Date(2026, 6, 11, 12, 0);
-  assert.equal(M.rhythm('auto', winterTueEvening).theme, 'noir');
+  assert.equal(M.rhythm('auto', winterTueEvening).theme, 'dusk');
+  assert.equal(M.rhythm('auto', new Date(2026, 11, 8, 22, 0)).theme, 'noir');
   assert.equal(M.rhythm('auto', winterTueEvening).warmth, -14);
   const sat = M.rhythm('auto', summerSatNoon);
-  assert.equal(sat.theme, 'dune'); assert.equal(sat.weekend, true); assert.equal(sat.warmth, 10);
+  assert.equal(sat.theme, 'dusk'); assert.equal(sat.weekend, true); assert.equal(sat.warmth, 10);
   assert.equal(M.rhythm('noir', summerSatNoon).theme, 'noir');
-  assert.equal(M.rhythm('dune', winterTueEvening).caption, 'DUNE · fixed');
+  assert.equal(M.rhythm('dune', winterTueEvening).caption, 'Presence · chosen');
+});
+
+test('cockpit rhythm (Kelly, 12-10): Auto never shows bright Presence; Dune from dawn to evening, Clarity at night', () => {
+  const at = (h) => M.rhythm('auto', new Date(2026, 11, 10, h, 0));
+  for (let h = 0; h < 24; h++) assert.notEqual(at(h).theme, 'dune', `hour ${h} must not be Presence`);
+  assert.equal(at(7).theme, 'dusk'); assert.equal(at(7).part, 'dawn');
+  assert.equal(at(13).theme, 'dusk'); assert.equal(at(13).part, 'day');
+  assert.equal(at(19).theme, 'dusk'); assert.equal(at(19).part, 'evening');
+  assert.equal(at(23).theme, 'noir'); assert.equal(at(3).theme, 'noir');
+  assert.equal(M.rhythm('dusk', new Date(2026, 11, 10, 23, 0)).theme, 'dusk');
+  assert.equal(M.rhythm('dusk', new Date(2026, 11, 10, 23, 0)).caption, 'Dune · chosen');
+  assert.equal(M.rhythm('dune', new Date(2026, 11, 10, 13, 0)).theme, 'dune');
+  assert.equal(M.rhythm('bogus', new Date(2026, 11, 10, 13, 0)).theme, 'noir');
 });
 
 async function mountCockpit(t, work) {
@@ -116,7 +130,10 @@ test('cockpit view: real data, every needs-you item shown, the conversation with
   assert.equal(doc.querySelector('.cockpit .talkWork'), null, 'the work list is not repeated inside the conversation');
   assert.equal(doc.querySelector('.ring, .track, .scene'), null, 'no progress ring, milestone track or Modes row');
   assert.doesNotMatch(doc.body.textContent, /SESSIONS WATCHED|LISTENING|OWNER RECORDS/, 'no instrument without a source');
-  assert.match(doc.querySelector('.ck-telemetry').textContent, /BUILD 60673178d/);
+  assert.equal(doc.querySelector('.ck-system'), null, 'engineering detail is not on the primary view');
+  assert.doesNotMatch(doc.querySelector('.ck-main').textContent, /60673178d/);
+  doc.querySelector('[data-cockpit="system"]').click();
+  assert.match(doc.querySelector('.ck-system').textContent, /60673178d/, 'the build is one click away, in System');
   // "Talk it through" only fills the message box.
   doc.querySelector('[data-cockpit="ask-needs"]').click();
   for (let i = 0; i < 4; i += 1) await tick();
@@ -126,6 +143,12 @@ test('cockpit view: real data, every needs-you item shown, the conversation with
   doc.querySelector('[data-cockpit-theme="dune"]').click();
   assert.ok(doc.querySelector('.cockpit').classList.contains('dune'));
   assert.equal(dom.window.localStorage.getItem('jarvis.cockpit.theme'), 'dune');
+  doc.querySelector('[data-cockpit-theme="dusk"]').click();
+  const ck = doc.querySelector('.cockpit');
+  assert.ok(ck.classList.contains('dusk') && !ck.classList.contains('dune'));
+  assert.ok(doc.querySelector('.ck-atm.dusk'));
+  assert.equal(doc.querySelector('[data-cockpit-theme="dusk"]').textContent, 'Dune');
+  assert.equal(dom.window.localStorage.getItem('jarvis.cockpit.theme'), 'dusk');
   dom.window.close();
 });
 

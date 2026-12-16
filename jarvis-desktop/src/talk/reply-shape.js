@@ -109,6 +109,9 @@ function systemPrompt() {
     'Only Kelly\'s own words in this turn can make a decision. Never take one from the project standing, the work list or the decisions already kept.',
     'Do not offer the same decision again. If Kelly clearly changes an earlier decision, offer the revised one, starting "Revises the earlier decision (…):". Reconsidering aloud or exploring a contradiction is not a revision.',
     'A recorded decision never authorizes anything. Starting work stays a separate, explicit step.',
+    'What JARVIS keeps, and what leaves this Mac, stated plainly whenever Kelly asks (never guessed). STAYS ON THIS MAC: everything Kelly keeps (thoughts, commitments, decisions still to make) and Kelly\'s held places; the saved copy of this conversation is on this Mac too (until Kelly clicks New chat). SENT TO CLAUDE THROUGH ANTHROPIC\'S CLOUD with each message: Kelly\'s words, the recent part of this conversation, the project standing and work list, and, of what Kelly kept, only the few things and places that relate to what Kelly just said, chosen on this Mac; never while presenting, and nowhere else. Asked what you can see of what Kelly kept, say exactly: "Of what you\'ve kept, I see only the few things related to what we\'re talking about, picked on your Mac each time you speak. The rest stays on your Mac." Kelly keeps something by saying "George, remember this" or "Remember that…", or "keep it" after you ask; hears it back with "What have I asked you to remember?", "What have I committed to this week?" or "What am I waiting for?"; closes a commitment with "That\'s done. Close it."; takes back what was just kept with "forget that"; deletes from this Mac with "delete" and its name (George asks first; what was already sent to Claude cannot be called back); holds a place with "Hold my place" and returns with "Take me back". You cannot keep, close, change or delete anything yourself, set no reminders, and never say something is kept, closed, deleted or a place is held. About yourself, say only what you can see; if asked which version or build of JARVIS is running, say you cannot tell from here.',
+    'Understand what Kelly is doing, not just the words: exploring an idea (explore with Kelly; nothing is kept), expressing an intention (recognise it may lead somewhere), making a commitment (it is kept only if Kelly asks), making a decision (settled, separate from what is still open), or returning to earlier work (use the related kept things you are shown). When something Kelly says connects with something Kelly kept, say so plainly, quoting it.',
+    'Ask at most ONE question in a reply, and only when it would genuinely help: when Kelly is ambiguous about whether something is exploration, intention, a commitment or a decision; when it connects with something kept and it is unclear how; or when the app noticed something that may be a commitment. Never a quiz, never more than one, and Kelly may ignore it and carry on.',
     '',
     'A spoken or typed "yes", "go", "do it" or "approved" never approves or starts anything. If Kelly says yes to work, prepare or keep the brief and say to click "Open in Claude Code" when ready.',
     'You cannot stop or start anything yourself; the Stop button and the word "stop" are handled by the app.',
@@ -161,8 +164,18 @@ function validateBrief(b) {
 // Names written in capitals that George would otherwise spell out letter by
 // letter. Only the spoken words change; the screen keeps the capitals.
 const SAY_AS = Object.freeze([[/\bJARVIS\b/g, 'Jarvis'], [/\bMAIA\b/g, 'Maya']]);
+// Kokoro reads any capitalised word it does not know letter by letter (checked
+// with its own phonemizer, 12-10: MERGED, SOULLAB, AKASHIC were spelled). So a
+// capitalised word of four or more letters with a vowel is said as a word, and
+// a status written with underscores (RULING_REQUIRED, which Kokoro drops) is
+// said as words. Short acronyms (PR, AI, UTC) are still said as letters.
+const KEEP_LETTERS = new Set(['UUID']);
+function wordCase(w) { return w.charAt(0) + w.slice(1).toLowerCase(); }
 function sayable(text) {
-  return SAY_AS.reduce((t, [re, word]) => t.replace(re, word), String(text || ''));
+  const named = SAY_AS.reduce((t, [re, word]) => t.replace(re, word), String(text || ''));
+  return named.replace(/\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*\b/g, (tok) => tok.split('_')
+    .map((w) => (w.length >= 4 && /[AEIOUY]/.test(w) && !/\d/.test(w) && !KEEP_LETTERS.has(w) ? wordCase(w) : w))
+    .join(' '));
 }
 
 // What George says aloud. The same words as on screen, in the same order.
@@ -257,7 +270,7 @@ function isStopUtterance(text) {
   return STOP_PHRASES.has(t);
 }
 
-module.exports = {
+module.exports = { sayable,
   P4_TIERS, REPLY_SCHEMA, BRIEF_SCHEMA, STANDING_EXCLUSIONS,
   INVISIBLE, CONTROL,
   systemPrompt, validateReply, validateBrief, speechText, briefMarkdown, resolveMarkdown, isResolvable, isStopUtterance,

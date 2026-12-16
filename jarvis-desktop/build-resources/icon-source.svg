@@ -1,0 +1,119 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <clipPath id="squircle">
+      <rect x="100" y="100" width="824" height="824" rx="185" ry="185"/>
+    </clipPath>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1b1030"/>
+      <stop offset="0.38" stop-color="#5a2340"/>
+      <stop offset="0.62" stop-color="#c4542c"/>
+      <stop offset="0.80" stop-color="#f0a24a"/>
+    </linearGradient>
+    <radialGradient id="sunGlow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#ffe9b8" stop-opacity="0.95"/>
+      <stop offset="0.35" stop-color="#ffc56b" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#ff8a3d" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="sun" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff3d1"/>
+      <stop offset="1" stop-color="#ffb24f"/>
+    </linearGradient>
+    <linearGradient id="duneFar" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#b8502e"/>
+      <stop offset="1" stop-color="#7a2d2a"/>
+    </linearGradient>
+    <linearGradient id="duneMidLit" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f2a65a"/>
+      <stop offset="1" stop-color="#c86a34"/>
+    </linearGradient>
+    <linearGradient id="duneMidShade" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#6e2a2e"/>
+      <stop offset="1" stop-color="#3c1a2a"/>
+    </linearGradient>
+    <linearGradient id="duneNearLit" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffcf86"/>
+      <stop offset="1" stop-color="#e08a45"/>
+    </linearGradient>
+    <linearGradient id="duneNearShade" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4a1c2c"/>
+      <stop offset="1" stop-color="#1e0f1e"/>
+    </linearGradient>
+    <filter id="grain" x="0" y="0" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="7" result="n"/>
+      <feColorMatrix type="matrix" values="0 0 0 0 1  0 0 0 0 0.9  0 0 0 0 0.75  0 0 0 0.09 0"/>
+    </filter>
+    <linearGradient id="sheen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.16"/>
+      <stop offset="0.25" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+
+  <!-- soft drop shadow under the tile -->
+  <rect x="112" y="124" width="800" height="812" rx="185" fill="#000" opacity="0.28"/>
+
+  <g clip-path="url(#squircle)">
+    <!-- sky -->
+    <rect x="100" y="100" width="824" height="824" fill="url(#sky)"/>
+
+    <!-- faint stars high up -->
+    <g fill="#ffe8c8" opacity="0.7">
+      <circle cx="230" cy="210" r="3"/>
+      <circle cx="340" cy="160" r="2"/>
+      <circle cx="790" cy="190" r="2.5"/>
+      <circle cx="700" cy="250" r="1.8"/>
+      <circle cx="180" cy="320" r="1.6"/>
+      <circle cx="860" cy="300" r="1.8"/>
+    </g>
+
+    <!-- low sun with glow -->
+    <circle cx="640" cy="520" r="250" fill="url(#sunGlow)"/>
+    <circle cx="640" cy="520" r="118" fill="url(#sun)"/>
+    <!-- heat bands across the sun -->
+    <g fill="#c4542c" opacity="0.35">
+      <rect x="500" y="560" width="280" height="7"/>
+      <rect x="500" y="584" width="280" height="10"/>
+      <rect x="500" y="610" width="280" height="14"/>
+    </g>
+
+    <!-- far dune range -->
+    <path d="M100 640 C 220 590, 300 600, 380 620 S 560 600, 660 630 S 840 590, 924 610 L 924 924 L 100 924 Z"
+          fill="url(#duneFar)"/>
+
+    <!-- middle dune: shaded side then lit side split by a sharp crest -->
+    <path d="M100 720 C 200 660, 300 640, 420 668 C 520 690, 600 740, 680 790 C 760 760, 850 720, 924 700 L 924 924 L 100 924 Z"
+          fill="url(#duneMidLit)"/>
+    <path d="M100 720 C 200 660, 300 640, 420 668 C 520 690, 600 740, 680 790 C 540 790, 380 800, 100 850 Z"
+          fill="url(#duneMidShade)"/>
+    <path d="M100 720 C 200 660, 300 640, 420 668 C 520 690, 600 740, 680 790"
+          fill="none" stroke="#ffd59a" stroke-width="4" stroke-linecap="round" opacity="0.85"/>
+
+    <!-- near dune: big sweeping crest -->
+    <path d="M100 800 C 240 760, 380 760, 500 800 C 600 834, 650 880, 700 924 L 100 924 Z"
+          fill="url(#duneNearShade)"/>
+    <path d="M500 800 C 600 834, 650 880, 700 924 L 924 924 L 924 820 C 800 790, 640 780, 500 800 Z"
+          fill="url(#duneNearLit)"/>
+    <path d="M100 800 C 240 760, 380 760, 500 800 C 600 834, 650 880, 700 924"
+          fill="none" stroke="#fff0cf" stroke-width="5" stroke-linecap="round"/>
+
+    <!-- wind ripples on the lit near face -->
+    <g fill="none" stroke="#b9622f" stroke-width="3" stroke-linecap="round" opacity="0.55">
+      <path d="M640 850 C 720 838, 800 834, 900 840"/>
+      <path d="M672 878 C 750 866, 830 862, 910 868"/>
+      <path d="M700 904 C 770 894, 850 890, 915 896"/>
+    </g>
+
+    <!-- blown sand off the crest -->
+    <g fill="none" stroke="#ffe2ad" stroke-linecap="round" opacity="0.45">
+      <path d="M380 772 C 330 752, 270 744, 200 748" stroke-width="2.2"/>
+      <path d="M340 790 C 290 774, 230 770, 160 776" stroke-width="1.6"/>
+    </g>
+
+    <!-- fine grain over everything -->
+    <rect x="100" y="100" width="824" height="824" filter="url(#grain)"/>
+    <!-- glassy top sheen -->
+    <rect x="100" y="100" width="824" height="824" fill="url(#sheen)"/>
+  </g>
+
+  <!-- thin edge -->
+  <rect x="100.5" y="100.5" width="823" height="823" rx="185" fill="none" stroke="#ffffff" stroke-opacity="0.12" stroke-width="1"/>
+</svg>
