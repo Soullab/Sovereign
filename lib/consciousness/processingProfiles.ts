@@ -122,12 +122,15 @@ export class MaiaConversationRouter implements ConversationRouter {
       // A refusal is not an invitation: "I don't want to do shadow work" declines DEEP,
       // and "what is shadow work?" asks about it.
       const refusesDeep =
-        /\b(?:don'?t|do not|doesn'?t|does not|won'?t|will not|can'?t|cannot|not going to|not ready|not up for|not interested(?: in)?|not today|not now|not looking to|no thanks|no|never(?! mind)|rather not|not want(?:ing)? to|avoid|let'?s not|let us not|skip|stop|no more)\b(?:(?!\b(?:but|however|though|yet)\b)[^.!?\n])*$/;
+        /\b(?:don'?t|do not|doesn'?t|does not|won'?t|will not|can'?t|cannot|not going to|not ready|not up for|not doing|not comfortable|not keen|not interested(?: in)?|not today|not now|not looking to|no thanks|no|never(?! mind)|rather not|not want(?:ing)? to|avoid|let'?s not|let us not|skip|stop|no more)\b(?:(?!\b(?:but|however|though|yet)\b)[^.!?\n])*$/;
       // "stop avoiding shadow work" turns toward it, so it is removed before the refusal test.
       const turningToward =
-        /\b(?:stop|no more|done|not going to|don'?t want to|do not want to|can'?t keep) (?:avoiding|putting off|running from|dodging)\b/g;
+        /\b(?:stop|no more|done|not going to|don'?t want to|do not want to|can'?t keep) (?:avoiding|putting off|running from|dodging)\b|\bwhy (?:don'?t|not) (?:you|we)\b/g;
+      // A comma starts a fresh clause only when what follows is itself a request.
+      const freshRequest =
+        /^\s*(?:(?:please|so|now|just|and|instead)\s+)*(?:(?:help me|take me|let'?s|can you|could you|i want|i need|i'?m ready)\b.*)?$/;
       const asksAbout =
-        /\b(?:what(?:'s| is| are| does)(?: it mean)?(?: to)?|define|explain|tell me about|how does) (?:(?:a|the) )?$/;
+        /\b(?:what(?:'s| is| are| does)(?: it mean)?(?: to)?|define|explain|tell me about|how does|what do you mean by|^\s*is) (?:(?:a|the) )?$/;
       const declinesAfter =
         /^(?:[^.!?,;\n]{0,30}\b(?:is not|isn'?t) (?:for me|what i)|[\s,?!.—-]*(?:no thanks|no thank you|not for me|not today|not now)\b)/;
       const invitesDeep = (phrase: string): boolean => {
@@ -137,7 +140,9 @@ export class MaiaConversationRouter implements ConversationRouter {
           if (at === -1) return false;
           from = at + phrase.length;
           // Only the words of the same sentence can refuse or ask about the phrase.
-          const before = text.slice(0, at).split(/[.!?\n]/).pop()!.replace(turningToward, '');
+          const sentence = text.slice(0, at).split(/[.!?;\n]/).pop()!;
+          const lastClause = sentence.slice(sentence.lastIndexOf(',') + 1);
+          const before = (freshRequest.test(lastClause) ? lastClause : sentence).replace(turningToward, '');
           if (!refusesDeep.test(before) && !asksAbout.test(before) && !declinesAfter.test(text.slice(from))) {
             return true;
           }
@@ -168,6 +173,13 @@ export class MaiaConversationRouter implements ConversationRouter {
       else if (looksLikeCoreWound) {
         profile = 'CORE';
         reasoning = 'Core wound disclosure - held with grounded presence';
+        estimatedTime = 4000;
+      }
+
+      // Deep work named but declined or asked about is still real content, never the fast path.
+      else if (explicitDeepPhrases.some((phrase) => text.includes(phrase))) {
+        profile = 'CORE';
+        reasoning = 'Deep work mentioned without an invitation';
         estimatedTime = 4000;
       }
 

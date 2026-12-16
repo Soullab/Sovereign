@@ -109,3 +109,26 @@ describe('D7 · a refusal is not an invitation', () => {
     expect(await route(message, 5)).toBe('DEEP');
   });
 });
+
+describe('D7 · clauses and declines', () => {
+  it.each([
+    "why don't you take me deeper?",
+    'no more small talk, take me deeper',
+    "I've never felt so ready, take me deeper",
+    "I can't stop thinking about my father, help me with my trauma",
+    'can you help me with shadow work?',
+  ])('%s invites DEEP', async (message) => {
+    expect(await route(message, 5)).toBe('DEEP');
+  });
+
+  it.each([
+    "I'm not doing shadow work today",
+    "I'm not comfortable with shadow work",
+    'what do you mean by shadow work?',
+    'is shadow work safe?',
+    'skip the shadow work',
+    'no, not the shadow work, something else',
+  ])('%s stays on CORE', async (message) => {
+    expect(await route(message, 5)).toBe('CORE');
+  });
+});
