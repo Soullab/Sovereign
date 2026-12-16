@@ -5,6 +5,7 @@
  * the Pro check; the prompt is the guide and carries no chart facts and no
  * kept memory, for any input.
  */
+jest.mock('server-only', () => ({}), { virtual: true });
 import { NextRequest } from 'next/server';
 import { getLLMProvider } from '@/lib/consciousness/LLMProvider';
 import { resolveProOwner } from '@/lib/astrology/proRouteAccess';

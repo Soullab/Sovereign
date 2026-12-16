@@ -4,6 +4,7 @@
  * question gets the fixed reply without asking MAIA; nothing of the question
  * is logged.
  */
+jest.mock('server-only', () => ({}), { virtual: true });
 import { NextRequest } from 'next/server';
 import { getLLMProvider } from '@/lib/consciousness/LLMProvider';
 import { loadSubjectBirth } from '@/lib/astrology/proSubjectBirth';
@@ -210,6 +211,14 @@ describe('Ask MAIA inside Pro', () => {
       await ask({ section: 'natal', subject: 'first', question });
     }
     expect(generateSimple).toHaveBeenCalledTimes(2);
+    for (const call of generateSimple.mock.calls) expect(call[0].systemPrompt).not.toContain('SAFETY CONTEXT');
+  });
+
+  it('lets MAIA answer ambiguous distress, with safety context in her prompt', async () => {
+    const res = await ask({ section: 'natal', subject: 'first', question: 'I wish I were dead' });
+    expect((await res.json()).answer).not.toBe(PRO_ASK_SAFETY_REPLY);
+    expect(generateSimple).toHaveBeenCalledTimes(1);
+    expect(generateSimple.mock.calls[0][0].systemPrompt).toContain('SAFETY CONTEXT');
   });
 
   it('refuses a two-chart question without the second chart, and unknown sections or fields', async () => {
