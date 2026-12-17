@@ -152,11 +152,6 @@ export async function witnessEaBuild(
   const expected = EA_INGEST_CONTRACT;
   const custody = options.custody ?? 'canonical';
   const sourceAbs = path.join(repoRoot, expected.sourcePath);
-  // PRIVATE-CORPUS-01: the source lives in private storage (mounted at this path on the
-  // server, untracked locally). Its absence is a plain refusal, never a partial build.
-  if (!fs.existsSync(sourceAbs)) {
-    throw new Error(`${expected.act} refused: the governed source is not present in private corpus storage (${expected.sourcePath})`);
-  }
   const sourceText = fs.readFileSync(sourceAbs, 'utf8');
   const sourceSha256 = sha256Text(sourceText);
   if (sourceSha256 !== expected.sourceSha256) {

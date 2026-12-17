@@ -20,8 +20,7 @@ import { execSync } from 'node:child_process';
 import { renderHtmlToPdf } from '../lib/manuscript/render/pagedPdf';
 
 const REPO_ROOT = process.cwd();
-// The manuscript is private (PRIVATE-CORPUS-01): render the sale edition from private book storage.
-const MD_PATH = path.join(process.env.BOOK_PRIVATE_DIR || path.join(REPO_ROOT, 'private-book'), 'elemental-alchemy-kdp-2026-07-03.md');
+const MD_PATH = path.join(REPO_ROOT, 'docs/book-studio/ELEMENTAL_ALCHEMY_MANUSCRIPT.md');
 const CSS_PATH = path.join(REPO_ROOT, 'lib/manuscript/render/print-book.css');
 const OUT_DIR = path.join(REPO_ROOT, 'exports/elemental-alchemy');
 const TEMP_MD = path.join(OUT_DIR, 'ch2-test.md');
