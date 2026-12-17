@@ -6,7 +6,7 @@ import { apiFetch, getValidMemberId } from '@/lib/http/apiBase';
 import { resolveSessionSanctuaryForMember } from '@/lib/settings/sessionSanctuaryInit';
 import { relationshipGateCopy } from '@/lib/writersStudio/relationshipGateCopy';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { asksToUseExample } from '@/lib/writersStudio/exampleOrigin';
+import { asksToUseExample, WHICH_WORDING_NOTICE } from '@/lib/writersStudio/exampleOrigin';
 import { chooseReplyLength } from '@/lib/writersStudio/replyLengthPreference';
 import { parseAnswerChoices } from '@/lib/writersStudio/answerChoices';
 import {
@@ -1024,6 +1024,10 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
       }
       const alreadyOn = appliedWording !== null && (appliedWording === latest.wording || appliedWording === usedOwn[latest.id]);
       if (alreadyOn) { setLocalMessage('That version is already in your copy.'); return true; }
+      /* "use that" never places wording the writer did not just see (walk 2026-12-16: "Quieter, please" was answered
+         without a new offer, and the older one was placed). Once the conversation has moved on since the latest offer,
+         the Studio asks which and changes nothing. */
+      if (turns.indexOf(latestVersionTurn!) < turns.length - 1) { setLocalMessage(WHICH_WORDING_NOTICE); return true; }
       const own = stageEdit?.id === latest.id && stageEdit.text.trim() !== latest.wording.trim() ? stageEdit.text : undefined;
       void useVersion(latest, own);
       return true;

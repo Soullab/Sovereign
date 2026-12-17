@@ -236,6 +236,8 @@ export interface WorkConversationProps {
   /** Refine with MAIA (founder 2026-12-15): MAIA deliberately moved to a passage in a reply that arrived here. Absent ⇒ no walk. */
   /** Refine with MAIA: the page follows her declared act (focus, or offered wording) on a reply that arrives while open. */
   onEditorialAct?: (act: EditorialAct) => void;
+  /** A reply arrived here without an act: an offer standing from an earlier reply is no longer the latest. */
+  onReplyWithoutOffer?: () => void;
   /** "Use that": place her offered wording on the held passage. False when there is no offer to use. */
   onUseAgreed?: () => boolean;
   onBusy?: (busy: boolean) => void;
@@ -328,7 +330,7 @@ export default function WorkConversation(props: WorkConversationProps) {
 }
 
 function ScopedWorkConversation({
-  work, manuscriptId, sectionId, initialDraft = '', startIntent, placeDraft, onClose, onStudioPlace, hideHoldings = false, quiet: quietProp = false, companion = false, more = false, onRead, onHasTurns, onLatestReply, room, onReadChapter, onStudioAct, chapterLabel, identity, startFresh: freshForNewTopic = false, onKeepWords, onTryExampleOnPage, onGoBackWords, asked, onAskedReturned, onBusy, onEditorialAct, onUseAgreed,
+  work, manuscriptId, sectionId, initialDraft = '', startIntent, placeDraft, onClose, onStudioPlace, hideHoldings = false, quiet: quietProp = false, companion = false, more = false, onRead, onHasTurns, onLatestReply, room, onReadChapter, onStudioAct, chapterLabel, identity, startFresh: freshForNewTopic = false, onKeepWords, onTryExampleOnPage, onGoBackWords, asked, onAskedReturned, onBusy, onEditorialAct, onReplyWithoutOffer, onUseAgreed,
 }: WorkConversationProps & { identity: ReturnType<typeof useMemberIdentity> }) {
   /* A program Work (e.g. a college essay) names its whole-Work scope in its own words; an ordinary Work keeps "the whole book". */
   const wholeScope = studioPathById(work.studioPath ?? null)?.studioCopy.wholeScope ?? 'the whole book';
@@ -365,8 +367,9 @@ function ScopedWorkConversation({
       if (t.speaker !== 'maia') continue;
       const act = leadingAct(t.acts ?? []);
       if (act) onEditorialAct(act);
+      else onReplyWithoutOffer?.();
     }
-  }, [thread, onEditorialAct]);
+  }, [thread, onEditorialAct, onReplyWithoutOffer]);
   /* D3: which saved sections the server handed MAIA for her latest answer (ids + headings, never text), tied to the conversation
      generation and the turn count it arrived with, so it is never shown under a different answer or conversation. */
   const [answerRead, setAnswerRead] = useState<{ gen: number; turns: number; read: readonly { sectionId: string; label: string | null }[] } | null>(null);

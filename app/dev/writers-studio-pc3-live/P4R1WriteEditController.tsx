@@ -2653,7 +2653,7 @@ export default function FlagshipWriteEditController() {
      names becomes THE held passage (the single focus), shown lit, with the Work conversation staying beside the page. No desk
      opens, nothing is written. Her offered wording waits beside it until the writer says "Use that". */
   type AgreedPhase = 'offered' | 'applying' | 'applied' | 'refused';
-  const [maiaAct, setMaiaAct] = useState<{ act: EditorialAct; phase: AgreedPhase; note?: string; needsRelationship?: boolean; quotation?: boolean; seq: number } | null>(null);
+  const [maiaAct, setMaiaAct] = useState<{ act: EditorialAct; phase: AgreedPhase; stale?: boolean; note?: string; needsRelationship?: boolean; quotation?: boolean; seq: number } | null>(null);
   const maiaActSeq = useRef(0);
   const followMaiaAct = useCallback((act: EditorialAct): boolean => {
     if (!context || workReentryRequired.current) return false;
@@ -3342,6 +3342,8 @@ export default function FlagshipWriteEditController() {
             // application. It must never use a stale Work A authorization.
             onUndo={() => void undoSuggested()}
             onGoBackWords={(typed) => goBackByWordsRef.current?.(typed) ?? false}
+            onMaiaReplyWithoutOffer={() => setMaiaAct((was) => was && was.act.kind === 'offer' && was.phase === 'offered' && !was.stale
+              ? { ...was, stale: true, seq: ++maiaActSeq.current } : was)}
             registerUseByWords={registerUseByWords}
             onStepBack={() => stepBackRef.current?.('') ?? false}
             seedTalk={seedTalk}

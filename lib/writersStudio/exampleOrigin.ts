@@ -77,6 +77,10 @@ const USE_EXAMPLE_PHRASES = new Set([
   'i ll take it', 'i ll take that', 'let s use that', 'let s use it', 'let s try it on the page',
 ]);
 /* Founder 2026-12-15: "That's it. Use that." counts; "I like that" is appreciation, never permission (not in the set). */
+/** Said when "use that" could mean more than one wording: MAIA has spoken since her last offer. Nothing is placed. */
+export const WHICH_WORDING_NOTICE =
+  'Which wording do you mean? Press Use it under the one you want, or ask MAIA to show it again.';
+
 export function asksToUseExample(message: string): boolean {
   if (message.length > 80 || message.includes('?')) return false;
   const words = message.normalize('NFKC').toLowerCase()

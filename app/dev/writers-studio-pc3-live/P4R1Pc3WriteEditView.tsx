@@ -144,7 +144,7 @@ export type P4R1Pc3WriteEditViewProps = {
   onFocusSection: (id: string) => void;
   onHoldPassage: (section: RebuildSection, start: number, end: number, text: string) => void;
   /** Editorial instrument: MAIA's latest declared act and where it stands; the one place it meets the page is the controller. */
-  maiaAct?: { act: EditorialAct; phase: 'offered' | 'applying' | 'applied' | 'refused'; note?: string; needsRelationship?: boolean; quotation?: boolean; seq: number } | null;
+  maiaAct?: { act: EditorialAct; stale?: boolean; phase: 'offered' | 'applying' | 'applied' | 'refused'; note?: string; needsRelationship?: boolean; quotation?: boolean; seq: number } | null;
   onMaiaAct?: (act: EditorialAct) => boolean;
   onUseAgreedWording?: () => Promise<boolean>;
   onUndoAgreedWording?: () => Promise<void>;
@@ -236,6 +236,8 @@ export type P4R1Pc3WriteEditViewProps = {
   onUndo?: () => void;
   /** Founder 2026-12-15: typed "go back" in MAIA's conversation runs the same Undo. */
   onGoBackWords?: (typed: string) => boolean;
+  /** A fresh MAIA reply in the Work conversation brought no offer: a standing offer is no longer the latest. */
+  onMaiaReplyWithoutOffer?: () => void;
   /** Founder 2026-12-15: typed "use that" in a passage conversation (see EditorialDancePanel). */
   registerUseByWords?: (handler: ((typed: string) => boolean) | null) => void;
   /** Founder 2026-12-15: "See it in the whole" — step back to Develop with the held passage. */
@@ -1288,7 +1290,9 @@ const NO_WORK_NOTICE = 'I work with you inside a Living Work, and this manuscrip
     /* EDITORIAL INSTRUMENT (proof run 2026-12-15): the talk line is where the writer types, so "Use that" said here places MAIA's
        offered wording directly (no message to MAIA). "Use that. Let's move on." places it, then asks MAIA to move on. */
     const useSplit = splitUseThenMoveOn(words);
-    if (asksToUseExample(useSplit ? useSplit.use : words) && useAgreed()) {
+    /* "use that" never places a page-light offer MAIA has spoken past (walk 2026-12-16): a stale offer is not used by
+       words. The words then travel on as usual, so the room's latest version or MAIA herself answers them. */
+    if (asksToUseExample(useSplit ? useSplit.use : words) && maiaActNow.current?.stale !== true && useAgreed()) {
       if (useSplit) setTalkQueue({ words: 'Let’s move on', on: 'work', place: talkPlace('work') });
       return true;
     }
@@ -1519,6 +1523,7 @@ const NO_WORK_NOTICE = 'I work with you inside a Living Work, and this manuscrip
         onStudioPlace={props.onStudioPlace}
         onKeepWords={props.onKeepWords}
         onGoBackWords={props.onGoBackWords}
+        onReplyWithoutOffer={props.onMaiaReplyWithoutOffer}
         /* Founder 2026-11-24 ("Yes, via the passage"): an example goes to the page only through the passage path. MAIA proposes
            a real edit there, measured against the writer's level; the writer applies it with "Use this", or not. */
         onTryExampleOnPage={(exampleOrigin) => {
@@ -2309,6 +2314,34 @@ const NO_WORK_NOTICE = 'I work with you inside a Living Work, and this manuscrip
     setTalkToolsOpen(false);
     setCompanion(null);
   };
+  /* "Just keep writing" (walk 2026-12-16; Kelly 2026-12-17 "the cursor should return to the manuscript"): close the
+     conversation as × does, then put the caret just after the passage, else in the editor. No text changes. */
+  const keepWriting = () => {
+    const passage = (passageShown ?? '').trim();
+    const sectionId = props.focusId;
+    closeCompanion();
+    window.requestAnimationFrame(() => {
+      const editor = document.querySelector<HTMLElement>(sectionId
+        ? `[data-write-editor][data-section-id="${CSS.escape(sectionId)}"]` : '[data-write-editor]')
+        ?? document.querySelector<HTMLElement>('[data-write-editor]');
+      if (!editor) return;
+      editor.focus({ preventScroll: true });
+      const selection = window.getSelection();
+      if (!selection || !passage) return;
+      const walker = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const at = (node.textContent ?? '').indexOf(passage);
+        if (at < 0) continue;
+        const caret = document.createRange();
+        caret.setStart(node, at + passage.length);
+        caret.collapse(true);
+        selection.removeAllRanges();
+        selection.addRange(caret);
+        (node.parentElement ?? editor).scrollIntoView({ block: 'center', inline: 'nearest' });
+        return;
+      }
+    });
+  };
   const setPassageAside = () => {
     props.onCloseWorkspace();
     markWords(null);
@@ -2418,6 +2451,12 @@ const NO_WORK_NOTICE = 'I work with you inside a Living Work, and this manuscrip
             {!props.editorialThread?.turns.length && !props.pendingEditorialText && !requestedPassageAct && !props.editorialBusy
               ? <p className="nb-invite" data-passage-invite>What would you like to explore?</p> : null}
             {passagePanel}
+            {/* The named way back, as in the room (walk 2026-12-16: only × was on screen here). */}
+            <button type="button" className="nb-keep-writing" data-keep-writing onClick={keepWriting}
+              style={{ display: 'block', margin: '14px 0 4px', fontSize: 14, padding: '6px 14px', borderRadius: 999,
+                border: '1px solid rgba(200,205,225,.35)', background: 'transparent', color: 'rgb(214,219,235)', cursor: 'pointer' }}>
+              Just keep writing
+            </button>
           </>
         ) : null}
         {companionShown === 'work' && talkToolsOpen ? returnOfferCard : null}
