@@ -124,7 +124,7 @@ describe('C3 canonical route compatibility', () => {
     expect(url[0].body.getText(ast)).toContain('if (scopedEditorialThread || !addressStillNames(requestedEditorialThread)) {');
     expect(url[0].body.getText(ast)).toContain('current === UNVERIFIED_URL_THREAD ? null : current');
     expect(url[0].body.getText(ast)).toContain('setEditorialFailure(UNVERIFIED_URL_THREAD);');
-    expect(write).toContain("const UNVERIFIED_URL_THREAD = 'This saved manuscript conversation has not been verified for the current Living Work.");
+    expect(write).toContain("const UNVERIFIED_URL_THREAD = 'We couldn’t reopen the earlier MAIA conversation for this work. You can start a new one here.';");
     const calls:string[]=[];
     const visit=(node:ts.Node):void=>{if(ts.isCallExpression(node))calls.push(node.expression.getText(ast));ts.forEachChild(node,visit);};visit(url[0].body);
     // Beyond the notice itself, the effect may only read the live address.

@@ -142,7 +142,8 @@ type EditorialReturnCandidate = {
   readonly sectionId: string;
 };
 
-const UNVERIFIED_URL_THREAD = 'This saved manuscript conversation has not been verified for the current Living Work. Nothing was opened, sent, saved or applied.';
+/* Founder 2026-12-17: kept visible, in plain words. */
+const UNVERIFIED_URL_THREAD = 'We couldn’t reopen the earlier MAIA conversation for this work. You can start a new one here.';
 /* P0-A (#1800), after WS-F1: a dropped connection is not evidence either way. The thread is
    re-read before the writer is told anything, and neither message invites an immediate resend:
    the first request may still be running, and a second press could start a second MAIA call. */

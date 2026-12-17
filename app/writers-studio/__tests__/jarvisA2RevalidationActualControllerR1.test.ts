@@ -545,14 +545,14 @@ function noLegacyThreadOperations() {
 it('D01 URL-only thread cannot read, open, send, save or apply history', async () => {
   mockDeepLinkThreadId='fiction-thread';window.history.replaceState(null,'','/writers-studio?editorialThread=fiction-thread');await render();await React.act(async()=>{await settle(85)});
   expect(mockViewProps.editorialThread).toBeNull();
-  expect(mockViewProps.editorialFailure).toContain('has not been verified for the current Living Work');
+  expect(mockViewProps.editorialFailure).toContain('We couldn’t reopen the earlier MAIA conversation for this work.');
   noLegacyThreadOperations();
 });
 it('D02 verified A2 relationship is not ownership of a URL-only manuscript thread', async () => {
   mockDeepLinkThreadId='fiction-thread';window.history.replaceState(null,'','/writers-studio?editorialThread=fiction-thread');await mountB();
   expect(mockViewProps.maiaRelationship?.id).toBe('fiction-relationship-b');
   expect(mockViewProps.editorialThread).toBeNull();
-  expect(mockViewProps.editorialFailure).toContain('Nothing was opened, sent, saved or applied');
+  expect(mockViewProps.editorialFailure).toContain('You can start a new one here.');
   noLegacyThreadOperations();
 });
 it('D03 explicit legacy-thread selection cannot invent LivingWork provenance', async () => {
@@ -625,7 +625,7 @@ it('D04d holding a different passage in the same section unbinds that passage’
 // conversation was bound and the turn had been sent.
 it('D04e a stale address thread does not cover MAIA’s reply once a verified conversation is bound', async () => {
   mockDeepLinkThreadId='fiction-old-url-thread';window.history.replaceState(null,'','/writers-studio?editorialThread=fiction-old-url-thread');mockDiscoverLegacyThread=true;await mountB();
-  expect(mockViewProps.editorialFailure).toContain('has not been verified for the current Living Work');
+  expect(mockViewProps.editorialFailure).toContain('We couldn’t reopen the earlier MAIA conversation for this work.');
   await React.act(async()=>{mockViewProps.onSendEditorial('Fictional request with verified history');await settle(100)});
   await React.act(async()=>{mockResolveTurn({ok:true,thread:mockResponseThread('D04e'),producedVersionId:null,voice:null});await settle(40)});
   expect(mockViewProps.editorialThread?.threadId).toBe('fiction-thread');
