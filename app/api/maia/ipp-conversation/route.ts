@@ -1,6 +1,8 @@
 // @ts-nocheck
 export const dynamic = 'force-dynamic';
 import { NextRequest, NextResponse } from 'next/server';
+import { getMemberIdFromRequest } from '@/lib/auth/getMemberFromRequest';
+import { unauthenticatedResponse } from '@/lib/auth/authFailure';
 
 export const revalidate = false;
 
@@ -12,7 +14,8 @@ export const revalidate = false;
  */
 
 interface ConversationRequest {
-  userId: string;
+  /** Ignored: the member comes from the session. Kept for older clients. */
+  userId?: string;
   conversationId: string;
   message: string;
   sessionContext?: SessionContext;
@@ -97,8 +100,15 @@ type Element = 'earth' | 'water' | 'fire' | 'air' | 'aether';
 
 export async function POST(request: NextRequest) {
   try {
+    // The member is the signed-in session's member (#1819). A `userId` in the
+    // request body is ignored.
+    const userId = await getMemberIdFromRequest(request);
+    if (!userId) {
+      return unauthenticatedResponse();
+    }
+
     const body: ConversationRequest = await request.json();
-    const { userId, conversationId, message, sessionContext, userProfile } = body;
+    const { conversationId, message, sessionContext, userProfile } = body;
 
     // Validate user access
     const accessCheck = await validateConversationalAccess(userId);
