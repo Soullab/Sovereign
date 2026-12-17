@@ -8,9 +8,11 @@
  *
  * Key events handled:
  * - checkout.session.completed → Set tier to paid tier
- * - customer.subscription.updated → Handle tier changes
+ * - customer.subscription.updated → Active state; canceled / incomplete_expired /
+ *   unpaid end the paid tier and a recovery restores it, decided from the
+ *   subscription's live status in Stripe; past_due keeps it (grace period)
  * - customer.subscription.deleted → Downgrade to free
- * - invoice.payment_failed → Mark past_due (grace period)
+ * - invoice.payment_failed → Mark inactive (grace period)
  *
  * #1819 / GHSA-4x75-4w7h-7966 — ownership rules:
  * - The Stripe signature proves an event came from Stripe. It does not prove
@@ -240,12 +242,52 @@ async function handleSubscriptionChange(
     return { outcome: 'ignored', detail: 'no member owns this customer+subscription' };
   }
 
-  const isActive = ['active', 'trialing'].includes(subscription.status);
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const subAny = subscription as any;
-  const currentPeriodEnd = new Date(
-    (subAny.current_period_end || Math.floor(Date.now() / 1000) + 30 * 24 * 60 * 60) * 1000
-  );
+  // Tier changes are decided from the subscription's LIVE status in Stripe, not
+  // from the status in the event, so a late or out-of-order event cannot end
+  // or restore a tier wrongly (#1819). This is a read; nothing is changed in
+  // Stripe. If the read fails, nothing is written and the handler fails, so the
+  // transaction rolls back and Stripe retries this same event.
+  const customerId = stripeId(subscription.customer);
+  if (await mayChangeTier(client, memberId, subscription.status)) {
+    let live: Stripe.Subscription;
+    try {
+      live = await getStripe().subscriptions.retrieve(subscription.id, {}, { timeout: LIVE_READ_TIMEOUT_MS });
+    } catch (error) {
+      const e = error as { type?: string; code?: string };
+      // Searchable tag: Stripe retries for about 3 days. If this keeps appearing
+      // for a subscription past that window, reconcile its tier by hand.
+      console.error('[Stripe Webhook] SUBSCRIPTION_STATUS_UNREAD — tier unchanged, Stripe will retry; reconcile by hand if it persists', {
+        subscriptionId: subscription.id,
+        eventStatus: subscription.status,
+        errorType: e?.type ?? 'unknown',
+        errorCode: e?.code ?? null,
+      });
+      throw new Error('live subscription status unavailable');
+    }
+    if (live.id !== subscription.id || stripeId(live.customer) !== customerId) {
+      return { outcome: 'refused', detail: 'live subscription does not match the event' };
+    }
+    subscription = live;
+    const subscriptionId = subscription.id;
+
+    // `canceled` and `incomplete_expired` are final: the link is cleared, as on
+    // deletion. `unpaid` can still recover, so the link is kept.
+    if (ENDED_SUBSCRIPTION_STATUSES.has(subscription.status)) {
+      await downgradeToFree(client, memberId, subscriptionId, { unlinkSubscription: true });
+      return { outcome: 'applied', detail: `subscription ${subscription.status}: tier ended` };
+    }
+    if (subscription.status === 'unpaid') {
+      await downgradeToFree(client, memberId, subscriptionId, { unlinkSubscription: false });
+      return { outcome: 'applied', detail: 'subscription unpaid: tier ended, link kept' };
+    }
+    if (ACTIVE_SUBSCRIPTION_STATUSES.has(subscription.status)) {
+      const restored = await restorePaidTier(client, memberId, subscriptionId, periodEnd(subscription));
+      if (restored) return { outcome: 'applied', detail: `subscription recovered: ${restored} restored` };
+    }
+  }
+
+  const isActive = ACTIVE_SUBSCRIPTION_STATUSES.has(subscription.status);
+  const currentPeriodEnd = periodEnd(subscription);
 
   await client.query(
     `UPDATE members SET
@@ -274,17 +316,88 @@ async function handleSubscriptionCanceled(
     return { outcome: 'ignored', detail: 'no member owns this customer+subscription' };
   }
 
+  await downgradeToFree(client, memberId, subscription.id, { unlinkSubscription: true });
+  return { outcome: 'applied' };
+}
+
+/** Subscription statuses that are final in Stripe and end the paid tier. */
+const ENDED_SUBSCRIPTION_STATUSES: ReadonlySet<string> = new Set(['canceled', 'incomplete_expired']);
+const ACTIVE_SUBSCRIPTION_STATUSES: ReadonlySet<string> = new Set(['active', 'trialing']);
+const PAID_TIERS: ReadonlySet<string> = new Set(['personal', 'pro']);
+/** Bound on the live status read, which runs while the event is locked. */
+const LIVE_READ_TIMEOUT_MS = 10_000;
+
+function periodEnd(subscription: Stripe.Subscription): Date {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const subAny = subscription as any;
+  return new Date(
+    (subAny.current_period_end || Math.floor(Date.now() / 1000) + 30 * 24 * 60 * 60) * 1000
+  );
+}
+
+/**
+ * Whether this event could end or restore the paid tier, and so needs the live
+ * status: an ending status, or an active one for a member currently on free.
+ */
+async function mayChangeTier(client: TransactionClient, memberId: string, eventStatus: string): Promise<boolean> {
+  if (ENDED_SUBSCRIPTION_STATUSES.has(eventStatus) || eventStatus === 'unpaid') return true;
+  if (!ACTIVE_SUBSCRIPTION_STATUSES.has(eventStatus)) return false;
+  const { rows } = await client.query('SELECT tier FROM members WHERE id = $1', [memberId]);
+  return rows[0]?.tier === 'free';
+}
+
+/**
+ * Restore the paid tier after a recovery. The tier comes from OUR record: the
+ * member's most recent completed membership checkout, never from the event.
+ * Returns the restored tier, or null when there is no such record.
+ */
+async function restorePaidTier(
+  client: TransactionClient,
+  memberId: string,
+  subscriptionId: string,
+  expiresAt: Date
+): Promise<string | null> {
+  const { rows } = await client.query(
+    `SELECT tier FROM stripe_checkout_intents
+      WHERE member_id = $1 AND kind = 'membership' AND completed_at IS NOT NULL
+      ORDER BY completed_at DESC LIMIT 1`,
+    [memberId]
+  );
+  const tier = rows[0]?.tier as string | undefined;
+  if (!tier || !PAID_TIERS.has(tier)) {
+    console.warn('[Stripe Webhook] subscription recovered but no completed membership checkout to restore from');
+    return null;
+  }
+  await client.query(
+    `UPDATE members SET
+      tier = $1,
+      subscription_active = true,
+      subscription_expires_at = $2,
+      updated_at = NOW()
+    WHERE id = $3 AND stripe_subscription_id = $4`,
+    [tier, expiresAt, memberId, subscriptionId]
+  );
+  return tier;
+}
+
+async function downgradeToFree(
+  client: TransactionClient,
+  memberId: string,
+  subscriptionId: string,
+  { unlinkSubscription }: { unlinkSubscription: boolean }
+): Promise<void> {
+  // Scoped to the subscription the event is about, so a member relinked to a
+  // new subscription in the meantime is not touched.
   await client.query(
     `UPDATE members SET
       tier = 'free',
       subscription_active = false,
       subscription_expires_at = NULL,
-      stripe_subscription_id = NULL,
+      stripe_subscription_id = ${unlinkSubscription ? 'NULL' : 'stripe_subscription_id'},
       updated_at = NOW()
-    WHERE id = $1`,
-    [memberId]
+    WHERE id = $1 AND stripe_subscription_id = $2`,
+    [memberId, subscriptionId]
   );
-  return { outcome: 'applied' };
 }
 
 /**
