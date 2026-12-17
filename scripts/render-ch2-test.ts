@@ -32,7 +32,6 @@ async function main(): Promise<void> {
   if (!fs.existsSync(OUT_DIR)) fs.mkdirSync(OUT_DIR, { recursive: true });
 
   console.log('[1/5] Extracting Ch 2 + referenced image definitions...');
-  if (!fs.existsSync(MD_PATH)) throw new Error(`The sale edition is not in private book storage: ${MD_PATH}`);
   const fullContent = fs.readFileSync(MD_PATH, 'utf-8');
   const ch2Start = fullContent.indexOf('# Chapter 2:');
   const ch3Start = fullContent.indexOf('# Chapter 3:');

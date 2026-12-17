@@ -37,7 +37,6 @@ async function main(): Promise<void> {
   if (!fs.existsSync(OUT_DIR)) fs.mkdirSync(OUT_DIR, { recursive: true });
 
   console.log(`[1/5] Extracting Ch ${chapterNum} + referenced image definitions...`);
-  if (!fs.existsSync(MD_PATH)) throw new Error(`The sale edition is not in private book storage: ${MD_PATH}`);
   const fullContent = fs.readFileSync(MD_PATH, 'utf-8');
 
   // Find chapter boundaries — handle both single and double space after `#`

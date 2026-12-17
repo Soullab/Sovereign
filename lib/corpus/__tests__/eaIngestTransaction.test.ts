@@ -15,7 +15,7 @@ import {
   type EaTransactionClient,
   type PreparedEaChunk,
 } from '../eaIngestTransaction';
-import { describeWithCanonicalCorpus, describeWithPrivateCorpus, testWithCanonicalCorpus, testWithPrivateCorpus } from '@/lib/corpus/__tests__/privateCorpus';
+import { describeWithPrivateCorpus, testWithPrivateCorpus } from '@/lib/corpus/__tests__/privateCorpus';
 
 const rowFor = (chunk: KnowledgeChunk): DatabaseChunkRow => ({
   source_file: chunk.sourceFile,
@@ -44,7 +44,7 @@ class FakeClient implements EaTransactionClient {
   }
 }
 
-describeWithCanonicalCorpus('CORPUS-INGEST-EA-01 transactional behavior', () => {
+describeWithPrivateCorpus('CORPUS-INGEST-EA-01 transactional behavior', () => {
   let chunks: KnowledgeChunk[];
   let prepared: PreparedEaChunk[];
   let stagedRows: DatabaseChunkRow[];
