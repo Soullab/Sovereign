@@ -75,7 +75,7 @@ export function ThreadPanel({
   };
 
   return (
-    <div className="w-80 flex-shrink-0 border-l border-white/8 bg-zinc-900/60 flex flex-col h-full">
+    <div className="fixed inset-y-0 right-0 z-40 w-80 max-w-[85vw] shadow-2xl md:static md:z-auto md:max-w-none md:shadow-none flex-shrink-0 border-l border-white/8 bg-zinc-900/60 flex flex-col h-full">
       {/* Header */}
       <div className="flex items-center justify-between px-4 py-3 border-b border-white/8">
         <h3 className="text-sm font-semibold text-white/80">Thread</h3>

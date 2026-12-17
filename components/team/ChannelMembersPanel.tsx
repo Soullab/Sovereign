@@ -107,7 +107,7 @@ export function ChannelMembersPanel({ channelId, currentMemberId, canManage = fa
   );
 
   return (
-    <div className="w-64 flex-shrink-0 border-l border-white/8 flex flex-col h-full bg-zinc-950">
+    <div className="fixed inset-y-0 right-0 z-40 w-72 max-w-[85vw] shadow-2xl md:static md:z-auto md:w-64 md:max-w-none md:shadow-none flex-shrink-0 border-l border-white/8 flex flex-col h-full bg-zinc-950">
       {/* Header */}
       <div className="flex items-center justify-between px-4 py-3 border-b border-white/8 flex-shrink-0">
         <h3 className="text-sm font-semibold text-white/80">Members {!loading && `(${members.length})`}</h3>
