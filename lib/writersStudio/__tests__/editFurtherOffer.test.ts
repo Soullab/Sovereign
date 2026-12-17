@@ -4,7 +4,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { acceptsGoFurther, editFurtherOffer } from '../editStrength';
+import { acceptsGoFurther, editFurtherOffer, isPlainSpokenRequest } from '../editStrength';
 
 describe('editFurtherOffer', () => {
   it('asks, in the writer\'s names, and promises nothing changes', () => {
@@ -26,7 +26,9 @@ describe('acceptsGoFurther', () => {
 describe('the Write room wiring', () => {
   const src = fs.readFileSync(path.join(process.cwd(), 'app/dev/writers-studio-pc3-live/P4R1WriteEditController.tsx'), 'utf8');
   it('takes the yes only for a standing offer on the same passage, typed, and clears the offer on any send', () => {
-    expect(src).toMatch(/goFurtherOfferRef\.current = null;\n\s*const goingFurther = offer !== null && offer\.focusId === focusId && offer\.threadId === \(scopedEditorialThread\?\.threadId \?\? null\)\n\s*&& !requestOptions && acceptsGoFurther\(typed\)/);
+    expect(src).toMatch(/goFurtherOfferRef\.current = null;\n\s*const goingFurther = offer !== null && offer\.focusId === focusId && offer\.threadId === \(scopedEditorialThread\?\.threadId \?\? null\)\n\s*&& isPlainSpokenRequest\(requestOptions\) && acceptsGoFurther\(typed\)/);
+    /* ⛔ The earlier condition `!requestOptions` is the defect: it is true only for the legacy editorial box. */
+    expect(src.slice(src.indexOf('const goingFurther'), src.indexOf('const goingFurther') + 400)).not.toMatch(/&& !requestOptions/);
   });
   it('uses the stronger level for that one request only, and never writes the saved preference', () => {
     expect(src).toMatch(/latitude: latitudeForTurn,/);
@@ -36,5 +38,43 @@ describe('the Write room wiring', () => {
   it('no longer sends the writer to Preferences for a too-big edit', () => {
     expect(src).not.toMatch(/editTooStrongMessage\(/);
     expect(src).toMatch(/setEditorialFailure\(editFurtherOffer\(latitudeForTurn, outcome\.scope\.wouldPassAtLatitude\)\)/);
+  });
+});
+
+/**
+ * Founder walk 2026-12-17 (Elemental Alchemy · Disclaimer ¶2): MAIA offered "Shall we explore a more moderate edit… Say yes",
+ * the writer said "yes" in the quiet Talk line, and MAIA answered with an example in chat and told the writer to widen the
+ * setting. The yes was sent as an ordinary message because the controller required the send to carry NO options, and every
+ * send from the conversation panel carries some.
+ */
+describe('isPlainSpokenRequest', () => {
+  it('accepts a send with no options (the legacy editorial box)', () => {
+    expect(isPlainSpokenRequest(undefined)).toBe(true);
+  });
+
+  it('⭐ accepts EXACTLY what the conversation panel sends for ordinary spoken words', () => {
+    // P4R1Pc3WriteEditView onSend → focusSend(text, { proposalPolicy: 'allow', ... }) for words that name no act.
+    expect(isPlainSpokenRequest({ proposalPolicy: 'allow' })).toBe(true);
+    // and the Talk line's own `spoken` shape
+    expect(isPlainSpokenRequest({ proposalPolicy: 'allow', turnShape: 'conversation' })).toBe(true);
+  });
+
+  it.each([
+    ['a request for wording', { proposalPolicy: 'allow', proposalRequested: true }],
+    ['a teaching request', { proposalPolicy: 'reply_only', teachingAnchor: 'passage' }],
+    ['a Work that keeps every sentence the writer\'s', { proposalPolicy: 'reply_only' }],
+    ['a named passage act', { proposalPolicy: 'allow', passageAct: { kind: 'sharpen' } }],
+    ['an arrival origin', { proposalPolicy: 'allow', origin: { reading: 'r', observation: 'o' } }],
+    ['an example origin', { proposalPolicy: 'allow', exampleOrigin: { id: 'x' } }],
+    ['a Craft presentation label', { proposalPolicy: 'allow', displayText: 'Sharpen this' }],
+  ])('refuses %s, which is an explicit act and never a "yes"', (_name, options) => {
+    expect(isPlainSpokenRequest(options)).toBe(false);
+  });
+
+  it('the yes needs BOTH: a plain send and a short assent', () => {
+    // The rule alone does not take a yes; the controller ANDs it with acceptsGoFurther.
+    expect(isPlainSpokenRequest({ proposalPolicy: 'allow' }) && acceptsGoFurther('yes')).toBe(true);
+    expect(isPlainSpokenRequest({ proposalPolicy: 'allow' }) && acceptsGoFurther('yes but keep the second sentence')).toBe(false);
+    expect(isPlainSpokenRequest({ proposalPolicy: 'allow', proposalRequested: true }) && acceptsGoFurther('yes')).toBe(false);
   });
 });

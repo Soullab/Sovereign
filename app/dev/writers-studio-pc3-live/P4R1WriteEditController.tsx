@@ -104,7 +104,7 @@ import { decidePassageHandoff, decodePassageHandoff, PASSAGE_HANDOFF_EVENT, PASS
 import { asksToStepBack, decodeStepBackReturn, discoveryDraft, encodeStepBack, splitUseThenMoveOn, STEP_BACK_KEY, STEP_BACK_RETURN_KEY } from '@/lib/writersStudio/stepBack';
 import { P4R1Pc3WriteEditView, UNDO_RESTORED_MESSAGES, type Pc3HeldPassage } from './P4R1Pc3WriteEditView';
 import StudioSignedOut from './StudioSignedOut';
-import { acceptsGoFurther, asksToGoBack, editFurtherOffer, editTooStrongNoFitMessage, GO_BACK_ELSEWHERE } from '@/lib/writersStudio/editStrength';
+import { acceptsGoFurther, asksToGoBack, editFurtherOffer, editTooStrongNoFitMessage, GO_BACK_ELSEWHERE, isPlainSpokenRequest } from '@/lib/writersStudio/editStrength';
 import { wordsHeldInThread } from '@/lib/writersStudio/wordsHeldInThread';
 /** The declared posture a gesture sends: the switch as set, or "no setting on this device" for the server to resolve. */
 const postureForRequest = (p: CurrentPostureRead): { sanctuary?: boolean | 'no_live_settings' } =>
@@ -1705,12 +1705,14 @@ export default function FlagshipWriteEditController() {
       return true;
     }
     /* Founder 2026-12-15: MAIA's "Shall we explore a more substantial rewrite?" is answered by the writer's own short "yes",
-       typed in this box. It asks again with the SAME words and options, at the strength that would fit, for this one request.
-       Any other message clears the offer. The saved Edit strength is not changed. */
+       typed in this box OR said in the quiet Talk line. It asks again with the SAME words and options, at the strength that would
+       fit, for this one request. Any other message clears the offer. The saved Edit strength is not changed.
+       ⛔ "Plain" is `isPlainSpokenRequest`, not `!requestOptions`: every send from the conversation panel carries options
+       (at least `proposalPolicy: 'allow'`), so the old test made the yes unreachable there (founder walk 2026-12-17). */
     const offer = goFurtherOfferRef.current;
     goFurtherOfferRef.current = null;
     const goingFurther = offer !== null && offer.focusId === focusId && offer.threadId === (scopedEditorialThread?.threadId ?? null)
-      && !requestOptions && acceptsGoFurther(typed);
+      && isPlainSpokenRequest(requestOptions) && acceptsGoFurther(typed);
     const text = goingFurther ? offer!.text : typed;
     const options = goingFurther ? offer!.options : requestOptions;
     const latitudeForTurn: EditorialLatitude = goingFurther ? offer!.needed : editLatitude;
