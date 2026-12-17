@@ -10,9 +10,21 @@
  * with no lock, and is exactly what defeated the Circles candidate `093379e8d`.
  * The winner is decided by the UNIQUE constraint on `act_id`.
  *
- * ⛔ THIS MODULE IS NOT WIRED TO ANY ROUTE, and must not be until W-A and W-B
- * have passed. Proving persistence and wiring the surface at the same time makes
- * a failure ambiguous again.
+ * ⭐ W-A AND W-B ARE DISCHARGED (2026-09-14, candidate `3a65ad1b`): 8 independent
+ * connections → 1 claim, 7 losers, 1 consumption row; six crash/recovery cases
+ * PASS — interrupted · lost response · outcome deleted · and three more. Record:
+ * `docs/programme/S3-M_PHASE_DISPOSITIONS_2026-09-14.md` §1 and the disposition
+ * table. This module is therefore WIRED to the Ask route (`mintAct`, `claimAct`,
+ * `recordCompletionWithClient`), which is lawful under that discharge.
+ *
+ * ⛔ The header this replaced read "THIS MODULE IS NOT WIRED TO ANY ROUTE, and
+ * must not be until W-A and W-B have passed." It was written before the
+ * discharge and was never updated, so it stood as a false prohibition over
+ * correct code. Corrected 2026-12-17 as a RECORD CORRECTION ONLY: no law,
+ * constraint, signature or behaviour changed here, and the frozen Class-B law
+ * @ 2255b60d is untouched. The original gate's reasoning still holds for any
+ * FUTURE surface — proving persistence and wiring a surface at the same time
+ * makes a failure ambiguous again, so a new surface earns its own witness.
  *
  * ⛔ IT AUTHORIZES NOTHING BY ITSELF. Winning the claim is a precondition of
  * crossing, never the crossing's authority: the caller must still re-derive the
