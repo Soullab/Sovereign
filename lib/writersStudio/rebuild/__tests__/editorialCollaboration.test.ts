@@ -91,7 +91,7 @@ describe('revision collaboration binding', () => {
 
   it('adopts only a version that belongs to the bound thread', async () => {
     fetchMock.mockResolvedValueOnce(response(thread()));
-    const out = await adoptBoundEditorialVersion('th-1', 'draft-200', 'not-here', 'rel-1');
+    const out = await adoptBoundEditorialVersion('th-1', 'draft-200', 'not-here', 'rel-1', { resolved: true, sanctuary: false });
     expect(out).toEqual({ ok: false, reason: 'version_not_in_bound_thread' });
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });

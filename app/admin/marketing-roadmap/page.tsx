@@ -30,6 +30,7 @@ import WritersGrowthPanel from '@/components/admin/marketing/WritersGrowthPanel'
 import TeamRolesPanel from '@/components/admin/marketing/TeamRolesPanel';
 import ColabPanel, { openInColab, type ColabPayload } from '@/components/admin/marketing/ColabPanel';
 import DraftsPanel from '@/components/admin/marketing/DraftsPanel';
+import TeamSuggestions from '@/components/admin/marketing/workspace/TeamSuggestions';
 import OrientationPanel from '@/components/admin/marketing/OrientationPanel';
 import { canReadTeamLibrary } from '@/lib/teamLibrary/readers';
 import PlanWeekColumn from '@/components/admin/marketing/workspace/PlanWeekColumn';
@@ -937,6 +938,17 @@ export default function MarketingRoadmapAdminPage() {
                     onChanged={() => void loadColab()}
                     flash={flash}
                   />
+                </AreaPanel>
+
+                {/* SUGGESTIONS */}
+                <AreaPanel id="suggestions" current={area}>
+                  <AreaHead
+                    area="suggestions"
+                    kicker="Suggestions"
+                    title="Suggestions"
+                    intro="Ideas for new functions, changes or additions. Everyone on the team can see them."
+                  />
+                  <TeamSuggestions />
                 </AreaPanel>
 
                 {/* INSIGHTS */}

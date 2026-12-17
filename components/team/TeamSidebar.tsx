@@ -191,6 +191,9 @@ function InviteModal({ onClose, teamId }: { onClose: () => void; teamId: string 
   const [status, setStatus] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle');
   const [errorMsg, setErrorMsg] = useState('');
   const [existing, setExisting] = useState(false);
+  // The API reports whether the email actually went out (emailSent). A provider
+  // refusal still saves the invite or membership, so say exactly what happened.
+  const [emailSent, setEmailSent] = useState(true);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -211,6 +214,7 @@ function InviteModal({ onClose, teamId }: { onClose: () => void; teamId: string 
         const d = await res.json();
         // Existing accounts are added to the workspace directly; new people get an invite link.
         setExisting(Boolean(d.alreadyMember));
+        setEmailSent(d.emailSent !== false);
         setStatus('sent');
       } else {
         const d = await res.json().catch(() => ({}));
@@ -233,12 +237,16 @@ function InviteModal({ onClose, teamId }: { onClose: () => void; teamId: string 
             </svg>
           </div>
           <p className="text-sm font-semibold text-white/90">
-            {existing ? `${email} added to the Co-lab` : `Invite sent to ${email}`}
+            {existing
+              ? `${email} added to the Co-lab`
+              : emailSent ? `Invite sent to ${email}` : `Invite saved for ${email}`}
           </p>
           <p className="text-xs text-white/40">
-            {existing
-              ? 'They already have a Soullab account — we emailed them a sign-in link.'
-              : "They'll receive an email with a link to join."}
+            {!emailSent
+              ? "The email didn't go out. Please let them know directly, or try again later."
+              : existing
+                ? 'They already have a Soullab account — we emailed them a sign-in link.'
+                : "They'll receive an email with a link to join."}
           </p>
           <button onClick={onClose} className="text-xs text-white/30 hover:text-white/60 transition-colors">Close</button>
         </div>

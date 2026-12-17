@@ -3,6 +3,7 @@ room: Conversation
 human_activity: speaking with MAIA — the member using their own voice, out loud, in live conversation
 surfaces:
   - components/voice/WhisperContinuousConversation.tsx
+  - components/voice/MaiaWebRTCConversation.tsx
 change_class: structural
 principles:
   - MAIA_OATH — "I remember only what is offered, and I forget what is asked to be forgotten"
@@ -87,3 +88,6 @@ non-content diagnostics.
 changes here, so this contract makes no claim that a member could tell this
 surface from another. That claim would require an experiential walk this unit
 does not perform and does not need.
+
+
+Revised 2026-12-14 (voice telemetry security review): MaiaWebRTCConversation is listed because a Sanctuary diagnostics switch was added to it and then removed the same day; its code is as it was. Sanctuary silence is held by `useVoiceDiagnosticsSanctuary` in OracleConversation. Nothing a member sees changes.

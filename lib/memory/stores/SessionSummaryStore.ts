@@ -48,7 +48,7 @@ export const SessionSummaryStore = {
 
     // Skip if memberId is not a valid UUID (guest user)
     if (!memberId || !UUID_REGEX.test(memberId)) {
-      console.log(`[SessionSummaryStore] Skipping member_sessions write for non-member: ${memberId?.slice(0, 8) || 'null'}`);
+      console.log(`[SessionSummaryStore] Skipping member_sessions write for non-member: ${memberRef(memberId)}`);
       return;
     }
 
@@ -66,6 +66,9 @@ export const SessionSummaryStore = {
           ended_at = COALESCE(EXCLUDED.ended_at, member_sessions.ended_at),
           mode = EXCLUDED.mode,
           summary = EXCLUDED.summary
+        -- R20 #1793: session_id alone does not identify the owner. Another
+        -- member's row under the same session id is never overwritten.
+        WHERE member_sessions.member_id = EXCLUDED.member_id
         `,
         [
           memberId,

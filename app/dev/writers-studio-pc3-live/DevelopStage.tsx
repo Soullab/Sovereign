@@ -32,6 +32,20 @@ import type { AttentionItem } from '@/lib/writersStudio/studio/attentionMap';
    read it, the words her observations quote are marked in the writer's own text, and beside the conversation she says what she found and
    asks what the writer would like to do. An observation is an invitation to attention, never an instruction: nothing is selected, scrolled,
    focused or sent for the writer. */
+/** Where a held passage sits in its section: the sentence just before it and just after it. Null when it is not found. */
+export function passageInPlace(sectionText: string, passage: string): { before: string; after: string } | null {
+  const flat = (t: string) => t.replace(/\s+/g, ' ').trim();
+  const body = flat(sectionText);
+  const held = flat(passage);
+  if (!held) return null;
+  const at = body.indexOf(held);
+  if (at < 0) return null;
+  const sentences = (t: string) => t.match(/[^.!?]+[.!?]+["”’)]*|[^.!?]+$/g)?.map((x) => x.trim()).filter(Boolean) ?? [];
+  const before = sentences(body.slice(0, at)).pop() ?? '';
+  const after = sentences(body.slice(at + held.length))[0] ?? '';
+  return { before, after };
+}
+
 export type StageReadingStatus = 'idle' | 'reading' | 'ready' | 'error';
 export interface StageReading {
   status: StageReadingStatus;
@@ -113,6 +127,18 @@ const stripHeading = (s: StageSection): string => {
   if (h && body.trimStart().startsWith(h)) body = body.trimStart().slice(h.length);
   return body.trim();
 };
+/* Founder 2026-12-15: "These are developmental conversations, not editorial corrections." Each is the writer's own sentence to send
+   or change; nothing is sent, and nothing about the story is assumed. */
+export const WHOLE_INVITATIONS: readonly string[] = [
+  'What is the deeper significance of this story?',
+  'What themes could unfold through it?',
+  'How might its arc serve that vision?',
+  'How should a reader be changed by the time it ends?',
+];
+export const PASSAGE_INVITATIONS: readonly string[] = [
+  'How does this passage serve the larger vision of my book?',
+  'What is this moment opening in the story?',
+];
 const labelOf = (s: StageSection): string => s.heading?.trim() || `Section ${s.position + 1}`;
 
 /** The sections to show for the open chapter: the whole span when a range is given and contains the current section, in book
@@ -179,6 +205,8 @@ export function DevelopStage(props: {
   holdings?: ReactNode;
   /** MAIA's "show" offer, clicked by the writer: open More at this place (`data-develop-place`). */
   openAt?: { place: string; n: number } | null;
+  /** The passage MAIA's reply turns on: its chapter opens and the words are lit (founder "Build it", 2026-12-15). */
+  light?: { sectionId: string; exact: string; n: number } | null;
   /** The writer's View (density spec §10-§11): presentation only; never what MAIA reads or does.
    * All tools opens what Quiet and Balanced keep one step away, beside the chapter, not instead of it. */
   view?: StudioDepth;
@@ -195,9 +223,19 @@ export function DevelopStage(props: {
   /** The chapter's span (first and last section), the SAME range MAIA reads for this chapter (chapterSpanFor). When given, the
    *  whole chapter is shown: every section in the span, in order. Absent (no confirmed chapter structure): the one section. */
   chapterRange?: { fromSectionId: string; toSectionId: string } | null;
+  /** Founder 2026-12-15 (Develop as expanded perspective): the passage the writer stepped back from, marked in the whole. */
+  cameFrom?: { sectionId: string; text: string } | null;
 }) {
   const { sections } = props;
   const allTools = props.view === 'full';
+  /* Quiet is the writing and MAIA (founder 2026-12-14): the chapter picker and one More. Everything else is behind More. */
+  const atRest = props.view === 'focused';
+  /* Founder 2026-12-15: "Develop should feel like stepping back from the canvas to see the entire composition." "Change the scale of
+     attention, not the quality of the environment." Develop opens on the whole Work; the chapter and the passage are one step in. */
+  const [scaleChosen, setScale] = useState<'whole' | 'chapter' | 'passage'>('whole');
+  /* The scale choice lives in Quiet, the studio view; Balanced and All tools keep the chapter as their face, as before. */
+  const scale = atRest ? scaleChosen : 'chapter';
+  const heldPassage = props.cameFrom?.text?.trim() ? props.cameFrom : null;
   const [openExcerpt, setOpenExcerpt] = useState<string | null>(null);
   const [focusAnchor, setFocusAnchor] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
@@ -251,6 +289,29 @@ export function DevelopStage(props: {
     const t = window.setTimeout(() => rootRef.current?.querySelector(`[data-develop-place="${place}"]`)?.scrollIntoView?.({ block: 'start' }), 0);
     return () => window.clearTimeout(t);
   }, [props.openAt]);
+  useEffect(() => {
+    if (!props.light) return;
+    const first = props.light.exact.split(/\n+/).map((x) => x.trim()).find((x) => x.length > 0) ?? '';
+    if (!first) return;
+    if (scaleChosen === 'whole') setScale('chapter');
+    setFocusAnchor(first);
+    let tries = 0;
+    const seek = () => {
+      const m = rootRef.current?.querySelector('mark');
+      if (m) { m.scrollIntoView?.({ block: 'center', behavior: 'smooth' }); return; }
+      if ((tries += 1) < 20) t = window.setTimeout(seek, 100);
+    };
+    let t = window.setTimeout(seek, 60);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [props.light?.n]);
+  /* Founder walk 2026-12-15: stepping back opened the whole partway down; open it at the section you came from. */
+  const cameFromId = props.cameFrom?.sectionId ?? null;
+  useEffect(() => {
+    if (scale !== 'whole' || !cameFromId) return;
+    const t = window.setTimeout(() => rootRef.current?.querySelector('[data-develop-whole-section][data-here="true"]')?.scrollIntoView?.({ block: 'center' }), 0);
+    return () => window.clearTimeout(t);
+  }, [scale, cameFromId]);
   const quiet = { background: 'none', border: 'none', color: 'inherit', textDecoration: 'underline', cursor: 'pointer', font: 'inherit', fontSize: 12, opacity: .85 } as const;
 
   /* Shared attention: the writer selects words in their chapter; one quiet offer appears to talk about exactly those words. Nothing is sent. */
@@ -264,7 +325,21 @@ export function DevelopStage(props: {
   return (
     <div ref={rootRef} data-develop-stage="true" style={{ display: 'flex', flexDirection: 'column', gap: 10, minHeight: 0, height: '100%', padding: '8px 6px 12px', boxSizing: 'border-box', ...ink }}>
       {/* one line: where you are, and one quiet way to everything else */}
-      <header style={{ display: 'flex', alignItems: 'center', gap: 12, flex: '0 0 auto', fontSize: 13 }}>
+      {atRest && !more ? (
+        <nav aria-label="Scale of attention" data-develop-scale-bar="true" className="ws-develop-scale">
+          <span className="ws-develop-scale-set" role="group" aria-label="How much of your Work to see">
+            {(['whole', 'chapter', 'passage'] as const).map((k) => (
+              <button key={k} type="button" data-develop-scale={k} aria-pressed={scale === k}
+                disabled={k === 'passage' && !heldPassage && !picked}
+                onClick={() => setScale(k)}>
+                {k === 'whole' ? 'The whole' : k === 'chapter' ? 'Chapter' : 'Passage'}
+              </button>
+            ))}
+          </span>
+          <button type="button" data-develop-more="true" className="ws-develop-tools" aria-expanded={false} onClick={() => setMore(true)}>Tools</button>
+        </nav>
+      ) : null}
+      <header hidden={atRest && !more} style={{ display: atRest && !more ? 'none' : 'flex', alignItems: 'center', gap: 12, flex: '0 0 auto', fontSize: 13 }}>
         <span style={{ opacity: .75, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{props.workTitle ?? 'Your Work'}</span>
         {sections.length > 0 ? (
           <select aria-label="Chapter" data-develop-chapter-select="true" value={current?.draftSectionId ?? ''} onChange={(e) => props.onSelect(e.target.value)}
@@ -273,7 +348,7 @@ export function DevelopStage(props: {
           </select>
         ) : null}
         <span style={{ flex: 1 }} />
-        {props.view && props.onView ? (
+        {props.view && props.onView && (!atRest || more) ? (
           <label data-develop-view="true" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, whiteSpace: 'nowrap' }}>
             View
             <select aria-label={`View: ${STUDIO_DEPTH_LABEL[props.view]}. How much of Develop to show`} value={props.view}
@@ -283,13 +358,13 @@ export function DevelopStage(props: {
             </select>
           </label>
         ) : null}
-        {props.reading && props.onReadChapter && (props.reading.status === 'idle' || props.reading.status === 'error') ? (
+        {(!atRest || more) && props.reading && props.onReadChapter && (props.reading.status === 'idle' || props.reading.status === 'error') ? (
           <button type="button" data-develop-read-chapter="true" onClick={props.onReadChapter}
             style={{ font: 'inherit', fontSize: 13, cursor: 'pointer', color: 'inherit', background: 'color-mix(in srgb, currentColor 10%, transparent)', border: hair, borderRadius: 999, padding: '4px 14px', whiteSpace: 'nowrap' }}>
             Read this chapter with MAIA
           </button>
         ) : null}
-        <button type="button" data-develop-edit-in-write="true" onClick={props.onOpenWrite} style={quiet}>Edit in Write</button>
+        {!atRest || more ? <button type="button" data-develop-edit-in-write="true" onClick={props.onOpenWrite} style={quiet}>Edit in Write</button> : null}
         {allTools ? null : (
           <button type="button" data-develop-more="true" aria-expanded={more} onClick={() => setMore((v) => !v)}
             style={{ font: 'inherit', fontSize: 12, cursor: 'pointer', color: 'inherit', background: more ? 'color-mix(in srgb, currentColor 10%, transparent)' : 'none', border: hair, borderRadius: 999, padding: '3px 12px' }}>
@@ -298,16 +373,16 @@ export function DevelopStage(props: {
         )}
       </header>
 
-      {/* the ways to explore: always in view, never behind a menu */}
-      {props.ways && props.ways.length > 0 && !more ? (
+      {/* the ways of seeing: always in view; each asks MAIA a plain question about the whole book (founder "Build it", 2026-12-15) */}
+      {props.ways && props.ways.length > 0 ? (
         <nav aria-label="Ways to explore your Work" data-develop-ways="true" style={{ display: 'flex', flexWrap: 'wrap', gap: 6, flex: '0 0 auto' }}>
           {props.ways.map((w) => (
             <button key={w.key} type="button" data-develop-way={w.key} onClick={() => props.onWay?.(w.key)}
-              style={{ font: 'inherit', fontSize: 12, cursor: 'pointer', color: 'inherit', background: 'none', border: hair, borderRadius: 999, padding: '3px 11px' }}>
+              style={{ font: 'inherit', fontSize: 13, cursor: 'pointer', color: 'inherit', background: 'none', border: hair, borderRadius: 999, padding: '6px 13px', minHeight: 34 }}>
               {w.label}
             </button>
           ))}
-          {props.editorialPass && props.onEditorialPass ? (
+          {props.editorialPass && props.onEditorialPass && (!atRest || more) ? (
             props.editorialPass.status === 'ready' ? (
               <button type="button" data-develop-way="editorial-pass" data-develop-pass="ready" onClick={props.onOpenEditorialPass}
                 style={{ font: 'inherit', fontSize: 12, cursor: 'pointer', color: 'inherit', background: 'color-mix(in srgb, currentColor 10%, transparent)', border: hair, borderRadius: 999, padding: '3px 11px' }}>
@@ -370,7 +445,7 @@ export function DevelopStage(props: {
 
       {more || (allTools && !toolsFolded) ? (
         /* behind the one quiet control: the plan, what she read, ways in, and what she holds */
-        <div data-develop-more-panel="true" data-develop-panel-open={allTools ? 'all-tools' : 'more'} style={{ order: allTools ? 3 : 0, flex: allTools ? `0 0 ${toolsShare}%` : '1 1 auto', paddingTop: allTools ? 6 : undefined, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 18, paddingRight: 4 }}>
+        <div data-develop-more-panel="true" data-develop-panel-open={allTools ? 'all-tools' : 'more'} style={{ order: allTools ? 3 : 0, flex: allTools ? `0 0 ${toolsShare}%` : '0 1 auto', maxHeight: allTools ? undefined : '46%', paddingTop: allTools ? 6 : undefined, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 18, paddingRight: 4 }}>
           {/* Founder (live, 2026-11-09): the per-chapter strip truncated to "S", "El", "P" in a long book, and the recurring-word counts read
               as noise. Both removed. Chapters are on the left again, in the Studio's own collapsible manuscript rail. */}
           {/* the plan: MAIA's grounded steps, the writer's to edit. It never changes the manuscript; a step is opened in the passage desk. */}
@@ -492,10 +567,65 @@ export function DevelopStage(props: {
 
       {/* the chapter, in the writer's own words: the whole of it, filling the centre */}
       <article aria-label={current ? `${labelOf(current)}, as you wrote it` : 'Your chapter'} data-develop-chapter={current?.draftSectionId}
-        hidden={more && !allTools}
         onMouseUp={(e) => notePick(e.currentTarget)} onKeyUp={(e) => notePick(e.currentTarget)}
-        style={{ flex: '1 1 auto', minHeight: 0, overflowY: 'auto', padding: '18px 8px 40px', display: more && !allTools ? 'none' : 'block', order: 1 }}>
-        <div style={{ maxWidth: '66ch', margin: '0 auto' }}>
+        style={{ flex: '1 1 auto', minHeight: 0, overflowY: 'auto', padding: '18px 8px 40px', display: 'block', order: 1 }}>
+        {scale === 'whole' ? (
+          <div className="ws-develop-whole" data-develop-whole="true">
+            <h1 className="ws-develop-work-title">{props.workTitle?.trim() || 'Your Work'}</h1>
+            {sections.length === 0 ? <p className="ws-develop-quiet">Your Work has no sections yet.</p> : null}
+            <ol className="ws-develop-composition">
+              {sections.map((s) => {
+                const text = stripHeading(s).replace(/\s+/g, ' ').trim();
+                const sentences = text.match(/[^.!?]+[.!?]+["”’)]*|[^.!?]+$/g)?.map((x) => x.trim()).filter(Boolean) ?? [];
+                const first = sentences[0] ?? '';
+                const last = sentences.length > 1 ? sentences[sentences.length - 1] : '';
+                const here = s.draftSectionId === (props.cameFrom?.sectionId ?? props.currentId);
+                const around = here && heldPassage ? passageInPlace(text, heldPassage.text) : null;
+                return (
+                  <li key={s.draftSectionId} data-develop-whole-section={s.draftSectionId} data-here={here ? 'true' : undefined}
+                    style={{ marginLeft: typeof s.headingDepth === 'number' && s.headingDepth > 1 ? `${(s.headingDepth - 1) * 1.5}em` : undefined }}>
+                    <button type="button" onClick={() => { props.onSelect(s.draftSectionId); setScale('chapter'); }}>
+                      <span className="ws-develop-eyebrow">{labelOf(s)}{here ? ' · where you were' : ''}</span>
+                      {/* Founder walk 2026-12-15: stepping back from a passage showed only the section's first and last sentence
+                         (a title page), so the passage itself was lost. The section you came from shows your passage in its place,
+                         with the sentence before and after it. */}
+                      {here && heldPassage && around ? (
+                        <>
+                          {around.before ? <span className="ws-develop-last">…{around.before}</span> : null}
+                          <span className="ws-develop-first" data-develop-held-in-place="">{heldPassage.text.trim()}</span>
+                          {around.after ? <span className="ws-develop-last">{around.after}…</span> : null}
+                        </>
+                      ) : (
+                        <>
+                          {first ? <span className="ws-develop-first">{first}</span> : <span className="ws-develop-quiet">No words here yet.</span>}
+                          {last ? <span className="ws-develop-last">{last}</span> : null}
+                        </>
+                      )}
+                    </button>
+                    {here && heldPassage && !around ? <p className="ws-develop-held">The passage you stepped back from: <em>“{heldPassage.text}”</em></p> : null}
+                  </li>
+                );
+              })}
+            </ol>
+            <ul className="ws-develop-invite" aria-label="Explore with MAIA" data-develop-invitations="whole">
+              {WHOLE_INVITATIONS.map((q) => (
+                <li key={q}><button type="button" onClick={() => props.onStarter(q)}>{q}</button></li>
+              ))}
+            </ul>
+          </div>
+        ) : scale === 'passage' ? (
+          <div className="ws-develop-whole" data-develop-passage-scale="true">
+            <p className="ws-develop-eyebrow">{heldPassage ? 'The passage you stepped back from' : 'The words you selected'}</p>
+            <blockquote className="ws-develop-passage">{heldPassage ? heldPassage.text : picked}</blockquote>
+            <button type="button" className="ws-develop-tools" onClick={() => setScale('chapter')}>See it in its chapter</button>
+            <ul className="ws-develop-invite" aria-label="Explore with MAIA" data-develop-invitations="passage">
+              {PASSAGE_INVITATIONS.map((q) => (
+                <li key={q}><button type="button" onClick={() => props.onStarter(q)}>{q}</button></li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+        <div style={{ maxWidth: 'var(--nb-measure, 66ch)', margin: '0 auto', display: scale === 'chapter' ? undefined : 'none' }}>
           {!current ? <h2 style={{ margin: '0 0 14px', fontSize: 26, fontWeight: 500, fontFamily: "'Iowan Old Style','Charter',Georgia,serif" }}>Your Work</h2> : null}
           {blocks.map(({ section, paragraphs, cited }, b) => (
             <section key={section.draftSectionId} data-develop-section={section.draftSectionId} style={{ marginBottom: b < blocks.length - 1 ? 26 : 0 }}>
@@ -510,7 +640,7 @@ export function DevelopStage(props: {
                 </p>
               ) : null}
               {paragraphs.map((p, i) => (
-                <p key={i} style={{ margin: '0 0 16px', lineHeight: 1.8, fontSize: 18, fontFamily: "'Iowan Old Style','Charter',Georgia,serif" }}>
+                <p key={i} style={{ margin: '0 0 16px', lineHeight: 'var(--fr-reading-leading, 1.8)', fontSize: 'var(--fr-reading-prose, 21px)', fontFamily: "'Iowan Old Style','Charter',Georgia,serif" }}>
                   {!focusAnchor && spans.length > 0 ? markEvidence(p, spans).map((piece, k) => piece.n === null
                     ? <span key={k}>{piece.text}</span>
                     : <span key={k} data-develop-evidence={piece.n} style={{ borderBottom: '2px solid color-mix(in srgb, #7c9ce0 70%, transparent)' }}>{piece.text}<sup aria-label={`MAIA’s observation ${piece.n} quotes this`} style={{ fontFamily: 'system-ui, sans-serif', fontSize: 10, marginLeft: 2, opacity: .85 }}>{piece.n}</sup></span>)
@@ -523,10 +653,17 @@ export function DevelopStage(props: {
           ))}
           {current && !anyText ? <p style={{ opacity: .75, margin: 0 }}>This chapter has no text yet.</p> : null}
           {!current ? <p style={{ opacity: .75, margin: 0 }}>Choose a chapter above.</p> : null}
+          {atRest && !more && current && props.starters.length > 0 ? (
+            <ul className="ws-develop-invite" aria-label="Explore with MAIA" data-develop-invitations="chapter">
+              {props.starters.map((q) => (
+                <li key={q}><button type="button" onClick={() => props.onStarter(q)}>{q}</button></li>
+              ))}
+            </ul>
+          ) : null}
         </div>
       </article>
 
-      {picked && (!more || allTools) ? (
+      {picked ? (
         <div data-develop-picked="true" role="group" aria-label="The words you selected"
           style={{ order: 3, flex: '0 0 auto', display: 'flex', alignItems: 'center', gap: 10, border: hair, borderRadius: 10, padding: '8px 12px', fontSize: 13 }}>
           <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontFamily: "'Iowan Old Style','Charter',Georgia,serif" }}>“{picked}”</span>
@@ -549,12 +686,12 @@ export const DEVELOP_CONVERSATION_FLOOR = 'min(340px, 55%)';
 
 /** `brief` (founder go-ahead 2026-12-03: MAIA's answer was squeezed into a strip): true once the conversation has turns. The notices
  *  above it then take one line each so her words have the room. The she-read line stays on the face of the column either way (L8). */
-export function DevelopCompanion(props: { conversation: ReactNode; lastRead: readonly { sectionId: string; label: string | null }[] | null; reading?: ReactNode; coverage?: ReactNode; brief?: boolean }) {
+export function DevelopCompanion(props: { conversation: ReactNode; lastRead: readonly { sectionId: string; label: string | null }[] | null; reading?: ReactNode; coverage?: ReactNode; brief?: boolean; /** ••• is open: her reading record is shown. Closed, only what she read for an answer is (founder 2026-12-14). */ more?: boolean }) {
   /* At the top, not the bottom: the floating "Report a bug" control covered it there (founder screenshot 2026-11-09). */
   return (
     <div data-develop-companion="true" style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0, gap: 8, ...ink }}>
-      {props.coverage ?? null}
-      <p data-develop-she-read="true" aria-live="polite" style={{ flex: '0 0 auto', margin: 0, fontSize: 11, opacity: .75, borderBottom: hair, paddingBottom: 6 }}>
+      {props.more ? props.coverage ?? null : null}
+      {props.lastRead !== null || props.more ? <p data-develop-she-read="true" aria-live="polite" style={{ flex: '0 0 auto', margin: 0, fontSize: 11, opacity: .75, borderBottom: hair, paddingBottom: 6 }}>
         {props.lastRead === null
           /* Before an answer in this visit we do not know what she was handed earlier, so we do not claim "nothing". */
           ? (props.brief
@@ -562,8 +699,11 @@ export function DevelopCompanion(props: { conversation: ReactNode; lastRead: rea
             : 'MAIA reads the chapter you open only if you have let her read your saved work; otherwise she reads what you ask. After her next answer, this line shows exactly what she read for it.')
           : props.lastRead.length === 0
             ? 'Read for her last answer: only the chapter you were on.'
-            : `Read for her last answer: ${props.lastRead.map((r) => r.label ?? 'a section').join(' · ')}`}
-      </p>
+            /* Founder 2026-12-15 ("too much to consider constantly"): at rest a long reading is one quiet count; ••• lists every part. */
+            : props.lastRead.length > 3 && !props.more
+              ? `Read for her last answer: ${props.lastRead.length} parts of your book.`
+              : `Read for her last answer: ${props.lastRead.map((r) => r.label ?? 'a section').join(' · ')}`}
+      </p> : null}
       {props.reading ?? null}
       <section aria-label="Talk with MAIA about this chapter" data-develop-conversation="true" style={{ flex: '1 1 auto', display: 'flex', flexDirection: 'column', minHeight: DEVELOP_CONVERSATION_FLOOR }}>
         {props.conversation}

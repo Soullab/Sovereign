@@ -12,6 +12,14 @@
  *   searchable by full text. No cloud provider is ever called.
  * - Document text is stored as data. Nothing reads it as an instruction, and nothing
  *   derives an authority state from it: every import starts as 'working'.
+ *
+ * Pilot (MKA-10, 2026-12-07):
+ * - Every file is checked by its first bytes against its name before anything is stored
+ *   (sniff.ts). Audio, video and original artwork are refused with a pointer to the vault.
+ * - An image is stored only as its review copy (F-B): re-encoded locally, metadata dropped,
+ *   with the contributor's description required. The description is its searchable text.
+ * - Instruction-shaped text is flagged (textChecks.ts) and a normalized-text fingerprint is
+ *   kept, so re-saved copies can be PROPOSED to the founder as duplicates (D2).
  */
 import path from 'path';
 
@@ -19,7 +27,10 @@ import { chunkText } from '@/lib/ain/knowledge/ChunkingService';
 import { generateLocalEmbedding } from '@/lib/memory/embeddings';
 
 import { extractText, type ExtractionOutcome } from './extract';
+import { makeReviewCopy, type ReviewCopy } from './reviewCopy';
+import { sniffUpload, type ImageFormat, type SniffResult } from './sniff';
 import * as store from './store';
+import { injectionFlags, textFingerprint } from './textChecks';
 
 /**
  * 25 MB. The brief named 50 MB, but proxy.ts runs on this path and Next's
@@ -48,7 +59,8 @@ export function isLocalOllamaUrl(raw: string): boolean {
   return /^[a-z0-9-]+$/.test(host); // single-label docker service name (e.g. "ollama")
 }
 
-async function localEmbed(text: string): Promise<number[]> {
+/** Embed locally (loopback/LAN Ollama only); [] when no local embedder is configured. */
+export async function localEmbed(text: string): Promise<number[]> {
   const base = process.env.OLLAMA_BASE_URL || 'http://localhost:11434';
   if (!isLocalOllamaUrl(base)) return [];
   return generateLocalEmbedding(text);
@@ -64,6 +76,8 @@ export interface IngestDeps {
   extractText: (buffer: Buffer, filename: string, mime?: string | null) => Promise<ExtractionOutcome>;
   chunk: (text: string) => string[];
   embed: (text: string) => Promise<number[]>;
+  sniff: (buffer: Buffer, filename: string) => SniffResult;
+  makeReviewCopy: (buffer: Buffer, format: ImageFormat) => Promise<ReviewCopy>;
 }
 
 export const defaultIngestDeps: IngestDeps = {
@@ -76,18 +90,31 @@ export const defaultIngestDeps: IngestDeps = {
   extractText,
   chunk: (text) => chunkText(text, { maxTokens: 500, overlapTokens: 60, minChunkTokens: 1 }),
   embed: localEmbed,
+  sniff: sniffUpload,
+  makeReviewCopy,
 };
+
+export const MAX_DESCRIPTION_CHARS = 4000;
 
 export type IngestResult =
   | { status: 'imported'; sourceId: string; checksum: string; extraction: ExtractionOutcome['status']; chunks: number; embedded: number; notice: string | null }
   | { status: 'duplicate'; sourceId: string; checksum: string; existingTitle: string }
-  | { status: 'rejected'; reason: 'empty' | 'too_large' };
+  | { status: 'rejected'; reason: 'empty' | 'too_large' }
+  | { status: 'rejected'; reason: 'type' | 'description_required' | 'image_unreadable'; message: string };
 
 export interface IngestInput {
   buffer: Buffer;
   filename: string;
   mime?: string | null;
   memberId: string;
+  /** The contributor's own words; required for an image (F-B). */
+  description?: string | null;
+  /** Where the file came from (provenance), one line; trimmed and capped. */
+  origin?: string | null;
+  /** Pilot: the founder-declared collection this goes into (F-A). */
+  collectionId?: string | null;
+  /** 'contribute' when a named contributor uploads; the founder's uploads are 'import'. */
+  eventAction?: 'import' | 'contribute';
 }
 
 /** A display title from the filename only; never from document content. */
@@ -97,13 +124,55 @@ export function titleFromFilename(filename: string): string {
   return (cleaned || 'Untitled document').slice(0, 300);
 }
 
+/** One line, at most 200 characters, or nothing. */
+export function normalizeOrigin(raw: string | null | undefined): string | null {
+  const one = (raw ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim();
+  return one ? one.slice(0, 200).trim() : null;
+}
+
 export async function ingestDocument(input: IngestInput, deps: IngestDeps = defaultIngestDeps): Promise<IngestResult> {
-  const { buffer, memberId } = input;
-  const filename = path.basename(input.filename || 'document').slice(0, 300);
-  const mime = input.mime || null;
+  const { memberId } = input;
+  let buffer = input.buffer;
+  let filename = path.basename(input.filename || 'document').slice(0, 300);
+  let mime = input.mime || null;
+  const origin = normalizeOrigin(input.origin);
+  const description = (input.description ?? '').replace(/\u0000/g, '').trim().slice(0, MAX_DESCRIPTION_CHARS) || null;
 
   if (buffer.length === 0) return { status: 'rejected', reason: 'empty' };
   if (buffer.length > MAX_IMPORT_BYTES) return { status: 'rejected', reason: 'too_large' };
+
+  const sniffed = deps.sniff(buffer, filename);
+  if (!sniffed.ok) {
+    await deps.logEvent(memberId, 'refused', null, { filename, reason: sniffed.reason });
+    return { status: 'rejected', reason: 'type', message: sniffed.message };
+  }
+
+  let kind: store.SourceRow['kind'] = 'document';
+  if (sniffed.kind === 'image') {
+    if (!description) {
+      return {
+        status: 'rejected',
+        reason: 'description_required',
+        message: 'Add a few words about this image, so the team (and later MAIA) knows what it shows.',
+      };
+    }
+    // F-B: the image as sent is never stored. Only its local, metadata-free review copy is.
+    let copy: ReviewCopy;
+    try {
+      copy = await deps.makeReviewCopy(buffer, sniffed.format);
+    } catch (error) {
+      await deps.logEvent(memberId, 'refused', null, { filename, reason: 'image_unreadable' });
+      return {
+        status: 'rejected',
+        reason: 'image_unreadable',
+        message: error instanceof Error ? error.message : 'The image could not be read',
+      };
+    }
+    buffer = copy.buffer;
+    filename = `${filename.replace(/\.[A-Za-z0-9]+$/, '')}${copy.extension}`;
+    mime = copy.mime;
+    kind = 'image_review_copy';
+  }
 
   const checksum = deps.sha256Hex(buffer);
 
@@ -123,6 +192,11 @@ export async function ingestDocument(input: IngestInput, deps: IngestDeps = defa
     checksum,
     storageKey,
     uploadedBy: memberId,
+    kind,
+    description,
+    origin,
+    collectionId: input.collectionId ?? null,
+    eventAction: input.eventAction ?? 'import',
   });
 
   if (!sourceId) {
@@ -139,7 +213,11 @@ export async function ingestDocument(input: IngestInput, deps: IngestDeps = defa
   // 'failed' with a notice, never left 'pending': a stuck row would make every re-upload of
   // the same bytes a duplicate with nothing behind it.
   try {
-    const extraction = await deps.extractText(buffer, filename, mime);
+    // An image's searchable text is its contributor's description, never anything read from
+    // the picture itself (no vision model; D-16).
+    const extraction: ExtractionOutcome = kind === 'image_review_copy'
+      ? { status: 'extracted', text: `Image: ${titleFromFilename(filename)}.\nDescription by its contributor: ${description}`, notice: null }
+      : await deps.extractText(buffer, filename, mime);
     if (extraction.status !== 'extracted') {
       await deps.saveExtraction(sourceId, extraction.status, extraction.notice, []);
       return { status: 'imported', sourceId, checksum, extraction: extraction.status, chunks: 0, embedded: 0, notice: extraction.notice };
@@ -175,7 +253,10 @@ export async function ingestDocument(input: IngestInput, deps: IngestDeps = defa
       : null;
     const notice = [extraction.notice, embedNotice].filter(Boolean).join(' ') || null;
 
-    await deps.saveExtraction(sourceId, 'extracted', notice, chunks);
+    await deps.saveExtraction(sourceId, 'extracted', notice, chunks, {
+      textFingerprint: kind === 'document' ? textFingerprint(extraction.text) : null,
+      injectionFlags: injectionFlags(extraction.text),
+    });
     return { status: 'imported', sourceId, checksum, extraction: 'extracted', chunks: chunks.length, embedded, notice };
   } catch (error) {
     const reason = error instanceof Error ? error.message : 'unknown error';

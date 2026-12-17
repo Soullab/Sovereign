@@ -31,10 +31,10 @@ describe('WRITERS-STUDIO-SMALL-BETA-01', () => {
   });
 
   it('makes correction an explicit writer act on an exact MAIA turn', () => {
-    expect(conversation).toContain('Correct MAIA');
+    expect(conversation).toContain('Not quite');
     expect(conversation).toContain('maiaTurnIndex');
-    expect(conversation).toContain('What should MAIA carry forward instead?');
-    expect(conversation).toContain('Keep correction');
+    expect(conversation).toContain('What did MAIA miss?');
+    expect(conversation).toContain('Keep this');
     expect(askReader).toContain('A correction changes your current working understanding; it does not erase what you said earlier.');
   });
 

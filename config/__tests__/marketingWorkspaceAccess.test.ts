@@ -57,11 +57,11 @@ describe('which rules use admin standing', () => {
 });
 
 describe('/admin/team-library (founder ruling 2026-12-05, "Yes, read-only")', () => {
-  it.each(['admin_support', 'founder'])('admits verified admin_role %s', (role) => {
+  it.each(['admin_support', 'founder', 'cto', 'operations'])('admits verified admin_role %s', (role) => {
     expect(at(LIBRARY, role).allowed).toBe(true);
   });
 
-  it.each(['cto', 'operations', 'tester', 'practitioner_admin'])('refuses admin_role %s', (role) => {
+  it.each(['tester', 'practitioner_admin'])('refuses admin_role %s', (role) => {
     expect(at(LIBRARY, role)).toMatchObject({ allowed: false, reason: 'missing-role' });
   });
 

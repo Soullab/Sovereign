@@ -22,7 +22,7 @@ config({ path: '.env.local' })
 const anthropic = new Anthropic()
 const openai = new OpenAI()
 
-const BOOK_PATH = './app/api/_backend/data/founder-knowledge/elemental-alchemy-full.json'
+const BOOK_PATH = './private-book/retired/elemental-alchemy-full-2026-01.json'
 const OUTPUT_DIR = './audiobook-output/illustrations'
 
 // Elemental color palettes and aesthetics

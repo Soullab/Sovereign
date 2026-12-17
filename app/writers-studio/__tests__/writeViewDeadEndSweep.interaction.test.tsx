@@ -112,11 +112,14 @@ const POSTURES: Array<[string, { resolved: boolean; sanctuary: boolean }]> = [
   ['Sanctuary', { resolved: true, sanctuary: true }],
 ];
 const RELATIONSHIPS: Array<[string, unknown]> = [['no relationship', null], ['relationship begun', { id: 'rel-1' }]];
-// Doors ruling (founder, 2026-11-05): one door — the writer's own words, or three plain choices.
-const ACTIONS: Array<{ label: string; typed?: boolean }> = [
-  { label: 'Own words', typed: true }, { label: 'What’s happening here?' },
+// Founder 2026-12-14: one line. The old three choices are now things the writer simply says.
+const ACTIONS: Array<{ label: string }> = [
+  { label: 'Cut the last clause.' }, { label: 'What’s happening here?' },
   { label: 'Show me an edit' }, { label: 'Teach me the craft' },
 ];
+
+/* jsdom has no CSS.escape; the Studio's place-keeping uses it. */
+if (!(globalThis as any).CSS?.escape) (globalThis as any).CSS = { ...(globalThis as any).CSS, escape: (v: string) => v };
 
 describe('Write view dead-end sweep', () => {
   let node: HTMLDivElement;
@@ -205,27 +208,22 @@ describe('Write view dead-end sweep', () => {
     const selection = window.getSelection()!;
     selection.removeAllRanges();
     selection.addRange(range);
+    act(() => { (document.querySelector('[data-write-editor]') as HTMLElement).dispatchEvent(new Event('pointerdown', { bubbles: true })); }); // the writer's own gesture
     act(() => document.dispatchEvent(new Event('selectionchange')));
   }
-  function click(fragment: string) {
-    const button = Array.from(node.querySelectorAll('button')).find(el =>
-      el.textContent?.includes(fragment));
-    expect(button).toBeDefined();
-    act(() => button!.click());
-  }
-  function ask(words: string) {
-    const input = node.querySelector<HTMLInputElement>('[data-passage-ask] input')!;
-    expect(input).not.toBeNull();
+  function say(words: string) {
+    const line = document.querySelector<HTMLTextAreaElement>('.nb-talk textarea')!;
+    expect(line).not.toBeNull();
     act(() => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, words);
-      input.dispatchEvent(new Event('input', { bubbles: true }));
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(line, words);
+      line.dispatchEvent(new Event('input', { bubbles: true }));
     });
-    act(() => { input.form!.requestSubmit(); });
+    act(() => { line.form!.requestSubmit(); });
   }
   function visibleOutcome(): string {
     if (onSend.mock.calls.length > 0) return 'sent';
     if (node.querySelector('[data-held-act]')?.getAttribute('data-held-act')) return 'held';
-    if (node.querySelector('.p4r1-selection-notice')?.textContent) return 'reason shown';
+    if (document.querySelector('.nb-talk-status')?.textContent) return 'reason shown';
     if (node.querySelector('[data-craftsmans-table-r1]')) return 'craft opened';
     if (node.querySelector('[data-fiction-isolated]')) return 'focus opened';
     return 'SILENT';
@@ -234,13 +232,11 @@ describe('Write view dead-end sweep', () => {
   describe.each(WORKS)('%s', (_w, work) => {
     describe.each(POSTURES)('%s', (_p, sessionPosture) => {
       describe.each(RELATIONSHIPS)('%s', (_r, maiaRelationship) => {
-        it.each(ACTIONS)('$label is never silent', ({ label, typed }) => {
+        it.each(ACTIONS)('$label is never silent', ({ label }) => {
           overrides = { work, sessionPosture, maiaRelationship };
           act(() => root.render(<Fixture />));
           select();
-          click('Talk with MAIA');
-          if (typed) ask('Cut the last clause.');
-          else click(label);
+          say(label);
           expect(visibleOutcome()).not.toBe('SILENT');
         });
       });

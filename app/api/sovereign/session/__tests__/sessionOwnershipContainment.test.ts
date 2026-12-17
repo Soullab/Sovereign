@@ -7,6 +7,7 @@
 const mockRequireMemberId = jest.fn();
 const mockQuery = jest.fn();
 const mockFinalizeSession = jest.fn();
+const mockEraseOwnWords = jest.fn();
 
 jest.mock('@/lib/auth/session', () => ({
   requireMemberId: () => mockRequireMemberId(),
@@ -17,9 +18,13 @@ jest.mock('@/lib/db/postgres', () => ({
 jest.mock('@/lib/sovereign/sessionFinalizer', () => ({
   finalizeSession: (...args: unknown[]) => mockFinalizeSession(...args),
 }));
+jest.mock('@/lib/memory/stores/TurnsStore', () => ({
+  TurnsStore: { deleteBySessionIdForMember: (...args: unknown[]) => mockEraseOwnWords(...args) },
+}));
 
 import { POST as startPOST } from '@/app/api/maia/session/start/route';
 import { POST as finalizePOST } from '@/app/api/sovereign/session/finalize/route';
+import { NO_FOREIGN_SESSION_EVIDENCE_SQL, SESSION_OWNED_BY_MEMBER_SQL } from '@/lib/recovery/sessionOwnership';
 
 const OWNER = '11111111-1111-4111-8111-111111111111';
 const OTHER = '22222222-2222-4222-8222-222222222222';
@@ -36,6 +41,7 @@ beforeEach(() => {
   mockRequireMemberId.mockReset();
   mockQuery.mockReset();
   mockFinalizeSession.mockReset();
+  mockEraseOwnWords.mockReset();
 });
 
 describe('POST /api/maia/session/start', () => {
@@ -65,8 +71,10 @@ describe('POST /api/maia/session/start', () => {
     expect(sql).toMatch(/WHERE maia_sessions\.member_id = EXCLUDED\.member_id/);
     expect(sql).not.toMatch(/member_id\s*=\s*COALESCE/);
     expect(sql).not.toMatch(/anon_id\s*=\s*COALESCE/);
-    // A new row is never created over another member's turns.
-    expect(sql).toMatch(/NOT EXISTS \(SELECT 1 FROM conversation_turns/);
+    // A new row is never created over a MAIA turn log or another member's turns:
+    // the one shared predicate (R20 #1793).
+    expect(sql).toContain(NO_FOREIGN_SESSION_EVIDENCE_SQL);
+    expect(sql).toMatch(/NOT EXISTS \(SELECT 1 FROM maia_turns WHERE session_id = \$1\)/);
   });
 
   it("refuses another member's existing session id (conflict, no row updated)", async () => {
@@ -95,48 +103,55 @@ describe('POST /api/sovereign/session/finalize', () => {
     expect(mockFinalizeSession).not.toHaveBeenCalled();
   });
 
-  it("refuses a Sanctuary close of another member's session; nothing is purged", async () => {
+  it("a Sanctuary close of a session that is not the caller's erases only the caller's own words", async () => {
     mockRequireMemberId.mockResolvedValue(OTHER);
-    mockQuery
-      .mockResolvedValueOnce({ rows: [{ owner: OWNER, foreign_turns: true }] })
-      .mockResolvedValueOnce({ rowCount: 1 });
+    mockQuery.mockResolvedValueOnce({ rows: [{ owned: false }] });
+    mockEraseOwnWords.mockResolvedValue(1);
     const res = await finalizePOST(req(url, { sessionId: 's1', isSanctuary: true }));
-    // Only the caller's own words are erased; nothing of the owner's is touched.
     expect(res.status).toBe(200);
     expect(mockFinalizeSession).not.toHaveBeenCalled();
-    const [sql, params] = mockQuery.mock.calls[1];
-    expect(sql).toMatch(/WHERE session_id = \$1 AND user_id = \$2/);
-    expect(params).toEqual(['s1', OTHER]);
+    expect(mockEraseOwnWords).toHaveBeenCalledWith('s1', OTHER);
   });
 
-  it("refuses a continuity close of another member's session", async () => {
+  it("refuses a continuity close of a session that is not the caller's", async () => {
     mockRequireMemberId.mockResolvedValue(OTHER);
-    mockQuery.mockResolvedValueOnce({ rows: [{ owner: OWNER, foreign_turns: true }] });
+    mockQuery.mockResolvedValueOnce({ rows: [{ owned: false }] });
     const res = await finalizePOST(req(url, { sessionId: 's1', isSanctuary: false }));
     expect(res.status).toBe(404);
     expect(mockFinalizeSession).not.toHaveBeenCalled();
+    expect(mockEraseOwnWords).not.toHaveBeenCalled();
     expect(mockQuery).toHaveBeenCalledTimes(1);
+  });
+
+  it('decides ownership with the one shared predicate, for the verified member', async () => {
+    mockRequireMemberId.mockResolvedValue(OTHER);
+    mockQuery.mockResolvedValueOnce({ rows: [{ owned: false }] });
+    await finalizePOST(req(url, { sessionId: 'victim_only', isSanctuary: false }));
+    const [sql, params] = mockQuery.mock.calls[0];
+    expect(sql).toContain(SESSION_OWNED_BY_MEMBER_SQL);
+    expect(params).toEqual(['victim_only', OTHER]);
   });
 
   it("refuses a continuity close of the caller's own row when it holds another member's turns", async () => {
     mockRequireMemberId.mockResolvedValue(OTHER);
-    mockQuery.mockResolvedValueOnce({ rows: [{ owner: OTHER, foreign_turns: true }] });
+    mockQuery.mockResolvedValueOnce({ rows: [{ owned: true, foreign_turns: true }] });
     const res = await finalizePOST(req(url, { sessionId: 'squatted', isSanctuary: false }));
     expect(res.status).toBe(404);
     expect(mockFinalizeSession).not.toHaveBeenCalled();
   });
 
-  it("refuses to adopt an unowned session that holds another member's turns", async () => {
-    mockRequireMemberId.mockResolvedValue(OTHER);
-    mockQuery.mockResolvedValueOnce({ rows: [{ owner: null, foreign_turns: true }] });
-    const res = await finalizePOST(req(url, { sessionId: 'victim_only', isSanctuary: false }));
-    expect(res.status).toBe(404);
-    expect(mockFinalizeSession).not.toHaveBeenCalled();
+  it("a Sanctuary close of the caller's own row still runs when it holds another member's turns (the purge is owner-scoped)", async () => {
+    mockRequireMemberId.mockResolvedValue(OWNER);
+    mockQuery.mockResolvedValueOnce({ rows: [{ owned: true, foreign_turns: true }] });
+    mockFinalizeSession.mockResolvedValue({ ok: true, sanctuary: true, turnsDeleted: 1 });
+    const res = await finalizePOST(req(url, { sessionId: 's1', isSanctuary: true }));
+    expect(res.status).toBe(200);
+    expect(mockFinalizeSession).toHaveBeenCalledWith(expect.objectContaining({ memberId: OWNER, isSanctuary: true }));
   });
 
-  it('finalizes the owner\'s own session as the verified member', async () => {
+  it("finalizes the owner's own session as the verified member", async () => {
     mockRequireMemberId.mockResolvedValue(OWNER);
-    mockQuery.mockResolvedValue({ rows: [{ owner: OWNER, foreign_turns: false }] });
+    mockQuery.mockResolvedValue({ rows: [{ owned: true }] });
     mockFinalizeSession.mockResolvedValue({ ok: true, sanctuary: true, turnsDeleted: 2 });
     const res = await finalizePOST(req(url, { sessionId: 's1', memberId: OWNER, isSanctuary: true }));
     expect(res.status).toBe(200);
@@ -146,14 +161,13 @@ describe('POST /api/sovereign/session/finalize', () => {
   });
 });
 
-describe('Sanctuary purge is scoped to the member', () => {
-  it('deletes only the given member\'s turns in the session', async () => {
-    const { TurnsStore } = jest.requireActual('@/lib/memory/stores/TurnsStore') as any;
-    mockQuery.mockResolvedValue({ rowCount: 3 });
-    const n = await TurnsStore.deleteBySessionIdForMember('s1', OWNER);
-    expect(n).toBe(3);
-    const [sql, params] = mockQuery.mock.calls[0];
-    expect(sql).toMatch(/WHERE session_id = \$1 AND user_id = \$2/);
-    expect(params).toEqual(['s1', OWNER]);
+describe('the one ownership predicate', () => {
+  it('an existing row is owned only by its recorded member; with no row, foreign evidence (turn log or another member\'s turns) bars it', () => {
+    expect(SESSION_OWNED_BY_MEMBER_SQL).toMatch(/lower\(member_id::text\) = lower\(\$2::text\)/);
+    expect(SESSION_OWNED_BY_MEMBER_SQL).toContain(NO_FOREIGN_SESSION_EVIDENCE_SQL);
+    expect(NO_FOREIGN_SESSION_EVIDENCE_SQL).toMatch(/maia_turns/);
+    expect(NO_FOREIGN_SESSION_EVIDENCE_SQL).toMatch(/conversation_turns[\s\S]*IS DISTINCT FROM \$2::text/);
   });
 });
+
+// The durable own-words erase is tested in lib/recovery/__tests__/sanctuaryPurge.test.ts ('own_words' scope).

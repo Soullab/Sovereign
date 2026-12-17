@@ -10,6 +10,7 @@
  */
 import React, { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { wordsAfterReturn } from '@/app/dev/writers-studio-pc3-live/NotebookTalkLine';
 import { P4R1Pc3WriteEditView, type Pc3HeldPassage, type P4R1Pc3WriteEditViewProps } from '@/app/dev/writers-studio-pc3-live/P4R1Pc3WriteEditView';
 
 jest.mock('@/app/writers-studio/full-redesign/Shell', () => ({
@@ -42,10 +43,13 @@ jest.mock('@/app/dev/writers-studio-pc3-live/P4R1FocusMaterials', () => ({
 jest.mock('@/app/dev/writers-studio-pc3-live/P4R1BlankWritingArrival', () => ({
   __esModule: true, default: () => null,
 }));
+const mockTaken: Array<{ key: number; label: string }> = [];
 jest.mock('@/app/dev/writers-studio-pc3-live/EditorialDancePanel', () => ({
   __esModule: true,
-  default: (p: { requestedAct?: { label: string } | null }) =>
-    <div data-fiction-dance data-held-act={p.requestedAct?.label ?? ''} />,
+  default: (p: { requestedAct?: { key: number; label: string } | null }) => {
+    if (p.requestedAct && !mockTaken.some((t) => t.key === p.requestedAct!.key)) mockTaken.push(p.requestedAct);
+    return <div data-fiction-dance data-held-act={p.requestedAct?.label ?? ''} />;
+  },
 }));
 jest.mock('@/app/dev/writers-studio-pc3-live/ObservationManuscriptLayer', () => ({
   __esModule: true, default: () => null,
@@ -54,6 +58,7 @@ jest.mock('@/app/dev/writers-studio-pc3-live/RevisionManuscriptLayer', () => ({
   __esModule: true, default: () => null,
 }));
 
+const taken = mockTaken as unknown as Array<Record<string, any>>;
 const original = 'The old red boat rests near the quiet river.';
 const second = 'The next fictional passage waits beyond the bridge.';
 const manuscript = original + '\n\n' + second;
@@ -98,6 +103,9 @@ type Overrides = Partial<{
   editorialBusy: boolean;
 }>;
 
+/* jsdom has no CSS.escape; the Studio's place-keeping uses it. */
+if (!(globalThis as any).CSS?.escape) (globalThis as any).CSS = { ...(globalThis as any).CSS, escape: (v: string) => v };
+
 describe('Write view dead ends', () => {
   let node: HTMLDivElement;
   let root: Root;
@@ -116,6 +124,7 @@ describe('Write view dead ends', () => {
     document.body.appendChild(node);
     root = createRoot(node);
     onSend = jest.fn();
+    mockTaken.length = 0;
     overrides = {};
   });
   afterEach(() => {
@@ -190,153 +199,146 @@ describe('Write view dead ends', () => {
     const selection = window.getSelection()!;
     selection.removeAllRanges();
     selection.addRange(range);
+    act(() => { (document.querySelector('[data-write-editor]') as HTMLElement).dispatchEvent(new Event('pointerdown', { bubbles: true })); }); // the writer's own gesture
     act(() => document.dispatchEvent(new Event('selectionchange')));
   }
-  function clickButton(fragment: string) {
-    const button = Array.from(node.querySelectorAll('button')).find(el =>
-      el.textContent?.includes(fragment));
-    expect(button).toBeDefined();
-    act(() => button!.click());
-  }
-  function openMenu() {
-    selectExactPassage();
-    clickButton('Talk with MAIA');
-  }
-  function askInOwnWords(words: string) {
-    const input = node.querySelector<HTMLInputElement>('[data-passage-ask] input')!;
-    expect(input).not.toBeNull();
+  function say(words: string) {
+    const line = document.querySelector<HTMLTextAreaElement>('.nb-talk textarea')!;
+    expect(line).not.toBeNull();
     act(() => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, words);
-      input.dispatchEvent(new Event('input', { bubbles: true }));
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(line, words);
+      line.dispatchEvent(new Event('input', { bubbles: true }));
     });
-    act(() => { input.form!.requestSubmit(); });
+    act(() => { line.form!.requestSubmit(); });
   }
+  const held = () => node.querySelector('[data-fiction-dance]')?.getAttribute('data-held-act');
+  const reason = () => document.querySelector('.nb-talk-status')?.textContent ?? '';
+  const askMaia = () => document.querySelector<HTMLButtonElement>('[data-ask-maia]');
 
-  // Doors ruling (founder, 2026-11-05): ONE door. The five-entry menu (Focus, Craftsman's
-  // Table, Discuss, Teach me about this, More ways to work) retired; the writer says what
-  // they want, or picks one of three plain choices. Every rule below is the same law the
-  // old entries carried, now pinned on the door that replaced them.
+  // Founder 2026-12-14 (replaces the menu half of the 2026-11-05 doors ruling): highlight, tap, talk. One "Ask MAIA" beside the
+  // words, one line to speak or type in. The laws the old menu carried are pinned here on what replaced it.
 
-  it('the door is one box and three plain choices, nothing more', () => {
+  it('selecting shows one Ask MAIA and no menu; nothing is sent', () => {
     mount();
-    openMenu();
-    const menu = node.querySelector('.p4r1-selection-menu')!;
-    expect(menu.querySelector('[data-passage-ask] input')).not.toBeNull();
-    expect(Array.from(menu.querySelectorAll('button')).map((b) => b.textContent?.trim()))
-      .toEqual(['What’s happening here?', 'Show me an edit', 'Teach me the craft']);
-  });
-
-  it('the writer’s own words go to MAIA exactly as typed, as a conversation turn', () => {
-    mount();
-    openMenu();
-    askInOwnWords('Cut the last clause and see if it still lands.');
-    expect(onSend).toHaveBeenCalledTimes(1);
-    expect(onSend.mock.calls[0][0]).toBe('Cut the last clause and see if it still lands.');
-    expect(onSend.mock.calls[0][1]).toMatchObject({ turnShape: 'conversation' });
-  });
-
-  it('typing in the box keeps the door open even though the manuscript selection is gone', () => {
-    // Local walk 2026-11-05: focusing the box dropped the text selection and the door vanished.
-    mount();
-    openMenu();
-    const input = node.querySelector<HTMLInputElement>('[data-passage-ask] input')!;
-    act(() => { input.focus(); window.getSelection()!.removeAllRanges(); document.dispatchEvent(new Event('selectionchange')); });
-    expect(node.querySelector('[data-passage-ask] input')).not.toBeNull();
-    askInOwnWords('Make it quieter.');
-    expect(onSend).toHaveBeenCalledTimes(1);
-  });
-
-  it('an empty box sends nothing', () => {
-    mount();
-    openMenu();
-    askInOwnWords('   ');
+    selectExactPassage();
+    expect(document.querySelectorAll('[data-ask-maia]')).toHaveLength(1);
+    expect(askMaia()!.textContent).toBe('Ask MAIA');
+    expect(document.querySelector('.p4r1-selection-menu')).toBeNull();
     expect(onSend).not.toHaveBeenCalled();
   });
 
-  it.each([
-    ['What’s happening here?'], ['Show me an edit'], ['Teach me the craft'],
-  ])('%s with no Living Work says why instead of doing nothing', (label) => {
-    mount({ work: null });
-    openMenu();
-    clickButton(label);
-    expect(node.querySelector('.p4r1-selection-notice')?.textContent).toContain('Living Work');
-    expect(onSend).not.toHaveBeenCalled();
-    // The menu stays open so the writer can read the reason.
-    expect(node.querySelector('.p4r1-selection-menu')).not.toBeNull();
+  it('a selection the Studio restores by itself offers nothing until the writer touches the page', () => {
+    mount();
+    const range = document.createRange();
+    range.selectNodeContents(node.querySelector('[data-write-editor]')!);
+    window.getSelection()!.removeAllRanges();
+    window.getSelection()!.addRange(range);
+    act(() => document.dispatchEvent(new Event('selectionchange')));
+    expect(askMaia()).toBeNull();
   });
 
-  it('own words with no Living Work also say why', () => {
+  it('tapping brings the exact words into the conversation, asks what to explore, and sends nothing', () => {
+    mount();
+    selectExactPassage();
+    act(() => askMaia()!.click());
+    expect(node.querySelector('[data-selected-passage] blockquote')?.textContent).toBe(original);
+    expect(node.querySelector('[data-passage-invite]')?.textContent).toBe('What would you like to explore?');
+    expect(askMaia()).toBeNull();
+    expect(onSend).not.toHaveBeenCalled();
+    expect(held() ?? '').toBe('');
+  });
+
+  it('what the writer says about the passage reaches its conversation exactly as typed', () => {
+    mount();
+    selectExactPassage();
+    act(() => askMaia()!.click());
+    say('Cut the last clause and see if it still lands.');
+    expect(taken).toHaveLength(1);
+    expect(taken[0]).toMatchObject({ prompt: 'Cut the last clause and see if it still lands.', options: { turnShape: 'conversation' } });
+  });
+
+  it('asking straight from the selection works too, after the browser has dropped the selection', () => {
+    mount();
+    selectExactPassage();
+    say('Make it quieter.');
+    expect(taken[0]).toMatchObject({ prompt: 'Make it quieter.' });
+  });
+
+  it('"show me an edit" in plain words asks for wording; "teach me" asks for teaching and no wording', () => {
+    mount();
+    selectExactPassage();
+    say('Show me an edit');
+    expect(taken[0]).toMatchObject({ prompt: 'Show me an edit', options: { proposalPolicy: 'allow', proposalRequested: true } });
+    say('Teach me the craft');
+    expect(taken[1]).toMatchObject({ depth: 'learning', options: { proposalPolicy: 'reply_only', teachingAnchor: 'passage' } });
+  });
+
+  it('an empty line sends nothing', () => {
+    mount();
+    selectExactPassage();
+    say('   ');
+    expect(taken).toHaveLength(0);
+    expect(onSend).not.toHaveBeenCalled();
+  });
+
+  it('with no Living Work, says why, keeps the writer’s words, and sends nothing', () => {
     mount({ work: null });
-    openMenu();
-    askInOwnWords('Make it quieter.');
-    expect(node.querySelector('.p4r1-selection-notice')?.textContent).toContain('Living Work');
+    selectExactPassage();
+    say('Make it quieter.');
+    expect(reason()).toContain('Living Work');
+    expect(document.querySelector<HTMLTextAreaElement>('.nb-talk textarea')!.value).toBe('Make it quieter.');
+    expect(taken).toHaveLength(0);
     expect(onSend).not.toHaveBeenCalled();
   });
 
   it('the no-Living-Work reason carries an action that goes to Home, where a Work is declared', () => {
     const onMode = jest.fn();
     mount({ work: null, onMode });
-    openMenu();
-    clickButton('What’s happening here?');
-    const go = node.querySelector('[data-open-home-to-declare]') as HTMLButtonElement | null;
+    selectExactPassage();
+    act(() => askMaia()!.click());
+    const go = document.querySelector('[data-open-home-to-declare]') as HTMLButtonElement | null;
     expect(go).not.toBeNull();
-    expect(onSend).not.toHaveBeenCalled();
     act(() => go!.click());
     expect(onMode).toHaveBeenCalledWith('home');
   });
 
   it.each([
-    ['What’s happening here?'], ['Teach me the craft'],
-  ])('%s is HELD, not dropped or sent early, while the MAIA relationship is not begun', (label) => {
-    mount({ maiaRelationship: null });
-    openMenu();
-    clickButton(label);
+    ['the MAIA relationship is not begun', { maiaRelationship: null }],
+    ['the privacy posture is unanswered', { sessionPosture: { resolved: false, sanctuary: false } }],
+  ] as Array<[string, Overrides]>)('the view never sends by itself while %s: the words go to the panel that holds them', (_why, over) => {
+    mount(over);
+    selectExactPassage();
+    say('Make it quieter.');
     expect(onSend).not.toHaveBeenCalled();
-    expect(node.querySelector('[data-fiction-dance]')?.getAttribute('data-held-act')).toBe(label);
+    expect(held()).toBe('Make it quieter.');
   });
 
-  it('own words are HELD while the privacy posture is unanswered', () => {
-    mount({ sessionPosture: { resolved: false, sanctuary: false } });
-    openMenu();
-    askInOwnWords('Make it quieter.');
+  it('⭐ MUST FAIL IF a question about a passage leaves a private session: it stays in the line, with the reason', () => {
+    mount({ sessionPosture: { resolved: true, sanctuary: true } });
+    selectExactPassage();
+    say('Make it quieter.');
     expect(onSend).not.toHaveBeenCalled();
-    expect(node.querySelector('[data-fiction-dance]')?.getAttribute('data-held-act')).toBe('Make it quieter.');
+    expect(taken).toHaveLength(0);
+    expect(reason()).toContain('private');
+    expect(document.querySelector<HTMLTextAreaElement>('.nb-talk textarea')!.value).toBe('Make it quieter.');
+    expect(document.querySelector('.nb-talk-mic')).toBeNull();
   });
 
-  // Re-walk 2026-12-01: "Show me an edit" pressed while MAIA was mid-reply produced only her
-  // greeting. The controller refuses a send while busy and returns false without a word, so a
-  // request sent then is lost. It must wait in the same held path a closed gate uses.
-  it.each([
-    ['What’s happening here?'], ['Show me an edit'], ['Teach me the craft'],
-  ])('%s is HELD, not sent into a refusal, while MAIA is mid-reply', (label) => {
+  it('while MAIA is mid-reply the words wait in the line, unsent and unlost', () => {
     mount({ editorialBusy: true });
-    openMenu();
-    clickButton(label);
+    selectExactPassage();
+    act(() => askMaia()!.click());
+    say('Make it quieter.');
     expect(onSend).not.toHaveBeenCalled();
-    expect(node.querySelector('[data-fiction-dance]')?.getAttribute('data-held-act')).toBe(label);
+    expect(taken).toHaveLength(0);
+    expect(document.querySelector<HTMLTextAreaElement>('.nb-talk textarea')!.value).toBe('Make it quieter.');
   });
+});
 
-  it('own words are HELD while MAIA is mid-reply', () => {
-    mount({ editorialBusy: true });
-    openMenu();
-    askInOwnWords('Make it quieter.');
-    expect(onSend).not.toHaveBeenCalled();
-    expect(node.querySelector('[data-fiction-dance]')?.getAttribute('data-held-act')).toBe('Make it quieter.');
-  });
-
-  it('What’s happening here? sends exactly once when every gate is open', () => {
-    mount();
-    openMenu();
-    clickButton('What’s happening here?');
-    expect(onSend).toHaveBeenCalledTimes(1);
-    expect(onSend.mock.calls[0][1]).toMatchObject({ passageAct: 'discuss', proposalPolicy: 'reply_only' });
-  });
-
-  it('Show me an edit sends exactly once when every gate is open, asking for wording', () => {
-    mount();
-    openMenu();
-    clickButton('Show me an edit');
-    expect(onSend).toHaveBeenCalledTimes(1);
-    expect(onSend.mock.calls[0][1]).toMatchObject({ passageAct: 'revise', proposalPolicy: 'allow', proposalRequested: true });
+describe('a question that comes back', () => {
+  it('never loses what the writer typed since, and is never lost itself', () => {
+    expect(wordsAfterReturn('', 'first')).toBe('first');
+    expect(wordsAfterReturn('second', 'first')).toBe('first\nsecond');
+    expect(wordsAfterReturn('first', 'first')).toBe('first');
   });
 });

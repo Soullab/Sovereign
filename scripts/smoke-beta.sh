@@ -236,10 +236,8 @@ test_ain_section_endpoint() {
             -d "$payload" 2>/dev/null || echo "ENDPOINT_2_FAILED")
     fi
 
-    # If both fail, try a general section query
     if [ "$response" = "ENDPOINT_2_FAILED" ]; then
-        response=$(curl -s --max-time $TIMEOUT \
-            "http://localhost:${DEFAULT_PORT}/api/books/integrate" 2>/dev/null || echo "ALL_ENDPOINTS_FAILED")
+        response="ALL_ENDPOINTS_FAILED"
     fi
 
     local end_time=$(date +%s)

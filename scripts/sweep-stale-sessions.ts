@@ -15,6 +15,7 @@
  *      - mode IS NULL OR mode = 'continuity'  (sanctuary MUST NEVER be touched)
  *      - last_activity_at < NOW() - threshold  (truly stale)
  *      - conversation_turns count >= 2         (enough to summarize)
+ *      - no turn whose user_id is not the owner's (never summarize another member's words)
  *   2. Mark them 'completed'
  *   3. Enqueue to session_summary_queue (ON CONFLICT DO NOTHING — idempotent)
  *
@@ -33,6 +34,7 @@
  */
 
 import { query } from '../lib/db/postgres';
+import { STALE_SESSION_CANDIDATES_SQL } from '../lib/sovereign/summaryForeignTurnsGuard';
 import { assertCorrectDb } from '../lib/scripts/dbSafetyGuard';
 import { applyDecay } from '../lib/consciousness/interpretiveLedger';
 import { loadActiveHypotheses } from '../lib/consciousness/hypothesisBuffer';
@@ -73,25 +75,7 @@ async function findStaleSessions(): Promise<StaleSession[]> {
     mode: string | null;
     turn_count: string;
   }>(
-    `
-    SELECT
-      ms.id,
-      ms.member_id,
-      ms.last_activity_at::text,
-      ms.mode,
-      COUNT(ct.id)::text as turn_count
-    FROM maia_sessions ms
-    LEFT JOIN conversation_turns ct ON ct.session_id = ms.id
-    WHERE ms.status = 'active'
-      AND ms.member_id IS NOT NULL
-      -- Sanctuary guard: mode must be NULL (unset) or explicitly 'continuity'.
-      -- A != check silently excludes NULL rows in SQL — this is the safe version.
-      AND (ms.mode IS NULL OR ms.mode = 'continuity')
-      AND ms.last_activity_at < NOW() - $1::interval
-    GROUP BY ms.id, ms.member_id, ms.last_activity_at, ms.mode
-    HAVING COUNT(ct.id) >= $2
-    ORDER BY ms.last_activity_at ASC
-    `,
+    STALE_SESSION_CANDIDATES_SQL,
     [STALE_THRESHOLD, MIN_TURNS]
   );
 

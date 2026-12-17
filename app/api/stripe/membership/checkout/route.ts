@@ -11,6 +11,10 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { getStripe, isStripeConfigured } from '@/lib/stripe/config';
+import { isCheckoutPaused, CHECKOUT_PAUSED_MESSAGE } from '@/lib/stripe/checkoutPause';
+import { getMemberIdFromRequest } from '@/lib/auth/getMemberFromRequest';
+import { query } from '@/lib/db/postgres';
+import { bodyIdentityConflicts, recordIntentOrExpire } from '@/lib/stripe/paymentAuthority';
 import type Stripe from 'stripe';
 
 export const dynamic = 'force-dynamic';
@@ -18,13 +22,15 @@ export const dynamic = 'force-dynamic';
 type MembershipTier = 'personal' | 'pro';
 type BillingInterval = 'month' | 'year';
 
+/**
+ * The browser may say WHAT it wants (tier, interval). It never says WHO is
+ * buying, what it costs, or where Stripe returns. `memberId` is accepted only
+ * as a restatement of the verified session member (older clients send it).
+ */
 interface MembershipCheckoutRequest {
   tier: MembershipTier;
   interval?: BillingInterval;
-  memberId: string;
-  memberEmail?: string;
-  successUrl?: string;
-  cancelUrl?: string;
+  memberId?: string;
 }
 
 // Canonical pricing from TIER_STRUCTURE.md
@@ -53,6 +59,13 @@ const MEMBERSHIP_PRICING: Record<MembershipTier, {
 
 export async function POST(request: NextRequest) {
   try {
+    if (isCheckoutPaused()) {
+      return NextResponse.json(
+        { success: false, paused: true, error: CHECKOUT_PAUSED_MESSAGE },
+        { status: 503 }
+      );
+    }
+
     if (!isStripeConfigured()) {
       return NextResponse.json(
         { success: false, error: 'Payment system not configured' },
@@ -60,34 +73,70 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // Identity: the verified session only.
+    const memberId = await getMemberIdFromRequest(request);
+    if (!memberId) {
+      return NextResponse.json(
+        { success: false, error: 'Sign in to choose a membership' },
+        { status: 401 }
+      );
+    }
+
     const body: MembershipCheckoutRequest = await request.json();
-    const {
-      tier,
-      interval = 'month',
-      memberId,
-      memberEmail,
-      successUrl,
-      cancelUrl,
-    } = body;
+    const { tier, interval = 'month' } = body;
+
+    if (bodyIdentityConflicts(body.memberId, memberId)) {
+      console.warn('[Stripe Membership] refused: body memberId does not match the verified session');
+      return NextResponse.json(
+        { success: false, error: 'Not authorized for this account' },
+        { status: 403 }
+      );
+    }
 
     // Validate tier
-    if (!tier || !(tier in MEMBERSHIP_PRICING)) {
+    if (!tier || !Object.prototype.hasOwnProperty.call(MEMBERSHIP_PRICING, tier)) {
       return NextResponse.json(
         { success: false, error: 'Invalid membership tier. Use "personal" or "pro".' },
         { status: 400 }
       );
     }
-
-    // Require member ID for database linking
-    if (!memberId) {
+    if (interval !== 'month' && interval !== 'year') {
       return NextResponse.json(
-        { success: false, error: 'Member ID is required' },
+        { success: false, error: 'Invalid billing interval. Use "month" or "year".' },
         { status: 400 }
       );
     }
 
+    // Email and any existing Stripe customer come from our record, not the body.
+    const memberResult = await query<{
+      email: string | null;
+      stripe_customer_id: string | null;
+      stripe_subscription_id: string | null;
+      subscription_active: boolean | null;
+    }>(
+      'SELECT email, stripe_customer_id, stripe_subscription_id, subscription_active FROM members WHERE id = $1',
+      [memberId]
+    );
+    const member = memberResult.rows[0];
+    if (!member) {
+      return NextResponse.json(
+        { success: false, error: 'Not authorized for this account' },
+        { status: 403 }
+      );
+    }
+
+    // A second checkout would leave the first subscription billing, orphaned.
+    // Plan changes for existing subscribers belong to subscription management.
+    if (member.stripe_subscription_id && member.subscription_active) {
+      return NextResponse.json(
+        { success: false, error: 'You already have an active membership' },
+        { status: 409 }
+      );
+    }
+
     const stripe = getStripe();
-    const origin = request.headers.get('origin') || 'http://localhost:3000';
+    // Redirect targets are server-controlled; Origin is only a local-dev fallback.
+    const origin = process.env.APP_URL || request.headers.get('origin') || 'http://localhost:3000';
     const pricing = MEMBERSHIP_PRICING[tier];
     const isAnnual = interval === 'year';
     const amountInCents = isAnnual ? pricing.annual : pricing.monthly;
@@ -121,8 +170,11 @@ export async function POST(request: NextRequest) {
     const sessionParams: Stripe.Checkout.SessionCreateParams = {
       mode: 'subscription',
       line_items: [lineItem],
-      success_url: successUrl || `${origin}/maia/membership?success=true&tier=${tier}`,
-      cancel_url: cancelUrl || `${origin}/maia/membership?canceled=true`,
+      success_url: `${origin}/maia/membership?success=true&tier=${tier}`,
+      cancel_url: `${origin}/maia/membership?canceled=true`,
+      // Informational only. The webhook grants access through the intent
+      // recorded below, never through these fields.
+      client_reference_id: memberId,
       metadata: {
         type: 'membership',
         tier,
@@ -137,12 +189,25 @@ export async function POST(request: NextRequest) {
         },
       },
       allow_promotion_codes: true,
-      ...(memberEmail && { customer_email: memberEmail }),
+      ...(member.stripe_customer_id
+        ? { customer: member.stripe_customer_id }
+        : member.email
+          ? { customer_email: member.email }
+          : {}),
     };
 
     const session = await stripe.checkout.sessions.create(sessionParams);
 
-    console.log(`[Stripe Membership] Created checkout: ${session.id} for ${tier} (${interval}) member: ${memberId}`);
+    await recordIntentOrExpire(stripe, {
+      stripeSessionId: session.id,
+      kind: 'membership',
+      memberId,
+      tier,
+      billingInterval: interval,
+      amountCents: amountInCents,
+    });
+
+    console.log(`[Stripe Membership] Created checkout: ${session.id} for ${tier} (${interval})`);
 
     return NextResponse.json({
       success: true,
@@ -154,7 +219,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(
       {
         success: false,
-        error: error instanceof Error ? error.message : 'Failed to create checkout session',
+        error: 'Failed to create checkout session',
       },
       { status: 500 }
     );

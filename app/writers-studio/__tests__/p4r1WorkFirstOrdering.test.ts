@@ -46,7 +46,7 @@ describe('W1 — existing writing is the first invitation', () => {
   });
 
   it('puts the Work shelf before secondary creation controls', () => {
-    const start = home.indexOf('className="fr-home fr-home-many"');
+    const start = home.indexOf('className="fr-home fr-home-many');
     expect(start).toBeGreaterThanOrEqual(0);
     const segment = home.slice(start);
     requireBefore(segment, 'className="fr-home-shelf fr-home-shelf-4"', '{creationControls}');

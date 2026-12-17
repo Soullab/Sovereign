@@ -15,12 +15,8 @@ import { verifyPassword } from '@/lib/auth/passwordUtils';
 import { createSession, setSessionCookie, setAccessCookies, revokeSession } from '@/lib/auth/serverSessions';
 import { logAuthEvent } from '@/lib/security/authAudit';
 import { resolveMemberDisplayName } from '@/lib/stellium/clients';
-import {
-  checkRateLimit,
-  resetRateLimit,
-  getClientIP,
-  buildRateLimitHeaders
-} from '@/lib/auth/rateLimiter';
+import { getClientIP } from '@/lib/auth/rateLimiter';
+import { clearSigninFailures, recordSigninFailure, signinBlockedRefusal } from '@/lib/auth/authRateLimits';
 
 const ENDPOINT = '/api/members/signin';
 
@@ -29,25 +25,22 @@ export async function POST(request: NextRequest) {
   const userAgent = request.headers.get('user-agent') || undefined;
 
   try {
-    // Rate limit
-    const rateLimitResult = await checkRateLimit(clientIP, 'ip', ENDPOINT);
-    if (!rateLimitResult.allowed) {
-      const headers = buildRateLimitHeaders(rateLimitResult);
-      return NextResponse.json(
-        { error: 'Too many attempts. Please try again later.' },
-        { status: 429, headers }
-      );
-    }
+    const body = await request.json().catch(() => null);
+    const username = body?.username;
+    const password = body?.password;
 
-    const body = await request.json();
-    const { username, password } = body;
-
-    if (!username || !password) {
+    // Both fields must be non-empty strings before anything reaches the database.
+    if (typeof username !== 'string' || typeof password !== 'string' || !username.trim() || !password) {
       return NextResponse.json(
         { error: 'Email or username and password required' },
         { status: 400 }
       );
     }
+
+    // Only FAILED attempts are counted (this address, this identifier at this address, this identifier anywhere).
+    // A success is never counted and clears them.
+    const blocked = await signinBlockedRefusal(request, ENDPOINT, username);
+    if (blocked) return blocked;
 
     // Find member by username or email (case-insensitive). The request field remains
     // `username` for backward compatibility with existing clients.
@@ -70,6 +63,8 @@ export async function POST(request: NextRequest) {
         errorMessage: 'User not found'
       }, request);
 
+      const limited = await recordSigninFailure(request, ENDPOINT, username);
+      if (limited) return limited;
       return NextResponse.json(
         { error: 'Invalid username or password' },
         { status: 401 }
@@ -88,6 +83,8 @@ export async function POST(request: NextRequest) {
         errorMessage: 'Invalid password'
       }, request);
 
+      const limited = await recordSigninFailure(request, ENDPOINT, username);
+      if (limited) return limited;
       return NextResponse.json(
         { error: 'Invalid username or password' },
         { status: 401 }
@@ -110,8 +107,8 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // Reset rate limit on success
-    await resetRateLimit(clientIP, 'ip', ENDPOINT);
+    // Clear the failed-attempt counters on success
+    await clearSigninFailures(request, ENDPOINT, username);
 
     // Create session
     let session: Awaited<ReturnType<typeof createSession>> | undefined;

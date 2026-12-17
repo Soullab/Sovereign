@@ -16,6 +16,8 @@ export interface WriterReleaseCapabilityState {
   readonly settled: boolean;
   readonly eligible: boolean;
   readonly authority: WriterReleaseAuthority;
+  /** The server can actually take an original file (released AND configured). False until it says so. */
+  readonly intakeConfigured: boolean;
 }
 
 function isAuthority(value: unknown): value is WriterReleaseAuthority {
@@ -35,6 +37,7 @@ export function useWriterReleaseCapabilities(): WriterReleaseCapabilityState {
     settled: false,
     eligible: false,
     authority: HELD,
+    intakeConfigured: false,
   });
 
   useEffect(() => {
@@ -51,10 +54,11 @@ export function useWriterReleaseCapabilities(): WriterReleaseCapabilityState {
           settled: true,
           eligible,
           authority: admitted && isAuthority(body.capabilities) ? body.capabilities : HELD,
+          intakeConfigured: admitted && body.sourceIntakeConfigured === true,
         });
       })
       .catch(() => {
-        if (live) setState({ settled: true, eligible: false, authority: HELD });
+        if (live) setState({ settled: true, eligible: false, authority: HELD, intakeConfigured: false });
       });
     return () => { live = false; };
   }, []);

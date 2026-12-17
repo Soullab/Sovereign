@@ -283,7 +283,9 @@ describe('opening Conversations is not consent to listen', () => {
   });
 
   it('adds no in-Studio microphone affordance', () => {
-    for (const banned of ['Talk with MAIA', 'startListening', 'voiceEnabled', 'isListening']) {
+    /* 'Talk with MAIA…' is the text box's own placeholder in Write (founder 2026-12-14), never a listening control. */
+    expect(surface.replace("COMPANION_PLACEHOLDER = 'Talk with MAIA…'", '')).not.toContain('Talk with MAIA');
+    for (const banned of ['startListening', 'voiceEnabled', 'isListening']) {
       expect(surface).not.toContain(banned);
     }
   });
@@ -336,8 +338,8 @@ describe('Open in MAIA is a choice, not the default', () => {
 describe('MAIA conversation workspace', () => {
   it('gives the writer a substantial composer rather than a three-line utility slot', () => {
     expect(surface).toContain('data-maia-composer="true"');
-    expect(surface).toContain('rows={6}');
-    expect(surface).toContain("minHeight: focusMode ? 190 : 132");
+    // (rows={6} belonged to the correction box, which is now one sentence: founder "Build it", 2026-12-15.)
+    expect(surface).toContain("minHeight: focusMode ? 190 : companion ? (draft ? 96 : 52) : 132");
     expect(surface).toContain("resize: 'vertical'");
   });
 

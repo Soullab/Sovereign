@@ -157,17 +157,13 @@ function SignInForm({ next, seedIdentifier, notice }: { next: string; seedIdenti
 }
 
 /**
- * CREATE A KEY — account creation.
+ * CREATE A KEY — arrive through the invitation as the signed-in member.
  *
  * This component is MOUNTED ONLY when invitation eligibility has been
- * established. Its name/email/password fields are the ones whose premature
- * presentation was the original defect: personal data collected from someone
- * the system had already decided to refuse.
+ * established. It collects nothing: an account is made by signing in with an
+ * emailed code, and without a session the person is sent there and returns here.
  */
-function CreateForm({ next, onExistingIdentity }: { next: string; onExistingIdentity: (email: string) => void }) {
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+function CreateForm({ next }: { next: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -179,14 +175,13 @@ function CreateForm({ next, onExistingIdentity }: { next: string; onExistingIden
       const res = await fetch('/api/now-what/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, email, password, next }),
+        body: JSON.stringify({ next }),
       });
       const json = await res.json().catch(() => ({}));
-      if (res.status === 409) {
-        // Existing identity — the honest path (Kelly ruling): pivot into
-        // sign-in with the invitation preserved; one person, one key.
-        onExistingIdentity(email);
-        setBusy(false);
+      if (res.status === 401 && json?.code === 'SIGN_IN_REQUIRED') {
+        // An account is made by signing in with an emailed code; come back here afterwards.
+        const here = window.location.pathname + window.location.search;
+        window.location.href = `/signin?method=code&next=${encodeURIComponent(here)}`;
         return;
       }
       if (!res.ok) throw new Error(json?.error || 'Could not create your key.');
@@ -200,9 +195,6 @@ function CreateForm({ next, onExistingIdentity }: { next: string; onExistingIden
 
   return (
     <form onSubmit={submit} className="space-y-3">
-      <input className={inputClass} placeholder="Your name" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" />
-      <input className={inputClass} placeholder="Email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
-      <input className={inputClass} placeholder="Choose a password (8+ characters)" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" />
       {error && <p role="alert" className="text-red-400 text-sm font-light">{error}</p>}
       <button type="submit" disabled={busy} className={buttonClass} style={{ color: ACCENT, borderColor: 'rgba(201,163,94,0.45)' }}>
         {busy ? 'Opening the door…' : 'Create my key and enter'}
@@ -271,8 +263,6 @@ function ArrivalSignInOnly({ next }: { next: string }) {
 /** ELIGIBLE — the invitation is established, so it may be named and acted on. */
 function ArrivalEligible({ next }: { next: string }) {
   const [mode, setMode] = useState<'create' | 'signin'>('create');
-  const [seedIdentifier, setSeedIdentifier] = useState<string | undefined>(undefined);
-  const [notice, setNotice] = useState<string | null>(null);
 
   return (
     <DoorFrame>
@@ -286,16 +276,9 @@ function ArrivalEligible({ next }: { next: string }) {
           <ModeTab active={mode === 'signin'} label="I already have a key" onClick={() => setMode('signin')} />
         </div>
         {mode === 'create' ? (
-          <CreateForm
-            next={next}
-            onExistingIdentity={(email) => {
-              setSeedIdentifier(email);
-              setNotice('You already have a key for this email. Sign in to continue through your invitation.');
-              setMode('signin');
-            }}
-          />
+          <CreateForm next={next} />
         ) : (
-          <SignInForm next={next} seedIdentifier={seedIdentifier} notice={notice} />
+          <SignInForm next={next} />
         )}
         <p className="mt-6 text-center text-slate-600 text-xs font-light">
           Your key is yours. Signing in is how the room knows whose field to hold.

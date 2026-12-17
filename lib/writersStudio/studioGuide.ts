@@ -78,17 +78,17 @@ export const LENS_LABELS = ['Development', 'Structure', 'Arc', 'Themes', 'Voice'
 export const POSTURE_COPY = 'Ordinary can be remembered; Sanctuary is never saved.';
 
 export const STUDIO_CONTROLS: readonly StudioControl[] = [
-  /* ── Everywhere: the top bar and the floating buttons ───────────────────────────────── */
-  { room: 'everywhere', label: 'Preferences', where: 'the top bar, in every room', does: 'opens "How would you like to work?": the writer can describe in their own words how they want the Studio to look, or fine-tune it directly' },
+  /* ── Everywhere: the ••• menu ───────────────────────────────── */
+  { room: 'everywhere', label: 'Preferences', where: 'the ••• menu at the top right, under More, in every room', does: 'opens "How would you like to work?": the writer can describe in their own words how they want the Studio to look, or fine-tune it directly' },
   { room: 'everywhere', label: 'Tell the Studio in your own words', where: 'inside Preferences', does: 'the writer writes a display wish (for example "MAIA, show me fewer choices"), presses Review, and then Apply to my Studio or Not now; nothing changes until they apply it' },
   { room: 'everywhere', label: 'Fine-tune directly', where: 'inside Preferences', does: 'direct settings: How much to show (Quiet, Balanced, All tools), Working pace (Intimate, Guided, Mapped), Explanation (Plain, Guided, Craft, Deep: how much MAIA explains) and Reading size (Large, Larger, Largest)' },
   { room: 'everywhere', label: 'About Studio access', where: 'at the bottom of Preferences', does: 'a short note that Free and Pro belong to the same Studio. The link under it, "See the planned Free and Pro experience", does not open a page yet, so do not send the writer there. There is no plan switch anywhere on screen' },
-  { room: 'everywhere', label: 'Layout', where: 'the top bar, just right of Preferences (it used to be called View)', does: 'text size and which panels show: the Studio theme (colours only), Aa reading size, hide or show the Manuscript panel on the left and the MAIA panel on the right, and Reset widths' },
-  { room: 'everywhere', label: 'Studio theme', where: 'inside Layout, under Theme', does: 'changes the Studio\'s colours only (Day, Evening, Atelier, Night Study, Forest, Cloud, Midnight)' },
-  { room: 'everywhere', label: 'Reset widths', where: 'inside Layout, when both side panels are showing', does: 'puts both side panels back to their original widths; the dividers between panels can also be dragged, and double-clicked to reset' },
-  { room: 'everywhere', label: 'Choose another Work', where: 'the Work\'s title with a small arrow, at the right end of the top bar', does: 'goes to Studio Home to pick another Work' },
-  { room: 'everywhere', label: 'Report a bug', where: 'the floating button at the bottom right of every page', does: 'sends a bug report to the Soullab team' },
-  { room: 'everywhere', label: 'Beta journey', where: 'the floating button at the bottom left, for writers in the beta only', does: 'the Soullab team\'s questions for beta writers; answers can be withdrawn, or shared to the Beta Co-Lab' },
+  { room: 'everywhere', label: 'Text size', where: 'the ••• menu at the top right, under More, in every room', does: 'makes the words Large, Larger or Largest' },
+  { room: 'everywhere', label: 'Studio theme', where: 'the ••• menu at the top right, under More, as Theme', does: 'changes the Studio\'s colours only (Day, Evening, Atelier, Night Study, Forest, Cloud, Midnight)' },
+  { room: 'everywhere', label: 'Reset widths', where: 'the ••• menu at the top right, in Develop and Review', does: 'puts both side panels back to their original widths; the dividers between panels can also be dragged, and double-clicked to reset' },
+  { room: 'everywhere', label: 'All my Works', where: 'the ••• menu at the top right, in every room', does: 'goes to Studio Home to pick another Work' },
+  { room: 'everywhere', label: 'Report a bug', where: 'the ••• menu at the top right, under More', does: 'sends a bug report to the Soullab team' },
+  { room: 'everywhere', label: 'Beta journey', where: 'the ••• menu at the top right, under More, for writers in the beta only', does: 'the Soullab team\'s questions for beta writers; answers can be withdrawn, or shared to the Beta Co-Lab' },
   { room: 'everywhere', label: 'Keep beta note', where: 'from the Beta note button at the bottom left, for beta writers only', does: 'records a short note about "What happened?" in this moment for the Soullab team' },
   { room: 'everywhere', label: 'Ordinary', where: `asked in place before the first exchange when the Studio does not yet know how the session is held ("${POSTURE_COPY}"): in Passage Focus, in the Craftsman's Table, and in Develop's More panel`, does: 'this session\'s exchanges are held normally and can be remembered' },
   { room: 'everywhere', label: 'Sanctuary', where: 'beside Ordinary', does: 'this session is never saved: MAIA does not read the writer\'s saved work, cannot make a plan, and nothing is kept' },
@@ -97,10 +97,10 @@ export const STUDIO_CONTROLS: readonly StudioControl[] = [
   { room: 'home', label: 'Return to this work', where: 'Home, on the current Work\'s card', does: 'opens the manuscript where the writer left off' },
   { room: 'home', label: 'Choose a manuscript to continue', where: 'Home, on the current Work\'s card, when the Work has more than one manuscript', does: 'pick which manuscript to open' },
   { room: 'home', label: 'What feeds this Work', where: 'Home, under the current Work\'s card', does: 'shows the materials the writer has said feed this Work' },
-  { room: 'home', label: 'New Work', where: 'Home, under "Start or bring a Work"', does: 'creates a Work (a name can be given now or later)' },
-  { room: 'home', label: 'Import writing', where: 'Home, under "Start or bring a Work"', does: 'brings an existing manuscript file into the Studio' },
-  { room: 'home', label: 'Notes & sources', where: 'Home, under "Start or bring a Work"', does: 'opens the place for notes and source material' },
-  { room: 'home', label: 'See all history', where: 'Home, in History', does: 'the full history of the writer\'s writings' },
+  { room: 'home', label: 'New Work', where: 'Home, in the row of three under the welcome', does: 'creates a Work (a name can be given now or later)' },
+  { room: 'home', label: 'Import writing', where: 'Home, in the row of three under the welcome', does: 'brings an existing manuscript file into the Studio' },
+  { room: 'home', label: 'Notes & sources', where: 'Home, in the row of three under the welcome', does: 'opens the place for notes and source material' },
+  { room: 'home', label: 'History', where: 'Home, beside "Your other works" (or at the foot of Home)', does: 'the full history of the writer\'s writings' },
   { room: 'home', label: 'Make this a Work', where: 'Home, on a writing that is not yet in a Work (beside Add to a Work)', does: 'turns that writing into a Work of its own, or Add to a Work puts it into an existing one' },
 
   /* ── Write ──────────────────────────────────────────────────────────────────────────── */
@@ -109,10 +109,8 @@ export const STUDIO_CONTROLS: readonly StudioControl[] = [
   { room: 'write', label: 'Edit this section', where: 'under each section while reading in Prose', does: 'switches just that section to Edit' },
   { room: 'write', label: 'Full Canvas', where: 'top right of the page in Write', does: 'the same page with more room: the top bar and panels step back; Return brings them back' },
   { room: 'write', label: 'Talk with MAIA', where: 'floating beside words the writer has selected in Edit', does: 'opens the passage door for those words' },
-  { room: 'write', label: 'Tell MAIA what you want', where: 'the box that opens from Talk with MAIA, beside words the writer selects in Edit', does: 'the writer says in their own words what they want for the selected passage; it opens the conversation about it' },
-  { room: 'write', label: 'What’s happening here?', where: 'under the box that opens from Talk with MAIA', does: 'MAIA talks about the selected passage before changing anything' },
-  { room: 'write', label: 'Teach me the craft', where: 'under the box that opens from Talk with MAIA', does: 'MAIA teaches one craft idea already at work in the selected words, then lets the writer steer' },
-  { room: 'write', label: 'Show me an edit', where: 'under "or let MAIA offer" in the box that opens from Talk with MAIA', does: 'MAIA offers a revision of the selected words for the writer to judge; nothing changes until they apply it' },
+  { room: 'write', label: 'Ask MAIA', where: 'appears beside words the writer selects on the page; also the message box of the Work conversation in Develop', does: 'brings those words into the conversation beside the page; nothing is sent until the writer asks something, in their own words' },
+  { room: 'write', label: 'Talk with MAIA…', where: 'the one line at the foot of the page', does: 'the writer types or speaks whatever they want, about the selected words or the whole Work: what is happening here, show me an edit, teach me the craft' },
   { room: 'write', label: 'Craftsman\'s Table', where: 'reached through MAIA: Change it on her option, or by asking her', does: 'works on the selected words change by change, with MAIA beside the writing' },
   { room: 'write', label: 'We’ve talked about this passage before.', where: 'at the top of Passage Focus when the passage has earlier conversations', does: 'the writer can open Our latest, an Earlier one, or Start a new one' },
   { room: 'write', label: 'Shorter, please', where: 'under MAIA\'s latest reply in Passage Focus', does: 'asks MAIA to say it more briefly and keeps her replies short from then on' },
@@ -125,7 +123,6 @@ export const STUDIO_CONTROLS: readonly StudioControl[] = [
   { room: 'write', label: 'Discuss what’s happening', where: 'a card in Passage Focus', does: 'talk about the passage before changing anything' },
   { room: 'write', label: 'Teach me about the writing', where: 'a card in Passage Focus', does: 'one craft idea at a time, in the writer\'s own words' },
   { room: 'write', label: 'Go deeper', where: 'in Passage Focus, by asking for it in the box', does: 'fuller craft and editorial vocabulary, tied to the words on the page' },
-  { room: 'write', label: 'Ask MAIA', where: 'the box at the bottom of Passage Focus, and the message box of the Work conversation in Develop', does: 'ask MAIA anything in the writer\'s own words' },
   { room: 'write', label: 'Speak', where: 'below the Ask MAIA box in Passage Focus', does: 'say the question aloud; the transcript stays until the writer chooses what to do with it' },
   { room: 'write', label: 'Show revision options', where: 'in the row that follows MAIA\'s reply in Passage Focus', does: 'asks MAIA for possible revisions of the passage' },
   { room: 'write', label: 'Teach me more', where: 'in the row that follows MAIA\'s reply in Passage Focus', does: 'continues the teaching from where the conversation is' },
@@ -137,24 +134,27 @@ export const STUDIO_CONTROLS: readonly StudioControl[] = [
   { room: 'write', label: 'Revision latitude', where: 'More ⋯ → Preferences, at the top of Passage Focus', does: 'how far any revision MAIA proposes may go, from the lightest touch to an open rewrite' },
   { room: 'write', label: 'Why this?', where: 'on a revision mark in the manuscript', does: 'MAIA explains why she suggested that change' },
   { room: 'write', label: 'Change it', where: 'on a revision mark in the manuscript', does: 'the writer reworks the suggested change themselves' },
-  { room: 'write', label: 'Talk about this place', where: 'the MAIA panel on the right in Write, after clicking a section in the manuscript list', does: 'opens the Work conversation about that section; beside it, Develop this place and Review this place jump to those rooms' },
-  { room: 'write', label: 'Continue our conversation', where: 'the MAIA panel on the right in Write, in place of Talk about the whole Work, when this Work already has one conversation with MAIA (with the date it began)', does: 'reopens that conversation beside the page; the page stays in the middle' },
-  { room: 'write', label: 'Continue a conversation', where: 'the MAIA panel on the right in Write, in place of Talk about the whole Work, when this Work already has several conversations', does: 'opens the conversation, where the writer chooses which earlier conversation to continue' },
   { room: 'write', label: 'Note something you have settled', inSanctuary: false, where: 'at the top of the conversation with MAIA (Write or Develop), under What you have settled', does: 'opens a box where the writer writes a decision in their own words' },
   { room: 'write', label: 'Keep this', inSanctuary: false, where: 'under the box opened by Note something you have settled', does: 'keeps the writer\'s decision so MAIA does not reopen it; Withdraw takes it back' },
-  { room: 'write', label: 'Talk about the whole Work', where: 'the MAIA panel on the right in Write, when no section is picked', does: 'opens the Work conversation about the whole book' },
+  { room: 'write', label: 'Conversation options', where: 'the ••• menu in Write, under More', does: 'shows what MAIA may read, the other conversations about this Work, the decisions kept, and starting a new conversation' },
+  { room: 'write', label: 'What MAIA has read', where: 'the ••• menu in Write, under More', does: 'shows how much of the draft MAIA has read, and her letter about the book' },
+  { room: 'write', label: 'What MAIA keeps for this Work', where: 'the ••• menu in Write, under More', does: 'begins, shows or ends the continuing thread with MAIA for this Work; ending it deletes nothing' },
   { room: 'write', label: 'Begin relationship with MAIA', where: 'the MAIA panel, the first time on a Work', does: 'starts the MAIA relationship for this Work, which Studio conversations need' },
   { room: 'write', label: 'Leave relationship', where: 'the MAIA panel in Write, under Relationship with MAIA', does: 'ends the MAIA relationship for this Work; nothing is deleted' },
 
   /* ── Develop (the stage, its More panel, and the Work conversation beside it) ────────────── */
   { room: 'develop', label: 'Chapter', stageOnly: true, where: 'the dropdown beside the Work\'s title at the start of the Develop header line', develop: ['change-chapter'], does: 'moves Develop to another chapter; MAIA can also offer "Go to" a chapter she was given, which the writer clicks' },
   { room: 'develop', label: 'View', stageOnly: true, where: 'the right side of the Develop header line, above the chapter', develop: ['view', 'presentation'],
-    does: `chooses ${VIEW_LABELS.join(', ')}. On the Develop stage today Quiet and Balanced look the same (they differ only on the older Develop map, where Balanced adds "Other ways to explore, if useful"); All tools opens More beside the chapter and hides the More button. The writer can also just ask MAIA in words ("show me fewer choices", "show me all the tools") and she offers the change` },
+    does: `chooses ${VIEW_LABELS.join(', ')}. Quiet is where everyone starts: the chapter and MAIA, with everything else, this View control included, behind More. Balanced keeps the ways to explore in view above the chapter; All tools opens More beside the chapter and hides the More button. The writer can also just ask MAIA in words ("show me fewer choices", "show me all the tools") and she offers the change` },
   { room: 'develop', label: 'Read this chapter with MAIA', stageOnly: true, where: 'the Develop header line, above the chapter', develop: ['read-chapter', 'reading-choices'], inSanctuary: false,
     does: 'MAIA reads the open chapter herself; while she reads, the line under the ways row says so, and her reading then appears beside the conversation with Go through what she noticed, Talk about one passage, Work toward a revision and Leave it for now. Nothing in the writing changes' },
   { room: 'develop', label: 'Edit in Write', stageOnly: true, where: 'the Develop header line, above the chapter', develop: ['open-in-write'], does: 'goes to Write to work on the text' },
-  { room: 'develop', label: 'Ways to explore your Work', stageOnly: true, where: `the row of ways above the chapter: ${LENS_LABELS.join(', ')}`, develop: ['lenses'],
-    does: 'opens that way of looking (a lens) beside the chapter, with ← Back to the reading to return; Themes opens its own room. MAIA cannot open a lens for the writer; they choose it from this row' },
+  { room: 'develop', label: 'Ways to explore your Work', stageOnly: true, where: `the row of ways above the chapter: ${LENS_LABELS.join(', ')}`, develop: ['ways-of-seeing', 'lens-back'],
+    does: 'asks MAIA about the whole book in that way of seeing (and Quotations, about the quotations); she answers in the conversation and lights the passage she means in the book' },
+  { room: 'develop', label: 'The whole', stageOnly: true, where: 'the centre of the Develop header line', develop: ['scale'],
+    does: 'shows the whole book; beside it, Chapter and Passage show the same book closer. When MAIA brings a passage into view she opens it at chapter scale' },
+  { room: 'write', label: 'Delete it', where: 'under a kept opening conversation in Write', develop: ['delete-kept-conversation'],
+    does: 'deletes that conversation once you confirm; your writing stays. It is yours to choose; MAIA does not offer it' },
   { room: 'develop', label: 'Whole book · editorial pass', stageOnly: true, where: 'at the end of the ways row in Develop (it reads "… ready" once finished)', develop: ['editorial-pass'], inSanctuary: false,
     does: 'MAIA reads the whole manuscript and brings the places where an edit may help, in order; nothing is applied' },
   { room: 'develop', label: 'More', stageOnly: true, where: 'the Develop header line (and More / Fewer options at the foot of the conversation)', develop: ['more'],
@@ -177,7 +177,7 @@ export const STUDIO_CONTROLS: readonly StudioControl[] = [
   { room: 'develop', label: 'Where are we?', where: 'the Work conversation in Develop, under More', develop: ['reorient'], does: 'MAIA says where the conversation stands' },
   { room: 'develop', label: 'conversations about this Work', where: 'at the top of the Work conversation in Develop when there is more than one ("You have N conversations about this Work."), one button per earlier conversation showing its date and "n turns"', develop: ['resume-conversation'],
     does: 'this is where the writer\'s earlier conversations are: pressing one reopens it, or they can start a new one. "Turns" counts every message in that conversation, the writer\'s and MAIA\'s' },
-  { room: 'develop', label: 'Correct MAIA', where: 'under MAIA\'s replies in the Work conversation', develop: ['correct-maia'], does: 'the writer corrects MAIA\'s understanding; Keep correction holds it' },
+  { room: 'develop', label: 'Not quite', where: 'under MAIA\'s replies in the Work conversation', develop: ['correct-maia'], does: 'the writer says in a sentence what MAIA missed, and MAIA carries it forward' },
   { room: 'develop', label: 'where I am', where: 'the "About:" choice above the message box in the Work conversation (where I am / the whole book), and "Ask about the whole book?" when a question sounds like it', develop: ['whole-book-scope', 'send'],
     does: 'chooses whether the question is about where the writer is or about the whole book; every question stays about the whole book until they choose "where I am"' },
   { room: 'develop', label: 'Keeps', where: 'the Work conversation in Develop, under More', develop: ['keeps'], inSanctuary: false, does: 'puts a passage the writer kept into the message box' },
@@ -186,7 +186,7 @@ export const STUDIO_CONTROLS: readonly StudioControl[] = [
   { room: 'write', label: 'Help me find a beginning', where: 'above the message box in the Work conversation in Write, when the Studio offers it to a writer who is starting; it is not in Develop', develop: ['find-a-beginning'], does: 'sends MAIA those words and nothing else; she asks one question to help the writer begin and does not write the opening. Not now leaves it' },
   { room: 'develop', label: 'Suggested start', where: 'above the message box in the Work conversation, marked "not in your message", after the writer presses one of the starter questions', develop: ['suggested-start'], does: 'the question the writer pressed, set beside the box; Use this puts it in the message box for the writer to change or send, Not now removes it. Nothing is sent until the writer sends it' },
   { room: 'write', label: 'Try this on my page', where: 'in Write, in the box under an example MAIA gives in the Work conversation; it is not in Develop', develop: ['examples'], does: 'asks MAIA to propose that example as a change to the passage; nothing changes until the writer accepts it there, and they can undo it. The box also says which passage the example was written for. Under her latest example, in Write or Develop, Lighter and Deeper ask her for another example that changes less or more. Under any example, Not this one sets it aside and sends nothing, and Bring it back restores it' },
-  { room: 'write', label: 'Keep my words', where: 'in Write, under each of the writer\'s own messages in the Work conversation; it is not in Develop', develop: ['keep-my-words'], does: 'puts that message onto the page the writer is in, exactly as they wrote it, saved like their own typing. MAIA cannot do this for the writer; they press it themselves' },
+  { room: 'write', label: 'Add to manuscript', where: 'in Write, under each of the writer\'s own messages in the Work conversation; it is not in Develop', develop: ['keep-my-words'], does: 'puts that message onto the page the writer is in, exactly as they wrote it, saved like their own typing. MAIA cannot do this for the writer; they press it themselves' },
   { room: 'develop', label: 'Hide tools', stageOnly: true, where: 'the bar between the chapter and the tools under it in Develop, when View is All tools', develop: ['tools-size'], does: 'folds the tools under the chapter away (the button then reads Show tools); dragging the bar makes them taller or shorter. Layout only: it shows nothing new' },
   { room: 'develop', label: 'Read this chapter', where: 'the older Develop map (Overview tab), reached through More ways to explore or All tools', inSanctuary: false,
     does: 'the same reading as Read this chapter with MAIA, from the older map' },
@@ -233,9 +233,9 @@ export type StudioWorkflow = {
   readonly stageOnly?: true;
 };
 export const STUDIO_WORKFLOWS: readonly StudioWorkflow[] = [
-  { name: 'Begin with a manuscript', steps: 'On Home, "New Work" (name it now or later) or "Import writing" to bring an existing file; then "Return to this work" opens it in Write. A writer who already has Works picks one under Your Works, or with "Choose another Work" from the top bar.' },
-  { name: 'Come back to where you were', steps: '"Return to this work" on Home opens the manuscript where the writer left off; in Write, MAIA\'s column says when a conversation already exists and "Continue our conversation" (or "Continue a conversation" when there are several) reopens it; in Develop, the list of "conversations about this Work" reopens an earlier conversation.' },
-  { name: 'Work on a passage in Write', steps: 'In Write, select the words on the page, then "Talk with MAIA". Only a chapter with several sections opens in a Prose view, with a Prose / Edit switch at the top: there, press "Edit" first. A single-section page is written on directly and has no Edit button. Say what you want in "Tell MAIA what you want", or choose "What’s happening here?" or "Teach me the craft". If MAIA offers wording, "Use this" or "Adjust" works through it; "Save my version" keeps the writer\'s own; "Apply my version" puts it in the manuscript, and "Undo" takes it back. Only the writer applies anything.' },
+  { name: 'Begin with a manuscript', steps: 'On Home, "New Work" (name it now or later) or "Import writing" to bring an existing file; then "Return to this work" opens it in Write. A writer who already has Works picks one under Your Works, or with "All my Works" in the ••• menu.' },
+  { name: 'Come back to where you were', steps: '"Return to this work" on Home opens the manuscript where the writer left off; in Write, opening MAIA continues the latest conversation about this Work, and "Conversation options" lists any others; in Develop, the list of "conversations about this Work" reopens an earlier conversation.' },
+  { name: 'Work on a passage in Write', steps: 'In Write, select the words on the page and press "Ask MAIA". The words appear in the conversation beside the page, and the writer says or types what they want in the line at the foot of the page. If MAIA offers wording, one press puts it in the manuscript, the writer can change it or keep their own, and "Undo" takes a used edit back. Only the writer applies anything.' },
   { name: 'Develop a chapter', stageOnly: true, inSanctuary: false, steps: 'In Develop, pick the chapter from "Chapter", then "Read this chapter with MAIA". Her reading appears beside the conversation; go through what she noticed, talk about one passage, or work toward a revision. "Ways to explore your Work" opens a lens (Arc, Structure, Voice …) beside the chapter. "Edit in Write" takes the writer to the text.' },
   { name: 'An editorial pass over the whole book', stageOnly: true, inSanctuary: false, steps: '"Whole book · editorial pass" at the end of the ways row in Develop: MAIA reads the whole manuscript and brings the places where an edit may help, in order. Nothing is applied; the writer works each place in Write. Before starting one, it is worth asking what the writer wants from the book now: a pass is most useful once a full draft exists.' },
   { name: 'Plan a revision', stageOnly: true, inSanctuary: false, steps: 'Develop → "More" → "Make a plan with MAIA": the writer says what the plan is for; MAIA drafts steps the writer can mark, set aside or remove. A plan never changes the text.' },
@@ -247,7 +247,7 @@ export const STUDIO_WORKFLOWS: readonly StudioWorkflow[] = [
 ];
 
 const ROOM_TITLE: Record<StudioRoom, string> = {
-  everywhere: 'EVERYWHERE (top bar and floating buttons)', home: 'HOME', write: 'WRITE (and Passage Focus)',
+  everywhere: 'EVERYWHERE (the ••• menu)', home: 'HOME', write: 'WRITE (and Passage Focus)',
   develop: 'DEVELOP (the stage, its More panel, and the Work conversation)', review: 'REVIEW', publish: 'PUBLISH', listen: 'LISTEN',
 };
 
@@ -298,7 +298,7 @@ export function studioGuideInstruction(opts: { sanctuary?: boolean; runtime?: St
     : !sanctuary ? ' In particular, when reading more of the manuscript would help, point them to the Studio\'s own reading rather than asking them to paste text that is already in the Studio.' : '';
   return [
     'THE STUDIO YOU ARE IN',
-    `The writer is working in the Writer's Studio. Its rooms are ${rooms}, switched from the tabs in the top bar. When the writer asks how to do something here, where something is, or what a control does, or when a Studio tool would serve them better than a workaround, name the real control and say where it is, using the list below.${pointToReading}`,
+    `The writer is working in the Writer's Studio. Its rooms are ${rooms}, opened from the ••• menu at the top right. When the writer asks how to do something here, where something is, or what a control does, or when a Studio tool would serve them better than a workaround, name the real control and say where it is, using the list below.${pointToReading}`,
     'Only name controls from this list. If what they want is not here, say plainly that you do not know of a control for it; do not invent one or guess at a location. You cannot press any control for them; they choose and do it themselves.',
     `Not in the Studio yet (say so plainly if asked; never describe these as available): ${notYetInStudio().join(', ')}.`,
     ...(sanctuary ? ['This is a Sanctuary session: nothing is kept. Tools that read, keep or plan from the writer\'s work are left out of this list on purpose. If the writer asks about one, say it is not offered in a Sanctuary session; do not explain how to use it here.'] : []),

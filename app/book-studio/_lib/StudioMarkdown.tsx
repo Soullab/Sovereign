@@ -30,6 +30,12 @@ import remarkGfm from 'remark-gfm';
 export interface StudioMarkdownProps {
   /** Path relative to `docs/book-studio/` (e.g. `PASSAGE_BLOCKS_INDEX.md`) */
   file: string;
+  /**
+   * Already-read markdown to render instead of `file`. Used for the complete book,
+   * which is read from private storage only through the member-checked loader
+   * (lib/book/elementalAlchemyEdition.ts).
+   */
+  markdown?: string;
 }
 
 /**
@@ -328,12 +334,16 @@ function injectCanonicalPlates(markdown: string, config: PlateConfig): string {
   return out.join('\n');
 }
 
-export default async function StudioMarkdown({ file }: StudioMarkdownProps) {
+export default async function StudioMarkdown({ file, markdown }: StudioMarkdownProps) {
+  // Only a plain file name inside docs/book-studio — never a path.
+  if (markdown === undefined && (path.basename(file) !== file || !file.endsWith('.md'))) {
+    throw new Error('StudioMarkdown: file must be a plain .md name');
+  }
   const filePath = path.join(process.cwd(), 'docs', 'book-studio', file);
 
   let content: string;
   try {
-    content = await fs.readFile(filePath, 'utf-8');
+    content = markdown ?? (await fs.readFile(filePath, 'utf-8'));
   } catch (err) {
     return (
       <div className="text-amber-200/50 italic text-sm">

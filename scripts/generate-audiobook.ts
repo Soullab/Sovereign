@@ -56,7 +56,7 @@ const CONFIG = {
   bitrate: '192k',         // MP3 bitrate for high quality
 
   // Paths
-  bookPath: 'app/api/_backend/data/founder-knowledge/elemental-alchemy-full.json',
+  bookPath: 'private-book/retired/elemental-alchemy-full-2026-01.json',
   outputDir: './audiobook-output',
 };
 

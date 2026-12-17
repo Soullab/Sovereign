@@ -181,6 +181,7 @@ describe('Ask MAIA request equivalence', () => {
     expect(params.messages).toEqual([
       { role: 'user', content: 'Why did you put 82 in Water?' },
       { role: 'assistant', content: 'Because the seam reads as a turn.' },
+      /* Founder ruling 2026-12-15 ("Yes, make it default"): no cache marker unless the caller opts in; this request does not. */
       { role: 'user', content: 'Could you be wrong?' },
     ]);
   });

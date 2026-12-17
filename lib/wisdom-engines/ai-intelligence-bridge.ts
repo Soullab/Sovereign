@@ -21,7 +21,6 @@ import {
   type MultiEngineResponse
 } from '../ai/multiEngineOrchestrator';
 import { orchestrationOptimizer } from '../consciousness/orchestration-optimizer';
-import { responseCache } from '../consciousness/response-cache';
 
 interface AIResponse {
   content: string;
@@ -217,23 +216,10 @@ export class AIIntelligenceBridge {
     const startTime = Date.now();
 
     try {
-      // 🎯 STEP 1: Check semantic cache for similar responses
-      const baseOrchestration = this.LAYER_ORCHESTRATION[layer] || 'dual_reasoning';
-      const cacheHit = await responseCache.checkCache(input, baseOrchestration, context);
-
-      if (cacheHit && cacheHit.usable) {
-        console.log(`🎯 Cache HIT for ${layer}: ${(cacheHit.similarity * 100).toFixed(0)}% similarity, ${(cacheHit.freshness * 100).toFixed(0)}% fresh`);
-
-        // Track cache hit performance
-        orchestrationOptimizer.trackPerformance({
-          responseTime: Date.now() - startTime,
-          confidence: 0.9, // Cache hits are generally high confidence
-          engineUtilization: { cache: 1.0 },
-          timestamp: Date.now()
-        });
-
-        return cacheHit.entry.consensus;
-      }
+      // No generated reply is kept or reused here. Every member's turn reaches
+      // this method and nothing in its arguments identifies the member or a
+      // Sanctuary session, so a shared cache would hand one member's words to
+      // another. Do not add one back without both.
 
       // 🧠 STEP 2: Analyze query complexity and optimize orchestration
       const complexityAnalysis = orchestrationOptimizer.analyzeComplexity(input, context);
@@ -278,17 +264,6 @@ export class AIIntelligenceBridge {
 
         console.log(`🎼 Multi-engine ${layer}: ${multiResponse.engineResponses.size} engines, confidence: ${(multiResponse.confidence * 100).toFixed(0)}%, ${processingTime}ms`);
 
-        // 💾 STEP 5: Cache the response for future use
-        await responseCache.storeResponse(
-          input,
-          optimization.orchestrationType,
-          multiResponse.engineResponses,
-          multiResponse.consensus || multiResponse.primaryResponse,
-          multiResponse.confidence,
-          context,
-          processingTime
-        );
-
         // 📈 STEP 6: Track performance for optimization learning
         orchestrationOptimizer.trackPerformance({
           responseTime: processingTime,
@@ -300,7 +275,7 @@ export class AIIntelligenceBridge {
         // Return consensus if available, otherwise primary response
         return multiResponse.consensus || multiResponse.primaryResponse;
       } else {
-        // Fallback to single engine (still cached and tracked)
+        // Fallback to single engine (still tracked)
         const { text: response } = await generateText({
           systemPrompt: prompt.systemPrompt,
           userInput: prompt.userPrompt,
@@ -308,17 +283,6 @@ export class AIIntelligenceBridge {
         });
 
         const processingTime = Date.now() - startTime;
-
-        // Cache single engine response too
-        await responseCache.storeResponse(
-          input,
-          'primary',
-          new Map([['single-engine', response]]),
-          response,
-          0.7, // Single engine gets lower confidence score
-          context,
-          processingTime
-        );
 
         orchestrationOptimizer.trackPerformance({
           responseTime: processingTime,

@@ -18,7 +18,9 @@
 export const dynamic = 'force-dynamic'
 
 import { NextRequest, NextResponse } from 'next/server'
+import { memberRef } from '@/lib/privacy/memberRef';
 import { query } from '@/lib/db/postgres'
+import { NO_FOREIGN_SESSION_EVIDENCE_SQL } from '@/lib/recovery/sessionOwnership'
 import { requireMemberId } from '@/lib/auth/session'
 
 const VALID_PRIVACY_MODES = ['sanctuary', 'standard', 'full'] as const
@@ -91,8 +93,7 @@ export async function POST(request: NextRequest) {
       )
       SELECT $1, $2::text::uuid, $3, $4, $5, $6, $7, NOW(), NOW(), 'active'
        WHERE EXISTS (SELECT 1 FROM maia_sessions WHERE id = $1)
-          OR NOT EXISTS (SELECT 1 FROM conversation_turns
-                          WHERE session_id = $1 AND user_id::text IS DISTINCT FROM $2::text)
+          OR ${NO_FOREIGN_SESSION_EVIDENCE_SQL}
       ON CONFLICT (id) DO UPDATE SET
         last_activity_at = NOW(),
         maia_mode = EXCLUDED.maia_mode,
@@ -120,7 +121,7 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    console.log(`[session/start] Session ${sessionId} registered`)
+    console.log(`[session/start] Session ${memberRef(sessionId)} registered`)
 
     return NextResponse.json({
       ok: true,
@@ -130,13 +131,13 @@ export async function POST(request: NextRequest) {
     })
 
   } catch (error) {
-    console.error('[session/start] Error:', error)
+    console.error('[session/start] Error:', (error as { code?: string })?.code ?? (error as Error)?.name ?? 'unknown')
 
     // Handle table doesn't exist error gracefully
     if (error instanceof Error && error.message.includes('does not exist')) {
       return NextResponse.json({
         ok: false,
-        error: 'Session table not yet migrated. Run database migrations.',
+        error: 'Session could not be started',
         code: 'MIGRATION_NEEDED',
       }, { status: 503 })
     }

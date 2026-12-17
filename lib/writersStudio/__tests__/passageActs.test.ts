@@ -61,13 +61,10 @@ describe('wiring', () => {
     for (const act of ['examples', 'ideas', 'deeper'] as const) expect(panel).not.toContain(`passageAct: '${act}'`);
     // Doors ruling (founder 2026-11-05): Go deeper is asked for through MAIA, not a menu item.
     expect(view).not.toContain("passageAct: 'deeper'");
-    for (const act of ['discuss', 'revise'] as const) {
-      // The menu routes through runPassageAct (held while gates are open), which
-      // sends act.prompt/act.options; the writer's words and the closed field are
-      // both declared at the menu item.
-      expect(view).toContain(`prompt: passageActQuestion('${act}'),`);
-      expect(view).toContain(`passageAct: '${act}'`);
-    }
+    // Founder 2026-12-14: the selection menu is gone. The writer says it, and plainRequest reads a plain ask for wording or
+    // teaching (notebookSelection.test.ts); the words sent are always the writer's own.
+    expect(view).toContain('plainRequest(words)');
+    expect(view).not.toContain("passageActQuestion('discuss')");
   });
 
   it('the route validates it and the runtime adds the instruction', () => {

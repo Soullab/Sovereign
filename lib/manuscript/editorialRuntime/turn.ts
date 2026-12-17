@@ -45,7 +45,7 @@ import { answerChoicesInstruction } from '@/lib/writersStudio/answerChoices';
 import { randomUUID } from 'node:crypto';
 import { query } from '@/lib/db/postgres';
 import { runStructured } from '@/lib/writersStudio/meteredStructured'; // the structured seam, unchanged, plus the shadow MAIA meter
-import { judgeEditorialQuotes, QUOTE_NOT_IN_TEXT_DETAIL } from './editorialQuoteGate';
+import { judgeEditorialQuotes, quoteCorrection, QUOTE_NOT_IN_TEXT_DETAIL } from './editorialQuoteGate';
 import type { DispatchObservation } from '@/lib/ai/structured/dispatch';
 import { establishDisclosureBoundary, mayCrossBoundary } from '@/lib/disclosure/disclosureBoundary';
 import { confirmDisclosureCrossed } from '@/lib/disclosure/contextDisclosureReceipt';
@@ -84,6 +84,7 @@ import {
 import {
   REPLY_ONLY_REFUSAL_DETAIL,
   SEQUENCE_REFUSAL_DETAIL,
+  passageRangeInstruction,
   availableOutcomeKinds,
   proposalPolicyInstruction,
   sequenceGateActive,
@@ -351,7 +352,7 @@ export async function runEditorialTurn(
    * is OWED; it is not what this repair does.
    */
   const disclosureId = randomUUID();
-  const boundary = await establishDisclosureBoundary({
+  const boundaryRequest: Parameters<typeof establishDisclosureBoundary>[0] = {
     requestId: input.exchangeId,
     posture: TurnPosture.resolve({ sanctuary: false }),
     memberId,
@@ -368,7 +369,8 @@ export async function runEditorialTurn(
       scopeKind: 'passage',
       gesture: 'work_with_this',
     },
-  });
+  };
+  const boundary = await establishDisclosureBoundary(boundaryRequest);
   if (!mayCrossBoundary(boundary)) {
     /* ⛔ Nothing assembled into cognition, nothing dispatched. The member's act
        stands; only the crossing was refused. */
@@ -518,6 +520,9 @@ export async function runEditorialTurn(
       latitudeInstruction(scope),
       sequenceInstruction(gated),
       proposalPolicyInstruction(proposalPolicy),
+      // Founder 2026-12-15: range when invited (reframes, versions, the subject's nature, questions). Never on a Work that
+      // keeps every sentence the writer's (paused or under a program), where the questions-only posture stands alone.
+      !workPaused && !workPath && !workProgramUncertain && !input.teachingAnchor ? passageRangeInstruction() : '',
       // Work-wide "MAIA asks, never rewrites": no wording in any channel (2026-11-15).
       workPaused ? workQuestionsOnlyInstruction() : '',
       // The writer's own "Use it" stands on the page: stay in the conversation; a further edit replaces it (2026-12-02).
@@ -532,6 +537,8 @@ export async function runEditorialTurn(
       // Last, so the writer's own length choice outranks every default shape.
       input.replyLength ? replyLengthInstruction(input.replyLength) : '',
     ].filter(Boolean).join('\n\n'),
+    /* Founder ruling 2026-12-15 ("Yes, skip caching"): a Sanctuary turn sends no cache marker at all. */
+    ...(input.sanctuary ? { noCache: true } : {}),
     messages: [{ role: 'user', content: utterance }],
     maxTokens: MAX_TOKENS,
     /* ⭐ THE SCHEMA IS BUILT FOR THIS TURN. When the gate is on,
@@ -545,7 +552,13 @@ export async function runEditorialTurn(
         + 'Omit unused proposal/direction fields entirely; do not send null or both adjuncts.' }],
     toolChoice: { type: 'tool', name: EDITORIAL_TOOL_NAME },
   };
-  const structured = await runStructured(request);
+  /* One send to MAIA: dispatch, receipt confirmation, attribution and admission, in that order. Both attempts below use exactly this. */
+  const sendOnce = async (sent: StructuredRequest, receiptId: string): Promise<Extract<EditorialTurnResult, { ok: false }> | {
+    ok: true; structured: Extract<Awaited<ReturnType<typeof runStructured>>, { ok: true }>;
+    admission: Extract<ReturnType<typeof admitEditorialToolEnvelope>, { ok: true }>;
+    reportedModel: string; modelAgreement: 'agreed';
+  }> => {
+  const structured = await runStructured(sent);
   if (!structured.ok) {
     /* ⭐ `detail` stays the refusal CLASS, unchanged — the caller's contract is
        not rewritten here. ⛔ What is added is the delivery fact, which the class
@@ -561,7 +574,7 @@ export async function runEditorialTurn(
      * That is the honest state and it needs no new vocabulary. */
     if (shouldConfirmCrossing({ kind: 'refusal', dispatch: structured.dispatch })) {
       let confirmed = false;
-      try { confirmed = await confirmDisclosureCrossed(disclosureId); } catch { confirmed = false; }
+      try { confirmed = await confirmDisclosureCrossed(receiptId); } catch { confirmed = false; }
       if (!confirmed) {
         return {
           ok: false,
@@ -581,7 +594,7 @@ export async function runEditorialTurn(
    * confirmation may never be followed by admission/persistence and a 200. */
   if (shouldConfirmCrossing({ kind: 'result' })) {
     let confirmed = false;
-    try { confirmed = await confirmDisclosureCrossed(disclosureId); } catch { confirmed = false; }
+    try { confirmed = await confirmDisclosureCrossed(receiptId); } catch { confirmed = false; }
     if (!confirmed) {
       return {
         ok: false,
@@ -615,11 +628,28 @@ export async function runEditorialTurn(
 
   const admission = admitEditorialToolEnvelope(structured.result.content);
   if (!admission.ok) return { ok: false, reason: admission.reason };
+  return { ok: true, structured, admission, reportedModel, modelAgreement };
+  };
+  let answered = await sendOnce(request, disclosureId);
+  if (!answered.ok) return answered;
 
-  /* 6-A2 ⭐ MECHANICAL QUOTE FIDELITY, before any other judgement of the content and before anything is written. */
-  if (!judgeEditorialQuotes(request, admission.outcome as never).ok) {
-    return { ok: false, reason: 'quote_not_in_text', detail: QUOTE_NOT_IN_TEXT_DETAIL };
+  /* 6-A2 ⭐ MECHANICAL QUOTE FIDELITY, before any other judgement of the content and before anything is written.
+     P0 2026-12-14: one miss used to cost the writer the whole answer. As in the Work conversation, she is now asked ONCE more, told which
+     quotation failed. ⛔ The gate is unchanged: the second answer is judged by the same law against the ORIGINAL request, never against the
+     correction (which repeats the failed wording and must not ground it), and a second miss is refused whole.
+     ⛔ A second send is a second crossing: it needs its own permission and its own receipt, or it does not happen. */
+  const quotes = judgeEditorialQuotes(request, answered.admission.outcome as never);
+  if (!quotes.ok) {
+    const againId = randomUUID();
+    const againBoundary = await establishDisclosureBoundary({ ...boundaryRequest, disclosure: { ...boundaryRequest.disclosure, disclosureId: againId } });
+    if (!mayCrossBoundary(againBoundary)) return { ok: false, reason: 'quote_not_in_text', detail: QUOTE_NOT_IN_TEXT_DETAIL };
+    answered = await sendOnce({ ...request, system: `${request.system}\n\n${quoteCorrection(quotes.ungrounded)}` }, againId);
+    if (!answered.ok) return answered;
+    if (!judgeEditorialQuotes(request, answered.admission.outcome as never).ok) {
+      return { ok: false, reason: 'quote_not_in_text', detail: QUOTE_NOT_IN_TEXT_DETAIL };
+    }
   }
+  const { structured, admission, reportedModel, modelAgreement } = answered;
 
   /* 6b ⭐⭐ THE SCOPE LAW — WS-EDITORIAL-SCOPE-01.
    *

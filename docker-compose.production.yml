@@ -115,6 +115,7 @@ services:
 
     environment:
       NODE_ENV: production
+      BOOK_PRIVATE_DIR: /app/private-book
       PORT: "3000"
       HOSTNAME: "0.0.0.0"
       NEXT_TELEMETRY_DISABLED: "1"
@@ -202,6 +203,11 @@ services:
       - ./public/audiobook:/app/public/audiobook:ro
       # Community Commons library content
       - ./Community-Commons:/app/Community-Commons:ro
+      # BOOK-AUTH-01: protected book files (sale edition, exports). Private host path,
+      # never in the repository or image. Must exist on the host before deploy.
+      # Read-only while PDF/EPUB rendering is held at the edge; re-enabling render
+      # needs a writable exports mount (founder-only).
+      - ${BOOK_PRIVATE_HOST_DIR:-/home/soullab/maia-private/book}:/app/private-book:ro
       # Practitioner file vault - persistent storage for uploaded files
       - vault_data:/app/data/vault
       # Security audit trail - must survive container swaps (deploys recreate
@@ -213,6 +219,8 @@ services:
       - media_data:/app/data/media
       # Writer source originals/transcriptions - must survive container replacement
       - workbench_data:/app/data/workbench
+      # Team Library originals (#2422) - must survive container replacement
+      - team_library_data:/app/data/team-library
       # Proton SMTP credential: host file, read-only, owned by uid 1000 (soullab on the host == node in the container), mode 0600 (no group/other bits).
       # create_host_path: false makes a missing file a loud deploy failure instead of Docker silently creating a directory there.
       - type: bind
@@ -1088,6 +1096,8 @@ volumes:
   media_data:
     driver: local
   workbench_data:
+    driver: local
+  team_library_data:
     driver: local
   palisades_data:
     driver: local

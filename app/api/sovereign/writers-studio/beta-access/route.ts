@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getMemberIdFromRequest } from '@/lib/auth/getMemberFromRequest';
 import { admittedToStudio, writersStudioStanding } from '@/lib/writersStudio/betaAccessServer';
 import { writerPublicReleaseCapabilities } from '@/lib/writersStudio/releaseAuthority';
+import { writerSourceKeyProviderConfigured } from '@/lib/manuscript/source/sourceKeyAuthority';
 
 export const dynamic = 'force-dynamic';
 const privateHeaders = {
@@ -24,7 +25,11 @@ export async function GET(req: NextRequest) {
       // #2263; journey and feedback read it). `admitted` = may use the Studio (that, or Free while Free admission is
       // open). Release capabilities (export, erasure, intake) are author rights, not Pro, so admitted Free writers get
       // them too (founder principle 2026-11-13: export never depends on Pro).
-      { eligible: admitted, ...standing, admitted: admittedToStudio({ admitted }), capabilities: writerPublicReleaseCapabilities() },
+      /* Founder 2026-12-15: "Never invite the writer through a door that is closed." Released is not the same as possible:
+         the ingest route refuses every file while no key provider is configured, so the page learns that here (a boolean,
+         never a value) and offers paste instead. It can only show the door as closed, never open one. */
+      { eligible: admitted, ...standing, admitted: admittedToStudio({ admitted }), capabilities: writerPublicReleaseCapabilities(),
+        sourceIntakeConfigured: writerSourceKeyProviderConfigured() },
       { headers: privateHeaders },
     );
   } catch {

@@ -1,4 +1,6 @@
-import { query, queryWithExpectedRefusal } from '@/lib/db/postgres';
+import { query, queryWithExpectedRefusal, transaction, type TransactionClient } from '@/lib/db/postgres';
+import { r20LedgerErrorCode, sealR20DeletionLedger } from '@/lib/recovery/r20DeletionLedger';
+import { takeRecoveryCaptureLock } from '@/lib/manuscript/source/workDeletionRecord';
 import { deleteMessage, sendMessage } from '@/lib/team/ChannelService';
 import { isTeamMember } from '@/lib/team/teamMembership';
 import {
@@ -137,14 +139,31 @@ export async function addJourneyAnswer(
   return { ok: true, answer: toAnswer(r.rows[0]!) };
 }
 
+/** Re-apply record kind (R20, #1793 W7). It names no table, so the restore's row
+ *  sweep and the tombstone insert refusal both skip it; the governed restore
+ *  re-applies the withdrawal instead (scripts/restore-governed.sh). */
+export const JOURNEY_ANSWER_WITHDRAWN = 'writer_studio_journey_answers:withdrawn';
+const JOURNEY_WITHDRAWAL_NOTE = 'Writer journey answer withdrawn by verified member request';
+const COLAB_WITHDRAWN_REASON = 'withdrawn by its author from the beta journey';
+
 /**
  * Withdraw the writer's answer to a question: every version of it leaves every
  * report (otherwise an earlier version would resurface as current). A copy
- * shared to Co-Lab is removed there too, through Co-Lab's own soft delete.
+ * shared to Co-Lab is removed there too, as the author's own soft delete.
+ *
+ * R20 (#1793 W7): the withdrawal, the Co-Lab soft delete and the re-apply record
+ * commit together, so a governed restore of an older backup withdraws the answer
+ * and hides its Co-Lab copy again. The recovery ledger is sealed write-ahead as
+ * the LAST statement of that transaction, as the Sanctuary purge does: if the
+ * seal cannot be written, nothing is withdrawn and the call fails (fail closed),
+ * so a withdrawal is never committed without the record a restore needs. The
+ * seal is confirmed after commit; a missed confirmation is settled by the next
+ * seal, and a governed restore refuses until then.
  */
 export async function withdrawJourneyAnswer(
   memberId: string,
   answerId: string,
+  seal: (tx?: TransactionClient) => Promise<unknown> = (tx) => sealR20DeletionLedger(undefined, tx),
 ): Promise<{ ok: true; withdrawn: number } | { ok: false; refusal: 'not_found' }> {
   const target = await query<{ prompt_key: string }>(
     'SELECT prompt_key FROM writer_studio_journey_answers WHERE id = $1 AND member_id = $2',
@@ -153,23 +172,57 @@ export async function withdrawJourneyAnswer(
   const promptKey = target.rows[0]?.prompt_key;
   if (!promptKey) return { ok: false, refusal: 'not_found' };
 
-  const shared = await query<{ channel_id: string; message_id: string }>(
-    `SELECT tm.channel_id, tm.id AS message_id
-       FROM writer_studio_journey_answers a
-       JOIN team_messages tm ON tm.id = a.colab_message_id AND tm.deleted_at IS NULL
-      WHERE a.member_id = $1 AND a.prompt_key = $2`,
-    [memberId, promptKey],
-  );
-  for (const s of shared.rows) {
-    await deleteMessage(s.channel_id, s.message_id, memberId, 'withdrawn by its author from the beta journey');
-  }
+  const result = await transaction(async (tx) => {
+    await takeRecoveryCaptureLock(tx);
+    const versions = await tx.query<{ id: string; colab_message_id: string | null }>(
+      `SELECT id, colab_message_id FROM writer_studio_journey_answers
+        WHERE member_id = $1 AND prompt_key = $2
+        FOR UPDATE`,
+      [memberId, promptKey],
+    );
+    const updated = await tx.query(
+      `UPDATE writer_studio_journey_answers SET withdrawn_at = now()
+        WHERE member_id = $1 AND prompt_key = $2 AND withdrawn_at IS NULL`,
+      [memberId, promptKey],
+    );
+    const messageIds = versions.rows.map((v) => v.colab_message_id).filter((id): id is string => !!id);
+    const hidden = messageIds.length === 0 ? { rowCount: 0 } : await tx.query(
+      `UPDATE team_messages
+          SET deleted_at = NOW(), deleted_by = $2, deleted_reason = $3
+        WHERE id = ANY($1::uuid[]) AND sender_id = $2 AND deleted_at IS NULL`,
+      [messageIds, memberId, COLAB_WITHDRAWN_REASON],
+    );
+    const changed = (updated.rowCount ?? 0) + (hidden.rowCount ?? 0);
+    if (changed > 0) {
+      const manifest = await tx.query<{ id: string }>(
+        `INSERT INTO deletion_manifests (reason_class, authorized_by, executed_at, note)
+         VALUES ('member_deletion', 'verified-member-self-service', now(), $1)
+         RETURNING id`,
+        [JOURNEY_WITHDRAWAL_NOTE],
+      );
+      const manifestId = manifest.rows[0]?.id;
+      if (!manifestId) throw new Error('r20_manifest_not_created');
+      await tx.query(
+        `INSERT INTO provenance_tombstones (manifest_id, object_kind, object_id)
+         SELECT $1::uuid, $2, v FROM unnest($3::text[]) AS v
+         ON CONFLICT (object_kind, object_id) DO NOTHING`,
+        [manifestId, JOURNEY_ANSWER_WITHDRAWN, versions.rows.map((v) => v.id)],
+      );
+      // Write-ahead seal: the LAST statement before commit. A failure rolls the withdrawal back.
+      await seal(tx);
+    }
+    return { withdrawn: updated.rowCount ?? 0, recorded: changed > 0 };
+  });
 
-  const updated = await query(
-    `UPDATE writer_studio_journey_answers SET withdrawn_at = now()
-      WHERE member_id = $1 AND prompt_key = $2 AND withdrawn_at IS NULL`,
-    [memberId, promptKey],
-  );
-  return { ok: true, withdrawn: updated.rowCount ?? 0 };
+  if (result.recorded) {
+    try {
+      await seal();
+    } catch (error) {
+      // The withdrawal and its seal committed; only the confirmation is outstanding.
+      console.error('[writers-studio/journey] R20 seal confirmation pending', { code: r20LedgerErrorCode(error) });
+    }
+  }
+  return { ok: true, withdrawn: result.withdrawn };
 }
 
 export type ShareResult =

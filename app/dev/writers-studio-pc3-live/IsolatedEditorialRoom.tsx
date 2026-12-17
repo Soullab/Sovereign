@@ -263,10 +263,13 @@ export default function IsolatedEditorialRoom({
     showCraftDepth,
   ]);
 
-  useEffect(() => {
-    if (!prefsLoaded) return;
-    writeWorkingStyle({ pace: workingPace, explanation: explanationDepth });
-  }, [prefsLoaded, workingPace, explanationDepth]);
+  /* Saved only when the writer moves one of these themselves; opening the room saves nothing (founder 2026-12-14). */
+  const chooseWorkingStyle = (next: { pace?: WorkingPace; explanation?: ExplanationDepth }) => {
+    const style = { pace: next.pace ?? workingPace, explanation: next.explanation ?? explanationDepth };
+    setWorkingPace(style.pace);
+    setExplanationDepth(style.explanation);
+    writeWorkingStyle(style);
+  };
 
   const beginDrag = useCallback((event: ReactPointerEvent<HTMLButtonElement>) => {
     if (!shellRef.current) return;
@@ -450,7 +453,7 @@ export default function IsolatedEditorialRoom({
                     step={1}
                     value={PACE_VALUES.indexOf(workingPace)}
                     aria-valuetext={PACE_COPY[workingPace].label}
-                    onChange={(event) => setWorkingPace(PACE_VALUES[Number(event.target.value)] ?? DEFAULT_WORKING_STYLE.pace)}
+                    onChange={(event) => chooseWorkingStyle({ pace: PACE_VALUES[Number(event.target.value)] ?? DEFAULT_WORKING_STYLE.pace })}
                   />
                   <div className="p4r1-latitude-scale p4r1-scale-three" aria-hidden="true">
                     {PACE_VALUES.map((value) => <span key={value}>{PACE_COPY[value].label}</span>)}
@@ -472,7 +475,7 @@ export default function IsolatedEditorialRoom({
                     step={1}
                     value={EXPLANATION_VALUES.indexOf(explanationDepth)}
                     aria-valuetext={EXPLANATION_COPY[explanationDepth].label}
-                    onChange={(event) => setExplanationDepth(EXPLANATION_VALUES[Number(event.target.value)] ?? DEFAULT_WORKING_STYLE.explanation)}
+                    onChange={(event) => chooseWorkingStyle({ explanation: EXPLANATION_VALUES[Number(event.target.value)] ?? DEFAULT_WORKING_STYLE.explanation })}
                   />
                   <div className="p4r1-latitude-scale" aria-hidden="true">
                     {EXPLANATION_VALUES.map((value) => <span key={value}>{EXPLANATION_COPY[value].label}</span>)}

@@ -4,12 +4,23 @@
  * Admin: Team Library, reading (WU-2, Soullab/Sovereign#2422).
  *
  * Founder ruling 2026-12-05, "Yes, read-only": the founder and admin support read here.
- * Nothing on this page imports, edits, sets authority or asks MAIA anything. Each source
- * opened is recorded as a read under the reader's own name.
+ * Each source opened is recorded as a read under the reader's own name.
+ *
+ * Founder ruling 2026-12-16, "Yes, build it": the founder alone sees "Add to the Library"
+ * (shown when the server reports canImport; the server checks founder on every call), and
+ * may add each file into a collection.
+ *
+ * Pilot (MKA-10, founder rulings 2026-12-07; B6 2026-12-16): contributors the founder has
+ * named for a collection (F-A) add files there; images arrive as clean review copies with
+ * the contributor's words (F-B); anyone can search; contributors withdraw what they added;
+ * the founder sees duplicate suggestions (D2) and manages collections (F-A, F-C, B6).
+ * Nothing on this page asks MAIA anything.
  */
 
 import { useEffect, useState } from 'react';
 import { adminFetch } from '@/lib/admin/adminFetch';
+import AddToLibrary from './AddToLibrary';
+import { AddPanel, CollectionsPanel, SearchPanel, SuggestionsPanel, type Collection } from './PilotPanels';
 import { LinkedPageFrame, LinkedPageLoading } from '@/components/admin/marketing/workspace/LinkedPageFrame';
 
 type AuthorityState = 'foundational' | 'current' | 'working' | 'exploratory' | 'historical' | 'superseded';
@@ -24,6 +35,18 @@ interface Source {
   superseded_by_id: string | null;
   created_at: string;
   chunk_count?: number;
+  uploaded_by?: string;
+  kind?: 'document' | 'image_review_copy';
+  description?: string | null;
+  origin?: string | null;
+  injection_flags?: string[];
+  injection_cleared_at?: string | null;
+}
+
+interface Viewer {
+  canImport: boolean;
+  contributeTo: string[];
+  viewerId: string;
 }
 
 interface Passage {
@@ -48,9 +71,39 @@ function AuthorityPill({ state }: { state: AuthorityState }) {
   return <span className={`rounded-full border px-2 py-0.5 text-xs ${a.cls}`}>{a.label}</span>;
 }
 
-function Reader({ id, onClose, titleOf }: { id: string; onClose: () => void; titleOf: (id: string) => string | undefined }) {
+function Reader({
+  id, onClose, titleOf, viewer, onChanged,
+}: {
+  id: string;
+  onClose: () => void;
+  titleOf: (id: string) => string | undefined;
+  viewer: Viewer | null;
+  onChanged: () => void;
+}) {
   const [state, setState] = useState<{ source: Source; passages: Passage[] } | null>(null);
   const [error, setError] = useState('');
+  const [note, setNote] = useState('');
+
+  const withdraw = async () => {
+    if (!state || !window.confirm(`Withdraw “${state.source.title}”? It leaves the Library, and everything made from it is removed.`)) return;
+    const res = await adminFetch(`/api/admin/team-library/${id}`, { method: 'DELETE' });
+    const body = (await res.json().catch(() => ({}))) as { error?: string };
+    if (res.ok) {
+      onChanged();
+      onClose();
+    } else setNote(body.error ?? 'That did not work just now.');
+  };
+
+  const clearFlags = async () => {
+    if (!window.confirm('You have read this source and are content for MAIA to read it as material?')) return;
+    const res = await adminFetch(`/api/admin/team-library/${id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ clear_injection: true }),
+    });
+    if (res.ok) setState((s) => (s ? { ...s, source: { ...s.source, injection_cleared_at: new Date().toISOString() } } : s));
+    else setNote('That did not work just now.');
+  };
 
   useEffect(() => {
     let live = true;
@@ -84,13 +137,38 @@ function Reader({ id, onClose, titleOf }: { id: string; onClose: () => void; tit
               <AuthorityPill state={state.source.authority_state} />
             </div>
             <p className="text-sm text-white/50">{AUTHORITY[state.source.authority_state].note}</p>
+            {state.source.origin && <p className="text-sm text-white/50">From {state.source.origin}</p>}
             {state.source.superseded_by_id && (
               <p className="text-sm text-rose-200">
                 Replaced by: {titleOf(state.source.superseded_by_id) ?? 'a later source in this Library'}
               </p>
             )}
             {state.source.extraction_notice && <p className="text-sm text-amber-100">{state.source.extraction_notice}</p>}
+            {(state.source.injection_flags?.length ?? 0) > 0 && !state.source.injection_cleared_at && (
+              <p className="text-sm text-amber-100">
+                This text contains wording shaped like instructions, so MAIA will not read it until the founder has looked at it.
+                {viewer?.canImport && (
+                  <button type="button" onClick={clearFlags} className="ml-2 underline">
+                    I have looked; MAIA may read it
+                  </button>
+                )}
+              </p>
+            )}
+            {viewer && (viewer.canImport || state.source.uploaded_by === viewer.viewerId) && (
+              <button type="button" onClick={withdraw} className="text-xs text-rose-200 underline">
+                Withdraw this from the Library
+              </button>
+            )}
+            {note && <p className="text-sm text-rose-200">{note}</p>}
           </header>
+          {state.source.kind === 'image_review_copy' && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={`/api/admin/team-library/${id}/image`}
+              alt={state.source.description ?? state.source.title}
+              className="max-h-[70vh] max-w-full rounded-lg border border-white/10"
+            />
+          )}
           {state.passages.length === 0 ? (
             <p className="text-sm text-white/45">No text could be taken from this file.</p>
           ) : (
@@ -109,7 +187,7 @@ function Reader({ id, onClose, titleOf }: { id: string; onClose: () => void; tit
   );
 }
 
-async function fetchSources(): Promise<{ sources: Source[] } | { error: string }> {
+async function fetchSources(): Promise<{ sources: Source[]; viewer: Viewer } | { error: string }> {
   try {
     const res = await adminFetch('/api/admin/team-library', { cache: 'no-store' });
     if (res.status === 404) return { error: 'The Team Library is not switched on yet.' };
@@ -117,7 +195,11 @@ async function fetchSources(): Promise<{ sources: Source[] } | { error: string }
       return { error: 'The Team Library is open to the founder and admin support. Sign in with your own account to read it.' };
     }
     if (!res.ok) throw new Error(String(res.status));
-    return { sources: ((await res.json()) as { sources: Source[] }).sources };
+    const body = (await res.json()) as { sources: Source[]; canImport?: unknown; contributeTo?: string[]; viewerId?: string };
+    return {
+      sources: body.sources,
+      viewer: { canImport: body.canImport === true, contributeTo: body.contributeTo ?? [], viewerId: body.viewerId ?? '' },
+    };
   } catch {
     return { error: 'The Team Library could not be loaded just now. Try Refresh.' };
   }
@@ -129,13 +211,27 @@ export default function TeamLibraryPage() {
   const [error, setError] = useState('');
   const [open, setOpen] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
+  const [viewer, setViewer] = useState<Viewer | null>(null);
+  const [collections, setCollections] = useState<Collection[]>([]);
+  const [eligible, setEligible] = useState<Array<{ id: string; name: string | null }>>([]);
+  const [adding, setAdding] = useState(false);
+  const canImport = viewer?.canImport === true;
 
   useEffect(() => {
     let live = true;
+    void adminFetch('/api/admin/team-library/collections', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : { collections: [] }))
+      .then((b: { collections: Collection[]; eligibleContributors?: Array<{ id: string; name: string | null }> }) => {
+        if (!live) return;
+        setCollections(b.collections ?? []);
+        setEligible(b.eligibleContributors ?? []);
+      })
+      .catch(() => undefined);
     void fetchSources().then((result) => {
       if (!live) return;
       if ('sources' in result) {
         setSources(result.sources);
+        setViewer(result.viewer);
         setPhase('ready');
       } else {
         setError(result.error);
@@ -164,7 +260,7 @@ export default function TeamLibraryPage() {
         {phase === 'loading' && !sources && <LinkedPageLoading text="Opening the Library" />}
         {phase === 'error' && <p className="rounded-xl border border-rose-400/30 bg-rose-400/10 p-4 text-sm text-rose-200">{error}</p>}
 
-        {sources && open && <Reader id={open} onClose={() => setOpen(null)} titleOf={titleOf} />}
+        {sources && open && <Reader id={open} onClose={() => setOpen(null)} titleOf={titleOf} viewer={viewer} onChanged={refresh} />}
 
         {sources && !open && (
           <>
@@ -175,6 +271,20 @@ export default function TeamLibraryPage() {
                 exploratory or historical. Read freely. Opening a source is noted under your name, so we know what is being used.
               </p>
             </div>
+            {canImport && (
+              <AddToLibrary
+                onAdded={() => setReload((n) => n + 1)}
+                onBusyChange={setAdding}
+                collections={collections.map((c) => ({ id: c.id, name: c.name }))}
+              />
+            )}
+            {/* Named contributors add here, into their own collections. The founder uses the panel above. */}
+            {viewer && !canImport && viewer.contributeTo.length > 0 && (
+              <AddPanel isFounder={false} collections={collections} contributeTo={viewer.contributeTo} onAdded={refresh} />
+            )}
+            <SearchPanel onOpen={setOpen} />
+            {canImport && <SuggestionsPanel onChanged={refresh} version={reload} />}
+            {canImport && <CollectionsPanel collections={collections} eligible={eligible} onChanged={refresh} />}
             {sources.length === 0 && <p className="text-sm text-white/45">Nothing has been added yet.</p>}
             {grouped.map((g) => (
               <section key={g.state} className="space-y-3" aria-label={AUTHORITY[g.state].label}>
@@ -185,7 +295,8 @@ export default function TeamLibraryPage() {
                       <button
                         type="button"
                         onClick={() => setOpen(s.id)}
-                        className="flex w-full items-center justify-between gap-4 px-4 py-3 text-left transition hover:bg-white/[0.03]"
+                        disabled={adding}
+                        className="flex w-full items-center justify-between gap-4 px-4 py-3 text-left transition hover:bg-white/[0.03] disabled:cursor-wait disabled:opacity-60"
                       >
                         <span>
                           <span className="block text-white/90">{s.title}</span>

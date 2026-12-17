@@ -15,7 +15,10 @@ import { getValidMemberId } from '@/lib/http/apiBase';
 
 export type StudioDepth = 'focused' | 'guided' | 'full';
 export interface StudioPresentation { depth: StudioDepth }
-export const PRESENTATION_STORAGE_KEY = 'writers-studio:presentation:v1';
+/* v1 was also written by moving through Develop ("Show more ways to explore"), so it cannot be told from a choice. Founder
+ * 2026-12-14: never infer a choice from it. It is left in place, unread; v2 is written only by the writer's deliberate act. */
+export const LEGACY_PRESENTATION_STORAGE_KEY = 'writers-studio:presentation:v1';
+export const PRESENTATION_STORAGE_KEY = 'writers-studio:presentation:v2';
 export const PRESENTATION_EVENT = 'writers-studio:presentation-changed';
 export const DEFAULT_PRESENTATION: StudioPresentation = { depth: 'focused' };
 
@@ -191,18 +194,18 @@ export function proposePresentationRequest(
     ({ label, explanation, style, depth, readingSize });
   if (/\b(fewer (choices|options|buttons)|less (clutter|busy|overwhelm)|simplif(y|ied)|one (thing|step) at a time|keep it simple|focus (the|my) (screen|view))\b/.test(text)
     && !/\b(all|more|full|expert)\b/.test(text)) {
-    return make('A quieter Studio', 'Show three human-language choices first and respond plainly.',
-      { pace:'intimate', explanation:'plain' }, 'focused');
+    return make('A quieter Studio', 'Just your writing and MAIA. Everything else stays one step away.',
+      currentStyle, 'focused');
   }
   if (/\b(walk me through|step[ -]by[ -]step|guide me|help me gradually|a little more guidance)\b/.test(text)
     && !/\b(all|full|expert)\b/.test(text)) {
-    return make('Gentle guidance', 'Offer a little more structure as you choose each step.',
-      { pace:'guided', explanation:'guided' }, 'guided');
+    return make('Gentle guidance', 'MAIA takes it a step at a time. Your screen stays as it is.',
+      { ...currentStyle, explanation:'guided' }, null);
   }
   if (/\b(show (me )?(all|the full|every) (the )?(tools|options|views|controls)|full (view|workspace|toolset)|give me the full (view|map))\b/.test(text)
     && !/\b(fewer|less|simple)\b/.test(text)) {
     return make('Full editorial view', 'Reveal the expert navigation and preserve all existing tools.',
-      { ...currentStyle, pace:'mapped' }, 'full');
+      currentStyle, 'full');
   }
   if (/\b(talk (to me|with me) (like|as) an expert|use (expert|professional|technical) (language|terms)|expert language)\b/.test(text)) {
     return make('Expert language', 'Use professional terminology without extra introductory explanation.',

@@ -3,7 +3,8 @@ import { query } from '@/lib/db/postgres';
 import { verifyPassword } from '@/lib/auth/passwordUtils';
 import { createSession, setSessionCookie, setAccessCookies } from '@/lib/auth/serverSessions';
 import { logAuthEvent } from '@/lib/security/authAudit';
-import { checkRateLimit, resetRateLimit, getClientIP } from '@/lib/auth/rateLimiter';
+import { getClientIP } from '@/lib/auth/rateLimiter';
+import { clearSigninFailures, recordSigninFailure, signinBlockedRefusal } from '@/lib/auth/authRateLimits';
 
 /**
  * POST /api/now-what/signin — sign-in at the environment's own door.
@@ -23,20 +24,18 @@ export async function POST(request: NextRequest) {
   const clientIP = getClientIP(request);
   const userAgent = request.headers.get('user-agent') || 'unknown';
   try {
-    const rate = await checkRateLimit(clientIP, 'ip', ENDPOINT);
-    if (!rate.allowed) {
-      return NextResponse.json(
-        { error: 'Too many attempts. Please wait a moment and try again.' },
-        { status: 429 }
-      );
-    }
-
-    const body = await request.json().catch(() => ({}));
-    const identifier = (body.identifier || '').trim();
-    const password = body.password || '';
+    const body = await request.json().catch(() => null);
+    // Both fields must be non-empty strings before anything reaches the database.
+    const identifier = typeof body?.identifier === 'string' ? body.identifier.trim() : '';
+    const password = typeof body?.password === 'string' ? body.password : '';
     if (!identifier || !password) {
       return NextResponse.json({ error: 'Please enter your username or email, and your password.' }, { status: 400 });
     }
+
+    // Only FAILED attempts are counted (this address, this identifier at this address, this identifier anywhere).
+    // A success is never counted and clears them.
+    const blocked = await signinBlockedRefusal(request, ENDPOINT, identifier);
+    if (blocked) return blocked;
 
     const result = await query(
       `SELECT id, username, name, email, password_hash, onboarded, onboarding_step, tier, roles
@@ -51,15 +50,17 @@ export async function POST(request: NextRequest) {
       { error: 'That didn’t match. Check your username or email, and your password.' },
       { status: 401 }
     );
-    if (!member || !member.password_hash) return failure;
+    if (!member || !member.password_hash) {
+      return (await recordSigninFailure(request, ENDPOINT, identifier)) ?? failure;
+    }
 
     const verifyResult = await verifyPassword(password, member.password_hash);
     if (!verifyResult.ok) {
       await logAuthEvent({ action: 'now_what_signin', memberId: member.id, result: 'failure' }, request);
-      return failure;
+      return (await recordSigninFailure(request, ENDPOINT, identifier)) ?? failure;
     }
 
-    await resetRateLimit(clientIP, 'ip', ENDPOINT);
+    await clearSigninFailures(request, ENDPOINT, identifier);
 
     let session;
     try {

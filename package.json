@@ -152,7 +152,7 @@
     "typecheck:scripts": "tsc -p tsconfig.scripts.json --noEmit",
     "check:member-id-log": "npx tsx scripts/guards/member-id-log-gate.ts",
     "check:member-id-log:baseline": "npx tsx scripts/guards/member-id-log-gate.ts --update",
-    "ci:sovereignty": "npm run check:no-supabase && npm run check:migration-lock-timeout && npm run check:no-vendor-voices && npm run check:voice-provenance && npm run check:no-openai && npm run check:member-id-log && npm run matrix:safety-crisis && npm run test -- lib/tts/__tests__/voiceIdentityContract.test.ts __tests__/voice-crisis-speech-act-01.test.ts --silent",
+    "ci:sovereignty": "npm run check:no-supabase && npm run check:migration-lock-timeout && npm run check:no-vendor-voices && npm run check:voice-provenance && npm run check:no-openai && npm run check:member-id-log && npm run matrix:safety-crisis && npm run test:member-isolation && npm run test -- lib/tts/__tests__/voiceIdentityContract.test.ts __tests__/voice-crisis-speech-act-01.test.ts --silent",
     "ci:guard": "jest scripts/ci/maia-route-guard.test.ts --testPathPattern='maia-route-guard' --passWithNoTests=false",
     "preflight": "bash scripts/check-dark-text-opacity.sh && npm run check:no-supabase && npm run check:migration-lock-timeout && npm run check:no-direct-anthropic && npm run check:no-vendor-voices && npm run check:voice-provenance && npm run check:no-openai && npm run check:member-owned-boundary && npm run ci:guard && bash scripts/preflight-compose-config.sh && echo '✅ Preflight passed: opacity + supabase + direct-anthropic + vendor voices + voice-provenance + provider-governance + member-owned-boundary + route-guard + docker checks clean'",
     "biomarkers:report": "npx tsx scripts/report-biomarker-metrics.ts",
@@ -166,6 +166,7 @@
     "test": "jest --config jest.config.js",
     "test:watch": "jest --config jest.config.js --watch",
     "test:coverage": "jest --config jest.config.js --coverage",
+    "test:payment-authz": "jest --config jest.config.js lib/stripe/__tests__/paymentAuthz",
     "test:canonical-custody": "node --test scripts/canonical-custody/test/*.test.cjs",
     "test:canon": "jest --config jest.config.js lib/sovereign/__tests__/presenceMode.test.ts lib/sovereign/__tests__/canonDrift.test.ts",
     "test:journey-ledger": "node --test tests/e2e/journey-ledger/lib/*.test.mjs",
@@ -234,6 +235,7 @@
     "matrix:s3-constitutional": "tsx tests/constitutional/s3/matrix.ts",
     "matrix:ws-academy": "tsx tests/constitutional/writers-studio-academy/matrix.ts",
     "matrix:safety-crisis": "tsx tests/constitutional/safety-crisis/matrix.ts",
+    "test:member-isolation": "jest --config jest.config.js --runInBand --forceExit app/api/sovereign/app/maia/list/__tests__/guestIsolation.test.ts app/api/community/posts/__tests__/memberIdentity.test.ts app/api/community/__tests__/memberIso04.test.ts app/api/commons/contributions/__tests__/noMemberId.test.ts app/api/commons/contributions/__tests__/memberIso05.test.ts app/api/community/__tests__/memberIsolation.test.ts __tests__/community-api-access-matrix.test.ts app/api/community/__tests__/bookAuth.test.ts app/book-studio/__tests__/bookPagesEdition.test.ts",
     "typecheck:h1-cohort-gate": "node scripts/typecheck-h1-cohort-gate.mjs",
     "matrix:h1-cohort-gate": "tsx tests/constitutional/h1-cohort-gate/matrix.ts",
     "typecheck:s3-substrate": "node scripts/typecheck-s3-substrate.mjs",
@@ -474,6 +476,7 @@
   "overrides": {
     "lodash": "^4.17.21",
     "fast-xml-parser": "^5.3.4",
+    "css-what": "^8.1.0",
     "get-blob-duration": {
       "@babel/runtime": "7.28.6"
     },

@@ -25,9 +25,11 @@ import { useHouseStudioH1WorkClaim } from '@/app/writers-studio/useHouseStudioH1
 import { h1AdmissionNeeded, resolveH1Arrival, withoutStudioWork } from '@/app/writers-studio/h1Arrival';
 import { useWriterReleaseCapabilities } from '@/lib/writersStudio/useWriterReleaseCapabilities';
 import { reReadAll, runDeleteWork, runRemoveWork } from '@/lib/writersStudio/deleteWork';
-import { readCurrentSanctuaryPosture } from '@/lib/sanctuary/currentClientPosture';
+import { declaredSanctuaryPosture, readCurrentSanctuaryPosture } from '@/lib/sanctuary/currentClientPosture';
 import { CARRY_COPY, shouldShowInspirationDoor } from '@/lib/writersStudio/inspirationOpening';
 import { pathBeginPatch, pathFromParam } from '@/lib/writersStudio/studioPaths';
+import { keepOpeningConversation, type OpeningToKeep } from '@/lib/writersStudio/openingConversation';
+import { carryImportIntoWork } from '@/lib/writersStudio/importCarry';
 import StudioInspirationOpening from './StudioInspirationOpening';
 import StudioSignedOut from './StudioSignedOut';
 
@@ -102,11 +104,19 @@ export default function P4R1HomeController() {
 
   /* JARVIS-WRITERS-STUDIO-INSPIRATION-OPENING-01 — a held spark reaches the Work ONLY through the existing member-act
      PATCH, with the exact words the writer chose to hold (sparkCommitPlan decided that, never this function). */
-  const setPurpose = useCallback(async (workId: string, purpose: string) => {
+  /* `fromOpening`: the words come from New Work's conversation, so the server asks the posture again and keeps them only in
+     Ordinary. */
+  /* `form`: what the writer said they are making, in their own words (formCommitPlan decided that). It travels with the spark
+     through the same member-act PATCH and the same Ordinary-only rule. */
+  const setPurpose = useCallback(async (workId: string, purpose: string | null, fromOpening = false, form: string | null = null) => {
+    const said = { ...(purpose !== null ? { purpose } : {}), ...(form !== null ? { form } : {}) };
+    if (Object.keys(said).length === 0) return;
+    // The form always comes from the opening, on every door: the server asks the posture again before keeping it.
+    const asOpening = fromOpening || form !== null;
     const response = await apiFetch('/api/sovereign/living-works/' + workId, {
       method: 'PATCH',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ purpose }),
+      body: JSON.stringify(asOpening ? { ...said, carriedFrom: 'opening', ...declaredSanctuaryPosture() } : said),
     });
     if (!response.ok) throw new Error('purpose:' + response.status);
   }, []);
@@ -123,6 +133,7 @@ export default function P4R1HomeController() {
     next.set('m', manuscriptId);
     // A program door (`?path=`) is a threshold: once a Work opens, Home must not reopen the door.
     next.delete('path');
+    // Only a Work that has just begun from its conversation opens with it beside the page.
     next.delete('publish');
     // Import is a threshold, not durable room state. Once a manuscript opens,
     // Home must mean Studio Home rather than reopening the completed threshold.
@@ -151,6 +162,8 @@ export default function P4R1HomeController() {
   }, [params, pathname, router]);
 
   const closeImport = useCallback(() => {
+    // Leaving the import forgets what the writer said they were making: it never lands on a later, unrelated import.
+    pendingForm.current = null;
     const next = new URLSearchParams(params?.toString() ?? '');
     next.set('mode', 'home');
     next.delete('import');
@@ -161,32 +174,61 @@ export default function P4R1HomeController() {
 
   /* A spark held at the door and carried into "Bring what I've written". Held in this view only; a reload forgets it. */
   const pendingSpark = useRef<string | null>(null);
+  /* New Work's kept conversation, carried into "Bring what I've written" the same way. A reload forgets it, and it is never
+     written to the browser. */
+  const pendingOpening = useRef<OpeningToKeep | null>(null);
+  const pendingSparkFromOpening = useRef(false);
+  /* What the writer said they are making, waiting for the import's Work like the spark. */
+  const pendingForm = useRef<string | null>(null);
   const [sparkCarryFailed, setSparkCarryFailed] = useState<string | null>(null);
   /* C · Bring What You Carry (S4): the import asks MAIA's question before anyone reads a word. Optional, skippable. */
   const [carryStep, setCarryStep] = useState<'invite' | 'asking' | 'held' | 'not_held' | 'skipped'>('invite');
 
-  const completeImport = useCallback(async (manuscriptId: string) => {
+  // The program this visit's own link chose (?path=…), if any. Read by Begin and by an import made at its door.
+  const studioPath = useMemo(() => pathFromParam(params?.get('path')), [params]);
+  /* At a program's import door the member sees the program and its recommended setting, as at Begin, and may keep the
+     pages as ordinary writing instead. Both start as the program recommends; nothing joins or is set unseen. */
+  const [importInProgram, setImportInProgram] = useState(true);
+  const [importRevisionsPaused, setImportRevisionsPaused] = useState(true);
+
+  const completeImport = useCallback(async (manuscriptId: string, opened?: { alreadyHeld: true }) => {
     // Refresh is useful for the real member path and harmless in the bounded
     // founder fixture. A transient list failure must not strand a successfully
     // created manuscript, so identity navigation remains the final authority.
     await refresh().catch(() => undefined);
     const spark = pendingSpark.current;
-    if (spark !== null) {
+    // "Open" on writing already brought in reaches an existing Work: the new opening's words are never written onto it.
+    const form = opened?.alreadyHeld ? null : pendingForm.current;
+    if (opened?.alreadyHeld) pendingForm.current = null;
+    /* "I already have pages" at a program's door (its own link chose it, ?path=…): the imported Work belongs to that
+       program, as Begin would make it (WS beta case study 2026-12-13: College Essay imports had no program). Only the
+       program is sent only as the member left it on the import page (lib/writersStudio/importCarry.ts). */
+    const importPath = studioPath && importInProgram ? studioPath.id : null;
+    const revisionsPausedConfirmed = importPath !== null && studioPath?.recommended.maiaRevisionsPaused === true && importRevisionsPaused;
+    if (spark !== null || form !== null || importPath !== null) {
       try {
-        const listing = await apiFetch('/api/sovereign/living-works');
-        const body = await listing.json().catch(() => null) as { works?: { id: string; expressions?: { expressionId: string }[] }[] } | null;
-        const work = body?.works?.find((w) => (w.expressions ?? []).some((e) => e.expressionId === manuscriptId));
-        if (!work) throw new Error('work for import');
-        await setPurpose(work.id, spark);
+        await carryImportIntoWork(apiFetch, manuscriptId, spark, { programId: importPath, revisionsPausedConfirmed }, pendingSparkFromOpening.current, form);
         pendingSpark.current = null;
+        pendingSparkFromOpening.current = false;
+        pendingForm.current = null;
       } catch {
         // Told plainly, never silently dropped: the manuscript is saved; the spark is not yet.
         setSparkCarryFailed(manuscriptId);
         return;
       }
     }
+    const opening = pendingOpening.current;
+    if (opening) {
+      try {
+        await keepOpeningConversation(manuscriptId, opening);
+        pendingOpening.current = null;
+      } catch {
+        setSparkCarryFailed(manuscriptId);
+        return;
+      }
+    }
     open(manuscriptId, undefined, true);
-  }, [refresh, open, setPurpose]);
+  }, [refresh, open, studioPath, importInProgram, importRevisionsPaused]);
 
   /* H1-R2 — a mode request with no Work carried. A single manuscript (in the
      Continue Work, or in the whole Studio when there is none) is a place to go;
@@ -238,18 +280,29 @@ export default function P4R1HomeController() {
     navigateMode(mode, manuscriptId);
   }, [navigateMode]);
 
-  const onBegin = useCallback(async (title: string, spark: string | null = null) => {
+  const [openingKeepFailed, setOpeningKeepFailed] = useState(false);
+  const onBegin = useCallback(async (title: string, spark: string | null = null, conversation: OpeningToKeep | null = null, fromOpening = false, form: string | null = null) => {
     if (busy) return;
     setBusy(true);
     setError(null);
+    setOpeningKeepFailed(false);
     try {
       const gesture = 'begin:' + title.trim() + (spark !== null ? ':spark' : '');
       const workId = createdWorkForGesture.current.get(gesture)
         ?? idFrom(await post('/api/sovereign/living-works', title.trim() ? { title: title.trim() } : {}));
       if (!workId) throw new Error('work id');
       createdWorkForGesture.current.set(gesture, workId);
-      if (spark !== null) await setPurpose(workId, spark);
+      if (spark !== null || form !== null) await setPurpose(workId, spark, fromOpening, form);
       const manuscriptId = await startWritingInWork(workId);
+      /* In Ordinary the conversation stays with the Work (founder 2026-12-14). The writer is never moved on as if it were kept
+         when it was not: on a failure they stay with it, and trying again reuses the same Work and the same blank page. */
+      if (conversation) {
+        try { await keepOpeningConversation(manuscriptId, conversation); } catch {
+          setOpeningKeepFailed(true);
+          setError('Your conversation couldn’t be kept just now. It’s still here. Choose “Write the first page” to try again.');
+          return;
+        }
+      }
       createdWorkForGesture.current.delete(gesture);
       await refresh();
       open(manuscriptId);
@@ -262,7 +315,7 @@ export default function P4R1HomeController() {
 
   /* "I don't know yet — let me look around" with a held spark: the Work is begun (unnamed) so the spark the writer chose
      to hold has somewhere to live. Without a held spark nothing is created (HomeView sets the door aside instead). */
-  const onDoorLookWithSpark = useCallback(async (purpose: string) => {
+  const onDoorLookWithSpark = useCallback(async (purpose: string, fromOpening = false, form: string | null = null) => {
     if (busy) return;
     setBusy(true);
     setError(null);
@@ -271,7 +324,7 @@ export default function P4R1HomeController() {
       const workId = createdWorkForGesture.current.get(gesture) ?? idFrom(await post('/api/sovereign/living-works', {}));
       if (!workId) throw new Error('work id');
       createdWorkForGesture.current.set(gesture, workId);
-      await setPurpose(workId, purpose);
+      await setPurpose(workId, purpose, fromOpening, form);
       createdWorkForGesture.current.delete(gesture);
       await refresh();
     } catch (e) {
@@ -285,7 +338,6 @@ export default function P4R1HomeController() {
      member's title, then their held spark and each recommended setting THEY kept ticked go through the existing
      member-act PATCH (pathBeginPatch decides what is sent: an unticked setting is not sent at all, F19), then the
      first writing place opens. A retry of the same gesture reuses the Work already created. */
-  const studioPath = useMemo(() => pathFromParam(params?.get('path')), [params]);
   const onPathBegin = useCallback(async (choice: { title: string; revisionsPausedConfirmed: boolean; purpose: string | null }) => {
     if (busy || !studioPath) return;
     setBusy(true);
@@ -443,15 +495,34 @@ export default function P4R1HomeController() {
                 error={null}
                 onCarry={(purpose) => {
                   pendingSpark.current = purpose;
+                  pendingSparkFromOpening.current = false;
                   setCarryStep(purpose !== null ? 'held' : 'not_held');
                 }}
               />
             ) : carryStep === 'not_held' ? (
               <p className="wsio-note wsio-carry-note">{CARRY_COPY.notHeld}</p>
             ) : null}
+            {studioPath ? (
+              <section className="wsio-stack" data-import-program={studioPath.id}>
+                <label className="wsio-check" htmlFor="wsio-import-program">
+                  <input id="wsio-import-program" type="checkbox" checked={importInProgram}
+                    onChange={(e) => setImportInProgram(e.target.checked)} data-import-program-keep />
+                  <span><b>Make these pages my {studioPath.name.toLowerCase()}</b><br />
+                    <span className="wsio-note">Untick to bring them in as ordinary writing.</span></span>
+                </label>
+                {importInProgram && studioPath.recommendedCopy.maiaRevisionsPaused ? (
+                  <label className="wsio-check" htmlFor="wsio-import-revisions">
+                    <input id="wsio-import-revisions" type="checkbox" checked={importRevisionsPaused}
+                      onChange={(e) => setImportRevisionsPaused(e.target.checked)} data-import-revisions />
+                    <span><b>{studioPath.recommendedCopy.maiaRevisionsPaused.label}</b><br />
+                      <span className="wsio-note">{studioPath.recommendedCopy.maiaRevisionsPaused.hint}</span></span>
+                  </label>
+                ) : null}
+              </section>
+            ) : null}
             <P4R1ImportManuscript
               localReview={localReviewRequested}
-              sourceIntakeReleased={releaseCapabilities.authority.sourceIntakeReleased}
+              sourceIntakeReleased={releaseCapabilities.authority.sourceIntakeReleased && releaseCapabilities.intakeConfigured}
               onCancel={closeImport}
               onComplete={completeImport}
             />
@@ -459,10 +530,16 @@ export default function P4R1HomeController() {
         }
         footer={sparkCarryFailed ? (
           <div className="p4r1-error" role="alert" data-spark-carry-failed>
-            <p>Your manuscript is saved. The spark you chose to hold could not be added to its Work just now.</p>
+            <p>{(() => {
+              const program = studioPath && importInProgram ? 'your ' + studioPath.name.toLowerCase() : null;
+              const spark = pendingSpark.current !== null ? 'the spark you chose to hold' : null;
+              const talk = pendingOpening.current !== null ? 'our conversation' : null;
+              const missing = [spark, talk, program ? 'its place in ' + program : null].filter(Boolean).join(' and ');
+              return 'Your manuscript is saved. ' + missing.charAt(0).toUpperCase() + missing.slice(1) + ' could not be added just now.';
+            })()}</p>
             <div className="wsio-row">
               <button type="button" className="fr-home-primary" onClick={() => { const id = sparkCarryFailed; setSparkCarryFailed(null); void completeImport(id); }}>Try again</button>
-              <button type="button" className="fr-home-quiet" onClick={() => { const id = sparkCarryFailed; pendingSpark.current = null; setSparkCarryFailed(null); open(id, undefined, true); }}>Open my manuscript without it</button>
+              <button type="button" className="fr-home-quiet" onClick={() => { const id = sparkCarryFailed; pendingSpark.current = null; pendingForm.current = null; pendingSparkFromOpening.current = false; pendingOpening.current = null; setSparkCarryFailed(null); open(id, undefined, true); }}>Open my manuscript without it</button>
             </div>
           </div>
         ) : undefined}
@@ -541,12 +618,13 @@ export default function P4R1HomeController() {
       onStartWriting={(workId) => void onStartWriting(workId)}
       onImport={openImport}
       inspirationDoor={inspirationDoor}
-      onDoorBegin={(destination, purpose) => {
-        if (destination === 'write') { void onBegin('', purpose); return; }
+      onDoorBegin={(destination, purpose, form) => {
+        if (destination === 'write') { void onBegin('', purpose, null, false, form ?? null); return; }
         pendingSpark.current = purpose;
+        pendingForm.current = form ?? null;
         openImport();
       }}
-      onDoorLookWithSpark={(purpose) => void onDoorLookWithSpark(purpose)}
+      onDoorLookWithSpark={(purpose, fromOpening, form) => void onDoorLookWithSpark(purpose, fromOpening, form ?? null)}
       studioPath={studioPath}
       onPathBegin={(choice) => void onPathBegin(choice)}
       // A member who already has Works starts a program from Home, or arrives on a program link: the same door opens.
@@ -563,6 +641,16 @@ export default function P4R1HomeController() {
       // Q3: the one-line spark on a later new Work is kept only in a readable Ordinary session, never in Sanctuary.
       onBeginWithSpark={(title, spark) => void onBegin(title, ordinaryNow() ? spark : null)}
       onSources={() => router.push('/writers-studio/sources')}
+      onBeginFromConversation={(choice) => {
+        if (choice.destination === 'write') { void onBegin('', choice.spark, choice.conversation, true, choice.form ?? null); return; }
+        // Bring what I've written: the spark, the form and the conversation wait for the import's Work (completeImport).
+        pendingSpark.current = choice.spark;
+        pendingForm.current = choice.form ?? null;
+        pendingSparkFromOpening.current = true;
+        pendingOpening.current = choice.conversation;
+        openImport();
+      }}
+      openingKeepFailed={openingKeepFailed}
     />
   );
 }

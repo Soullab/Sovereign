@@ -21,8 +21,11 @@ export const dynamic = 'force-dynamic';
 // same manufacture-authority-from-possession pattern this lane exists to remove.
 
 import { NextRequest, NextResponse } from 'next/server';
+import { memberRef } from '@/lib/privacy/memberRef';
 import { query, transaction } from '@/lib/db/postgres';
 import { getMemberIdFromRequest } from '@/lib/auth/getMemberFromRequest';
+import { purgeAndSealSanctuarySession, confirmSanctuaryPurgeSeal } from '@/lib/recovery/sanctuaryPurge';
+import { FOREIGN_TURNS_IN_SESSION_SQL } from '@/lib/recovery/sessionOwnership';
 
 export const revalidate = false;
 export const runtime = 'nodejs';
@@ -54,7 +57,9 @@ async function loadPermittedSession(
   );
   const session = result.rows[0];
   if (!session) return null;
-  if (session.member_id !== null && session.member_id !== actorId) return null;
+  // An owner-less row is no one's (#1793 F1): it is neither read, closed nor
+  // queued here. The anonymous close kept in July had no caller in the app.
+  if (session.member_id === null || session.member_id !== actorId) return null;
   return session;
 }
 
@@ -69,7 +74,7 @@ export async function POST(req: NextRequest) {
     // establishes identity, and neither may select destructive semantics.
     const { sessionId } = await req.json().catch(() => ({} as Record<string, unknown>));
 
-    if (!sessionId || typeof sessionId !== 'string') {
+    if (!sessionId || typeof sessionId !== 'string' || sessionId.length > 100) {
       return NextResponse.json({ error: 'Missing sessionId' }, { status: 400 });
     }
 
@@ -95,29 +100,30 @@ export async function POST(req: NextRequest) {
 
     if (isSanctuary && !mayPurge) {
       console.warn(
-        `[EndSession] sanctuary purge refused for unowned session ${sessionId}`,
+        `[EndSession] sanctuary purge refused for unowned session ${memberRef(sessionId)}`,
       );
       return notFound();
     }
 
     if (mayPurge) {
       // Deletion and finalization commit together or not at all.
-      const purgedCount = await transaction(async (tx) => {
-        const purged = await tx.query(
-          `DELETE FROM conversation_turns WHERE session_id = $1`,
-          [sessionId],
-        );
+      const purge = await transaction(async (tx) => {
         await tx.query(
           `UPDATE maia_sessions
               SET status = 'completed', completed_at = NOW(), updated_at = NOW()
             WHERE id = $1`,
           [sessionId],
         );
-        return purged.rowCount ?? 0;
+        // Restore-durable, owner-scoped purge (R20, #1793): removes the actor's
+        // turns and derived memory, records per-row tombstones and seals the
+        // R20 ledger. It is the LAST work in this transaction: nothing runs
+        // between the seal and the commit. A seal failure rolls it all back.
+        return purgeAndSealSanctuarySession(tx, sessionId, actorId);
       });
-
+      if (purge.recorded) await confirmSanctuaryPurgeSeal();
+      const purgedCount = purge.turns;
       console.log(
-        `[EndSession] sanctuary close: session=${sessionId} actor=${actorId} turns_purged=${purgedCount}`,
+        `[EndSession] sanctuary close: session=${memberRef(sessionId)} actor=${memberRef(actorId)} turns_purged=${purgedCount}`,
       );
 
       return NextResponse.json({
@@ -128,7 +134,15 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    // CONTINUITY — non-destructive.
+    // CONTINUITY — non-destructive. The summary is built from every turn in the
+    // session, so a session holding another member's turns is never queued for
+    // summary under this member (R20 #1793; the same rule as session/finalize).
+    const foreign = await query<{ foreign_turns: boolean }>(
+      `SELECT ${FOREIGN_TURNS_IN_SESSION_SQL} AS foreign_turns`,
+      [sessionId, actorId],
+    );
+    if (foreign.rows[0]?.foreign_turns === true) return notFound();
+
     if (!session.mode) {
       await query(
         `UPDATE maia_sessions SET mode = 'continuity', updated_at = NOW() WHERE id = $1`,
@@ -144,12 +158,8 @@ export async function POST(req: NextRequest) {
 
     // Session attribution uses the RESOLVED actor, never a body-supplied id.
     if (turnCount < 2) {
-      await query(
-        `UPDATE maia_sessions
-            SET member_id = COALESCE(member_id, $2), updated_at = NOW()
-          WHERE id = $1`,
-        [sessionId, actorId],
-      );
+      // Ownership is never adopted here (R20 #1793 F1): an owner-less row stays owner-less.
+      await query(`UPDATE maia_sessions SET updated_at = NOW() WHERE id = $1`, [sessionId]);
       return NextResponse.json({
         success: true,
         sessionId,
@@ -161,10 +171,8 @@ export async function POST(req: NextRequest) {
     }
 
     await query(
-      `UPDATE maia_sessions
-          SET status = 'closing', member_id = COALESCE(member_id, $2), updated_at = NOW()
-        WHERE id = $1`,
-      [sessionId, actorId],
+      `UPDATE maia_sessions SET status = 'closing', updated_at = NOW() WHERE id = $1`,
+      [sessionId],
     );
 
     await query(
@@ -182,14 +190,9 @@ export async function POST(req: NextRequest) {
       status: 'closing',
     });
   } catch (error: any) {
-    console.error('❌ Error ending session:', error);
-    return NextResponse.json(
-      {
-        error: error.message || 'Failed to end session',
-        details: process.env.NODE_ENV === 'development' ? error.stack : undefined,
-      },
-      { status: 500 }
-    );
+    // Details stay in the server log; the client gets a generic message (#1793 F3).
+    console.error('❌ Error ending session:', error?.code ?? error?.name ?? 'unknown');
+    return NextResponse.json({ error: 'Failed to end session' }, { status: 500 });
   }
 }
 
@@ -210,7 +213,7 @@ export async function GET(req: NextRequest) {
     const { searchParams } = new URL(req.url);
     const sessionId = searchParams.get('sessionId');
 
-    if (!sessionId) {
+    if (!sessionId || sessionId.length > 100) {
       return NextResponse.json({ error: 'Missing sessionId parameter' }, { status: 400 });
     }
 
@@ -226,9 +229,9 @@ export async function GET(req: NextRequest) {
       summary: session.status === 'completed' ? session.summary : undefined,
     });
   } catch (error: any) {
-    console.error('❌ Error checking session status:', error);
+    console.error('❌ Error checking session status:', error?.code ?? error?.name ?? 'unknown');
     return NextResponse.json(
-      { error: error.message || 'Failed to check session status' },
+      { error: 'Failed to check session status' },
       { status: 500 }
     );
   }

@@ -59,7 +59,7 @@ import { useEditingLatitude } from '@/app/writers-studio/insight/EditingLatitude
 import { DEFAULT_EDITORIAL_DEPTH, type EditorialDepth } from '@/lib/writersStudio/editorialDepth';
 import type { ProposalPolicy } from '@/lib/manuscript/editorialScope/sequence';
 import {
-  isEditorialLatitude,
+  isEditorialLatitude, type EditorialLatitude,
 } from '@/lib/manuscript/editorialScope/contract';
 import { appendEditorialNote } from '@/lib/writersStudio/editorialApproaches';
 import {
@@ -97,11 +97,18 @@ async function sha256Hex(text: string): Promise<string> {
   return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 import { decideHandoff, HANDOFF_REFUSAL_COPY, PLAN_HANDOFF_KEY, PLAN_HANDOFF_EVENT } from '@/lib/writersStudio/developmentPlan';
+import { revealPassageText } from './ParagraphHold';
+import { locateAnchor } from '@/lib/writersStudio/developmentPlan';
+import type { EditorialAct } from '@/lib/writersStudio/editorialActs';
 import { decidePassageHandoff, decodePassageHandoff, PASSAGE_HANDOFF_EVENT, PASSAGE_HANDOFF_KEY, PASSAGE_HANDOFF_REFUSAL_COPY } from '@/lib/writersStudio/passageHandoff';
+import { asksToStepBack, decodeStepBackReturn, discoveryDraft, encodeStepBack, splitUseThenMoveOn, STEP_BACK_KEY, STEP_BACK_RETURN_KEY } from '@/lib/writersStudio/stepBack';
 import { P4R1Pc3WriteEditView, UNDO_RESTORED_MESSAGES, type Pc3HeldPassage } from './P4R1Pc3WriteEditView';
 import StudioSignedOut from './StudioSignedOut';
-import { editTooStrongMessage, editTooStrongNoFitMessage } from '@/lib/writersStudio/editStrength';
+import { acceptsGoFurther, asksToGoBack, editFurtherOffer, editTooStrongNoFitMessage, GO_BACK_ELSEWHERE } from '@/lib/writersStudio/editStrength';
 import { wordsHeldInThread } from '@/lib/writersStudio/wordsHeldInThread';
+/** The declared posture a gesture sends: the switch as set, or "no setting on this device" for the server to resolve. */
+const postureForRequest = (p: CurrentPostureRead): { sanctuary?: boolean | 'no_live_settings' } =>
+  p.resolved ? { sanctuary: p.sanctuary } : p.reason === 'no_live_settings' ? { sanctuary: 'no_live_settings' } : {};
 
 interface ContextReady {
   state: 'section_aware';
@@ -337,6 +344,15 @@ export default function FlagshipWriteEditController() {
     mayProposeImmediately, setMayProposeImmediately,
   } = useEditingLatitude(context?.manuscriptId ?? '');
 
+  /** MAIA's standing offer to go further than the writer's Edit strength, for the passage it was made on. */
+  const goFurtherOfferRef = useRef<{ text: string; options: { proposalPolicy?: ProposalPolicy; proposalRequested?: boolean; displayText?: string; teachingAnchor?: TeachingAnchor; turnShape?: TurnShape; passageAct?: PassageAct; origin?: ArrivalOriginRef; exampleOrigin?: ExampleOriginRef } | undefined; needed: EditorialLatitude; focusId: string; threadId: string | null } | null>(null);
+  /** Typed "go back" (founder 2026-12-15): set after undoSuggested is defined, read by every send box. */
+  const goBackByWordsRef = useRef<((typed: string) => boolean) | null>(null);
+  /* Founder 2026-12-15: typed "use that" in a passage conversation; the passage panel registers who answers it. */
+  const useByWordsRef = useRef<((typed: string) => boolean) | null>(null);
+  /* Founder 2026-12-15: step back from the passage to the whole Work (lib/writersStudio/stepBack.ts). Set after onMode exists. */
+  const stepBackRef = useRef<((question: string) => boolean) | null>(null);
+  const registerUseByWords = useCallback((handler: ((typed: string) => boolean) | null) => { useByWordsRef.current = handler; }, []);
   const focusInsightConsumed = useRef<string | null>(null);
   const autoProposalKey = useRef<string | null>(null);
   const workspaceReturn = useRef<{
@@ -1271,6 +1287,8 @@ export default function FlagshipWriteEditController() {
       const section = ctx.sections.find((x) => x.draftSectionId === d.sectionId)!;
       L.holdPassage(section, d.start, d.end, d.text);
       setDeskForPassage({ sectionId: d.sectionId, start: d.start });
+      /* The passage MAIA took the writer to lands fully in view above the panel (founder walk 2026-12-15). */
+      window.setTimeout(() => revealPassageText(d.text), 450);
     };
     consume();
     consumePassage();
@@ -1498,7 +1516,7 @@ export default function FlagshipWriteEditController() {
         ? 'Editorial revision is unavailable in Sanctuary. Nothing was changed.'
         : opened.reason === 'relationship_required' || opened.reason === 'origin_unavailable'
           ? 'Choose and confirm the current MAIA relationship for this Living Work before opening a revision conversation. Nothing was written.'
-        : 'The revision relationship could not be opened just now. Nothing was changed.');
+        : 'MAIA couldn’t open this conversation just now. Your words are just as you left them. Please ask again.');
       return null;
     }
 
@@ -1666,12 +1684,37 @@ export default function FlagshipWriteEditController() {
 
   const sendEditorial = useCallback(async (
     requestText?: string,
-    options?: { proposalPolicy?: ProposalPolicy; proposalRequested?: boolean; displayText?: string; teachingAnchor?: TeachingAnchor; turnShape?: TurnShape; passageAct?: PassageAct; origin?: ArrivalOriginRef; exampleOrigin?: ExampleOriginRef },
+    requestOptions?: { proposalPolicy?: ProposalPolicy; proposalRequested?: boolean; displayText?: string; teachingAnchor?: TeachingAnchor; turnShape?: TurnShape; passageAct?: PassageAct; origin?: ArrivalOriginRef; exampleOrigin?: ExampleOriginRef },
   ): Promise<boolean> => {
     // displayText belongs to the local author-facing Craft presentation only.
     // It is neither a persistable author-turn field nor server authority.
-    const text = (requestText ?? editorialDraft).trim();
-    if (!text) return false;
+    const typed = (requestText ?? editorialDraft).trim();
+    if (!typed) return false;
+    /* Founder 2026-12-15: "Actually, go back." runs the same Undo as the button (see goBackByWords). */
+    if (!requestOptions) {
+      const stepping = asksToStepBack(typed);
+      if (stepping && stepBackRef.current?.(stepping.question)) { goFurtherOfferRef.current = null; setEditorialDraft(''); return true; }
+    }
+    if (!requestOptions && useByWordsRef.current?.(typed)) { goFurtherOfferRef.current = null; setEditorialDraft(''); return true; }
+    /* "Use that. Let's move on." The example goes to the page for the writer to accept there; "Let's move on" waits in the box. */
+    const both = !requestOptions ? splitUseThenMoveOn(typed) : null;
+    if (both && useByWordsRef.current?.(both.use)) { goFurtherOfferRef.current = null; setEditorialDraft('Let’s move on'); return true; }
+    if (!requestOptions && goBackByWordsRef.current?.(typed)) {
+      goFurtherOfferRef.current = null;
+      if (requestText === undefined) setEditorialDraft('');
+      return true;
+    }
+    /* Founder 2026-12-15: MAIA's "Shall we explore a more substantial rewrite?" is answered by the writer's own short "yes",
+       typed in this box. It asks again with the SAME words and options, at the strength that would fit, for this one request.
+       Any other message clears the offer. The saved Edit strength is not changed. */
+    const offer = goFurtherOfferRef.current;
+    goFurtherOfferRef.current = null;
+    const goingFurther = offer !== null && offer.focusId === focusId && offer.threadId === (scopedEditorialThread?.threadId ?? null)
+      && !requestOptions && acceptsGoFurther(typed);
+    const text = goingFurther ? offer!.text : typed;
+    const options = goingFurther ? offer!.options : requestOptions;
+    const latitudeForTurn: EditorialLatitude = goingFurther ? offer!.needed : editLatitude;
+    if (goingFurther && requestText === undefined) setEditorialDraft('');
     if (editorialBusy) {
       // A refusal the writer cannot see reads as a dead button, and this one was silent: a request that
       // reached here while MAIA was replying simply vanished (re-walk 2026-12-01). The Write view now
@@ -1806,7 +1849,7 @@ export default function FlagshipWriteEditController() {
         exactWords,
         posture,
         {
-          latitude: editLatitude,
+          latitude: latitudeForTurn,
           mayRemoveParagraphs,
           mayProposeImmediately: mayProposeImmediately || proposalRequested,
         },
@@ -1897,11 +1940,13 @@ export default function FlagshipWriteEditController() {
               `This revision would remove ${outcome.scope.wholeParagraphsRemoved} whole paragraph${outcome.scope.wholeParagraphsRemoved === 1 ? '' : 's'}. Paragraph-removal proposals are a separate permission in Preferences. Nothing was changed.`,
             );
           } else if (isEditorialLatitude(outcome.scope?.wouldPassAtLatitude)) {
-            setEditorialFailure(editTooStrongMessage(editLatitude, outcome.scope.wouldPassAtLatitude));
+            /* Founder 2026-12-15: an offer to go further, answered in conversation, not a detour to Preferences. */
+            goFurtherOfferRef.current = { text, options, needed: outcome.scope.wouldPassAtLatitude, focusId, threadId: thread.threadId };
+            setEditorialFailure(editFurtherOffer(latitudeForTurn, outcome.scope.wouldPassAtLatitude));
           } else {
             setEditorialFailure(outcome.voice?.note
               ?? outcome.detail
-              ?? editTooStrongNoFitMessage(editLatitude));
+              ?? editTooStrongNoFitMessage(latitudeForTurn));
           }
         } else if (outcome.reason === 'sanctuary_unavailable') {
           setEditorialFailure('Editorial revision is unavailable in Sanctuary. Nothing was changed.');
@@ -2090,7 +2135,10 @@ export default function FlagshipWriteEditController() {
     return body;
   }, [context]);
 
-  const applyVersionById = useCallback(async (versionId: string) => {
+  /* The outcome kind of the latest Apply, so a caller never reports a placement that did not happen (proof run 2026-12-15). */
+  const lastAdoptionKindRef = useRef<string | null>(null);
+  const applyVersionById = useCallback(async (versionId: string, quotationChangeConfirmed = false) => {
+    lastAdoptionKindRef.current = null;
     if (!focusId || !scopedEditorialThread || !scopedA2Relationship || !versionId || adoptionBusy
       || workReentryRequired.current || !currentWorkGesture()) return;
     /* ⛔ The controller's own refusal, whatever surface asked (review 2026-12-05): a reopened earlier conversation has
@@ -2145,6 +2193,8 @@ export default function FlagshipWriteEditController() {
         focusId,
         versionId,
         scopedA2Relationship.id,
+        readCurrentSanctuaryPosture(),
+        quotationChangeConfirmed,
       );
       if (memberSaveScopeRef.current !== scopeAtGesture
         || workReentryRequired.current || !currentWorkGesture()) {
@@ -2159,6 +2209,8 @@ export default function FlagshipWriteEditController() {
 
       let holdApplied: ((versions: readonly { readonly id: string; readonly wording: string }[]) => void) | null = null;
       setAdoptionOutcome(result.outcome);
+      lastAdoptionKindRef.current = (result.outcome as { reason?: unknown }).reason === 'sanctuary_unavailable'
+        ? 'sanctuary' : result.outcome.kind;
       if (result.outcome.kind === 'applied') {
         setAppliedVersionId(versionId);
         const fresh = await refreshContext(false).catch(() => null);
@@ -2283,7 +2335,7 @@ export default function FlagshipWriteEditController() {
       const response = await apiFetch('/api/writers-studio/editorial/undo', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ authorizationId: application.authorizationId }),
+        body: JSON.stringify({ authorizationId: application.authorizationId, ...postureForRequest(readCurrentSanctuaryPosture()) }),
       });
       const body = await response.json().catch(() => null);
       if (!sameRequest()) return;
@@ -2391,6 +2443,19 @@ export default function FlagshipWriteEditController() {
     }
   }, [editorialThread, scopedEditorialThread, heldApplicationThread, scopedA2Relationship, adoptionBusy, refreshContext, focusId,
     workGestureEpoch, workspaceOpen, editorialBusy, selectedPassage]);
+
+  /* Founder 2026-12-15 (ruling: "Complete conversational Undo using the existing safeguards"): the writer's own "go back",
+     typed, runs undoSuggested exactly as the button does, and only for the change made in THIS conversation. A change held
+     aside from an earlier conversation is not reached by words: MAIA says so, and the page's Undo still reaches it. */
+  goBackByWordsRef.current = (typed: string): boolean => {
+    if (!asksToGoBack(typed)) return false;
+    const own = scopedEditorialThread?.application;
+    if (own && !own.undone && own.canUndo) { void undoSuggested(); return true; }
+    const held = heldApplicationThread?.application;
+    if (held && !held.undone && held.canUndo) { setEditorialFailure(GO_BACK_ELSEWHERE); return true; }
+    /* Review 2026-12-15: with nothing to undo, "I prefer mine" is feedback for MAIA, so it goes to her as written. */
+    return false;
+  };
 
   const saveWorkingRevision = useCallback(async (draft: CraftWorkingSaveDraft): Promise<boolean> => {
     if (memberVersionBusy || !focusId || !context || !work || workContext.kind !== 'work'
@@ -2577,6 +2642,97 @@ export default function FlagshipWriteEditController() {
      act. It saves MAIA's wording as the writer's own version (the version applied is
      always the writer's) and applies that exact version, without waiting for a
      re-render in between. Each half keeps all of its own gates and read-backs. */
+  /* ⭐ EDITORIAL INSTRUMENT (founder "build it", 2026-12-15). ONE place where MAIA's declared act meets the page: the passage she
+     names becomes THE held passage (the single focus), shown lit, with the Work conversation staying beside the page. No desk
+     opens, nothing is written. Her offered wording waits beside it until the writer says "Use that". */
+  type AgreedPhase = 'offered' | 'applying' | 'applied' | 'refused';
+  const [maiaAct, setMaiaAct] = useState<{ act: EditorialAct; phase: AgreedPhase; note?: string; needsRelationship?: boolean; quotation?: boolean; seq: number } | null>(null);
+  const maiaActSeq = useRef(0);
+  const followMaiaAct = useCallback((act: EditorialAct): boolean => {
+    if (!context || workReentryRequired.current) return false;
+    const section = context.sections.find((x) => x.draftSectionId === act.sectionId);
+    const body = writingRef.current?.bodyOf(act.sectionId);
+    if (!section || body === undefined) return false;
+    const found = locateAnchor(body, act.exact);
+    if (!found.ok) {
+      setMaiaAct({ act, phase: 'refused', seq: ++maiaActSeq.current,
+        note: found.reason === 'ambiguous' ? 'Those words appear more than once in the chapter, so the page stays where it is.'
+          : 'That passage has changed since MAIA read it, so the page stays where it is.' });
+      return false;
+    }
+    if (focusId !== act.sectionId) focusWritingSection(act.sectionId);
+    holdPassage(section, found.start, found.end, found.text);
+    setMaiaAct({ act, phase: 'offered', seq: ++maiaActSeq.current });
+    window.setTimeout(() => revealPassageText(found.text), 120);
+    return true;
+  }, [context, focusId, holdPassage]);
+  /* "Use that": her exact agreed wording, saved as the writer's version of the held passage and then applied through the one
+     exact-placement path (adoption → recovery, exact Undo). ⛔ No model call: nothing is regenerated. */
+  const pendingAgreedApply = useRef<string | null>(null);
+  const useAgreedWording = useCallback(async (): Promise<boolean> => {
+    const current = maiaAct;
+    if (!current || current.act.kind !== 'offer' || current.phase === 'applying' || current.phase === 'applied') return false;
+    const offer = current.act;
+    if (!followMaiaAct(offer)) return false;
+    const body = writingRef.current?.bodyOf(offer.sectionId);
+    const found = body === undefined ? null : locateAnchor(body, offer.exact);
+    if (!found || !found.ok) return false;
+    /* Proof run 2026-12-15: a Work with no relationship with MAIA cannot hold her wording as a version. Beginning one stays
+       the writer's own separate act ("Begin relationship with MAIA"); "Use that" never begins one for them. */
+    if (!scopedA2Relationship) {
+      setMaiaAct({ ...current, phase: 'refused', seq: ++maiaActSeq.current, needsRelationship: true,
+        note: 'Placing MAIA’s wording needs a relationship with MAIA for this Work. Begin one here, then say “Use that” again. Your text is unchanged.' });
+      return false;
+    }
+    setMaiaAct({ ...current, phase: 'applying', needsRelationship: false, seq: ++maiaActSeq.current });
+    const ok = await saveWorkingRevision({
+      held: { draftSectionId: offer.sectionId, start: found.start, end: found.end, text: found.text,
+        revisionNumber: writingRef.current?.currentRevisionId() ?? context?.version ?? 0 },
+      threadId: null, supersedes: null, text: offer.replacement,
+    });
+    if (!ok) {
+      setMaiaAct({ ...current, phase: 'refused', seq: ++maiaActSeq.current, note: 'The wording could not be placed just now. Your text is unchanged.' });
+      return false;
+    }
+    pendingAgreedApply.current = offer.replacement;
+    return true;
+  }, [maiaAct, followMaiaAct, saveWorkingRevision, context, scopedA2Relationship]);
+  useEffect(() => {
+    if (!pendingAgreedApply.current || !suggestedVersionId || !scopedEditorialThread) return;
+    pendingAgreedApply.current = null;
+    agreedVersionRef.current = suggestedVersionId;
+    void applyVersionById(suggestedVersionId).then(() => {
+      const kind = lastAdoptionKindRef.current;
+      setMaiaAct((was) => {
+        if (!was || was.act.kind !== 'offer') return was;
+        if (kind === 'applied') return { ...was, phase: 'applied', seq: ++maiaActSeq.current };
+        return { ...was, phase: 'refused', seq: ++maiaActSeq.current, quotation: kind === 'protected_quotation', note: kind === 'protected_quotation'
+          ? 'This changes words set as a quotation. Change the quotation to MAIA’s wording? Your text is unchanged until you say yes.'
+          : kind === 'sanctuary'
+            ? 'In Sanctuary your words are yours alone. MAIA’s wording can be used when Sanctuary is off.'
+            : 'The wording could not be placed just now. Your text is unchanged.' };
+      });
+    });
+  }, [suggestedVersionId, scopedEditorialThread, applyVersionById]);
+  /* Founder ruling 2026-12-15 ("Yes, with my yes"): a quotation changes only on the writer's own separate yes, given here. */
+  const agreedVersionRef = useRef<string | null>(null);
+  const confirmQuotationChange = useCallback(async () => {
+    const versionId = agreedVersionRef.current;
+    const current = maiaAct;
+    if (!versionId || !current || current.act.kind !== 'offer' || current.quotation !== true) return;
+    setMaiaAct({ ...current, phase: 'applying', quotation: false, seq: ++maiaActSeq.current });
+    await applyVersionById(versionId, true);
+    const kind = lastAdoptionKindRef.current;
+    setMaiaAct((was) => !was || was.act.kind !== 'offer' ? was : kind === 'applied'
+      ? { ...was, phase: 'applied', seq: ++maiaActSeq.current }
+      : { ...was, phase: 'refused', seq: ++maiaActSeq.current, note: 'The wording could not be placed just now. Your text is unchanged.' });
+  }, [maiaAct, applyVersionById]);
+  const agreedApplication = scopedEditorialThread?.application ?? null;
+  const undoAgreedWording = useCallback(async () => {
+    await undoSuggested();
+    setMaiaAct((was) => was ? { ...was, phase: 'offered', seq: ++maiaActSeq.current } : was);
+  }, [undoSuggested]);
+
   const useVersionNow = useCallback(async (draft: MemberRevisionDraft): Promise<boolean> => {
     const savedId = await saveMemberRevisionForId(draft);
     if (!savedId) return false;
@@ -2922,6 +3078,8 @@ export default function FlagshipWriteEditController() {
     const live = typeof window !== 'undefined' ? window.location.search : (params?.toString() ?? '');
     const next = new URLSearchParams(live);
     next.set('mode', mode);
+    /* Write can open a writer's only manuscript without being told which; the next room cannot. Carry the one that is open. */
+    if (!next.get('m') && context?.manuscriptId) next.set('m', context.manuscriptId);
     next.delete('insightReading');
     next.delete('insightObservation');
     next.delete('insightAction');
@@ -2936,7 +3094,46 @@ export default function FlagshipWriteEditController() {
     }
     const query = next.toString();
     router.push(`${pathname}${query ? `?${query}` : ''}`);
-  }, [params, pathname, router]);
+  }, [params, pathname, router, context?.manuscriptId]);
+
+  /* Founder 2026-12-15 (Write ↔ Develop, crossing 1): carry the held passage, its question and this passage conversation's
+     address to Develop. Only with a held passage; nothing is sent or saved by the crossing. */
+  stepBackRef.current = (question: string): boolean => {
+    const held = selectedPassageRef.current;
+    const mid = context?.manuscriptId;
+    if (!held || !mid || typeof window === 'undefined') return false;
+    const live = new URLSearchParams(window.location.search);
+    try {
+      window.sessionStorage.setItem(STEP_BACK_KEY(mid), encodeStepBack({
+        sectionId: held.draftSectionId, text: held.text, question,
+        editorialThread: live.get('editorialThread'), relationship: live.get('relationship'), at: Date.now(),
+      }));
+    } catch { return false; }
+    onMode('develop');
+    return true;
+  };
+
+  /* Crossing 3: what the writer found in Develop arrives as a draft in the passage conversation, theirs to keep, change or clear. */
+  useEffect(() => {
+    const mid = context?.manuscriptId;
+    if (!mid || typeof window === 'undefined') return;
+    let raw: string | null = null;
+    try { raw = window.sessionStorage.getItem(STEP_BACK_RETURN_KEY(mid)); window.sessionStorage.removeItem(STEP_BACK_RETURN_KEY(mid)); } catch { /* none */ }
+    const back = decodeStepBackReturn(raw);
+    if (back) setPendingDiscovery(back.discovery);
+  }, [context?.manuscriptId]);
+  /* Opening the held passage clears the composer, so the discovery is placed only once the passage is held again. */
+  const [pendingDiscovery, setPendingDiscovery] = useState<string | null>(null);
+  const [seedTalk, setSeedTalk] = useState<{ n: number; words: string } | null>(null);
+  useEffect(() => {
+    if (!pendingDiscovery || !selectedPassage) return;
+    const timer = window.setTimeout(() => {
+      setEditorialDraft((d) => (d.trim() ? d : discoveryDraft(pendingDiscovery)));
+      setSeedTalk((p) => ({ n: (p?.n ?? 0) + 1, words: discoveryDraft(pendingDiscovery) }));
+      setPendingDiscovery(null);
+    }, 400);
+    return () => window.clearTimeout(timer);
+  }, [pendingDiscovery, selectedPassage]);
 
   /* Design 1B: MAIA offered a Develop place and the writer clicked it. This only
      navigates: Develop → Overview for the same Work, scrolled to the control.
@@ -3019,6 +3216,12 @@ export default function FlagshipWriteEditController() {
         return (
           <P4R1Pc3WriteEditView
             onKeepWords={keepWordsOnPage}
+            earlierVersions={{
+              settle: settleWriting,
+              currentRevision: () => writingRef.current?.currentRevisionId() ?? context.version,
+              /* A restore rewrote every section from the chosen version; reopening the Work is the one complete way to show it. */
+              onRestored: () => { if (typeof window !== 'undefined') window.location.reload(); },
+            }}
             livingWorkId={work?.id ?? null}
             context={context}
             writing={writing}
@@ -3032,6 +3235,12 @@ export default function FlagshipWriteEditController() {
             held={selectedPassage}
             onFocusSection={focusWritingSection}
             onHoldPassage={holdPassage}
+            maiaAct={maiaAct}
+            onMaiaAct={followMaiaAct}
+            onUseAgreedWording={useAgreedWording}
+            onUndoAgreedWording={undoAgreedWording}
+            onConfirmQuotationChange={confirmQuotationChange}
+            agreedCanUndo={Boolean(agreedApplication && !agreedApplication.undone && agreedApplication.canUndo)}
             onMode={onMode}
             onStudioPlace={onStudioPlace}
             onOpenPassIssue={onOpenPassIssue}
@@ -3125,6 +3334,10 @@ export default function FlagshipWriteEditController() {
             // control, but the UI only displays Undo with a current scoped
             // application. It must never use a stale Work A authorization.
             onUndo={() => void undoSuggested()}
+            onGoBackWords={(typed) => goBackByWordsRef.current?.(typed) ?? false}
+            registerUseByWords={registerUseByWords}
+            onStepBack={() => stepBackRef.current?.('') ?? false}
+            seedTalk={seedTalk}
             onSaveMember={saveMemberRevision}
             onUseVersion={useVersionNow}
             onSaveWorking={saveWorkingRevision}

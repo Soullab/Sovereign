@@ -24,7 +24,7 @@
  *
  * NOT METERED YET (named in UNMETERED_WRITER_MAIA_ACTS so they are not forgotten before M3): Focus and Candidates do
  * not pass the structured seam (wiring them touches shared MAIA infrastructure); attention-map reads before it knows
- * the turn's posture; the Spark door's import list is pinned. Shadow mode tolerates the gap; enforcement must not.
+ * the turn's posture. The arrival door (Spark and New Work) is metered for turns declared Ordinary. Shadow mode tolerates the gap; enforcement must not.
  */
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { query } from '@/lib/db/postgres';
@@ -61,7 +61,6 @@ export const UNMETERED_WRITER_MAIA_ACTS = {
   candidates: 'shared LLMProvider (core tier), not the structured seam',
   attention_map: 'route reads MAIA before it resolves the turn posture, so it binds as Sanctuary (records nothing)',
   reading_classification: 'developmentalReading/classify.ts reads MAIA’s own claims, not the writer’s material; its role law allows no store',
-  arrival: 'the Spark door pins its import list (F7, "the opening conversation is never kept"); not wired',
 } as const;
 
 export type MaiaMeterMode = 'off' | 'shadow';
@@ -142,4 +141,17 @@ export function bindMaiaMeter(memberId: string, posture: { sanctuary: boolean })
   if (!scope) return;
   scope.memberId = memberId;
   scope.notSanctuary = posture.sanctuary === false;
+}
+
+/**
+ * Founder ruling 2026-12-15 ("Yes, skip caching"): inside a metered Writer route, true unless the route has affirmatively
+ * said this turn is NOT Sanctuary. Outside a scope (meter off), false: the callers' own flags decide there.
+ */
+export function maiaMeterSanctuaryNotRuledOut(): boolean {
+  try {
+    const scope = scopes.getStore();
+    return scope ? scope.notSanctuary !== true : false;
+  } catch {
+    return true;
+  }
 }

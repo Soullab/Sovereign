@@ -479,7 +479,7 @@ describe('WS-EDITORIAL-UI-03 — exact comparison, with no authority', () => {
     expect(adoptFn).not.toMatch(/\/api\/sovereign\/manuscripts|\/draft|\/sections|write-state/);
     /* ⛔ AND THE CALLER ASSERTS TWO IDS. No base, no range, no expected text. */
     expect(adoptFn).toMatch(
-      /JSON\.stringify\(\{ threadId, versionId: adoptionTarget\.versionId \}\)/);
+      /JSON\.stringify\(\{ threadId, versionId: adoptionTarget\.versionId, \.\.\.declaredSanctuaryPosture\(\) \}\)/);
   });
 
   it('⭐ labels the left side by PROVENANCE, never "Original"', () => {

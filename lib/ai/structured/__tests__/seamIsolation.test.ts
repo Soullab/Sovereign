@@ -125,7 +125,28 @@ describe('the existing plain-text seam is untouched', () => {
 const ORIGINAL_SEAM_MERGE = '8b31d931c2ca4349b08fa49428b2e93508f47613';
 
 /**
- * The ACTIVE pin. Founder-authorized 2026-10-02 (editorial disclosure repair).
+ * The ACTIVE pin. Founder-authorized 2026-12-15 ("Yes, make it default"): the provider cache is opt-in. types.ts gains
+ * `providerCache`; the adapter sends no cache marker of any kind unless a request sets it to true, and `noCache: true`
+ * still wins (sanctuaryNoCache.test.ts). policy.ts and router.ts are unchanged. Prior governed baseline:
+ * f43528843a00b99e029f2f9ea23d2f4981d7871e (2026-12-15).
+ *
+ * Previous pin's note, kept: founder-authorized 2026-12-15 ("Yes, skip caching"): Sanctuary turns carry no provider cache marker.
+ * types.ts gains the optional `noCache` flag; the adapter sends neither system breaks nor the history marker when it is
+ * true (sanctuaryNoCache.test.ts). Absent or false, every request is byte-for-byte as under the prior pin. policy.ts and
+ * router.ts are unchanged. Prior governed baseline: 661d8c037a8c16b0f801658944ea5c81690a9724 (2026-12-15).
+ *
+ * Previous pin's note, kept: founder-authorized 2026-12-15 ("Yes, allow it"), conversation-history caching: when a request carries
+ * earlier turns, the adapter marks its last message cacheable (the words unchanged); a single-message request goes up the
+ * wire exactly as before (anthropicHistoryCache.test.ts). This amendment changed only anthropicStructuredAdapter.ts; the
+ * other three seam files are byte-identical to the prior pin. Prior governed baseline:
+ * 47c5dd2cd19e18cbd88198d825bf7ff497ee0402 (2026-12-15).
+ *
+ * Previous pin's note, kept: founder-authorized 2026-12-15 ("Yes, move it"), Writer's Studio prompt caching: the request may carry
+ * optional `cacheBreaks` (character offsets into `system`; the text sent is unchanged) and the result's usage may report
+ * cached input tokens. The founder was told this also accepts the router state from 1103bcdfc (2026-10-26), which had
+ * already left the prior pin. Prior governed baseline: 8ea119d52cbf0d79ab641943930cf0b294bbfbb1 (2026-10-02).
+ *
+ * Previous pin's note, kept: founder-authorized 2026-10-02 (editorial disclosure repair).
  * The governed amendment extends the shared structured-inference result with a
  * dispatch observation and preserves the adapter wrapper that classifies whether
  * a provider response was observed. The router carries that fact without vendor
@@ -137,7 +158,7 @@ const ORIGINAL_SEAM_MERGE = '8b31d931c2ca4349b08fa49428b2e93508f47613';
  * carries witness-side work, and no unrelated file gains constitutional status
  * by having travelled in the same commit — this guard resolves four paths.
  */
-const GOVERNED_SEAM_BASELINE = '8ea119d52cbf0d79ab641943930cf0b294bbfbb1';
+const GOVERNED_SEAM_BASELINE = '396b049c37d9c10a50f08f0c55633859352f1666';
 
 describe('callers bend to the seam, never the seam to a caller', () => {
   it.each([

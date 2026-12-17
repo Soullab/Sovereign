@@ -1,6 +1,7 @@
 import { promises as fs } from 'fs';
 import path from 'path';
 import { notFound } from 'next/navigation';
+import { requireFounder } from '@/lib/founder/founderAuth';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 
@@ -16,7 +17,11 @@ export default async function StudioDraftPage({
 }: {
   params: Promise<{ slug: string }>;
 }) {
+  // BOOK-AUTH-01: founder-only, checked here as well as in the layout, and the slug
+  // can only name a file inside drafts/ (no path segments).
+  if (!(await requireFounder()).ok) notFound();
   const { slug } = await params;
+  if (!/^[a-z0-9][a-z0-9-]{0,120}$/.test(slug)) notFound();
   const filePath = path.join(
     process.cwd(),
     'docs',

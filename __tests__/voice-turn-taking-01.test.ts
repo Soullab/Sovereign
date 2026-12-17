@@ -7,6 +7,8 @@ import {
   automaticEndpointingAllowed,
   observeContinuedPause,
   resolveTurnSilenceMs,
+  holdForUnfinishedSentence,
+  utteranceEndsOpen,
 } from '@/lib/voice/turnTaking';
 
 const W = (p: string) => readFileSync(join(process.cwd(), p), 'utf8');
@@ -123,5 +125,56 @@ describe('TURN-01 · conversational sovereignty', () => {
     expect(bar).not.toContain("I&apos;m done");
     expect(bar).toContain('onClick={onDone}');
     expect(bar).toContain('onClick={onStop}');
+  });
+});
+
+describe('TURN-01 · an unfinished sentence is not a yield (founder 2026-12-13)', () => {
+  const natural = DEFAULT_TURN_TAKING_PREFERENCES;
+
+  it('recognizes words that leave a sentence open', () => {
+    // The founder's own cut-off, 2026-12-13: "...looking forward to having some"
+    expect(utteranceEndsOpen("I'm looking forward to having some")).toBe(true);
+    for (const t of ['we have marketers and', 'what to call the', 'it is a kind of', 'so um', 'I\u2019m', 'because']) {
+      expect([t, utteranceEndsOpen(t)]).toEqual([t, true]);
+    }
+  });
+
+  it('does not hold sentences that read as finished', () => {
+    for (const t of ['', '   ', 'I feel good', 'that is all I wanted to say', 'tell me about the team.', 'is it the?', 'I love that']) {
+      expect([t, utteranceEndsOpen(t)]).toEqual([t, false]);
+    }
+  });
+
+  it('extends the wait to the selected Space ceiling, never shortening it', () => {
+    expect(holdForUnfinishedSentence(3500, natural, 'bring in a salesperson and a')).toBe(CONVERSATIONAL_SPACE_CONFIG.natural.adaptiveCeilingMs);
+    expect(holdForUnfinishedSentence(3500, natural, 'bring in a salesperson')).toBe(3500);
+    // A longer learned or Care/Scribe wait is never cut back.
+    expect(holdForUnfinishedSentence(12000, natural, 'and the')).toBe(12000);
+    const spacious = { ...natural, conversationalSpace: 'spacious' as const };
+    expect(holdForUnfinishedSentence(6000, spacious, 'and the')).toBe(CONVERSATIONAL_SPACE_CONFIG.spacious.adaptiveCeilingMs);
+  });
+
+  it('governs every automatic endpoint through effectiveSilenceMs', () => {
+    const src = W('components/voice/ContinuousConversation.tsx');
+    expect(src).toMatch(/const effectiveSilenceMs = useCallback\(\(\) => holdForUnfinishedSentence\(/);
+    expect(src).toContain('lastInterimTextRef.current || accumulatedTranscript.current');
+  });
+});
+
+describe('TURN-01 · no capture path ends a turn on the module default pause (founder 2026-12-13)', () => {
+  it('passes the member\'s own pause to every Whisper capture', () => {
+    const src = W('components/voice/ContinuousConversation.tsx');
+    const calls = [...src.matchAll(/recordAndTranscribe\(([^)]*?)(\)|,\s*\{)/g)];
+    expect(calls.length).toBeGreaterThanOrEqual(3);
+    // Each call either passes the getter inline or opens an options object that carries it.
+    for (const m of calls) {
+      const rest = src.slice(Math.max(0, m.index! - 200), m.index! + 900);
+      expect(rest).toMatch(/getSilenceHoldoffMs: effectiveSilenceMs/);
+    }
+    // The sovereign capture passes it for every platform, not inside the desktop-only options.
+    const sovereign = src.slice(src.indexOf('const result = await recordAndTranscribe(stream, {'));
+    const desktopOnly = sovereign.slice(sovereign.indexOf('...(info.isDesktop ? {'), sovereign.indexOf('} : {}),'));
+    expect(desktopOnly).not.toContain('getSilenceHoldoffMs');
+    expect(sovereign.slice(0, sovereign.indexOf('...(info.isDesktop ? {'))).toContain('getSilenceHoldoffMs: effectiveSilenceMs');
   });
 });

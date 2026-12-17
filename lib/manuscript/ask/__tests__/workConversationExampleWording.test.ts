@@ -50,7 +50,10 @@ describe('it keeps to the level the writer selected (founder 2026-11-24)', () =>
   test('the writer\'s Revision latitude is named, and MAIA is told never to go beyond it', () => {
     const touch = workExampleWordingInstruction(1);
     expect(touch).toContain('HOW MUCH AN EXAMPLE MAY CHANGE THEIR WORDS: Touch. Punctuation, a word, a small phrase.');
-    expect(touch).toMatch(/Keep every example within Touch/);
+    expect(touch).toMatch(/CHANGE WORDS THEY ALREADY HAVE: keep the example within Touch/);
+    /* Founder 2026-12-15: explicit creative requests are not limited by the editing level. */
+    expect(touch).toMatch(/WHEN THEY ASK YOU TO CREATE[\s\S]*The level above does not limit new writing/);
+    expect(touch).not.toMatch(/Keep every example within/);
     expect(touch).toMatch(/Never go beyond their choice on your own/);
     expect(workExampleWordingInstruction(5)).toContain('HOW MUCH AN EXAMPLE MAY CHANGE THEIR WORDS: Open.');
   });

@@ -38,6 +38,14 @@ jest.mock('@/lib/teamLibrary/store', () => ({
   logEvent: (...a: unknown[]) => mockLog(...a),
 }));
 
+const mockContributable = jest.fn<(memberId: string) => Promise<string[]>>();
+const mockCollectionExists = jest.fn<(id: string) => Promise<boolean>>();
+jest.mock('@/lib/teamLibrary/collections', () => ({
+  __esModule: true,
+  contributableCollectionIds: (memberId: string) => mockContributable(memberId),
+  collectionExists: (id: string) => mockCollectionExists(id),
+}));
+
 const mockIngest = jest.fn<(...a: unknown[]) => Promise<unknown>>();
 jest.mock('@/lib/teamLibrary/ingest', () => ({
   __esModule: true,
@@ -66,7 +74,9 @@ const patch = (body: unknown) =>
 
 beforeEach(() => {
   process.env.TEAM_LIBRARY_ENABLED = '1';
-  for (const m of [mockCheck, mockList, mockGet, mockSummary, mockApply, mockLog, mockIngest, mockPassages]) m.mockReset();
+  for (const m of [mockCheck, mockList, mockGet, mockSummary, mockApply, mockLog, mockIngest, mockPassages, mockContributable, mockCollectionExists]) m.mockReset();
+  mockContributable.mockResolvedValue([]);
+  mockCollectionExists.mockResolvedValue(true);
   mockList.mockResolvedValue([]);
   mockLog.mockResolvedValue(undefined);
   mockPassages.mockResolvedValue([]);
@@ -115,7 +125,7 @@ describe('access', () => {
     expect(mockApply).not.toHaveBeenCalled();
   });
 
-  it.each(['cto', 'operations', 'practitioner_admin', 'tester'])('answers 403 to a signed-in %s, on every handler', async (role) => {
+  it.each(['practitioner_admin', 'tester'])('answers 403 to a signed-in %s, on every handler', async (role) => {
     mockCheck.mockResolvedValue({ authed: true, via: 'member', role, memberId: 'm-other' });
     for (const res of [
       await LIST(new NextRequest(BASE)),

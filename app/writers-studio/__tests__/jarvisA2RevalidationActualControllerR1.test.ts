@@ -739,7 +739,7 @@ it('U01 Undo publishes restored wording only after the protected context is acce
   await React.act(async()=>{mockViewProps.onUndo();await settle(100)});
   expect(mockApiCalls.filter(call=>call.url==='/api/writers-studio/editorial/undo'))
     .toEqual([{url:'/api/writers-studio/editorial/undo',method:'POST',
-      body:JSON.stringify({authorizationId:'fiction-authorization'})}]);
+      body:JSON.stringify({authorizationId:'fiction-authorization',sanctuary:false})}]);
   expect(mockReconcile).toHaveBeenCalledTimes(1);
   expect(mockReconcile).toHaveBeenCalledWith({observation:{sectionId:'section-a',body:appliedWords,revision:2,changeToken:mockChangeToken},
     authoritativeRevision:3,

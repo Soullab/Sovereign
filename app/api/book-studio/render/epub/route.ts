@@ -5,13 +5,13 @@
  * source. Reflowable, regeneratable on each manuscript update.
  *
  * Source:
- *   docs/book-studio/ELEMENTAL_ALCHEMY_FROM_ORIGINAL_FULL.md
+ *   the sale edition in private book storage (lib/book/elementalAlchemyEdition.ts)
  *
  * Pipeline:
  *   markdown → pandoc EPUB3
  *
  * Output:
- *   public/exports/elemental-alchemy.epub
+ *   private book storage, exports/elemental-alchemy.epub (founder download: /api/book-studio/export/)
  *
  * Returns:
  *   { ok: true, epubUrl, sizeKB, generatedAt }
@@ -29,16 +29,19 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 
+import { requireFounder } from '@/lib/founder/founderAuth';
+import { SALE_EDITION_FILE, bookExportsDir, bookPrivateDir } from '@/lib/book/elementalAlchemyEdition';
+
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 120;
 
 const REPO_ROOT = process.cwd();
-const MD_PATH = path.join(REPO_ROOT, 'docs/book-studio/ELEMENTAL_ALCHEMY_FROM_ORIGINAL_FULL.md');
+const MD_PATH = path.join(bookPrivateDir(), SALE_EDITION_FILE);
 const CSS_PATH = path.join(REPO_ROOT, 'lib/manuscript/render/epub-book.css');
-const OUT_DIR = path.join(REPO_ROOT, 'public/exports');
+const OUT_DIR = bookExportsDir();
 const EPUB_OUT = path.join(OUT_DIR, 'elemental-alchemy.epub');
-const EPUB_URL = '/exports/elemental-alchemy.epub';
+const EPUB_URL = '/api/book-studio/export/elemental-alchemy.epub';
 
 function fail(step: string, message: string, details?: string, status = 500) {
   console.error('[BookStudio/RenderEpub]', step, '—', message, details ?? '');
@@ -46,11 +49,16 @@ function fail(step: string, message: string, details?: string, status = 500) {
 }
 
 export async function POST() {
+  // BOOK-AUTH-01: protected exports are founder-only and never written to public/.
+  const founder = await requireFounder();
+  if (!founder.ok) {
+    return NextResponse.json({ ok: false, error: founder.error }, { status: founder.status, headers: { 'Cache-Control': 'private, no-store' } });
+  }
   if (!fs.existsSync(MD_PATH)) {
     return fail(
       'validate-source',
       'Manuscript source not found',
-      `Expected at ${MD_PATH}. Check .dockerignore allowance for docs/book-studio/*.md.`,
+      'The sale edition is not present in private book storage (BOOK_PRIVATE_DIR).',
     );
   }
 

@@ -110,11 +110,15 @@ describe('Emergence Home template', () => {
     expect(html.match(/<h1[\s>]/g)).toHaveLength(1);
   });
 
-  it('ends content above the docked MAIA bar, clear of the safe area', () => {
-    expect(html).toContain('#home{padding-bottom:calc(98px + env(safe-area-inset-bottom))!important}');
-    // Content passing under the bar fades beneath it, never over it.
-    expect(html).toMatch(/#home::after\{content:"";position:fixed;[^}]*pointer-events:none;z-index:5\}/);
-    expect(html).toContain('z-index:6}');
+  it('places Talk with MAIA directly beneath the question, in the page flow on every screen', () => {
+    expect(html).toMatch(/<h1 class="hello">What's on your mind\?<\/h1>\s*<div class="ask" id="ask">/);
+    const askRules = html.match(/\.ask\{[^}]*\}/g) ?? [];
+    expect(askRules.length).toBeGreaterThan(0);
+    for (const rule of askRules) expect(rule).not.toMatch(/position:fixed|bottom:/);
+  });
+
+  it('ends content clear of the safe area', () => {
+    expect(html).toContain('#home{padding-bottom:calc(16px + env(safe-area-inset-bottom))!important}');
   });
 
   it('shows the sky line as quiet text, and makes it a button only when the member may open astrology', () => {

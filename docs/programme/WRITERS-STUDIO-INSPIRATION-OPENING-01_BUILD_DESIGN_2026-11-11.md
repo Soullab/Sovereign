@@ -46,6 +46,7 @@ no empty field asks to be filled (ELEMENTAL test 15).
 
 **Each later new Work.** "New Work" asks the same question in one line, *"What's calling this one?"*,
 with **Skip** beside it. The full opening happens once per writer.
+> **Superseded 2026-12-14 (founder, §6.1):** New Work always opens the full conversation with MAIA.
 
 ### B · The First Page (continuation)
 
@@ -181,10 +182,62 @@ The questions as asked:
 4. **Fire only at the door:** Water, Air, Earth and Aether come later, only in conversation, only if the
    writer wants them? Recommended: **yes.**
 
+### 6.1 · Q3 superseded — RULED 2026-12-14
+
+Kelly was asked in session: *"Should New Work always open the full conversation, replacing the 11 November
+one-line ruling?"* and answered **"Yes, replace it."**
+
+- New Work always opens the full conversation, for every writer, not only on a first visit. It continues until
+  the writer says they are ready. It has no question limit and never opens Write by itself.
+- *Just let me write* stays as the skip, and Write offers the way back to the conversation.
+- **Q1, Q2 and Q4 are unchanged.** The conversation is never stored: it is held in the open tab's memory only,
+  is let go on reload or sign-out, and is never held in Sanctuary.
+- This settles the design question. It does not authorize a push, merge or deploy, and does not lift #1938.
+
 Already settled by existing code, so not asked: the default way of working is the existing
 `intimate · guided`. It is identical for every writer, visible and changeable, which satisfies finding 3's constraint.
 
 ---
+
+### 6.2 Founder ruling 2026-12-14: in Ordinary, the New Work conversation stays with the Work (supersedes Q1 for New Work)
+
+Asked in the New Work session whether New Work should keep the whole conversation with the Work in Ordinary, or only the
+words the writer chooses, Kelly answered: "Yes, keep it all". The same direction is recorded on issue #1800 (2026-12-14T22:27Z).
+Sanctuary, or a setting that cannot be read, keeps nothing. Each exchange follows the setting it was said in. The writer is
+told in one short line that it is kept, and can delete it. A privacy review comes before any deployment.
+
+Standing: ruled, and built locally on branch `claude/ws-new-work-interview-b4e740` (rebased on the owner's `c473c0d2f`). Not pushed, merged or deployed. How it works:
+
+- **No second store.** The conversation becomes the first turns of the Work's one MAIA conversation (`ask_threads` anchor
+  `{on:'work'}`), so Write resumes it and MAIA is handed it. MAIA's turns carry `opening.livingWorkId`, which is how it leaves
+  with the Work.
+- **Nothing is stored while the writer talks.** The arrival route still writes nothing. For an exchange the request declared
+  Ordinary it returns an encrypted receipt (member, opening, place, previous receipt, both texts, 72-hour expiry; key from
+  `JWT_SECRET`). The save (`POST manuscripts/[id]/opening-conversation`) keeps an exchange only with its receipt, refuses gaps,
+  reordering and edits, and asks the posture again at the save: Sanctuary then keeps nothing, even with valid receipts.
+- **Switching posture part-way:** each exchange keeps the posture it was said in; switching while MAIA answers counts as not
+  Ordinary; in Ordinary MAIA is never handed what was said in Sanctuary; beginning with Sanctuary on keeps nothing at all. A device
+  with no saved setting asks the account default first (an account set to Sanctuary starts in Sanctuary) and keeps nothing until
+  it knows.
+- **Deleting:** the writer can delete it alone ("Delete it" on the kept line, with a confirm); removing the Work deletes it in the
+  same transaction; deleting the writing cascades. Each delete leaves a content-free tombstone, so a restore from an older backup
+  removes it again and a late retry of the save is refused.
+- **What the writer sees:** "This conversation will stay with your Work. You can delete it any time." (or the mixed or
+  not-kept line) while talking; "This conversation is kept with your Work. Delete it" beside it in Write. The closing form
+  ("Keep these words") is gone. "I'm ready to begin" opens "Where would you like to begin?", kept as it was (founder: "this
+  is really good"), with one line changed to "Our conversation will stay with the Work you begin." (absent in Sanctuary); "Keep
+  talking" returns to the same conversation; choosing a place opens it with the conversation beside the page.
+- **The inspiration line:** in Ordinary the writer's own first answer, exactly as written (never MAIA's words), becomes
+  `living_works.purpose` and shows above the page as "What's calling this one". None if they said they weren't sure, or in
+  Sanctuary. They change or remove it where they already can (Work inspiration).
+- **Review (code-read, 2026-12-14):** no critical or high findings. Fixed: receipts now also bind the history MAIA was
+  handed, so a reply given after a Sanctuary turn can't be kept; the save takes the same lock order as Remove and Delete.
+- **Evidence (local only):** unit and route tests; a real-Postgres probe (`tests/constitutional/ws-delete/dynamic/
+  openingConversation.probe.test.ts`, 8/8, and its Remove case fails without the fix); a browser walk on a throwaway database
+  with a stand-in model (all steps passed, including reload, a fresh sign-in on a second browser, delete, Remove, Sanctuary, a
+  failed save and skip). Not witnessed: Safari or iPhone, real MAIA after this change, production. `JWT_SECRET` must be set in
+  production for anything to be kept (if it is not, the page says the conversation can't be kept); its presence there is not
+  verified.
 
 ## Standing
 

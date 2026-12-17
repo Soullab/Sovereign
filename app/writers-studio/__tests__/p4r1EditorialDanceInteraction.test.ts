@@ -287,7 +287,7 @@ test('empty editorial room offers three starters as real MAIA acts (step 4)', ()
 });
 
 
-test('empty editorial room requires an explicit live privacy posture before MAIA can act', () => {
+test('empty editorial room requires an explicit live privacy posture before MAIA can act', async () => {
   const postureOnSend = jest.fn();
   const onChooseSessionPosture = jest.fn();
   act(() => root.render(React.createElement(EditorialDancePanel, {
@@ -315,10 +315,12 @@ test('empty editorial room requires an explicit live privacy posture before MAIA
   expect(container.textContent).toContain('How would you like me to hold this conversation?');
   const examples = Array.from(container.querySelectorAll('button'))
     .find((button) => button.textContent?.includes('Discuss what’s happening')) as HTMLButtonElement;
-  // The card answers the click by pointing at the posture; MAIA still cannot act.
+  // Asking is consent only where the account default is known to be ordinary (2026-12-14). Here it cannot be read, so the
+  // question is put to the writer and MAIA still cannot act.
   act(() => examples.click());
   expect(postureOnSend).not.toHaveBeenCalled();
-  expect(container.querySelector('[data-posture-nudge]')).not.toBeNull();
+  await act(async () => { for (let i = 0; i < 5; i += 1) await Promise.resolve(); });
+  expect(onChooseSessionPosture).not.toHaveBeenCalled();
 
   const ordinary = Array.from(container.querySelectorAll('button'))
     .find((button) => button.textContent === 'Ordinary')!;
@@ -456,7 +458,7 @@ test('in Sanctuary a card still sends nothing and says how to continue', () => {
   expect(container.querySelector('[data-posture-nudge]')?.textContent).toContain('Switch to Ordinary');
 });
 
-test('without a MAIA relationship for the Work, cards point at beginning one and send nothing', () => {
+test('without a MAIA relationship for the Work, a card begins one and then sends once (asking is consent, 2026-12-14)', () => {
   const onSend = jest.fn();
   const onBegin = jest.fn();
   let props: any = {
@@ -474,11 +476,6 @@ test('without a MAIA relationship for the Work, cards point at beginning one and
   const first = container.querySelector('.p4r1-dance-start-actions button') as HTMLButtonElement;
   act(() => first.click());
   expect(onSend).not.toHaveBeenCalled();
-  expect(onBegin).not.toHaveBeenCalled();
-  expect(container.querySelector('[data-relationship-nudge]')?.textContent).toContain('I haven’t sent anything');
-
-  const begin = Array.from(container.querySelectorAll('button')).find((b) => b.textContent === 'Start with MAIA')!;
-  act(() => begin.click());
   expect(onBegin).toHaveBeenCalledTimes(1);
 
   props = { ...props, maiaRelationship: { ...props.maiaRelationship, active: true } };
@@ -504,7 +501,7 @@ describe('an act chosen at a gate continues once the writer has answered (founde
     .find((b) => b.querySelector('b')?.textContent === title) as HTMLButtonElement;
   const held = () => container.querySelector('[data-held-act]');
 
-  it('holds Teach me through both gates and sends it exactly once after both are answered', () => {
+  it('holds Teach me through both gates and sends it exactly once; choosing it begins the conversation (asking is consent, 2026-12-14)', () => {
     let props = base();
     const draw = () => act(() => root.render(React.createElement(EditorialDancePanel, props)));
     draw();
@@ -515,8 +512,7 @@ describe('an act chosen at a gate continues once the writer has answered (founde
     props = { ...props, sessionPosture: { resolved: true, sanctuary: false } };
     draw();
     expect(props.onSend).not.toHaveBeenCalled(); // the relationship gate still holds it
-    expect(props.maiaRelationship.onBegin).not.toHaveBeenCalled();
-    expect(held()).not.toBeNull();
+    expect(props.maiaRelationship.onBegin).toHaveBeenCalledTimes(1);
 
     props = { ...props, maiaRelationship: { ...props.maiaRelationship, active: true } };
     draw();

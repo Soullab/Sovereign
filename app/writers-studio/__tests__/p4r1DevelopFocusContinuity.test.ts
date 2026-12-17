@@ -109,17 +109,19 @@ describe('C3 Develop → Focus continuity', () => {
 
   it('opens existing Focus only when no author-opened Craft workspace owns the passage', () => {
     expect(writeController).toContain("openWorkspace({ readingId: arrivalInsight.readingId, key: arrivalInsight.observation.key });");
-    const {file,node}=findNode(writeView,n=>ts.isCallExpression(n)&&n.expression.getText()==='useEffect'&&n.arguments[0]?.getText().includes('Ordinary Focus remains the default'));
+    /* Founder 2026-12-14: a passage carried from Develop opens beside the page, never over it; Craft keeps its own frame. */
+    expect(writeView).toContain('const passageOpen = props.workspaceOpen && Boolean(props.held);');
+    expect(writeView).toContain("if (passageOpen) setCompanion('passage'); else markWords(null);");
+    expect(writeView).toContain('const notebookOn = !craftVisible && !craftScopeChanged;');
+    const {file,node}=findNode(writeView,n=>ts.isCallExpression(n)&&n.expression.getText()==='useEffect'&&Boolean(n.arguments[1]?.getText().includes('props.workspaceOpen, props.held, isolatedEditorial, craftOpen, craftOwnerScope')));
     const callback=(node as ts.CallExpression).arguments[0]!.getText(file);
     const exercise=(workspaceOpen:boolean,held:any,isolatedEditorial:boolean,craftOpen:boolean)=>{
       const setIsolatedEditorial=jest.fn(),setCraftOpen=jest.fn(),setCraftOwnerScope=jest.fn();
       evaluateExpression(callback,{props:{workspaceOpen,held},isolatedEditorial,craftOpen,craftOwnerScope:'fiction-work',setIsolatedEditorial,setCraftOpen,setCraftOwnerScope})();
       return {setIsolatedEditorial,setCraftOpen,setCraftOwnerScope};
     };
-    expect(exercise(true,{},false,false).setIsolatedEditorial).toHaveBeenCalledWith(true);
-    expect(exercise(true,{},false,true).setIsolatedEditorial).not.toHaveBeenCalled();
-    expect(exercise(true,null,false,false).setIsolatedEditorial).not.toHaveBeenCalled();
-    expect(exercise(true,{},true,false).setIsolatedEditorial).not.toHaveBeenCalled();
+    expect(exercise(true,{},false,false).setIsolatedEditorial).not.toHaveBeenCalled();
+    expect(exercise(true,{},false,true).setCraftOpen).not.toHaveBeenCalled();
     const closed=exercise(false,{},true,true);
     expect(closed.setIsolatedEditorial).toHaveBeenCalledWith(false);expect(closed.setCraftOpen).toHaveBeenCalledWith(false);expect(closed.setCraftOwnerScope).toHaveBeenCalledWith(null);
   });

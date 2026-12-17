@@ -226,7 +226,8 @@ STRUCTJSON
 
   cd "$ROOT"
   env -i PATH="$PATH" HOME="$HOME" LC_ALL="$LC_ALL" NODE_ENV=development NEXT_TELEMETRY_DISABLED=1 \
-    DATABASE_URL="postgresql://fictional@127.0.0.1:$PGPORT/walk_fictional" WRITERS_STUDIO_EDITORIAL_ENABLED=1 NEXT_PUBLIC_WS_DEVELOP_STAGE=1 "${MODEL_ENV[@]}" \
+    DATABASE_URL="postgresql://fictional@127.0.0.1:$PGPORT/walk_fictional" WRITERS_STUDIO_EDITORIAL_ENABLED=1 NEXT_PUBLIC_WS_DEVELOP_STAGE=1 \
+    JWT_SECRET="fictional-walk-only-secret-not-used-anywhere-else" "${MODEL_ENV[@]}" \
     nohup npx next dev -p "$APPPORT" > "$STATE/app.log" 2>&1 &
   echo $! > "$STATE/app.pid"
   for i in $(seq 1 60); do grep -q "Ready in" "$STATE/app.log" 2>/dev/null && break; sleep 1; done

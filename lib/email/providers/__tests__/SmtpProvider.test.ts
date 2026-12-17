@@ -104,6 +104,28 @@ describe('SmtpProvider send truth', () => {
     expect(mockSendMail).not.toHaveBeenCalled();
   });
 
+  // Founder 2026-12-16 "Yes, build email notices": the provider's last-line check must admit the
+  // two Team Soullab notices (admission already happened in sendEmail), and only those two.
+  it.each(['notify:dm', 'notify:mention'])('sends a %s team notice from the managed mailbox', async (purpose) => {
+    mockSendMail.mockResolvedValue({
+      messageId: '<n@soullab.life>', accepted: ['fiction@example.invalid'], rejected: [],
+    });
+    await expect(new SmtpProvider().send({ ...MESSAGE, purpose, from: 'Soullab Team <noreply@soullab.life>' }))
+      .resolves.toEqual({ accepted: true, providerMessageId: '<n@soullab.life>' });
+  });
+
+  it.each(['notify:channel', 'notify:thread', 'notify:dm-digest'])('still refuses %s without contacting SMTP', async (purpose) => {
+    const result = await new SmtpProvider().send({ ...MESSAGE, purpose });
+    expect(result.accepted).toBe(false);
+    expect(mockSendMail).not.toHaveBeenCalled();
+  });
+
+  it('refuses a team notice from another sender', async () => {
+    const result = await new SmtpProvider().send({ ...MESSAGE, purpose: 'notify:dm', from: 'Soullab Team <team@soullab.life>' });
+    expect(result.accepted).toBe(false);
+    expect(mockSendMail).not.toHaveBeenCalled();
+  });
+
   it('refuses From drift before contacting SMTP', async () => {
     const result = await new SmtpProvider().send({ ...MESSAGE, from: 'Kelly <kelly@soullab.life>' });
     expect(result.accepted).toBe(false);

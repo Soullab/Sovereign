@@ -24,6 +24,9 @@ const SESSION = {
 const mockQuery = jest.fn<(sql: string, params?: unknown[]) => Promise<{ rows: unknown[]; rowCount: number }>>();
 jest.mock('@/lib/db/postgres', () => ({
   query: (sql: string, params?: unknown[]) => mockQuery(sql, params),
+  // The member insert runs in a transaction; its client shares the same fake.
+  transaction: (fn: (client: { query: (sql: string, params?: unknown[]) => Promise<unknown> }) => unknown) =>
+    fn({ query: (sql: string, params?: unknown[]) => mockQuery(sql, params) }),
 }));
 
 const mockCreateSession = jest.fn<(opts: unknown) => Promise<typeof SESSION>>();

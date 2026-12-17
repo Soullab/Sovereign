@@ -34,6 +34,7 @@ export async function resolveNotificationPreference(
   event: NotificationEventType,
   channel: NotificationChannel
 ): Promise<boolean> {
+  let unreadable = false;
   try {
     const res = await query<{ enabled: boolean }>(
       `SELECT enabled FROM member_notification_preferences
@@ -47,8 +48,10 @@ export async function resolveNotificationPreference(
       // gate may never become a single point of message loss.
       if (typeof val === 'boolean') return val;
       console.warn('[notif-prefs] malformed row (non-boolean enabled), using default', event, channel);
+      unreadable = true;
     }
   } catch (err) {
+    unreadable = true;
     console.warn(
       '[notif-prefs] resolve failed, using default',
       event,
@@ -56,6 +59,10 @@ export async function resolveNotificationPreference(
       err instanceof Error ? err.message : err
     );
   }
+  // Founder 2026-12-16, "Skip it": an outbound notice (email, text) is skipped when the
+  // member's choice cannot be read, since they may have turned it off. No message is lost:
+  // it waits in Co-lab with its unread badge. In-app keeps its default.
+  if (unreadable && channel !== 'in_app') return false;
   return defaultPreference(event, channel);
 }
 

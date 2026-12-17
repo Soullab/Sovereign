@@ -17,9 +17,13 @@ export const runtime = 'nodejs';
 import { NextRequest, NextResponse } from 'next/server';
 import crypto from 'crypto';
 import { cookies } from 'next/headers';
-import { query } from '@/lib/db/postgres';
+import { query, transaction } from '@/lib/db/postgres';
 import { createSession, setSessionCookie } from '@/lib/auth/serverSessions';
 import { recordSignIn } from '@/lib/auth/recordSignIn';
+import { getClientIP } from '@/lib/auth/rateLimiter';
+import { insertMemberWithProvenEmail, memberCreationRefusalResponse } from '@/lib/auth/memberCreation';
+import { googleAllowedAudiences, providerVerifiedEmail, type VerifiedProviderEmail } from '@/lib/auth/nativeOAuthIdentity';
+import { accountCreationIpRefusal } from '@/lib/auth/authRateLimits';
 
 // Safe query wrapper (consistent with other auth routes)
 async function safeQuery(
@@ -44,7 +48,7 @@ async function safeQuery(
 // local JWKS key management.
 async function verifyGoogleIdToken(idToken: string): Promise<{
   sub: string;
-  email: string;
+  email: VerifiedProviderEmail | null;
   email_verified: boolean;
   name?: string;
   picture?: string;
@@ -65,21 +69,20 @@ async function verifyGoogleIdToken(idToken: string): Promise<{
     throw new Error('Google tokeninfo missing sub claim');
   }
 
-  // Verify the token was issued for one of our clients
-  const allowedAudiences = [
-    process.env.NEXT_PUBLIC_GOOGLE_IOS_CLIENT_ID,
-    process.env.NEXT_PUBLIC_GOOGLE_WEB_CLIENT_ID,
-    process.env.GOOGLE_CLIENT_ID,
-  ].filter(Boolean);
-
-  if (allowedAudiences.length > 0 && !allowedAudiences.includes(data.aud)) {
-    throw new Error(`Google idToken audience mismatch: got ${data.aud}`);
+  // Verify the token was issued for one of our clients. With no client IDs
+  // configured, refuse: never accept a token issued for someone else's app.
+  const allowedAudiences = googleAllowedAudiences();
+  if (allowedAudiences.length === 0) {
+    throw new Error('Google sign-in is not configured');
+  }
+  if (!allowedAudiences.includes(data.aud)) {
+    throw new Error('Google idToken audience mismatch');
   }
 
   return {
     sub: String(data.sub),
-    email: String(data.email || '').toLowerCase(),
-    email_verified: data.email_verified === 'true' || data.email_verified === true,
+    email: providerVerifiedEmail(data),
+    email_verified: providerVerifiedEmail(data) !== null,
     name: data.name ? String(data.name) : undefined,
     picture: data.picture ? String(data.picture) : undefined,
     aud: data.aud,
@@ -94,13 +97,12 @@ export async function POST(req: NextRequest) {
 
   let idToken: string;
   let clientName: string | undefined;
-  let clientEmail: string | undefined;
 
   try {
     const body = await req.json();
     idToken = body.idToken;
     clientName = body.name ? String(body.name) : undefined;
-    clientEmail = body.email ? String(body.email).toLowerCase() : undefined;
+    // body.email is deliberately ignored: only the verified token's email counts.
   } catch {
     return NextResponse.json({ error: 'Invalid request body' }, { status: 400 });
   }
@@ -116,14 +118,15 @@ export async function POST(req: NextRequest) {
   } catch (e) {
     const msg = e instanceof Error ? e.message : 'Unknown';
     console.error('[GOOGLE-NATIVE] Token verification failed:', msg);
-    return NextResponse.json({ error: 'Invalid Google token', detail: msg }, { status: 401 });
+    return NextResponse.json({ error: 'Invalid Google token' }, { status: 401 });
   }
 
   const providerUserId = tokenData.sub;
-  const email = tokenData.email || clientEmail || '';
+  // Only an email Google verified, read from the verified token (see providerVerifiedEmail).
+  const email = tokenData.email;
   const name = tokenData.name || clientName || '';
 
-  console.log(`[GOOGLE-NATIVE] Verified: ${email || providerUserId}`);
+  console.log(`[GOOGLE-NATIVE] Token verified (email ${email ? 'present' : 'absent'})`);
 
   try {
     // Check oauth_accounts table exists
@@ -155,30 +158,48 @@ export async function POST(req: NextRequest) {
       // Check if member exists by email
       const byEmail = email
         ? await safeQuery(
-            'SELECT id, username, name, onboarded, onboarding_step FROM members WHERE email = $1 LIMIT 1',
+            'SELECT id, username, name, onboarded, onboarding_step FROM members WHERE lower(email) = $1 LIMIT 2',
             [email]
           )
         : { rows: [] };
+
+      if (byEmail.rows.length > 1) {
+        // More than one account carries this email: do not choose one for the person. A link that
+        // already exists (above) still signs in; a new link is not made.
+        console.warn(`[GOOGLE-NATIVE] Email matches more than one account (count ${byEmail.rows.length}); not linking`);
+        return NextResponse.json(
+          { error: 'We could not sign you in with Google. Please sign in another way.', code: 'EMAIL_AMBIGUOUS' },
+          { status: 409 }
+        );
+      }
 
       if (byEmail.rows.length > 0) {
         memberData = byEmail.rows[0];
         memberId = memberData.id as string;
         console.log(`[GOOGLE-NATIVE] Linking to existing member: ${memberId}`);
       } else {
-        // Create new member
+        // Create new member (limited per address)
+        const creationLimit = await accountCreationIpRefusal(req);
+        if (creationLimit) return creationLimit;
         const username =
           (email ? email.split('@')[0] : 'google').replace(/[^a-zA-Z0-9]/g, '') +
           crypto.randomBytes(2).toString('hex');
         const passkey = 'GOOGLE-' + crypto.randomBytes(6).toString('hex').toUpperCase();
 
-        const created = await query(
-          `INSERT INTO members (username, name, email, passkey, onboarded, onboarding_step, created_at)
-           VALUES ($1, $2, $3, $4, false, 'begin', NOW())
-           RETURNING id, username, name, onboarded, onboarding_step`,
-          [username, name || 'Member', email || null, passkey]
+        memberData = await transaction((client) =>
+          insertMemberWithProvenEmail(client, {
+            email: email || null,
+            proof: email ? { kind: 'provider-verified', email } : null,
+            columns: {
+              username,
+              name: name || 'Member',
+              passkey,
+              onboarded: false,
+              onboarding_step: 'begin',
+            },
+            returning: ['username', 'name', 'onboarded', 'onboarding_step'],
+          })
         );
-
-        memberData = created.rows[0];
         memberId = memberData.id as string;
         isNew = true;
         console.log(`[GOOGLE-NATIVE] Created new member: ${memberId}`);
@@ -189,7 +210,7 @@ export async function POST(req: NextRequest) {
         `INSERT INTO oauth_accounts (member_id, provider, provider_user_id, email, profile_data, created_at)
          VALUES ($1, 'google', $2, $3, $4, NOW())
          ON CONFLICT (provider, provider_user_id) DO UPDATE
-         SET email = EXCLUDED.email, profile_data = EXCLUDED.profile_data`,
+         SET email = COALESCE(EXCLUDED.email, oauth_accounts.email), profile_data = EXCLUDED.profile_data`,
         [memberId, providerUserId, email || null, JSON.stringify({ name })]
       );
     }
@@ -197,7 +218,7 @@ export async function POST(req: NextRequest) {
     // Create server session
     const session = await createSession({
       memberId,
-      ipAddress: req.headers.get('x-forwarded-for')?.split(',')[0] || '127.0.0.1',
+      ipAddress: getClientIP(req),
       userAgent: req.headers.get('user-agent') || 'google-native-ios',
     });
 
@@ -262,8 +283,10 @@ export async function POST(req: NextRequest) {
       sessionToken: session.sessionToken,
     });
   } catch (error) {
+    const refusal = memberCreationRefusalResponse(error);
+    if (refusal) return refusal;
     const msg = error instanceof Error ? error.message : 'Unknown';
     console.error('[GOOGLE-NATIVE] Error:', msg);
-    return NextResponse.json({ error: 'Sign-in failed', detail: msg }, { status: 500 });
+    return NextResponse.json({ error: 'Sign-in failed' }, { status: 500 });
   }
 }

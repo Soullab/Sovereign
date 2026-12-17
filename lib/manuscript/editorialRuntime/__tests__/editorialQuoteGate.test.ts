@@ -1,6 +1,6 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
-import { judgeEditorialQuotes } from '../editorialQuoteGate';
+import { judgeEditorialQuotes, quoteCorrection } from '../editorialQuoteGate';
 import type { StructuredRequest } from '@/lib/ai/structured/types';
 
 const req = (system: string, ...msgs: string[]) => ({
@@ -39,5 +39,20 @@ describe('editorial turn · wiring (static)', () => {
     const gate = src.indexOf('judgeEditorialQuotes(request');
     expect(gate).toBeGreaterThan(src.indexOf('admitEditorialToolEnvelope('));
     expect(gate).toBeLessThan(src.indexOf('persistMaiaEditorialOutcome('));
+  });
+  it('asks her once more on a miss: a second permission and receipt, judged against the original request only', () => {
+    const miss = src.slice(src.indexOf('judgeEditorialQuotes(request'), src.indexOf('persistMaiaEditorialOutcome('));
+    expect(miss.match(/await sendOnce\(/g)).toHaveLength(1);
+    expect(miss.indexOf('establishDisclosureBoundary(')).toBeGreaterThan(-1);
+    expect(miss.indexOf('mayCrossBoundary(againBoundary)')).toBeLessThan(miss.indexOf('await sendOnce('));
+    expect(miss.slice(miss.indexOf('await sendOnce('))).toContain('judgeEditorialQuotes(request, answered.admission');
+    expect(miss).toMatch(/sendOnce\([^;]*againId\)/);
+  });
+  it('the correction repeats her wording, and would ground it if it were ever used as a source', () => {
+    const invented = 'the tide retreated like a held breath at dawn';
+    const outcome = { kind: 'reply_only', reply: `You wrote "${invented}".` };
+    expect(quoteCorrection([invented])).toContain(invented);
+    expect(judgeEditorialQuotes(req(quoteCorrection([invented]), PASSAGE), outcome).ok).toBe(true);
+    expect(judgeEditorialQuotes(req('s', PASSAGE), outcome).ok).toBe(false);
   });
 });

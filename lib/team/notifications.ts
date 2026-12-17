@@ -1,8 +1,15 @@
-// SoulComms — Email Notification Module
+// Team Soullab — Email Notice Module
 // All sends are fire-and-forget. Never throws. Never blocks message delivery.
 
 import { query } from '@/lib/db/postgres';
 import { sendEmail } from '@/lib/email/sendEmail';
+import {
+  TEAM_NOTICE_SUPPRESSED_CODE,
+  teamNoticeConversationKey,
+  teamNoticeIdempotencyKey,
+  type TeamNoticePurpose,
+} from '@/lib/email/senderCapacity';
+import { resolveNotificationPreference } from '@/lib/team/notificationPreferences';
 
 /** Ceiling on mention notifications from one message. Exceeding it logs loudly. */
 const MAX_MENTION_FANOUT = 25;
@@ -23,26 +30,111 @@ async function reportIfRefused(
   result: { success: boolean; failureKind?: string; providerCode?: string }
 ): Promise<void> {
   if (result.success) return;
+  // A debounced notice is the design working, not a refusal worth an error line.
+  if (result.providerCode === TEAM_NOTICE_SUPPRESSED_CODE) return;
   console.error(
     `[team/notify] ${purpose} REFUSED failureKind=${result.failureKind ?? 'unclassified'} providerCode=${result.providerCode ?? 'unnamed'}`
   );
 }
-import { resolveNotificationPreference } from '@/lib/team/notificationPreferences';
 
-
-// soullab.life is the verified Resend domain (reminders@soullab.life ships today).
-// The previous onboarding@resend.dev sandbox sender only delivers to the Resend
-// account owner — real recipients never received these.
-const FROM = 'Soullab Team <team@soullab.life>';
-const MANAGE_URL = 'https://soullab.life/team/notifications';
+// Team notices go out through the managed Proton boundary (lib/email/senderCapacity.ts),
+// which admits exactly two purposes besides sign-in codes (notify:dm, notify:mention), only
+// from this mailbox, only to one verified team member, with their own allowance and a
+// one-notice-until-read debounce. The message text is never part of a notice.
+const FROM = 'Soullab Team <noreply@soullab.life>';
+const REPLY_TO = 'support@soullab.life';
+const SITE = 'https://soullab.life';
+const TEAM_URL = `${SITE}/team`;
+const MANAGE_URL = `${SITE}/team/notifications`;
 // One-click path to the consent surface (improves deliverability + honours opt-out).
 const UNSUBSCRIBE_HEADERS = { 'List-Unsubscribe': `<${MANAGE_URL}>` };
 
+/** A member who used Team Soullab this recently already sees the message; send no email. */
+const ACTIVE_WINDOW_MINUTES = 5;
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+/** A display name safe for a subject line and for text: single line, bounded. */
+function cleanName(value: string): string {
+  // Control characters and line/paragraph separators become spaces; \s also folds runs of them.
+  // eslint-disable-next-line no-control-regex
+  return value.replace(/[\x00-\x1f\x7f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
+}
+
 function manageFooterHtml(): string {
-  return `<p style="margin-top:24px;color:#999;font-size:12px;">You're receiving this because notifications are on for your Soullab Team account. <a href="${MANAGE_URL}">Manage your notifications</a>.</p>`;
+  return `<p style="margin-top:24px;color:#999;font-size:12px;">You're receiving this because notifications are on for your Team Soullab account. <a href="${MANAGE_URL}">Manage your notifications</a>.</p>`;
 }
 function manageFooterText(): string {
   return `\n\n—\nManage your notifications: ${MANAGE_URL}`;
+}
+
+/** Was this member in Team Soullab within the active window? Errors propagate (no send). */
+async function wasRecentlyActive(memberId: string): Promise<boolean> {
+  const res = await query<{ active: boolean }>(
+    `SELECT EXISTS (
+       SELECT 1 FROM team_presence
+        WHERE member_id = $1 AND last_seen_at > NOW() - ($2::int * INTERVAL '1 minute')
+     ) AS active`,
+    [memberId, ACTIVE_WINDOW_MINUTES]
+  );
+  return res.rows[0]?.active === true;
+}
+
+async function displayName(memberId: string, fallback: string): Promise<string> {
+  const res = await query<{ name: string | null; username: string }>(
+    `SELECT name, username FROM members WHERE id = $1`,
+    [memberId]
+  );
+  const row = res.rows[0];
+  return cleanName(row?.name || row?.username || '') || fallback;
+}
+
+interface NoticeParams {
+  purpose: TeamNoticePurpose;
+  recipientId: string;
+  recipientEmail: string;
+  recipientName: string;
+  conversationId: string;
+  /** "Kelly sent you a message in Team Soullab" — who and where, never message text. */
+  headline: string;
+  openUrl: string;
+  triggerRef: string;
+}
+
+async function sendNotice(
+  p: NoticeParams
+): Promise<{ success: boolean; failureKind?: string; providerCode?: string }> {
+  const conversationKey = teamNoticeConversationKey(p.purpose, p.conversationId);
+  const greeting = cleanName(p.recipientName) || 'there';
+  return sendEmail({
+    purpose: p.purpose,
+    triggerType: 'route',
+    triggerRef: p.triggerRef,
+    from: FROM,
+    replyTo: REPLY_TO,
+    to: p.recipientEmail.trim().toLowerCase(),
+    memberId: p.recipientId,
+    correlationId: conversationKey,
+    idempotencyKey: teamNoticeIdempotencyKey(p.purpose, p.recipientId, conversationKey),
+    subject: p.headline,
+    headers: UNSUBSCRIBE_HEADERS,
+    html: `
+        <p>Hi ${escapeHtml(greeting)},</p>
+        <p>${escapeHtml(p.headline)}.</p>
+        <p><a href="${escapeHtml(p.openUrl)}">Open Team Soullab</a></p>
+        ${manageFooterHtml()}
+      `,
+    text: `Hi ${greeting},\n\n${p.headline}.\n\nOpen Team Soullab: ${p.openUrl}${manageFooterText()}`,
+  });
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -50,7 +142,9 @@ function manageFooterText(): string {
 // ─────────────────────────────────────────────────────────────────────────────
 
 /**
- * Send email when a DM message is received.
+ * Email a short notice when a DM is received. Who and where only; never the message.
+ * At most one notice per conversation until the recipient reads it (enforced at the
+ * mail boundary), none if they were just in Team Soullab, none if they turned it off.
  * Fire-and-forget: caller must attach .catch(() => {}).
  */
 export async function notifyDMRecipient(
@@ -59,6 +153,8 @@ export async function notifyDMRecipient(
   _messageBody: string
 ): Promise<void> {
   try {
+    if (!UUID_RE.test(dmThreadId)) return;
+
     // Get the other participant
     const recipientResult = await query<{ member_id: string }>(
       `SELECT member_id FROM team_dm_members
@@ -79,28 +175,20 @@ export async function notifyDMRecipient(
     const recipient = recipientData.rows[0];
     if (!recipient?.email) return;
 
-    // Get sender name
-    const senderData = await query<{ name: string | null; username: string }>(
-      `SELECT name, username FROM members WHERE id = $1`,
-      [senderId]
-    );
-    const sender = senderData.rows[0];
-    const senderName = sender?.name || sender?.username || 'Someone';
-    const recipientName = recipient.name || recipient.username;
+    // Already in Team Soullab: the message is in front of them.
+    if (await wasRecentlyActive(recipientId)) return;
 
-    await reportIfRefused('notify:dm', await sendEmail({
+    const senderName = await displayName(senderId, 'Someone');
+
+    await reportIfRefused('notify:dm', await sendNotice({
       purpose: 'notify:dm',
-      from: FROM,
-      to: recipient.email,
-      subject: `New message from ${senderName} on SoulComms`,
-      headers: UNSUBSCRIBE_HEADERS,
-      html: `
-        <p>Hi ${recipientName},</p>
-        <p><strong>${senderName}</strong> sent you a message on SoulComms.</p>
-        <p><a href="https://soullab.life/team">Open SoulComms</a></p>
-        ${manageFooterHtml()}
-      `,
-      text: `Hi ${recipientName},\n\n${senderName} sent you a message on SoulComms.\n\nOpen SoulComms: https://soullab.life/team${manageFooterText()}`,
+      recipientId,
+      recipientEmail: recipient.email,
+      recipientName: recipient.name || recipient.username,
+      conversationId: dmThreadId,
+      headline: `${senderName} sent you a message in Team Soullab`,
+      openUrl: `${TEAM_URL}/dm/${dmThreadId.toLowerCase()}`,
+      triggerRef: 'team/notifyDM',
     }));
   } catch {
     // Silent — never surface notification errors to callers
@@ -112,69 +200,18 @@ export async function notifyDMRecipient(
 // ─────────────────────────────────────────────────────────────────────────────
 
 /**
- * Notify the author of a parent message when someone replies in their thread.
- * Fire-and-forget: caller must attach .catch(() => {}).
+ * Thread-reply EMAIL is not live. The managed mail boundary admits only DM and mention
+ * notices, and the founder opened only those; replies stay in the in-app badge. This
+ * makes no send attempt (and the settings panel shows the switch as unavailable), so
+ * nothing claims to be on that never sends. Kept as the call site for ChannelService.
  */
 export async function notifyThreadReply(
-  channelId: string,
-  parentMessageId: string,
-  senderId: string,
+  _channelId: string,
+  _parentMessageId: string,
+  _senderId: string,
   _messageBody: string
 ): Promise<void> {
-  try {
-    // Get parent message author
-    const parentResult = await query<{ sender_id: string }>(
-      `SELECT sender_id FROM team_messages WHERE id = $1`,
-      [parentMessageId]
-    );
-    const parentAuthorId = parentResult.rows[0]?.sender_id;
-    // Don't notify if the replier is the same person or parent not found
-    if (!parentAuthorId || parentAuthorId === senderId) return;
-
-    // Consent gate: respect the author's thread_reply / email preference.
-    if (!(await resolveNotificationPreference(parentAuthorId, 'thread_reply', 'email'))) return;
-
-    // Get parent author email + name
-    const recipientData = await query<{ email: string | null; name: string | null; username: string }>(
-      `SELECT email, name, username FROM members WHERE id = $1`,
-      [parentAuthorId]
-    );
-    const recipient = recipientData.rows[0];
-    if (!recipient?.email) return;
-
-    // Get sender name
-    const senderData = await query<{ name: string | null; username: string }>(
-      `SELECT name, username FROM members WHERE id = $1`,
-      [senderId]
-    );
-    const sender = senderData.rows[0];
-    const senderName = sender?.name || sender?.username || 'Someone';
-
-    // Get channel name
-    const channelData = await query<{ name: string }>(
-      `SELECT name FROM team_channels WHERE id = $1`,
-      [channelId]
-    );
-    const channelName = channelData.rows[0]?.name ?? 'unknown';
-
-    const recipientName = recipient.name || recipient.username;
-    await reportIfRefused('notify:channel', await sendEmail({
-      purpose: 'notify:channel',
-      from: FROM,
-      to: recipient.email,
-      subject: `${senderName} replied to your message in #${channelName}`,
-      headers: UNSUBSCRIBE_HEADERS,
-      html: `
-        <p>Hi ${recipientName},</p>
-        <p><strong>${senderName}</strong> replied to your message in <strong>#${channelName}</strong>.</p>
-        <p><a href="https://soullab.life/team">Open SoulComms</a></p>
-        ${manageFooterHtml()}
-      `,
-      text: `Hi ${recipientName},\n\n${senderName} replied to your message in #${channelName}.\n\nOpen SoulComms: https://soullab.life/team${manageFooterText()}`,
-    }));
-  } catch {
-    // Silent — never surface notification errors to callers
-  }
+  return;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -182,7 +219,9 @@ export async function notifyThreadReply(
 // ─────────────────────────────────────────────────────────────────────────────
 
 /**
- * Send email when a channel message contains @username mentions.
+ * Email a short notice when a channel message @mentions someone. Who and where only;
+ * never the message. Same debounce, presence and consent rules as DMs. Channel-wide
+ * activity email is not live and is not attempted here.
  * Fire-and-forget: caller must attach .catch(() => {}).
  */
 export async function notifyChannelMentions(
@@ -191,6 +230,8 @@ export async function notifyChannelMentions(
   messageBody: string
 ): Promise<void> {
   try {
+    if (!UUID_RE.test(channelId)) return;
+
     // Parse @username mentions
     const mentionPattern = /@(\w+)/g;
     const usernames: string[] = [];
@@ -200,28 +241,19 @@ export async function notifyChannelMentions(
     }
     if (usernames.length === 0) return;
 
-    // Get channel name
-    const channelData = await query<{ name: string }>(
-      `SELECT name FROM team_channels WHERE id = $1`,
+    // Get channel name + slug (the slug is the page address)
+    const channelData = await query<{ name: string; slug: string | null }>(
+      `SELECT name, slug FROM team_channels WHERE id = $1`,
       [channelId]
     );
-    const channelName = channelData.rows[0]?.name ?? 'unknown';
+    const channelName = cleanName(channelData.rows[0]?.name ?? '') || 'a channel';
+    const slug = channelData.rows[0]?.slug;
+    const openUrl = slug && /^[A-Za-z0-9_-]+$/.test(slug) ? `${TEAM_URL}/${slug}` : TEAM_URL;
 
-    // Get sender name
-    const senderData = await query<{ name: string | null; username: string }>(
-      `SELECT name, username FROM members WHERE id = $1`,
-      [senderId]
-    );
-    const sender = senderData.rows[0];
-    const senderName = sender?.name || sender?.username || 'Someone';
+    const senderName = await displayName(senderId, 'Someone');
 
-    // VOLUME GUARD. This is the only unbounded per-recipient email fan-out in
-    // the system: one chat message with N mentions sends N emails, and nothing
-    // upstream bounds N. A ceiling here is what stops a single crafted or
-    // scripted message from becoming a mass send.
-    //
-    // Deduplicated first: `@alice @alice @alice` is one person, and was three
-    // emails.
+    // VOLUME GUARD. One chat message with N mentions would otherwise be N emails, and
+    // nothing upstream bounds N. Deduplicated first: `@alice @alice` is one person.
     const unique = [...new Set(usernames)];
     const targets = unique.slice(0, MAX_MENTION_FANOUT);
     if (unique.length > targets.length) {
@@ -246,23 +278,18 @@ export async function notifyChannelMentions(
         // Consent gate: respect the mentioned member's mentioned / email preference.
         if (!(await resolveNotificationPreference(member.id, 'mentioned', 'email'))) continue;
 
-        const recipientName = member.name || member.username;
+        // Already in Team Soullab: the mention is in front of them.
+        if (await wasRecentlyActive(member.id)) continue;
 
-        const sent = await sendEmail({
+        const sent = await sendNotice({
           purpose: 'notify:mention',
-          triggerType: 'route',
+          recipientId: member.id,
+          recipientEmail: member.email,
+          recipientName: member.name || member.username,
+          conversationId: channelId,
+          headline: `${senderName} mentioned you in #${channelName}`,
+          openUrl,
           triggerRef: 'team/notifyMentions',
-          from: FROM,
-          to: member.email,
-          subject: `${senderName} mentioned you in #${channelName}`,
-          headers: UNSUBSCRIBE_HEADERS,
-          html: `
-            <p>Hi ${recipientName},</p>
-            <p><strong>${senderName}</strong> mentioned you in <strong>#${channelName}</strong>.</p>
-            <p><a href="https://soullab.life/team">Open SoulComms</a></p>
-            ${manageFooterHtml()}
-          `,
-          text: `Hi ${recipientName},\n\n${senderName} mentioned you in #${channelName}.\n\nOpen SoulComms: https://soullab.life/team${manageFooterText()}`,
         });
 
         await reportIfRefused('notify:mention', sent);

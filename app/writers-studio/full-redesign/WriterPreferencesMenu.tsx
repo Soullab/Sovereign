@@ -51,7 +51,7 @@ export default function WriterPreferencesMenu() {
   }
   function apply() {
     if (!proposal) return;
-    writeWorkingStyle(proposal.style);
+    if (proposal.style.pace !== style.pace || proposal.style.explanation !== style.explanation) writeWorkingStyle(proposal.style);
     if (proposal.depth) writeStudioPresentation({ depth: proposal.depth });
     if (proposal.readingSize) {
       setStudioReadingSize(proposal.readingSize);

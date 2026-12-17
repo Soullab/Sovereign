@@ -12,7 +12,8 @@ describe('the conversational shape', () => {
 
   it('leads with the most important thing and ends with a steering question', () => {
     expect(text).toContain('lead with the most important thing');
-    expect(text).toContain('End with one short question');
+    expect(text).toContain('End where the moment calls for');
+    expect(text).toContain('one short question that lets me choose where we go next');
   });
 
   it('gives the full answer when the question itself asks for breadth', () => {

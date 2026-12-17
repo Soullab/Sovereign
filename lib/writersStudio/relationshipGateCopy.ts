@@ -41,7 +41,7 @@ export function relationshipGateCopy(
   const [latest, ...rest] = sorted;
   if (!latest) {
     return {
-      heading: 'To work on a passage together, start a conversation with me about this Work.',
+      heading: 'Shall we work on this passage together?',
       nudge: 'Start with me first, and I’ll pick this up. I haven’t sent anything.',
       primary: { kind: 'begin', label: BEGIN_LABEL },
       beginInstead: null,

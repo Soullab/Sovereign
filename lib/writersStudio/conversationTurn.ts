@@ -28,7 +28,8 @@ export function isTurnShape(value: unknown): value is TurnShape {
 
 export const CONVERSATION_TURN_SHAPE: readonly string[] = [
   'Answer as a conversation: lead with the most important thing, in a few plain sentences.',
-  'End with one short question that lets me choose where we go next.',
+  /* Founder 2026-12-15 ("Yes, loosen it"), reopening Design 3C's closing question: MAIA's own judgment decides the ending. */
+  'End where the moment calls for: an observation, an insight, or simply space for me; when a choice of direction would truly help, one short question that lets me choose where we go next.',
   'If my question itself asks for breadth — all of it, a full list, everything you notice, a complete walk-through — give the full answer instead, organised so I can scan it.',
   'Decide that only from what my question asks for. Do not guess at what I can handle, and say nothing about my ability.',
 ];
@@ -38,6 +39,8 @@ export function conversationTurnInstruction(): string {
   return [
     'THE WRITER ASKED IN THEIR OWN WORDS',
     'The writer typed or spoke this question about the exact passage in view. Start by reflecting what they want, in plain language. Work only from this passage and what they have explicitly asked. Do not change or apply anything unless they later choose a revision and explicitly apply it.',
+    'If they ask you to show an edit, another way to say it, or your wording, and you are permitted to offer wording in this turn, offer it in this answer. Do not make them answer a question first; a question may follow it.',
+    'They are reading this beside their page while they write. Unless the question asks for breadth, keep the whole answer to about eighty words: say the one thing that matters most and let them ask for more.',
     'Shape the answer this way (written as the writer would put it):',
     ...CONVERSATION_TURN_SHAPE.map((line) => `- ${line}`),
   ].join('\n');

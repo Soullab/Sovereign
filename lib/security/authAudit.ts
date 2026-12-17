@@ -6,6 +6,7 @@
  */
 
 import { query } from '@/lib/db/postgres';
+import { getClientIP } from '@/lib/auth/rateLimiter';
 import { NextRequest } from 'next/server';
 import crypto from 'crypto';
 
@@ -117,9 +118,7 @@ function isUuid(v?: string | null): boolean {
 }
 
 function extractRequestInfo(request: NextRequest): { ip: string; userAgent: string } {
-  const ip = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim()
-    || request.headers.get('x-real-ip')
-    || 'unknown';
+  const ip = getClientIP(request);
   const userAgent = request.headers.get('user-agent') || 'unknown';
   return { ip, userAgent };
 }

@@ -1,0 +1,301 @@
+/*
+ * MAIA's atelier (founder 2026-12-15, accepted journey mock-up, "MAIA B"): "Conversation opens as a card above the bar,
+ * never beside the page." "The popup should be a creative atelier within the Studio, not another chat window."
+ *
+ * Founder 2026-12-15 (walk): it must hold every MAIA conversation in Write, the Work conversation and a selected
+ * passage alike, so it keys on MAIA's region being open, not on one conversation. With the left panel open the old
+ * layout stands.
+ * Only the PLACE changes. The conversation inside (WorkConversation: Use that, go further, go back, Undo, every
+ * safeguard) is exactly the same component, the same thread. When MAIA's conversation is open in Write:
+ *   - the manuscript keeps the whole width (no column for MAIA);
+ *   - MAIA's region floats as one card, centred above the foot of the page, at most about half the height;
+ *   - the page gains room at its foot, so the writer can always scroll their words clear of the card;
+ *   - closing it (the same ×) returns the page exactly as it was.
+ * Selectors repeat the live grid rules' own shape with `html body` in front, so they win without !important.
+ */
+html body .fr-shell[data-mode='write'][data-right-open='true'][data-left-open='false'] .fr-room {
+  grid-template-columns: 0px minmax(0, 1fr) 0px;
+}
+
+html body .fr-shell[data-mode='write'][data-right-open='true'][data-left-open='false'] .fr-room > .fr-maia {
+  position: fixed;
+  z-index: 40;
+  left: 50%;
+  right: auto;
+  top: auto;
+  /* Above the Talk bar (22px from the foot, 56px tall), never under it: the bar is the card's own input. */
+  bottom: 92px;
+  transform: translateX(-50%);
+  width: min(860px, calc(100vw - 40px));
+  height: auto;
+  /* Founder 2026-12-15 (walk): it grows with the conversation up to about half the screen, then scrolls inside,
+     so the writing stays in view above it ("sustained intimacy with the writing itself, not just with MAIA"). */
+  max-height: min(50vh, calc(100vh - 150px));
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid rgba(243, 237, 228, 0.12);
+  border-radius: 18px;
+  background: rgba(22, 19, 26, 0.86);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+  animation: maia-atelier-rise 0.45s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+html body .fr-shell[data-mode='write'][data-right-open='true'][data-left-open='false'] .fr-room > .fr-maia .fr-mbody,
+html body .fr-shell[data-mode='write'][data-right-open='true'][data-left-open='false'] .fr-room > .fr-maia .nb-companion {
+  min-height: 0;
+  overflow: auto;
+}
+
+/* The Talk bar stays where the mock-up puts it: centred at the foot, the same width as the card, not in the old column. */
+html body .fr-capture-frame:has(.fr-shell[data-mode='write'][data-right-open='true'][data-left-open='false']) > form.nb-talk {
+  left: 50%;
+  right: auto;
+  transform: translateX(-50%);
+  width: min(860px, calc(100vw - 40px));
+}
+
+/* The words stay reachable: the page can scroll its last lines above the card. */
+html body .fr-shell[data-mode='write'][data-right-open='true'][data-left-open='false'] .fr-room > :not(.fr-maia) {
+  padding-bottom: 56vh;
+}
+
+/* A fade only: the card's resting place never depends on an animation finishing (a paused frame once left it 16px low,
+   over the Talk bar). */
+@keyframes maia-atelier-rise {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html body .fr-shell[data-mode='write'][data-right-open='true'][data-left-open='false'] .fr-room > .fr-maia { animation: none; }
+}
+
+@media (max-width: 560px) {
+  html body .fr-shell[data-mode='write'][data-right-open='true'][data-left-open='false'] .fr-room > .fr-maia {
+    bottom: 84px;
+    width: calc(100vw - 16px);
+    max-height: 58vh;
+  }
+}
+
+/* Founder 2026-12-15: the suggestion box is editable. Her words invite a click; the edit reads as the same page. */
+html body .ws-stage-option-words[data-stage-option-words][role='button'] { cursor: text; border-radius: 6px; }
+html body .ws-stage-option-words[data-stage-option-words][role='button']:hover { background: rgba(243, 237, 228, 0.04); }
+html body .ws-stage-option-edit {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  margin: 6px 0 10px;
+  padding: 10px 12px;
+  font: inherit;
+  font-family: var(--fr-serif, Georgia, serif);
+  font-size: 1rem;
+  line-height: 1.6;
+  color: inherit;
+  background: rgba(243, 237, 228, 0.05);
+  border: 1px solid rgba(224, 168, 74, 0.45);
+  border-radius: 8px;
+  resize: vertical;
+}
+html body .ws-stage-option-edit:focus { outline: none; border-color: rgba(224, 168, 74, 0.8); }
+
+/* Founder 2026-12-15, Write ↔ Develop: the quiet way to step back, and the way home. */
+html body .ws-stage-step-back { margin: 10px 0 4px; text-align: right; }
+html body .ws-stage-step-back button {
+  background: none; border: 0; padding: 2px 0; cursor: pointer;
+  font-size: 0.82rem; letter-spacing: 0.02em; color: rgba(224, 168, 74, 0.85);
+  text-decoration: underline; text-underline-offset: 3px; text-decoration-color: rgba(224, 168, 74, 0.35);
+}
+html body .ws-stage-step-back button:hover { color: rgba(240, 190, 110, 1); }
+html body .ws-step-back-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  margin: 0 0 12px; padding: 10px 14px; border-radius: 10px;
+  background: rgba(224, 168, 74, 0.08); border: 1px solid rgba(224, 168, 74, 0.28);
+  font-size: 0.86rem; line-height: 1.45;
+}
+html body .ws-step-back-bar em { font-family: var(--fr-serif, Georgia, serif); font-style: italic; }
+html body .ws-step-back-bar button {
+  flex: none; cursor: pointer; padding: 6px 12px; border-radius: 999px; font-size: 0.82rem;
+  background: rgba(224, 168, 74, 0.16); border: 1px solid rgba(224, 168, 74, 0.45); color: inherit;
+}
+
+/* Founder 2026-12-15: text size and page width on the page ("Aa" beside •••). */
+.fr-root .fr-bar .nb-comfort { position: absolute; right: 64px; top: 4px; margin: 0; z-index: 30; }
+.fr-root .fr-bar .nb-comfort > summary {
+  display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%;
+  background: transparent; color: var(--fr-muted); font: 500 15px/1 var(--fr-serif, Georgia, serif); cursor: pointer; list-style: none;
+}
+.fr-root .fr-bar .nb-comfort > summary::-webkit-details-marker { display: none; }
+.fr-root .fr-bar .nb-comfort > summary:hover, .fr-root .fr-bar .nb-comfort[open] > summary { color: var(--fr-title); background: var(--fr-panel-soft); }
+.fr-root .fr-bar .nb-comfort-body {
+  position: absolute; right: 0; top: 48px; width: 300px; max-width: calc(100vw - 32px);
+  display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 14px;
+  background: var(--fr-panel); border: 1px solid var(--fr-line, rgba(255,255,255,0.1)); box-shadow: 0 12px 32px rgba(0,0,0,0.35);
+}
+.fr-root .nb-comfort-row { display: flex; align-items: center; gap: 6px; }
+.fr-root .nb-comfort-label { width: 40px; font-size: 13px; color: var(--fr-muted); }
+.fr-root .nb-comfort-value { flex: 1; text-align: center; font-size: 13px; color: var(--fr-title); }
+.fr-root .nb-comfort-row button {
+  min-height: 36px; padding: 4px 10px; border-radius: 999px; cursor: pointer; font-size: 13px;
+  background: transparent; color: var(--fr-title); border: 1px solid var(--fr-line, rgba(255,255,255,0.16));
+}
+.fr-root .nb-comfort-row button[aria-pressed='true'] { background: var(--fr-panel-soft); border-color: rgba(224, 168, 74, 0.55); }
+.fr-root .nb-comfort-row button:disabled { opacity: 0.35; cursor: default; }
+.fr-root .nb-comfort-row button:focus-visible, .fr-root .nb-comfort > summary:focus-visible { outline: 2px solid var(--fr-action); outline-offset: 2px; }
+/* The page, and the Talk line under it, spread together. */
+.fr-root:has(.fr-shell[data-studio-page-width='wide']) { --nb-measure: 860px; }
+.fr-root:has(.fr-shell[data-studio-page-width='wider']) { --nb-measure: 1080px; }
+@media (max-width: 560px) { .fr-root .fr-bar .nb-comfort { right: 56px; } }
+
+/* Founder 2026-12-15: the same Text and Page preferences in Review (Develop now uses Write's own measure and type). Standard stays exactly as it was;
+   the larger steps scale each room's own reading size, and a wider page widens each room's own column. */
+html body .fr-shell[data-mode='review'][data-studio-reading-size='larger'] .fr-rev p { font-size: 17.5px; line-height: 1.65; }
+html body .fr-shell[data-mode='review'][data-studio-reading-size='largest'] .fr-rev p { font-size: 20px; line-height: 1.68; }
+html body .fr-shell[data-mode='review'][data-studio-page-width='wide'] .fr-rev > * { max-width: 860px; }
+html body .fr-shell[data-mode='review'][data-studio-page-width='wider'] .fr-rev > * { max-width: 1080px; }
+
+/* ⭐ Develop as expanded perspective (founder 2026-12-15): "an artist's studio, not an editorial control panel." The same room as
+   Write: the manuscript in the centre, MAIA as the same floating card, the tools one quiet step away. Only the scale changes. */
+html body .fr-shell[data-mode='develop'][data-right-open='true'][data-left-open='false'] .fr-room { grid-template-columns: 0px minmax(0, 1fr) 0px; }
+html body .fr-shell[data-mode='develop'][data-right-open='true'][data-left-open='false'] .fr-room > .fr-maia {
+  position: fixed; z-index: 40; left: 50%; right: auto; top: auto; bottom: 22px; transform: translateX(-50%);
+  width: min(860px, calc(100vw - 40px)); height: auto; max-height: min(46vh, calc(100vh - 150px));
+  display: flex; flex-direction: column; overflow: hidden;
+  border: 1px solid rgba(243, 237, 228, 0.12); border-radius: 18px; background: rgba(22, 19, 26, 0.86);
+  -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+  animation: maia-atelier-rise 0.45s cubic-bezier(0.4, 0, 0.2, 1);
+}
+html body .fr-shell[data-mode='develop'][data-right-open='true'][data-left-open='false'] .fr-room > .fr-maia .fr-mbody { min-height: 0; overflow: auto; }
+/* Walk 2026-12-15: "I should be able to scroll up and down on the text … behind the box". The words scroll in their own pane, so
+   that pane gains the room at its foot: every line can be brought clear above the card while the card stays. */
+html body .fr-shell[data-mode='develop'][data-right-open='true'][data-left-open='false'] [data-develop-chapter] { padding-bottom: 52vh !important; }
+html body .fr-shell[data-mode='develop'] .fr-room > main.fr-work { background: transparent; border: 0; box-shadow: none; }
+@media (max-width: 560px) {
+  html body .fr-shell[data-mode='develop'][data-right-open='true'][data-left-open='false'] .fr-room > .fr-maia { bottom: 10px; width: calc(100vw - 16px); max-height: 56vh; }
+}
+html body .ws-develop-scale { display: flex; align-items: center; justify-content: center; gap: 14px; flex: 0 0 auto; padding: 4px 0 2px; position: relative; }
+html body .ws-develop-scale-set { display: inline-flex; gap: 2px; padding: 3px; border-radius: 999px; border: 1px solid rgba(243, 237, 228, 0.12); }
+html body .ws-develop-scale-set button { font: 500 13px/1 var(--fr-sans-stack, system-ui); letter-spacing: 0.02em; padding: 8px 16px; border-radius: 999px; border: 0; background: transparent; color: inherit; opacity: 0.7; cursor: pointer; }
+html body .ws-develop-scale-set button[aria-pressed='true'] { opacity: 1; background: rgba(243, 237, 228, 0.09); }
+html body .ws-develop-scale-set button:disabled { opacity: 0.3; cursor: default; }
+html body .ws-develop-tools { position: absolute; right: 8px; font: 12px/1 var(--fr-sans-stack, system-ui); background: none; border: 0; color: inherit; opacity: 0.6; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+html body [data-develop-passage-scale] .ws-develop-tools { position: static; margin-top: 18px; }
+html body .ws-develop-whole { max-width: var(--nb-measure, 660px); margin: 0 auto; padding: 28px 0 0; font-family: var(--fr-serif, 'Iowan Old Style', Georgia, serif); }
+html body .ws-develop-work-title { margin: 0 0 34px; font-size: calc(var(--fr-reading-prose, 21px) * 1.55); font-weight: 500; line-height: 1.2; }
+html body .ws-develop-composition { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 26px; }
+html body .ws-develop-composition li > button { display: flex; flex-direction: column; gap: 8px; width: 100%; text-align: left; background: none; border: 0; border-left: 2px solid transparent; padding: 4px 0 4px 18px; margin-left: -20px; color: inherit; cursor: pointer; font: inherit; }
+html body .ws-develop-composition li > button:hover { border-left-color: rgba(243, 237, 228, 0.25); }
+html body .ws-develop-composition li[data-here] > button { border-left-color: rgba(224, 168, 74, 0.75); }
+html body .ws-develop-eyebrow { font: 500 11px/1.3 var(--fr-sans-stack, system-ui); letter-spacing: 0.14em; text-transform: uppercase; opacity: 0.65; margin: 0; }
+html body .ws-develop-first { font-size: calc(var(--fr-reading-prose, 21px) * 1.12); line-height: 1.4; }
+html body .ws-develop-last { font-style: italic; opacity: 0.75; font-size: var(--fr-reading-prose, 21px); line-height: 1.5; }
+html body .ws-develop-held { margin: 8px 0 0; font-size: 14px; opacity: 0.8; }
+html body .ws-develop-passage { margin: 14px 0 0; padding: 0 0 0 18px; border-left: 2px solid rgba(224, 168, 74, 0.75); font-size: var(--fr-reading-prose, 21px); line-height: var(--fr-reading-leading, 1.75); }
+html body .ws-develop-quiet { opacity: 0.6; font-style: italic; }
+html body .fr-root .fr-bar .nb-back-to-write { position: absolute; left: 16px; top: 12px; background: none; border: 0; color: var(--fr-muted); font: 13px/1 var(--fr-sans-stack, system-ui); padding: 8px 6px; cursor: pointer; }
+html body .fr-root .fr-bar .nb-back-to-write:hover { color: var(--fr-title); }
+html body .fr-shell[data-mode='develop'][data-right-open='true'][data-left-open='false'] .fr-room > main.fr-work { grid-column: 2; grid-row: 1; }
+html body .fr-shell[data-mode='develop'][data-right-open='true'][data-left-open='false'] .fr-room > .fr-panel-splitter { display: none; }
+/* Develop, founder 2026-12-15 (walk): developmental invitations, a quiet room, and MAIA's literary card. */
+html body .ws-develop-invite { list-style: none; margin: 44px 0 0; padding: 22px 0 0; border-top: 1px solid rgba(243, 237, 228, 0.08); display: flex; flex-direction: column; gap: 4px; }
+html body .ws-develop-invite button { background: none; border: 0; padding: 6px 0; text-align: left; color: inherit; cursor: pointer; font: italic calc(var(--fr-reading-prose, 21px) * 0.86)/1.45 var(--fr-serif, 'Iowan Old Style', Georgia, serif); opacity: 0.72; }
+html body .ws-develop-invite button:hover, html body .ws-develop-invite button:focus-visible { opacity: 1; color: rgba(240, 196, 120, 1); }
+html body .fr-shell[data-mode='develop'] .fr-reopen-left,
+html body .fr-shell[data-mode='develop'] .fr-room > .fr-panel-splitter,
+html body .fr-shell[data-mode='develop'] .fr-room > .fr-manuscript { display: none !important; }
+html body .fr-shell[data-mode='develop'][data-right-open='false'] .fr-room { grid-template-columns: 0px minmax(0, 1fr) auto; }
+html body .fr-shell[data-mode='develop'][data-right-open='false'] .fr-room > main.fr-work { grid-column: 2; grid-row: 1; }
+/* The conversation reads like Write's: literary type, no boxes, a quiet composer. */
+html body .fr-shell[data-mode='develop'] .fr-room > .fr-maia [data-develop-conversation] { font-family: var(--fr-serif, 'Iowan Old Style', Georgia, serif); font-size: 16.5px; line-height: 1.65; }
+html body .fr-shell[data-mode='develop'] .fr-room > .fr-maia textarea {
+  font: 16px/1.5 var(--fr-serif, 'Iowan Old Style', Georgia, serif) !important; resize: none !important; min-height: 52px;
+  border-radius: 26px !important; padding: 14px 20px !important; border: 1px solid rgba(243, 237, 228, 0.14) !important; background: rgba(243, 237, 228, 0.04) !important; color: inherit !important;
+}
+html body .fr-shell[data-mode='develop'] .fr-room > .fr-maia textarea:focus { outline: none; border-color: rgba(224, 168, 74, 0.55); }
+/* With MAIA closed, the whole composition has the room to itself. */
+html body .fr-shell[data-mode='develop'][data-right-open='false'] .ws-develop-whole { max-width: max(var(--nb-measure, 660px), min(920px, calc(100% - 64px))); }
+/* Walk 2026-12-15: Tools sat clipped at the right edge, and a pale scrollbar showed in MAIA's card. */
+html body .fr-shell[data-mode='develop'] { color-scheme: dark; }
+html body .ws-develop-scale .ws-develop-tools { right: 28px; }
+
+/* ⭐ Complete Develop Experience (founder "Build it" on the accepted mock-up, 2026-12-15): the book is the page. On desktop and iPad MAIA
+   sits in a column beside it, never over it; on iPhone she is a sheet at the foot that leaves the words in view. Write keeps its card. */
+@media (min-width: 900px) {
+  html body .fr-shell[data-mode='develop'][data-right-open='true'][data-left-open='false'] .fr-room {
+    grid-template-columns: 0px minmax(0, 1fr) clamp(340px, 32vw, 460px);
+  }
+  html body .fr-shell[data-mode='develop'][data-right-open='true'][data-left-open='false'] .fr-room > .fr-maia {
+    position: relative; left: auto; bottom: auto; transform: none; grid-column: 3; grid-row: 1;
+    width: auto; height: 100%; max-height: none; border-radius: 0; box-shadow: none;
+    border: 0; border-left: 1px solid rgba(243, 237, 228, 0.09); background: rgba(22, 19, 26, 0.55);
+    -webkit-backdrop-filter: none; backdrop-filter: none; animation: none;
+  }
+  html body .fr-shell[data-mode='develop'][data-right-open='true'][data-left-open='false'] [data-develop-chapter] { padding-bottom: 18vh !important; }
+}
+@media (max-width: 899px) {
+  html body .fr-shell[data-mode='develop'][data-right-open='true'][data-left-open='false'] .fr-room > .fr-maia {
+    left: 0; right: 0; bottom: 0; transform: none; width: 100vw; height: auto; min-height: 0; max-height: 44vh;
+    border-radius: 22px 22px 0 0; border-bottom: 0;
+  }
+  /* The ways of asking sit on one line that scrolls sideways, and Tools takes its own place under the scale. */
+  html body .fr-shell[data-mode='develop'] [data-develop-ways] { flex-wrap: nowrap !important; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  html body .fr-shell[data-mode='develop'] [data-develop-ways] > * { flex: 0 0 auto; }
+  html body .fr-shell[data-mode='develop'] .ws-develop-scale { flex-wrap: wrap; }
+  html body .fr-shell[data-mode='develop'] .ws-develop-scale .ws-develop-tools { position: static; min-height: 44px; padding: 0 10px; }
+  /* Every control a finger meets is at least 44 points tall. */
+  html body .fr-shell[data-mode='develop'] .ws-develop-scale-set button,
+  html body .fr-shell[data-mode='develop'] .fr-room > .fr-maia button,
+  html body .fr-shell[data-mode='develop'] [data-develop-ways] button,
+  html body .fr-root:has(.fr-shell[data-mode='develop']) .fr-bar .nb-back-to-write { min-height: 44px !important; }
+  html body .fr-shell[data-mode='develop'] [data-develop-ways] button { min-height: 44px !important; }
+  html body .fr-shell[data-mode='develop'][data-right-open='true'][data-left-open='false'] [data-develop-chapter] { padding-bottom: 48vh !important; }
+}
+
+/* Founder 2026-12-15: "keep that for all write, develop and review": Review's MAIA is the same card, box, shadow and Talk field. */
+html body .fr-shell[data-mode='review'] { color-scheme: dark; }
+html body .fr-shell[data-mode='review'][data-right-open='true'][data-left-open='false'] .fr-room { grid-template-columns: 0px minmax(0, 1fr) 0px; }
+html body .fr-shell[data-mode='review'][data-right-open='true'][data-left-open='false'] .fr-room > main.fr-work { grid-column: 2; grid-row: 1; padding-bottom: 52vh; }
+html body .fr-shell[data-mode='review'][data-right-open='true'][data-left-open='false'] .fr-room > .fr-maia {
+  position: fixed; z-index: 40; left: 50%; right: auto; top: auto; bottom: 22px; transform: translateX(-50%);
+  width: min(860px, calc(100vw - 40px)); height: auto; max-height: min(46vh, calc(100vh - 150px));
+  display: flex; flex-direction: column; overflow: hidden;
+  border: 1px solid rgba(243, 237, 228, 0.12); border-radius: 18px; background: rgba(22, 19, 26, 0.86);
+  -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+  animation: maia-atelier-rise 0.45s cubic-bezier(0.4, 0, 0.2, 1);
+}
+html body .fr-shell[data-mode='review'][data-right-open='true'][data-left-open='false'] .fr-room > .fr-maia .fr-mbody { min-height: 0; overflow: auto; }
+html body .fr-shell[data-mode='review'][data-right-open='true'][data-left-open='false'] .fr-room > .fr-panel-splitter { display: none; }
+html body .fr-shell[data-mode='review'] .fr-room > .fr-maia textarea {
+  font: 16px/1.5 var(--fr-serif, 'Iowan Old Style', Georgia, serif) !important; resize: none !important; min-height: 52px;
+  border-radius: 26px !important; padding: 14px 20px !important; border: 1px solid rgba(243, 237, 228, 0.14) !important; background: rgba(243, 237, 228, 0.04) !important; color: inherit !important;
+}
+html body .fr-shell[data-mode='review'] .fr-room > .fr-maia textarea:focus { outline: none; border-color: rgba(224, 168, 74, 0.55); }
+@media (max-width: 560px) {
+  html body .fr-shell[data-mode='review'][data-right-open='true'][data-left-open='false'] .fr-room > .fr-maia { bottom: 10px; width: calc(100vw - 16px); max-height: 56vh; }
+}
+
+/* ── Outline (founder walk 2026-12-15, Elemental Alchemy) ──────────────────────────────────────────────────────────
+   The heading and its close stay put while the chapters scroll; hover is quiet; the writer's place is unmistakable,
+   and a folded chapter that holds it carries the mark. */
+html body .fr-shell[data-mode='write'] .fr-manuscript .fr-write-rail { padding-top: 0; }
+html body .fr-shell[data-mode='write'] .fr-manuscript .fr-write-rail-head {
+  position: sticky; top: 0; z-index: 2; margin: 0 0 4px; padding: 28px 56px 12px 24px;
+  background: var(--fr-field, rgb(23, 30, 48));
+}
+html body .fr-shell[data-mode='write'] .fr-manuscript > .nb-close { z-index: 3; }
+html body .fr-shell[data-mode='write'] .fr-write-chapters button:hover:not([aria-current='true']) {
+  background: rgba(255, 255, 255, 0.035);
+}
+html body .fr-shell[data-mode='write'] .fr-write-chapters button[aria-current='true'] {
+  background: var(--fr-action-soft); border-left: 3px solid var(--fr-action);
+}
+html body .fr-shell[data-mode='write'] .fr-write-chapters button[aria-current='true'] .fr-write-ch-no,
+html body .fr-shell[data-mode='write'] .fr-write-chapters button[aria-current='true'] .fr-write-ch-title { color: var(--fr-title); }
+html body .fr-shell[data-mode='write'] .fr-write-chapters button[aria-current='true'] .fr-write-ch-no { font-weight: 600; }
+html body .fr-shell[data-mode='write'] .fr-write-chapter-group[data-holds-current='true'] > .fr-write-chapter-row .fr-write-chapter-nav {
+  border-left: 3px solid var(--fr-action);
+}
+html body .fr-shell[data-mode='write'] .fr-write-chapter-toggle[data-no-children] { visibility: hidden; pointer-events: none; }

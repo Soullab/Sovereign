@@ -1,0 +1,262 @@
+/* THE NOTEBOOK (founder 2026-12-14): "Design for the writer who wants nothing between themselves and their words."
+   The Work, the chapter, the words, the caret, and one line to MAIA. Everything else arrives when it is asked for. */
+
+.fr-root { --nb-side: 400px; --nb-measure: 660px; --nb-bar: 52px; }
+
+.fr-root .fr-shell[data-notebook] { position: relative; background: var(--fr-field, var(--fr-ground)); }
+.fr-root .fr-shell .fr-bar.nb-bar {
+  height: var(--nb-bar); padding: 0 20px; justify-content: center; position: relative; z-index: 30;
+  background: transparent; border: 0; box-shadow: none;
+}
+.nb-work { max-width: calc(100% - 120px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font: 400 15px/1.4 var(--fr-serif-stack); font-style: italic; color: var(--fr-ink2); }
+.fr-root .fr-bar .nb-menu { position: absolute; right: 16px; top: 4px; margin: 0; }
+.fr-root .fr-bar .nb-menu > summary { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%;
+  background: transparent; color: var(--fr-muted); font-size: 11px; letter-spacing: 2px; cursor: pointer; list-style: none; }
+.fr-root .fr-bar .nb-menu > summary::after { content: none; }
+.fr-root .fr-bar .nb-menu > summary:hover, .fr-root .fr-bar .nb-menu[open] > summary { color: var(--fr-title); background: var(--fr-panel-soft); }
+.fr-root .fr-shell .fr-view-menu-body.nb-menu-body { position: absolute; left: auto; right: 0; top: 48px; width: 288px; max-width: calc(100vw - 32px);
+  max-height: calc(100dvh - 76px); overflow-y: auto; display: flex; flex-direction: column; gap: 0; padding: 8px; border-radius: 14px; }
+.nb-group { display: flex; flex-direction: column; padding-top: 6px; border-top: 1px solid var(--fr-line); }
+.fr-root .fr-view-menu-body > .nb-group { margin-top: 6px !important; }
+.fr-root .nb-item { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%; min-height: 42px; padding: 9px 12px; border: 0; border-radius: 8px;
+  background: transparent; color: var(--fr-ink); font: 400 14.5px/1.35 var(--fr-sans-stack); text-align: left; text-decoration: none; cursor: pointer; }
+.fr-root .nb-item:hover { background: var(--fr-panel-soft); color: var(--fr-title); }
+.fr-root .nb-item > span { color: var(--fr-muted); font-size: 13px; }
+.nb-settings { gap: 8px; }
+.nb-settings > .fr-reading-choice, .nb-settings > .fr-bar-accessories { padding: 2px 12px; font: 400 14.5px/1.35 var(--fr-sans-stack); }
+.fr-root .nb-settings .fr-writer-preferences { margin: 0 12px; }
+
+/* The page */
+.fr-root .fr-shell[data-notebook] .fr-room { display: block; position: relative; padding: 0; flex: 1; min-height: 0; overflow: hidden; }
+.fr-root .fr-shell[data-notebook] .fr-work { position: absolute; inset: 0; margin: 0; border: 0; border-radius: 0; box-shadow: none; background: transparent;
+  transition: right .28s cubic-bezier(.2, .7, .2, 1); }
+.fr-root .fr-shell[data-notebook] .fr-write { height: 100%; }
+.fr-root .fr-shell[data-notebook] .fr-write-scroll { overflow-y: auto; overscroll-behavior: contain; }
+.fr-root .fr-shell[data-notebook] .fr-write-page { width: min(var(--nb-measure), calc(100% - 48px)); margin: 0 auto; padding: clamp(28px, 8vh, 88px) 0 190px; }
+.fr-root .fr-shell[data-notebook] .fr-write-title { margin: 0 0 clamp(26px, 4vh, 44px); font-size: clamp(30px, 3.4vw, 42px); font-weight: 400; letter-spacing: -.014em; }
+.fr-root .fr-shell[data-notebook] .fr-write-editor { min-height: 42vh; }
+.fr-root .fr-shell[data-notebook] .fr-write-foot { height: auto; margin-top: 64px; padding: 0; opacity: .75; }
+.fr-root .fr-shell[data-notebook] .fr-write-foot:hover, .fr-root .fr-shell[data-notebook] .fr-write-foot:focus-within { opacity: 1; }
+.fr-root .fr-shell[data-notebook] .fr-write-move button { min-height: 44px; font-size: 14px; }
+::highlight(maia-words) { background-color: color-mix(in srgb, #d9a441 30%, transparent); }
+
+/* The outline, on request */
+.fr-root .fr-shell[data-notebook] .fr-manuscript { display: none; }
+.fr-root .fr-shell[data-notebook][data-left-open='true'] .fr-manuscript { display: block; position: absolute; left: 0; top: 0; bottom: 0; width: min(300px, 86vw); max-height: none; z-index: 25;
+  border: 0; border-right: 1px solid var(--fr-line); border-radius: 0; background: var(--fr-panel); box-shadow: 18px 0 40px rgb(0 0 0 / .12); }
+
+/* MAIA beside the page */
+.fr-root .fr-shell[data-notebook] .fr-maia { display: none; }
+.fr-root .fr-shell[data-notebook][data-right-open='true'] .fr-maia { display: block; position: absolute; right: 0; top: 0; bottom: 0; width: var(--nb-side); max-width: none; z-index: 20;
+  border: 0; border-left: 1px solid var(--fr-line); border-radius: 0; box-shadow: none; background: var(--fr-panel); overflow: hidden; }
+.nb-companion { height: 100%; display: flex; flex-direction: column; min-height: 0; }
+.nb-companion-head { flex: none; display: flex; align-items: center; justify-content: space-between; padding: 8px 12px 4px 24px; }
+.nb-companion-head h2 { margin: 0; font: 400 19px/1.3 var(--fr-serif-stack); color: var(--fr-title); }
+.fr-root .nb-close { display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 50%; background: transparent; color: var(--fr-muted); font-size: 22px; cursor: pointer; }
+.fr-root .nb-close:hover { color: var(--fr-title); background: var(--fr-panel-soft); }
+.fr-manuscript > .nb-close { position: absolute; right: 8px; top: 14px; }
+.nb-companion-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 8px 24px 168px; }
+.nb-companion[data-companion='guide'] .nb-companion-body { padding: 0 0 24px; }
+.nb-companion[data-companion='guide'] .fr-maia-head, .nb-companion[data-companion='guide'] .fr-foot { display: none; }
+
+/* One line to MAIA, so the conversation carries no second input, no repeated passage and no prompt cards. */
+.fr-root .nb-companion .ws-stage-passage, .fr-root .nb-companion .ws-stage-composer, .fr-root .nb-companion [data-stage-opening],
+.fr-root .nb-companion [data-maia-composer] { display: none; }
+.fr-root .nb-companion .p4r1-work-conversation { position: static; width: auto; height: auto; max-height: none; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+.fr-root .nb-companion [data-maia-work-conversation] { height: auto !important; }
+.fr-root .nb-companion .ws-stage { gap: 14px; }
+.fr-root .nb-companion .ws-stage-thread { gap: 22px; }
+.fr-root .nb-companion .ws-stage-turn { max-width: 100%; }
+.fr-root .nb-companion .ws-stage-turn.is-maia { padding: 0; border: 0; background: transparent; font: 400 16.5px/1.68 var(--fr-serif-stack); color: var(--fr-ink); }
+.fr-root .nb-companion .ws-stage-turn.is-maia::before { content: none; }
+.fr-root .nb-companion .ws-stage-turn.is-writer { align-self: flex-end; max-width: 88%; padding: 9px 14px; border: 0; border-radius: 14px; background: var(--fr-panel-soft); font: 400 15px/1.55 var(--fr-sans-stack); color: var(--fr-title); }
+
+.nb-talk { position: fixed; z-index: 24; bottom: max(22px, env(safe-area-inset-bottom)); left: 50%; width: min(var(--nb-measure), calc(100vw - 40px)); transform: translateX(-50%); font-family: var(--fr-sans-stack); }
+.nb-talk[data-docked='side'] { left: auto; right: 18px; transform: none; width: calc(var(--nb-side) - 36px); }
+.nb-talk-field { display: flex; align-items: flex-end; gap: 6px; padding: 5px 6px 5px 20px; border: 1px solid var(--fr-line); border-radius: 26px; background: var(--fr-panel); box-shadow: 0 8px 30px rgb(0 0 0 / .08); transition: border-color .16s, box-shadow .16s; }
+.nb-talk[data-about='selected'] .nb-talk-field, .nb-talk-field:focus-within { border-color: var(--fr-action-line, var(--fr-action)); }
+.fr-root .nb-talk textarea, .fr-root .nb-talk textarea:focus { flex: 1; min-width: 0; min-height: 40px; max-height: 168px; margin: 0; padding: 8px 0; border: 0; outline: 0; box-shadow: none; resize: none; background: transparent; color: var(--fr-title); font: 400 16px/24px var(--fr-sans-stack); }
+.nb-talk textarea::placeholder { color: var(--fr-muted); opacity: 1; }
+.fr-root .nb-talk-field button { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: 50%; background: var(--fr-action); color: var(--fr-panel); cursor: pointer; }
+.fr-root .nb-talk-field button:disabled { opacity: .4; cursor: default; }
+.nb-talk-about, .nb-talk-status { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 0 8px 7px; font-size: 12.5px; line-height: 1.5; color: var(--fr-ink2); }
+.nb-talk-status { margin-bottom: 8px; padding: 10px 16px; border: 1px solid var(--fr-line); border-radius: 12px; background: var(--fr-panel); font-size: 14px; }
+.fr-root .nb-talk-about button, .fr-root .nb-talk-status button { min-height: 28px; padding: 0; border: 0; background: transparent; color: var(--fr-action); font: inherit; cursor: pointer; }
+.fr-root .nb-talk-about button:hover, .fr-root .nb-talk-status button:hover { text-decoration: underline; }
+
+/* Where the window is too narrow to leave the page centred, it slides aside at the same width, so no line breaks differently. */
+@media (min-width: 1000px) and (max-width: 1499px) {
+  .fr-root .fr-shell[data-notebook][data-right-open='true'] .fr-work { right: var(--nb-side); }
+}
+@media (min-width: 1000px) and (max-width: 1120px) { .fr-root { --nb-side: 340px; --nb-measure: 600px; } .nb-companion-body { padding-left: 20px; padding-right: 20px; } }
+
+/* iPad upright and phones: MAIA rises from the foot of the page, and the words stay above her. */
+@media (max-width: 999px) {
+  .fr-root .fr-shell[data-notebook][data-right-open='true'] .fr-maia { left: 0; right: 0; top: auto; width: 100%; height: 54%; min-height: 0; border-left: 0; border-top: 1px solid var(--fr-line); border-radius: 18px 18px 0 0; box-shadow: 0 -14px 44px rgb(0 0 0 / .14); }
+  .fr-root .fr-shell[data-notebook][data-right-open='true'] .fr-work { bottom: 54%; }
+  .fr-root .fr-shell[data-notebook][data-right-open='true'] .fr-write-page { padding-bottom: 60px; }
+  .nb-companion-body { padding-bottom: 130px; }
+  .nb-talk[data-docked='side'] { left: 50%; right: auto; width: min(var(--nb-measure), calc(100vw - 28px)); transform: translateX(-50%); }
+  .nb-talk { bottom: max(14px, env(safe-area-inset-bottom)); }
+}
+@media (max-width: 720px) {
+  .fr-root { --nb-bar: 48px; }
+  .fr-root .fr-shell[data-notebook] { height: 100dvh; }
+  .fr-root .fr-shell[data-notebook] .fr-write-scroll { overflow-y: auto; }
+  .fr-root .fr-shell[data-notebook] .fr-write-page { width: calc(100% - 44px); padding-top: 18px; padding-bottom: 150px; }
+  .fr-root .fr-bar .nb-menu { right: 6px; top: 2px; }
+}
+@media (prefers-reduced-motion: reduce) { .fr-root .fr-shell[data-notebook] .fr-work { transition: none; } }
+
+/* Their doors are in the quiet menu; the panels they open are unchanged. */
+body:has(.fr-shell .nb-bar) button[aria-label='Report a bug'],
+body:has(.fr-shell .nb-bar) .p4r1-beta-trigger { display: none !important; }
+
+/* Highlight, tap, talk */
+.fr-root .nb-ask { position: fixed; z-index: 26; min-height: 40px; padding: 0 18px; border: 1px solid var(--fr-action-line, var(--fr-line)); border-radius: 20px; background: var(--fr-panel); color: var(--fr-action); box-shadow: 0 8px 26px rgb(0 0 0 / .16); font: 500 14.5px/1 var(--fr-sans-stack); cursor: pointer; }
+.fr-root .nb-ask:hover { background: var(--fr-panel-soft); }
+.fr-root .nb-talk-field .nb-talk-mic { background: transparent; color: var(--fr-ink2); }
+.fr-root .nb-talk-field .nb-talk-mic:hover { background: var(--fr-panel-soft); color: var(--fr-title); }
+.nb-talk-mic i { width: 14px; height: 14px; border-radius: 3px; background: #c0675b; }
+.nb-selected { margin: 4px 0 22px; padding: 0 0 0 16px; border-left: 2px solid #d9a441; }
+.nb-selected figcaption { display: flex; align-items: center; justify-content: space-between; font: 400 13px/1.4 var(--fr-sans-stack); color: var(--fr-muted); }
+.fr-root .nb-selected figcaption button { width: 32px; height: 32px; border: 0; background: transparent; color: var(--fr-muted); font-size: 18px; cursor: pointer; }
+.nb-selected blockquote { margin: 0; max-height: 7.8em; overflow-y: auto; font: italic 400 15.5px/1.56 var(--fr-serif-stack); color: var(--fr-ink2); white-space: pre-wrap; }
+.nb-invite { margin: 0 0 20px; font: 400 16.5px/1.6 var(--fr-serif-stack); color: var(--fr-ink); }
+.fr-root .nb-companion .p4r1-work-conversation + .nb-selected { margin-top: 34px; }
+.fr-root .fr-shell[data-notebook] .fr-write-editor p { font-family: var(--fr-serif-stack) !important; font-size: inherit !important; }
+
+/* A paragraph is followed by its own blank line in the writer's text, so it needs no margin as well. */
+.fr-root .fr-shell[data-notebook] .fr-write-editor > p { margin: 0 !important; }
+
+/* The quiet menu: five things, and the rest behind one word. */
+.nb-more { border-top: 1px solid var(--fr-line); padding-top: 6px; margin-top: 6px !important; }
+.fr-root .nb-more > summary { list-style: none; color: var(--fr-ink2); }
+.nb-more > summary::-webkit-details-marker { display: none; }
+.fr-root .nb-more > summary::after { content: '›'; color: var(--fr-muted); transform: rotate(90deg); }
+.fr-root .nb-more[open] > summary::after { transform: rotate(-90deg); }
+.nb-more > .nb-group:first-of-type { border-top: 0; }
+.fr-root .nb-item, .fr-root .nb-settings button, .fr-root .nb-settings select { min-height: 44px; }
+.p4r1-root .nb-menu .p4r1-theme-popover, .fr-root .nb-menu .p4r1-theme-popover { position: static; width: 100%; max-width: none; margin-top: 8px; box-shadow: none; }
+
+/* Comfortable to touch, and the writer's text size reaches the conversation. */
+.fr-root .nb-talk-field button, .fr-root .nb-selected figcaption button { width: 44px; height: 44px; }
+.fr-root .nb-ask { min-height: 44px; border-radius: 22px; }
+.fr-root .nb-talk-about button, .fr-root .nb-talk-status button { min-height: 44px; }
+.fr-root .nb-companion .ws-stage-turn.is-maia, .nb-invite { font-size: var(--fr-reading-maia, 17px); }
+.nb-selected blockquote { font-size: calc(var(--fr-reading-maia, 17px) - 1px); }
+@media (max-width: 720px) {
+  .fr-root .fr-shell[data-notebook]:not([data-studio-reading-size='larger']):not([data-studio-reading-size='largest']) .fr-write-editor { font-size: 19px; }
+  .nb-companion-body { padding-left: 22px; padding-right: 22px; }
+  .nb-selected blockquote { max-height: 3.2em; }
+}
+@media (min-width: 721px) and (max-width: 999px) { .nb-companion-head, .nb-companion-body { width: min(var(--nb-measure), calc(100% - 48px)); margin-inline: auto; padding-left: 0; padding-right: 0; } }
+
+/* A phone's keyboard takes the foot of the window. The page, the conversation and the line all stay above it. */
+@media (max-width: 999px) {
+  .fr-root .fr-shell[data-notebook] { height: calc(100dvh - var(--nb-keys, 0px)); }
+  .nb-talk { bottom: calc(max(14px, env(safe-area-inset-bottom)) + var(--nb-keys, 0px)); }
+}
+
+/* Something MAIA can show beside the talk, when asked for. The conversation stays below it. */
+.nb-beside { margin: 0 0 24px; padding: 4px 0 18px; border-bottom: 1px solid var(--fr-line); }
+.nb-beside > header { display: flex; align-items: center; justify-content: space-between; }
+.nb-beside h3 { margin: 0; font: 400 17px/1.4 var(--fr-serif-stack); color: var(--fr-title); }
+.fr-root .nb-companion [data-maia-at-rest] { font: 400 var(--fr-reading-maia, 17px)/1.6 var(--fr-serif-stack); color: var(--fr-ink); }
+
+/* Every other room wears the same quiet bar. */
+.fr-root .fr-bar.nb-bar .fr-brand { position: absolute; left: 20px; top: 50%; transform: translateY(-50%); }
+.nb-rooms { border-top: 0; padding-top: 0; }
+.fr-root .nb-rooms .nb-item[aria-current='page'] { color: var(--fr-title); font-weight: 500; }
+.fr-root .nb-menu-body .fr-panel-controls { display: flex; flex-direction: column; align-items: stretch; gap: 0; }
+
+/* Phones, outside Write: MAIA rises from the foot of the screen when asked for (founder 2026-12-14). */
+@media (max-width: 720px) {
+  .fr-root .fr-shell[data-maia-sheet] .fr-maia { display: none; }
+  .fr-root .fr-shell[data-maia-sheet='open'] .fr-maia { display: block; position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; height: min(82dvh, calc(100dvh - 56px)); min-height: 0; margin: 0;
+    overflow-y: auto; overscroll-behavior: contain; visibility: visible; pointer-events: auto; border: 0; border-top: 1px solid var(--fr-line); border-radius: 18px 18px 0 0;
+    background: var(--fr-panel); box-shadow: 0 -14px 44px rgb(0 0 0 / .18); padding-bottom: env(safe-area-inset-bottom); }
+  .fr-root .fr-shell[data-maia-sheet='open'] .fr-maia > .nb-sheet-close { position: sticky; top: 4px; float: right; margin: 4px 6px 0 0; z-index: 2; background: var(--fr-panel); }
+  .fr-root .fr-shell[data-maia-sheet='open'] .fr-room { padding-bottom: 20px; }
+  .fr-root .fr-shell[data-maia-sheet='closed'] .fr-room { padding-bottom: 96px; }
+  .fr-root .nb-sheet-open { position: fixed; z-index: 30; left: 50%; bottom: max(16px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: calc(100vw - 40px); min-height: 52px;
+    padding: 0 22px; border: 1px solid var(--fr-line); border-radius: 26px; background: var(--fr-panel); color: var(--fr-muted); box-shadow: 0 8px 30px rgb(0 0 0 / .1);
+    font: 400 16px/1 var(--fr-sans-stack); text-align: left; cursor: pointer; }
+}
+
+/* A finger beside a passage (founder walk 2026-12-15): a quiet mark in the left margin of the paragraph under the pointer.
+   One click holds the paragraph; Shift-click holds through to another. It sits outside the words and never covers them. */
+/* Founder walk 2026-12-15 ("still hard to highlight"): the margin bar is plainly visible, amber like the held passage, and
+   the whole height of the paragraph is a wide target. Triple-click in the words does the same. */
+.fr-root .nb-hold { position: fixed; z-index: 25; width: 24px; padding: 0; border: 0; border-radius: 4px; background: transparent; cursor: pointer;
+  transition: background .15s ease; }
+.fr-root .nb-hold::before { content: ''; position: absolute; left: 10px; top: 3px; bottom: 3px; width: 4px; border-radius: 2px;
+  background: #d9a441; opacity: .6; transition: opacity .15s ease, width .15s ease; }
+.fr-root .nb-hold:hover { background: rgba(217,164,65,.12); }
+.fr-root .nb-hold:hover::before, .fr-root .nb-hold:focus-visible::before { opacity: 1; width: 5px; }
+@media (hover: none) { .fr-root .nb-hold { display: none; } }
+/* The page's own scroll bar belongs to the evening, not to a bright window frame. */
+.fr-root .fr-shell[data-appearance='evening'] .fr-write-scroll,
+.fr-root .fr-shell[data-appearance='night'] .fr-write-scroll { color-scheme: dark; }
+.fr-root .fr-shell[data-appearance='evening'] [data-whole-manuscript],
+.fr-root .fr-shell[data-appearance='night'] [data-whole-manuscript] { color-scheme: dark; }
+
+/* Founder walk 2026-12-15: in Develop the pinned MAIA composer was see-through, so the buttons scrolling beneath it
+   (settled notes, "Where are we?", "Focus") lay over the About choice and the text box. It stands on the panel's own ground. */
+.fr-root [data-develop-companion] [data-maia-composer='true'] { background: var(--fr-panel, rgb(23,23,30)) !important; box-shadow: 0 -10px 14px -6px var(--fr-panel, rgb(23,23,30)); }
+
+/* Founder walk 2026-12-15: MAIA's conversation made larger covers most of the window. Her column's transform and blur would
+   otherwise hold the fixed panel inside the column. */
+.fr-root[data-maia-expanded='true'] .fr-maia { transform: none !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+
+/* Founder walk 2026-12-15 ("maybe it is the box also that needs to be flexible"): the writing boxes beside MAIA can be pulled
+   taller or shorter from their lower corner. */
+html body .fr-root .fr-shell[data-mode="develop"] .fr-room > .fr-maia [data-develop-companion] textarea,
+html body .fr-root .p4r1-root .fr-maia [data-develop-companion] [data-maia-composer="true"] textarea {
+  resize: vertical !important; min-height: 56px; max-height: 70vh !important;
+}
+
+/* Founder walk 2026-12-15: in Write the composer sits below the panel, so the panel needs no reserved space at its foot;
+   it fits what it holds and grows with the conversation up to its own limit, scrolling inside itself. */
+.fr-root .fr-shell[data-mode="write"] aside.fr-maia .nb-companion-body { padding-bottom: 20px; }
+
+/* Refine with MAIA (founder 2026-12-15): a quiet line above the conversation, never a dashboard. */
+.ws-refine-where { flex: 1 1 auto; font-weight: 500; }
+.ws-refine-note { position: fixed; top: 100px; left: 50%; transform: translateX(-50%); z-index: 30; max-width: min(720px, 92vw); font-size: 12.5px; margin: 0 0 6px; padding: 0 12px; opacity: .8; }
+
+/* Founder walk 2026-12-15 ("why is it all the way to the top and fully over the underlying text?"): a long passage in the
+   passage box (a whole section) made the box thousands of pixels tall over the page. The passage and MAIA's suggestion each
+   scroll inside a bounded area, so the box keeps its size and the conversation and Send stay in reach. */
+.fr-root .p4r1-editorial .ws-stage-passage > p:not(.ws-stage-studio-note) { max-height: 26vh; overflow-y: auto; overscroll-behavior: contain; }
+.fr-root .p4r1-editorial .ws-stage-option-words, .fr-root .p4r1-editorial .wsi-current { max-height: 30vh; overflow-y: auto; overscroll-behavior: contain; }
+
+/* Founder walk 2026-12-15 ("Make Talk with MAIA yellow or some obvious color so it contrasts with text"): the talk line reads
+   as its own place, never as more manuscript. Amber border and placeholder, on a solid dark ground the page text cannot show through. */
+.fr-root .nb-talk-field { border: 1.5px solid #d9a441 !important; background: #17140f !important; box-shadow: 0 0 0 3px rgba(217,164,65,.14), 0 6px 22px rgba(0,0,0,.45); }
+.fr-root .nb-talk textarea::placeholder { color: #e3b45a !important; opacity: 1; font-weight: 500; }
+.fr-root .nb-talk textarea { color: #f3ead8 !important; }
+
+/* ⭐ Editorial instrument — the passage light and MAIA's offered wording (founder "build it", 2026-12-15; dawn mock-up accepted). */
+.ws-light{position:fixed;pointer-events:none;z-index:40;border-radius:8px;
+  background:linear-gradient(90deg,rgba(227,180,90,.15),rgba(227,180,90,.04));
+  box-shadow:inset 2px 0 0 rgba(227,180,90,.6),0 0 40px rgba(227,180,90,.07);
+  animation:wsLightIn .9s ease-out}
+@keyframes wsLightIn{from{opacity:0}to{opacity:1}}
+.ws-offer{z-index:41;box-sizing:border-box;padding:.9rem 1.1rem 1rem;border-radius:14px;
+  background:rgba(18,24,44,.94);border:1px solid rgba(227,180,90,.22);backdrop-filter:blur(8px);
+  box-shadow:0 18px 50px rgba(0,0,0,.35);color:#ece4d4;animation:wsLightIn .7s ease-out}
+.ws-offer-label{display:block;font-family:-apple-system,"SF Pro Text",system-ui,sans-serif;font-size:.68rem;letter-spacing:.2em;
+  text-transform:uppercase;color:#e3b45a;margin-bottom:.35rem}
+.ws-offer-words{margin:0 0 .7rem;font-family:"Iowan Old Style",Palatino,Georgia,serif;font-size:1.12rem;line-height:1.7;
+  font-style:italic;color:#f3ead8;max-height:30vh;overflow-y:auto}
+.ws-offer-note{margin:0;font-size:.98rem;line-height:1.6;color:#d8d2c4}
+.ws-offer-acts{display:flex;align-items:center;gap:1rem}
+.ws-offer-acts .ws-offer-label{margin:0}
+.ws-offer-use,.ws-offer-undo{font:inherit;font-family:-apple-system,"SF Pro Text",system-ui,sans-serif;font-size:.86rem;cursor:pointer;
+  border-radius:999px;padding:.4rem 1rem;border:1px solid rgba(227,180,90,.55);background:rgba(227,180,90,.12);color:#f0c46a}
+.ws-offer-undo{background:none;border-color:transparent;border-bottom:1px solid rgba(227,180,90,.5);border-radius:0;padding:.1rem 0}
+.ws-offer-use:focus-visible,.ws-offer-undo:focus-visible{outline:2px solid #e3b45a;outline-offset:2px}
+.ws-offer-use:disabled{opacity:.6;cursor:default}
+.ws-light-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+@media (prefers-reduced-motion:reduce){.ws-light,.ws-offer{animation:none}}

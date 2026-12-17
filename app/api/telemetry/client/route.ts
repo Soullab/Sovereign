@@ -7,7 +7,9 @@
  *
  * Dispatch:
  *   redirect_loop_detected  → onboarding_events (via trackOnboarding)
- *   voice_*                 → server console.log only (visible in docker logs)
+ *   voice_*                 → server console.log (docker logs), and
+ *   voice_* / ios_voice_*   → voice_turn_events, content-free, signed-in member only, 30 days
+ *                             (lib/voice/voiceTurnEvents.ts; founder direction 2026-12-13)
  *
  * Always returns 204 — telemetry never blocks user flow.
  */
@@ -94,6 +96,15 @@ const ALLOWED_EVENTS = new Set([
   // only 1 behind the guards. Metadata is counts/booleans only.
   'voice_dedup_blocked',
   'voice_transcript_dispatched',
+  // ── TURN-01 floor and pause witness ───────────────────────────────────
+  // Emitted by the client since TURN-01 but never admitted here, so they were
+  // silently dropped (telemetry-receiver-vocabulary test). They are the events
+  // that show whether a pause was held or a member continued after one.
+  'voice_partial_summary',
+  'voice_turn_pause_continued',
+  'voice_floor_held',
+  'voice_explicit_yield',
+  'voice_explicit_yield_ignored',
 ] as const);
 
 type AllowedEvent = typeof ALLOWED_EVENTS extends Set<infer T> ? T : never;
@@ -151,15 +162,46 @@ export async function POST(req: NextRequest) {
       // never throw from telemetry
     }
   } else {
-    // Voice diagnostics: server-side log only (visible via `docker logs maia-sovereign`)
-    // No DB write yet — table will be added in a follow-up if voice events prove load-bearing.
+    // Sanctuary is enforced on the device and ONLY there: logVoiceEvent sends nothing while it
+    // is on (lib/voice/voiceDiagnostics.ts). The server is never told, so it cannot check.
+    const isVoice = payload.event.startsWith('voice_') || payload.event.startsWith('ios_voice_');
+    let verifiedMemberId: string | null = null;
+    let voiceTurnEvents: typeof import('@/lib/voice/voiceTurnEvents') | null = null;
+    if (isVoice) {
+      try {
+        const [{ getMemberIdIfAuthenticated }, voiceModule] = await Promise.all([
+          import('@/lib/auth/session'), import('@/lib/voice/voiceTurnEvents'),
+        ]);
+        voiceTurnEvents = voiceModule;
+        verifiedMemberId = await getMemberIdIfAuthenticated().catch(() => null);
+      } catch {
+        // never throw from telemetry
+      }
+    }
+    // Server-side log (visible via `docker logs maia-sovereign`): the verified member or none,
+    // never the caller's claim; voice metadata is logged content-free, as it is kept.
     console.log('[client-telemetry]', JSON.stringify({
       event: payload.event,
-      member_id: memberId,
+      member_id: isVoice ? verifiedMemberId : null,
       path: typeof payload.path === 'string' ? payload.path.slice(0, 80) : null,
-      metadata: safeMetadata,
+      metadata: isVoice ? (voiceTurnEvents?.contentFreeMetadata(payload.metadata) ?? {}) : safeMetadata,
       ts: new Date().toISOString(),
     }));
+    // A container swap discards that log, so speak-mode events are also kept, content-free,
+    // for a session-verified member only (recordVoiceTurnEvent skips a null member).
+    if (isVoice && voiceTurnEvents && verifiedMemberId) {
+      try {
+        const { query } = await import('@/lib/db/postgres');
+        await voiceTurnEvents.recordVoiceTurnEvent(query, {
+          event: payload.event,
+          memberId: verifiedMemberId,
+          userAgent: req.headers.get('user-agent'),
+          metadata: payload.metadata,
+        });
+      } catch {
+        // never throw from telemetry
+      }
+    }
   }
 
   return new NextResponse(null, { status: 204 });

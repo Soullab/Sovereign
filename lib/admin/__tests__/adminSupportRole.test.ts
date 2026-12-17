@@ -152,7 +152,7 @@ describe('only the marketing and Team Library routes can name the role (static s
 
   it('the Library readers are exactly founder and admin support', () => {
     const src = fs.readFileSync(path.join(ROOT, 'lib/teamLibrary/readers.ts'), 'utf8');
-    expect(src).toMatch(/TEAM_LIBRARY_READERS: readonly AdminRole\[\] = \['founder', 'admin_support'\];/);
+    expect(src).toMatch(/TEAM_LIBRARY_READERS: readonly AdminRole\[\] = \['founder', 'admin_support', 'cto', 'operations'\];/);
   });
 
   it('no file passes GRANTABLE_ADMIN_ROLES (or a list containing admin_support) to checkAdminAuth outside those routes', () => {

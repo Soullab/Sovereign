@@ -58,8 +58,8 @@ describe('status line — first opening, no permission', () => {
     expect(buttons()).toContain('Let MAIA read my saved work');
     await click('Let MAIA read my saved work');
     expect(setReadScope).toHaveBeenCalledWith('fictional-ms', { action: 'grant', level: 'work' });
-    expect(status()).toBe('Allowed');
-    expect(buttons()).toContain('Stop');
+    expect(status()).toBe('MAIA reads your whole book');
+    expect(buttons()).toContain('Stop sharing');
   });
 });
 
@@ -67,7 +67,7 @@ describe('status line — permission active', () => {
   test('⭐ MUST FAIL IF an active permission is shown without a directly visible Stop', async () => {
     getReadScope.mockResolvedValue({ level: 'work' });
     await mount();
-    expect(status()).toBe('Allowed');
+    expect(status()).toBe('MAIA reads your whole book');
     const stop = container.querySelector('[data-read-scope-stop]');
     expect(stop).not.toBeNull();
     expect(stop!.closest('details')).toBeNull();
@@ -77,32 +77,32 @@ describe('status line — permission active', () => {
     getReadScope.mockResolvedValue({ level: 'chapter' });
     await mount();
     expect(status()).toBe('This passage’s saved version');
-    expect(buttons()).toContain('Stop');
+    expect(buttons()).toContain('Stop sharing');
   });
   test('Stop revokes in one action and the line says Off', async () => {
     getReadScope.mockResolvedValue({ level: 'work' });
     setReadScope.mockResolvedValue(null);
     await mount();
-    await click('Stop');
+    await click('Stop sharing');
     expect(setReadScope).toHaveBeenCalledWith('fictional-ms', { action: 'revoke' });
     expect(status()).toBe('Off');
-    expect(buttons()).not.toContain('Stop');
+    expect(buttons()).not.toContain('Stop sharing');
   });
   test('a failed Stop says nothing changed and keeps Stop', async () => {
     getReadScope.mockResolvedValue({ level: 'work' });
     setReadScope.mockResolvedValue(undefined);
     await mount();
-    await click('Stop');
+    await click('Stop sharing');
     expect(container.textContent).toContain('Nothing was changed');
-    expect(status()).toBe('Allowed');
-    expect(buttons()).toContain('Stop');
+    expect(status()).toBe('MAIA reads your whole book');
+    expect(buttons()).toContain('Stop sharing');
   });
   test('Sanctuary on: the line still shows the permission and says MAIA reads only the passage now', async () => {
     posture = { resolved: true, sanctuary: true };
     getReadScope.mockResolvedValue({ level: 'work' });
     await mount();
     expect(container.textContent).toContain('Sanctuary is on, so MAIA is reading only the passage you are in.');
-    expect(buttons()).toContain('Stop');
+    expect(buttons()).toContain('Stop sharing');
   });
 });
 

@@ -34,7 +34,7 @@
  * does not change the verdict until that decision is made.)
  *
  * OWNERSHIP: any member may own a Co-Lab (every tester gets their own). The gate asserts structure — exactly one owner
- * per ACTIVE Co-Lab; the admin workspace holds only its declared owner — not who the owners are.
+ * per ACTIVE Co-Lab; the admin workspace holds only its declared owner and declared founding team — not who the owners are.
  *
  * DEPARTURE SEMANTICS (decision held): the scoped-data checks assert that the WRITER
  * of a colab-scope row is a member of its active Co-Lab. A member who leaves a Co-Lab
@@ -80,6 +80,10 @@ interface Principal { label: string; username: string; id: string; owned: { id: 
 
 // Declared membership of the admin workspace (F1): owners are exactly these usernames, and NO other member may sit in it.
 const ADMIN_WORKSPACE_OWNERS = ['Kelly'];
+// Declared founding team (founder ruling 2026-12-07): these usernames may also sit in the admin workspace,
+// as plain members only. Anyone else, or any of them in another role, is still an intruder.
+// Changing this list is a governed change.
+const ADMIN_WORKSPACE_FOUNDING_MEMBERS = ['wbp', 'nathan.kane', 'debraparky', 'Jondi', 'andreafagan'];
 
 // Declared principals of the post-reboot topology. Changing this list is a governed change.
 const PRINCIPALS = [
@@ -150,8 +154,9 @@ async function main() {
   const adminMembers = await q<{ username: string; role: string }>(
     `SELECT m.username, x.role FROM studio_team_members x JOIN members m ON m.id = x.member_id JOIN studio_teams t ON t.id = x.team_id WHERE t.is_admin_workspace = true`);
   const intruders = adminMembers.filter(r => !(r.role === 'owner' && ADMIN_WORKSPACE_OWNERS.includes(r.username)));
-  if (intruders.length === 0) pass('The admin workspace holds only its declared owner(s) — no one is stranded in the commons');
-  else fail('Someone other than the declared owner(s) is in the admin workspace', intruders.map(r => `${r.username}[${r.role}]`).join(', '));
+  const undeclared = intruders.filter(r => !(r.role === 'member' && ADMIN_WORKSPACE_FOUNDING_MEMBERS.includes(r.username)));
+  if (undeclared.length === 0) pass('The admin workspace holds only its declared owner(s) and founding team — no one is stranded in the commons');
+  else fail('Someone other than the declared owner(s) is in the admin workspace', undeclared.map(r => `${r.username}[${r.role}]`).join(', '));
 
   // ── 2. Ownership isolation ──
   section('2. Ownership isolation between principals');

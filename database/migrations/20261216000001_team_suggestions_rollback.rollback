@@ -1,0 +1,19 @@
+-- Rollback for 20261216000001_team_suggestions.sql (#2422).
+--
+-- Refuses while any suggestion exists: dropping the table would destroy the team's ideas.
+-- Export or remove them deliberately first; this file never deletes them for you.
+
+BEGIN;
+SET LOCAL lock_timeout = '5s';
+
+DO $$
+BEGIN
+  IF to_regclass('public.team_suggestions') IS NOT NULL
+     AND EXISTS (SELECT 1 FROM team_suggestions) THEN
+    RAISE EXCEPTION 'team_suggestions rollback refused: suggestions exist. Export them first.';
+  END IF;
+END $$;
+
+DROP TABLE IF EXISTS team_suggestions;
+
+COMMIT;

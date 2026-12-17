@@ -1,5 +1,10 @@
 'use client';
 
+import { asksToUseExample } from '@/lib/writersStudio/exampleOrigin';
+import { splitUseThenMoveOn } from '@/lib/writersStudio/stepBack';
+import { ParagraphHold, textareaSelectionBox } from './ParagraphHold';
+import type { EditorialAct } from '@/lib/writersStudio/editorialActs';
+import { PassageLight } from './PassageLight';
 import { conversationIsAbout } from '@/lib/writersStudio/conversationPassage';
 import { TRY_EXAMPLE_WORDS } from '@/lib/writersStudio/exampleOrigin';
 import type { ExampleOriginRef } from '@/lib/writersStudio/exampleOrigin';
@@ -14,7 +19,7 @@ import { WriteManuscriptRail, WriteRoom, isWriteRoomReadbackCurrent, type WriteB
 import { WRITE_COPY } from '@/app/writers-studio/full-redesign/fixtures';
 import { WRITE_GEOMETRY, appearanceVars } from '@/app/writers-studio/full-redesign/tokens';
 import { EditorialLetterPanel, type PassIssueTarget } from './EditorialLetterPanel';
-import { CoverageLine, sessionReadFor, type PageReadReceipt, type SessionRead } from './CoverageLine';
+import { CoverageLine } from './CoverageLine';
 import { CONTINUING_THREAD_EXPLAINER, CONTINUING_THREAD_HEADLINE } from '@/lib/writersStudio/continuingThreadCopy';
 
 export const UNDO_RESTORED_MESSAGES = {
@@ -56,7 +61,6 @@ import WorkConversation from '@/app/writers-studio/canvas/WorkConversation';
 import { BEGINNING_WORDS } from '@/lib/writersStudio/beginningTurn';
 import type { KeepWordsResult } from '@/lib/writersStudio/keepWords';
 import { threadsOn, threadsOnLivingWorkAsk } from '@/lib/writersStudio/askClient';
-import { priorConversationLabel, priorConversationOffer, type PriorConversationOffer } from '@/lib/writersStudio/priorConversation';
 import { WholeManuscriptSurface, type WholeManuscriptSurfaceHandle } from '@/app/writers-studio/canvas/WholeManuscriptSurface';
 import { requestConversationDeparture } from '@/lib/writersStudio/conversationDeparture';
 import RevisionDesk, { type CarryChooserPresentation, type MemberRevisionDraft } from '@/app/writers-studio/insight/RevisionDesk';
@@ -70,12 +74,12 @@ import { locateUniquePassage, type AdoptionWireOutcome, type RebuildEditorialRel
 import ObservationManuscriptLayer from './ObservationManuscriptLayer';
 import RevisionManuscriptLayer, { type RevisionEdit } from './RevisionManuscriptLayer';
 import EditorialDancePanel, { type PassageAct } from './EditorialDancePanel';
+import NotebookTalkLine from './NotebookTalkLine';
+import { placeNow, plainRequest, tellable, wordsAt, wordsFromEditor, type PickedWords } from './notebookSelection';
 import IsolatedEditorialRoom from './IsolatedEditorialRoom';
 import P4R1FocusMaterials from './P4R1FocusMaterials';
 import P4R1BlankWritingArrival from './P4R1BlankWritingArrival';
-import StudioFirstPageMaia from './StudioFirstPageMaia';
-import { firstPageEligible, letterOfferVisible } from '@/lib/writersStudio/inspirationOpening';
-import { whatNextInWrite, WHAT_NEXT_LABEL, WHAT_NEXT_ASK_LABEL, WHAT_NEXT_CLOSE_LABEL } from '@/lib/writersStudio/whatNext';
+import { letterOfferVisible } from '@/lib/writersStudio/inspirationOpening';
 import CraftsmansTableR1 from './CraftsmansTableR1';
 import CraftFocusToolsR1 from './CraftFocusToolsR1';
 import MaiaCraftCompanionR1, { type MaiaCraftComposerPort, type MaiaCraftComposerSnapshot } from './MaiaCraftCompanionR1';
@@ -99,6 +103,7 @@ import type { ArrivalOriginRef } from '@/lib/writersStudio/arrivalOrigin';
 import { pausedSendOptions } from '@/lib/writersStudio/revisionPause';
 import type { StudioActionId } from '@/lib/writersStudio/studioActions';
 import StudioStageCard from './StudioStageCard';
+import { EarlierVersions } from './EarlierVersions';
 
 export type Pc3HeldPassage = {
   draftSectionId: string;
@@ -136,6 +141,14 @@ export type P4R1Pc3WriteEditViewProps = {
   held: Pc3HeldPassage | null;
   onFocusSection: (id: string) => void;
   onHoldPassage: (section: RebuildSection, start: number, end: number, text: string) => void;
+  /** Editorial instrument: MAIA's latest declared act and where it stands; the one place it meets the page is the controller. */
+  maiaAct?: { act: EditorialAct; phase: 'offered' | 'applying' | 'applied' | 'refused'; note?: string; needsRelationship?: boolean; quotation?: boolean; seq: number } | null;
+  onMaiaAct?: (act: EditorialAct) => boolean;
+  onUseAgreedWording?: () => Promise<boolean>;
+  onUndoAgreedWording?: () => Promise<void>;
+  /** Founder ruling 2026-12-15: the writer's own separate yes to changing a detected quotation. */
+  onConfirmQuotationChange?: () => void | Promise<void>;
+  agreedCanUndo?: boolean;
   onMode: (mode: 'home' | 'write' | 'develop' | 'review' | 'publish' | 'listen') => void;
 
   workspaceOpen: boolean;
@@ -193,6 +206,8 @@ export type P4R1Pc3WriteEditViewProps = {
   onInstruction: (text: string) => void;
   /** Keep my words: put the writer's own message onto the page they are on, through the writing queue. */
   onKeepWords?: (text: string) => Promise<KeepWordsResult> | KeepWordsResult;
+  /** Earlier versions (founder direction 2026-12-15): settle the page, and its current draft revision, for keeping and restoring. */
+  earlierVersions?: { settle: () => Promise<boolean>; currentRevision: () => number; onRestored: () => void };
   onSendEditorial: (text?: string, options?: {
     proposalPolicy?: 'allow' | 'reply_only';
     proposalRequested?: boolean;
@@ -217,6 +232,14 @@ export type P4R1Pc3WriteEditViewProps = {
   onSelectVersion: (id: string) => void;
   onApply: () => void;
   onUndo?: () => void;
+  /** Founder 2026-12-15: typed "go back" in MAIA's conversation runs the same Undo. */
+  onGoBackWords?: (typed: string) => boolean;
+  /** Founder 2026-12-15: typed "use that" in a passage conversation (see EditorialDancePanel). */
+  registerUseByWords?: (handler: ((typed: string) => boolean) | null) => void;
+  /** Founder 2026-12-15: "See it in the whole" — step back to Develop with the held passage. */
+  onStepBack?: () => boolean;
+  /** Founder 2026-12-15 (crossing 3): words to place in the Talk line once (what the writer found in Develop). */
+  seedTalk?: { n: number; words: string } | null;
   onSaveMember: (draft: MemberRevisionDraft) => Promise<boolean>;
   /** Step 3: "Use this" saves MAIA's wording as the writer's version and applies it. */
   onUseVersion?: (draft: MemberRevisionDraft) => Promise<boolean>;
@@ -249,14 +272,26 @@ export type P4R1Pc3WriteEditViewProps = {
   onRemoveCarrySource: () => void;
 };
 
-/* Below the selection, but never so low that the menu (trigger 38px + at
-   least 200px of items + 16px margin) would leave the window. */
-function selectionMenuTop(rect: DOMRect): number {
-  /* Leave room for the whole menu (Focus, Craftsman's Table, Discuss, more). */
-  return Math.max(72, Math.min(rect.bottom + 12, window.innerHeight - 420));
+/* The words MAIA is being asked about stay marked on the page while the writer types to her (the browser drops its own selection
+   then). A painted mark only: the page's text and markup are untouched. */
+function markWords(range: Range | null): void {
+  const registry = typeof CSS === 'undefined' ? undefined
+    : (CSS as unknown as { highlights?: { set(name: string, value: unknown): void; delete(name: string): void } }).highlights;
+  const Mark = typeof window === 'undefined' ? undefined
+    : (window as unknown as { Highlight?: new (range: Range) => unknown }).Highlight;
+  if (!registry || !Mark) return;
+  if (range) registry.set('maia-words', new Mark(range)); else registry.delete('maia-words');
 }
 
-function selectionInPc3Editor(): { sectionId: string; text: string; rect: DOMRect } | null {
+
+type PageSelection = {
+  sectionId: string;
+  rect: DOMRect;
+  range: Range | null;
+  locate: (body: string) => { start: number; end: number; text: string } | null;
+};
+
+function selectionInPc3Editor(): PageSelection | null {
   if (typeof window === 'undefined') return null;
 
   /* Whole-chapter Edit uses virtualized textareas rather than the legacy
@@ -267,25 +302,91 @@ function selectionInPc3Editor(): { sectionId: string; text: string; rect: DOMRec
   if (active instanceof HTMLTextAreaElement) {
     const shell = active.closest<HTMLElement>('[data-whole-manuscript-section]');
     const sectionId = shell?.dataset.wholeManuscriptSection;
-    const start = active.selectionStart;
-    const end = active.selectionEnd;
-    const text = start !== end ? active.value.slice(Math.min(start, end), Math.max(start, end)) : '';
-    if (sectionId && text.trim()) {
-      return { sectionId, text, rect: active.getBoundingClientRect() };
+    const { selectionStart: start, selectionEnd: end, value } = active;
+    if (sectionId && value.slice(start, end).trim()) {
+      return {
+        sectionId, rect: active.getBoundingClientRect(), range: null,
+        locate: (body) => {
+          if (body === value) return wordsAt(body, start, end);
+          const text = value.slice(start, end).trim();
+          const only = locateUniquePassage(body, text);
+          return only ? { start: only.start, end: only.end, text } : null;
+        },
+      };
     }
   }
 
   const selection = window.getSelection();
   if (!selection || selection.rangeCount === 0 || selection.isCollapsed) return null;
-  const range = selection.getRangeAt(0);
+  const range = selection.getRangeAt(0).cloneRange();
   const start = range.startContainer instanceof Element ? range.startContainer : range.startContainer.parentElement;
   const end = range.endContainer instanceof Element ? range.endContainer : range.endContainer.parentElement;
   const editor = start?.closest<HTMLElement>('[data-write-editor]');
   if (!editor || !end || !editor.contains(end)) return null;
   const sectionId = editor.dataset.sectionId;
-  const text = range.toString();
-  if (!sectionId || !text.trim()) return null;
-  return { sectionId, text, rect: range.getBoundingClientRect() };
+  if (!sectionId || !range.toString().trim()) return null;
+  return { sectionId, range, rect: range.getBoundingClientRect(), locate: (body) => wordsFromEditor(editor, range, body) };
+}
+
+const TRY_NEEDS_HOLD_NOTICE = 'Triple-click the sentence you’d like to change, then press Try this on my page again.';
+const PRIVATE_PASSAGE_NOTICE = 'This session is private, so nothing about these words was sent. Turn private off in the ••• menu when you’d like to talk about them.';
+
+const pageOf = (range: Range): HTMLElement | null => {
+  const at = range.startContainer instanceof Element ? range.startContainer : range.startContainer.parentElement;
+  return at?.closest<HTMLElement>('.fr-write-scroll') ?? null;
+};
+
+/* "Ask MAIA" stands in the margin beside the marked words, so it covers none of them. Where there is no margin it stands just
+   below them (a phone's own menu stands above). It goes when the words have scrolled off the page. */
+function askPlace(rect: DOMRect, range: Range): { left: number; top: number } | null {
+  const page = pageOf(range)?.getBoundingClientRect();
+  /* A held passage can be taller than the page (founder walk 2026-12-15: a whole run of paragraphs offered no "Ask MAIA").
+     Stand beside the part of it that is in view; go only when none of it is. */
+  const seenTop = Math.max(rect.top, 40, page && page.height > 0 ? page.top + 8 : 0);
+  const seenBottom = Math.min(rect.bottom, window.innerHeight - 40, page && page.height > 0 ? page.bottom - 8 : Infinity);
+  if (seenBottom - seenTop < 4) return null;
+  const seen = { left: rect.left, width: rect.width, bottom: seenBottom };
+  const at = range.startContainer instanceof Element ? range.startContainer : range.startContainer.parentElement;
+  const text = at?.closest<HTMLElement>('[data-write-editor]')?.getBoundingClientRect();
+  if (text && text.width > 0 && text.right + 148 < (page?.right ?? window.innerWidth)) {
+    return { left: Math.round(text.right + 20), top: Math.round(Math.max(60, Math.min(seen.bottom - 40, window.innerHeight - 140))) };
+  }
+  return {
+    left: Math.round(Math.max(12, Math.min(seen.left + seen.width / 2 - 54, window.innerWidth - 120))),
+    top: Math.round(Math.max(60, Math.min(seen.bottom + 10, window.innerHeight - 140))),
+  };
+}
+
+/* The whole-chapter page holds each section in a textarea, which has no DOM range to stand beside; measure the selection
+   instead (founder walk 2026-12-15: words held there showed no "Ask MAIA"). Same placement rules as askPlace. */
+function askBesideArea(): { left: number; top: number } | null {
+  const area = typeof document !== 'undefined' ? document.activeElement : null;
+  if (!(area instanceof HTMLTextAreaElement) || !area.closest('[data-whole-manuscript-section]')) return null;
+  const box = textareaSelectionBox(area);
+  if (!box) return null;
+  const page = area.closest<HTMLElement>('[data-whole-manuscript]')?.getBoundingClientRect();
+  const seenTop = Math.max(box.top, 40, page && page.height > 0 ? page.top + 8 : 0);
+  const seenBottom = Math.min(box.bottom, window.innerHeight - 40, page && page.height > 0 ? page.bottom - 8 : Infinity);
+  if (seenBottom - seenTop < 4) return null;
+  const frame = area.getBoundingClientRect();
+  /* The chapter's text runs almost to the page's edge; the quiet field beyond it is the margin. */
+  if (frame.right + 148 < window.innerWidth) {
+    return { left: Math.round(frame.right + 20), top: Math.round(Math.max(60, Math.min(seenBottom - 40, window.innerHeight - 140))) };
+  }
+  return {
+    left: Math.round(Math.max(12, Math.min(frame.left + frame.width / 2 - 54, window.innerWidth - 120))),
+    top: Math.round(Math.max(60, Math.min(seenBottom + 10, window.innerHeight - 140))),
+  };
+}
+
+/* The page stays where it is unless the conversation has come up over the very words it is about; then it moves just enough. */
+function keepWordsInView(range: Range | null): void {
+  const page = range ? pageOf(range) : null;
+  if (!range || !page) return;
+  const words = range.getBoundingClientRect();
+  const seen = page.getBoundingClientRect();
+  if (words.height <= 0 || seen.height <= 0) return;
+  if (words.bottom > seen.bottom - 16) page.scrollTop += Math.min(words.bottom - seen.bottom + 24, Math.max(0, words.top - seen.top - 24));
 }
 
 function cleanProseBlockText(block: WriteBlock): string {
@@ -363,10 +464,53 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
   /* "See options" belongs to ONE Work: opened for Work A, it is closed on first entry to Work B (review 2026-11-16). */
   const [relationshipOptionsWorkId, setRelationshipOptionsWorkId] = useState<string | null>(null);
   const [blankArrivalDismissed, setBlankArrivalDismissed] = useState(false);
-  const [selectionRect, setSelectionRect] = useState<DOMRect | null>(null);
-  const [passageAsk, setPassageAsk] = useState('');
   const [selectedRevisionEdits, setSelectedRevisionEdits] = useState<ReadonlySet<number>>(new Set());
-  const [selectionMenuOpen, setSelectionMenuOpen] = useState(false);
+  /* THE NOTEBOOK (founder 2026-12-14). The page opens as the Work, the chapter and the words. One thing at a time may stand beside
+     it, and only when the writer asks: the conversation about some words, or the conversation about the Work. */
+  const [companion, setCompanion] = useState<'passage' | 'work' | null>(null);
+  const [outlineOpen, setOutlineOpen] = useState(false);
+  const [talkToolsOpen, setTalkToolsOpen] = useState(false);
+  const [beside, setBeside] = useState<'letter' | 'stage' | 'thread' | 'versions' | null>(null);
+  const [picked, setPicked] = useState<PickedWords | null>(null);
+  const [askAt, setAskAt] = useState<{ left: number; top: number } | null>(null);
+  const [lineFocus, setLineFocus] = useState(0);
+  const [talkQueue, setTalkQueue] = useState<{ words: string; on: PickedWords | 'passage' | 'work'; place: string } | null>(null);
+  const [talkAsked, setTalkAsked] = useState<{ n: number; words: string; intent?: 'find-a-beginning' } | null>(null);
+  const [talkReturned, setTalkReturned] = useState<{ n: number; words: string } | null>(null);
+  /* Crossing 3: the discovery from Develop lands in the Talk line, above anything typed; the writer sends, changes or clears it. */
+  const seededRef = useRef(0);
+  useEffect(() => {
+    const seed = props.seedTalk;
+    if (!seed || seed.n === seededRef.current || !seed.words.trim()) return;
+    seededRef.current = seed.n;
+    setTalkReturned((prev) => ({ n: (prev?.n ?? 0) + 1, words: seed.words }));
+  }, [props.seedTalk]);
+  const [workTalkBusy, setWorkTalkBusy] = useState(false);
+  const talkCount = useRef(0);
+  /* Refine with MAIA (founder direction 2026-12-15, "it doesn't focus me, guide me, direct me"): MAIA leads one passage at a
+     time in conversation; when she deliberately moves on, the page goes to that passage and holds it in amber, so the writer never
+     searches or selects. Nothing reaches the page by itself; "Use that" lands on the held words through the acceptance path. */
+  const [refineNote, setRefineNote] = useState<string | null>(null);
+  /* ⭐ EDITORIAL INSTRUMENT (founder "build it", 2026-12-15): MAIA's declared act moves the ONE focus (the held passage) through the
+     controller. A stale browser selection can no longer pull the page back: the hand flag is cleared, so only the writer's next
+     real gesture changes focus again. */
+  const followAct = (act: EditorialAct) => {
+    /* Any chapter (founder "Build it", 2026-12-15): the controller opens the section MAIA names. */
+    setRefineNote(null);
+    selectedByHand.current = false;
+    props.onMaiaAct?.(act);
+  };
+  /* Read through refs: the conversation may hold on to this function from an earlier render (proof run 2026-12-15: "Use that"
+     went to MAIA as a message because the check it ran was from before the offer existed). */
+  const maiaActNow = useRef(props.maiaAct); maiaActNow.current = props.maiaAct;
+  const useWordingNow = useRef(props.onUseAgreedWording); useWordingNow.current = props.onUseAgreedWording;
+  const useAgreed = useCallback((): boolean => {
+    const m = maiaActNow.current; const use = useWordingNow.current;
+    if (!m || m.act.kind !== 'offer' || m.phase === 'applying' || m.phase === 'applied' || !use) return false;
+    void use();
+    return true;
+  }, []);
+  const lastPassageWords = useRef<string | null>(null);
   const [passageNotice, setPassageNotice] = useState<string | null>(null);
   const [requestedPassageAct, setRequestedPassageAct] = useState<(PassageAct & { key: number }) | null>(null);
   const [isolatedEditorial, setIsolatedEditorial] = useState(false);
@@ -395,28 +539,7 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
   const pendingCraftDeparture = useRef<{ action: () => void; proof: string; label: string } | null>(null);
   const [craftDiscardOffer, setCraftDiscardOffer] = useState<string | null>(null);
   const [railSelectionId, setRailSelectionId] = useState<string | null>(null);
-  const [whatNextOpen, setWhatNextOpen] = useState(false);
-  /* Relationship visibility (live walk WS-LIVE-WALK-01 W5): a returning writer is told a conversation exists, in MAIA's column,
-     instead of being greeted as on day one. Discovery only READS which threads exist (the same GET WorkConversation makes); it opens,
-     adopts and sends nothing. An unavailable answer offers nothing, never "no conversations". Re-read when a conversation closes. */
-  const [priorConversation, setPriorConversation] = useState<PriorConversationOffer>({ kind: 'none' });
-  /* Conversation space contract: the letter is on demand while a conversation is open; closing the conversation resets it. */
-  const [letterShownWhileTalking, setLetterShownWhileTalking] = useState(false);
-  useEffect(() => { if (!workConversationOpen) setLetterShownWhileTalking(false); }, [workConversationOpen]);
-  const priorWorkId = props.work?.id ?? null;
-  const priorManuscriptId = props.context.manuscriptId ?? null;
-  useEffect(() => {
-    if (!priorWorkId || workConversationOpen) return;
-    let cancelled = false;
-    void (async () => {
-      const discovery = priorManuscriptId
-        ? await threadsOn(priorManuscriptId, { on: 'work' })
-        : await threadsOnLivingWorkAsk(priorWorkId);
-      if (!cancelled) setPriorConversation(priorConversationOffer(discovery));
-    })();
-    return () => { cancelled = true; };
-  }, [priorWorkId, priorManuscriptId, workConversationOpen]);
-  const [proseView, setProseView] = useState(() => !props.held && !props.carriedInsight);
+  const [proseView, setProseView] = useState(false);
   const wholeEditRef = useRef<WholeManuscriptSurfaceHandle | null>(null);
   const [mounted, setMounted] = useState(false);
 
@@ -429,7 +552,9 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
   /* Conversation-stage step 5: "Back to the page" returns to the same passage and scroll position. The place is recorded on every
      scroll of the page while the page is in view (so opening the room cannot overwrite it), and restored after the room closes. */
   const pagePlace = useRef<PagePlace | null>(null);
-  const roomOpen = useRef(props.workspaceOpen);
+  /* Only the separate editing room covers the page. A conversation beside it never does, so the page is never put back. */
+  const pageCovered = props.workspaceOpen && isolatedEditorial;
+  const roomOpen = useRef(pageCovered);
   const focusNow = useRef(props.focusId);
   focusNow.current = props.focusId;
   useEffect(() => {
@@ -443,14 +568,14 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
   }, []);
   useEffect(() => {
     const wasOpen = roomOpen.current;
-    roomOpen.current = props.workspaceOpen;
-    if (props.workspaceOpen && !wasOpen) {
+    roomOpen.current = pageCovered;
+    if (pageCovered && !wasOpen) {
       /* the offset is the page's last known position (recorded on scroll); the passage is the one the room opens on */
       pagePlace.current = pagePlace.current
         ? { scrollTop: pagePlace.current.scrollTop, focusId: props.focusId ?? null }
         : capturePagePlace(document.querySelector<HTMLElement>('.fr-write-scroll'), props.focusId ?? null);
     }
-    if (!props.workspaceOpen && wasOpen) {
+    if (!pageCovered && wasOpen) {
       const place = pagePlace.current;
       const sectionId = props.focusId ?? null;
       const restore = () => {
@@ -462,7 +587,7 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
       /* two frames: the page has re-rendered and laid out before the position is set */
       requestAnimationFrame(() => requestAnimationFrame(restore));
     }
-  }, [props.workspaceOpen, props.focusId]);
+  }, [pageCovered, props.focusId]);
 
   useEffect(() => {
     setBlankArrivalDismissed(false);
@@ -595,12 +720,6 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
       if (isolatedEditorial) setIsolatedEditorial(false);
       if (craftOpen) setCraftOpen(false);
       if (craftOwnerScope !== null) setCraftOwnerScope(null);
-      return;
-    }
-    /* Ordinary Focus remains the default. A deliberate Craftsman entry owns
-       the separate manuscript workbench and must not be overridden by Focus. */
-    if (props.workspaceOpen && props.held && !isolatedEditorial && !craftOpen) {
-      setIsolatedEditorial(true);
     }
   }, [props.workspaceOpen, props.held, isolatedEditorial, craftOpen, craftOwnerScope]);
 
@@ -613,7 +732,7 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
     if (!openingOffered || props.editorialThread?.threadId !== openingOffered) return;
     setOpeningOffered(null);
     props.onOpenWorkspace();
-    setIsolatedEditorial(true);
+    setCompanion('passage');
   }, [openingOffered, props.editorialThread?.threadId]);
 
   useEffect(() => {
@@ -806,32 +925,92 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
     });
   }, [props, craftOpen, workConversationOpen]);
 
+  /* What stands beside the page now. A conversation is shown only while it is really open. */
+  const companionShown = companion === 'work' ? (workConversationOpen ? 'work' : null)
+    : companion === 'passage' ? (props.workspaceOpen && props.held ? 'passage' : null)
+    : companion;
+  const talkingAboutPassage = useRef(false);
+  talkingAboutPassage.current = companionShown === 'passage' || (props.workspaceOpen && Boolean(props.held));
+  const sendQueuedTalk = useRef<() => void>(() => undefined);
+  const returnTalk = (words: string) => setTalkReturned({ n: ++talkCount.current, words });
+  const pageSettled = !props.writing.hasUnsavedWork();
   useEffect(() => {
-    const inspect = () => {
+    if (!talkQueue) return;
+    if (pageSettled) { sendQueuedTalk.current(); return; }
+    const gaveUp = window.setTimeout(() => {
+      setTalkQueue(null);
+      returnTalk(talkQueue.words);
+      setPassageNotice('Your latest words are still saving. Your question is back in the line; send it again in a moment.');
+    }, 12000);
+    return () => window.clearTimeout(gaveUp);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [talkQueue, pageSettled]);
+  useEffect(() => {
+    const words = lastPassageWords.current;
+    if (!props.editorialFailure || !words) return;
+    lastPassageWords.current = null;
+    const kept = props.editorialThread?.turns.some((turn) => turn.speaker === 'author' && turn.body.trim() === words);
+    if (!kept) returnTalk(words);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [props.editorialFailure]);
+  /* A passage opened from elsewhere (Develop, Review, a returned conversation) also opens beside the page. */
+  const passageOpen = props.workspaceOpen && Boolean(props.held);
+  useEffect(() => { if (passageOpen) setCompanion('passage'); else markWords(null); }, [passageOpen]);
+
+  const privateSession = props.sessionPosture.resolved && props.sessionPosture.sanctuary;
+  useEffect(() => { if (!privateSession) setPassageNotice((was) => was === PRIVATE_PASSAGE_NOTICE ? null : was); }, [privateSession]);
+
+  /* A selection the Studio puts back on return is the writer's place, not a question: only their own gesture offers MAIA. */
+  const selectedByHand = useRef(false);
+  useEffect(() => {
+    const touched = (event: Event) => {
+      if ((event.target as Element | null)?.closest?.('[data-write-editor]')) selectedByHand.current = true;
+    };
+    const gestures = ['pointerdown', 'mousedown', 'touchstart', 'keydown'] as const;
+    gestures.forEach((name) => document.addEventListener(name, touched, true));
+    return () => gestures.forEach((name) => document.removeEventListener(name, touched, true));
+  }, []);
+
+  useEffect(() => {
+    const inspect = (event?: Event) => {
+      if (!selectedByHand.current) return;
+      /* A scroll is not a gesture: it repositions, never re-holds (it used to pull the page back to a stale selection). */
+      const byScroll = event?.type === 'scroll';
       // Typing to MAIA in the door moves focus out of the manuscript, which drops the
       // browser's text selection. The passage is already held; the door must stay open.
       if (typeof document !== 'undefined'
         && document.activeElement?.closest?.('[data-p4r1-selection-affordance]')) return;
       const picked = selectionInPc3Editor();
       if (!picked) {
-        setSelectionRect(null);
-        setSelectionMenuOpen(false);
+        setPicked(null);
+        setAskAt(null);
+        if (!talkingAboutPassage.current) markWords(null);
         return;
       }
       const section = props.context.sections.find((candidate) => candidate.draftSectionId === picked.sectionId);
       const live = section ? props.writing.bodyOf(section.draftSectionId) : '';
-      const located = locateUniquePassage(live, picked.text);
+      const found = section ? picked.locate(live) : null;
+      const located = found ? tellable(live, found) : null;
       if (!section || !located) {
-        setSelectionRect(null);
-        setSelectionMenuOpen(false);
+        setPicked(null);
+        setAskAt(null);
         return;
       }
-      props.onHoldPassage(section, located.start, located.end, picked.text);
-      setSelectionRect(picked.rect);
+      setPicked((was) => was?.sectionId === picked.sectionId && was.start === located.start && was.end === located.end && was.text === located.text
+        ? was : { sectionId: picked.sectionId, ...located });
+      setAskAt(picked.range ? askPlace(picked.rect, picked.range) : askBesideArea());
+      if (!talkingAboutPassage.current) markWords(picked.range);
+      /* While a conversation about other words is open, selecting (to edit, copy or read) leaves it alone. It moves to these
+         words only when the writer asks about them. */
+      if (!talkingAboutPassage.current && !byScroll) props.onHoldPassage(section, located.start, located.end, located.text);
     };
 
     document.addEventListener('selectionchange', inspect);
-    return () => document.removeEventListener('selectionchange', inspect);
+    document.addEventListener('scroll', inspect, true);
+    return () => {
+      document.removeEventListener('selectionchange', inspect);
+      document.removeEventListener('scroll', inspect, true);
+    };
   }, [props.context.sections, props.writing, props.onHoldPassage]);
 
   if (!projection) {
@@ -907,12 +1086,12 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
     if (workConversationOpen && starter !== workConversationStarter && !requestConversationDeparture()) return;
     setWorkConversationStarter(starter);
     setWorkConversationOpen(true);
+    setCompanion('work');
+    if (starter === BEGINNING_WORDS) setTalkAsked({ n: ++talkCount.current, words: BEGINNING_WORDS, intent: 'find-a-beginning' });
+    else if (starter.trim()) setTalkReturned({ n: ++talkCount.current, words: starter });
     /* B0: the conversation lives in MAIA's column, which Full Canvas folds to zero width, so opening it leaves Full Canvas
        (the page stays where it is). On a phone the column follows the page, so bring the conversation into view. */
     setCanvas(false);
-    if (typeof window !== 'undefined' && window.matchMedia?.('(max-width: 720px)').matches) {
-      window.setTimeout(() => document.querySelector('[data-write-conversation-beside="true"]')?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 80);
-    }
   };
 
   const blankArrivalVisible = Boolean(
@@ -1060,7 +1239,7 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
   // Every passage action needs a Living Work. Without one the MAIA panel (where
   // refusals are normally shown) is not on screen, so an action used to do
   // nothing at all. Say why, here, where the writer just clicked.
-  const NO_WORK_NOTICE = 'I work with you inside a Living Work, and this manuscript isn’t in exactly one yet, so I haven’t read it and I haven’t sent anything. Make it a Work (or choose one, if several include it), and I’m here.';
+const NO_WORK_NOTICE = 'I work with you inside a Living Work, and this manuscript isn’t in exactly one yet, so I haven’t read it and I haven’t sent anything. Make it a Work (or choose one, if several include it), and I’m here.';
   const requireWork = (): boolean => {
     if (props.work) { setPassageNotice(null); return true; }
     setPassageNotice(NO_WORK_NOTICE);
@@ -1082,7 +1261,7 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
     // behind a gate, asks for a reply only (the server enforces this regardless).
     const act: PassageAct = { ...requested, options: pausedSendOptions(requested.options, workRevisionsPaused) };
     if (!requireWork()) return;
-    setSelectionMenuOpen(false);
+    setCompanion('passage');
     if (passageGatesOpen() && !props.editorialBusy) {
       if (act.depth) props.onDepth(act.depth);
       props.onOpenWorkspace();
@@ -1095,103 +1274,98 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
     if (isolate) setIsolatedEditorial(true);
   };
 
-  // Craftsman's Table has its own passage controls; the selection pill would
-  // float over MAIA's panel there with nothing selected.
-  const contextualActions = selectionRect && props.held && !isolatedEditorial && !craftVisible ? (
-    <div
-      className="p4r1-selection-affordance"
-      style={{
-        ...appearanceVars(props.appearance),
-        left: Math.max(14, Math.min(selectionRect.right - 150, window.innerWidth - Math.min(310, window.innerWidth - 28) - 14)),
-        top: selectionMenuTop(selectionRect),
-        '--p4r1-menu-room': `${window.innerHeight - selectionMenuTop(selectionRect) - 54}px`,
-      } as CSSProperties}
-      data-p4r1-selection-affordance
-      onMouseDown={(event) => event.preventDefault()}
-    >
-      <button
-        type="button"
-        className="p4r1-selection-trigger"
-        aria-expanded={selectionMenuOpen}
-        onClick={() => setSelectionMenuOpen((open) => { if (!open) { setPassageAsk(''); setPassageNotice(null); } return !open; })}
-      >
-        Talk with MAIA <span aria-hidden="true">›</span>
-      </button>
-
-      {selectionMenuOpen ? (
-        <div className="p4r1-selection-menu" role="menu">
-          {passageNotice ? (
-            <div role="status" className="p4r1-selection-notice" style={{ margin: '6px 10px', fontSize: '0.85em', lineHeight: 1.4 }}>
-              <p style={{ margin: 0 }}>{passageNotice}</p>
-              {passageNotice === NO_WORK_NOTICE ? (
-                <span style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 6 }}>
-                  <button type="button" data-open-home-to-declare onClick={() => { setSelectionMenuOpen(false); props.onMode('home'); }}>
-                    Make it a Work
-                  </button>
-                  <button type="button" data-no-work-keep-writing onClick={() => { setSelectionMenuOpen(false); setPassageNotice(null); }}>
-                    Just keep writing
-                  </button>
-                </span>
-              ) : null}
-            </div>
-          ) : null}
-          {/* Doors ruling (founder, 2026-11-05): ONE door. A writer who knows what they want
-              says it in their own words; one who doesn't picks a plain choice and MAIA offers
-              options. Every path opens the same conversation. Kept small on purpose:
-              overwhelm is easy to reach. */}
-          <form
-            className="p4r1-selection-ask"
-            data-passage-ask
-            onSubmit={(event) => {
-              event.preventDefault();
-              const words = passageAsk.trim();
-              if (!words) return;
-              setPassageAsk('');
-              runPassageAct({ label: words, prompt: words, options: { turnShape: 'conversation' } }, true);
-            }}
-          >
-            <input
-              aria-label="Tell MAIA what you want"
-              placeholder="Tell MAIA what you want…"
-              value={passageAsk}
-              onChange={(event) => setPassageAsk(event.target.value)}
-              autoFocus
-            />
-          </form>
-          <p className="p4r1-selection-or">or let MAIA offer</p>
-          <button type="button" role="menuitem" data-passage-choice="discuss" onClick={() => runPassageAct({
-            label: 'What’s happening here?',
-            prompt: passageActQuestion('discuss'),
-            options: { proposalPolicy: 'reply_only', passageAct: 'discuss' },
-          }, true)}>
-            What’s happening here?
-          </button>
-          {workRevisionsPaused ? (
-            <p className="p4r1-selection-or" data-questions-only-note>MAIA asks, never rewrites: on for this Work</p>
-          ) : (
-            <button type="button" role="menuitem" data-passage-choice="revise" onClick={() => runPassageAct({
-              label: 'Show me an edit',
-              prompt: passageActQuestion('revise'),
-              options: { proposalPolicy: 'allow', proposalRequested: true, passageAct: 'revise' },
-            }, true)}>
-              Show me an edit
-            </button>
-          )}
-          {/* The implicit Academy's front door: one step from a selected passage
-              (SEMANTIC-FIELD-01 teaching plan, 2026-11-01). */}
-          <button type="button" role="menuitem" data-passage-choice="teach" data-teach-me-entry onClick={() => runPassageAct({
-            label: 'Teach me the craft',
-            prompt: teachingQuestion('passage'),
-            depth: 'learning',
-            options: { proposalPolicy: 'reply_only', teachingAnchor: 'passage' },
-          }, true)}>
-            Teach me the craft
-          </button>
-        </div>
+  /* ONE LINE TO MAIA. Selected words make it about those words; otherwise it continues the conversation already open, or
+     speaks about the Work from where the writer is. The question waits for the writer's latest words to be saved, so MAIA reads
+     the page as it stands; it is then sent once. */
+  const spoken: PassageAct['options'] = { turnShape: 'conversation' };
+  /* Where a question was asked. If the writer has moved to another Work or other words while the page was saving, it comes back. */
+  const talkPlace = (on: PickedWords | 'passage' | 'work'): string => [props.work?.id ?? '', props.context.manuscriptId,
+    on === 'passage' && props.held ? `${props.held.draftSectionId}:${props.held.start}:${props.held.end}:${props.held.text}` : ''].join('|');
+  const speakToMaia = (words: string): boolean => {
+    if (!requireWork()) return false;
+    /* EDITORIAL INSTRUMENT (proof run 2026-12-15): the talk line is where the writer types, so "Use that" said here places MAIA's
+       offered wording directly (no message to MAIA). "Use that. Let's move on." places it, then asks MAIA to move on. */
+    const useSplit = splitUseThenMoveOn(words);
+    if (asksToUseExample(useSplit ? useSplit.use : words) && useAgreed()) {
+      if (useSplit) setTalkQueue({ words: 'Let’s move on', on: 'work', place: talkPlace('work') });
+      return true;
+    }
+    lastPassageWords.current = null;
+    const on = picked ?? (companionShown === 'passage' ? 'passage' : 'work');
+    /* A conversation about a passage is kept, so it never begins in a private session. The words stay in the line. (The Work
+       conversation answers privately and keeps nothing: founder ruling 2026-11-09.) */
+    if (on !== 'work' && privateSession) { setPassageNotice(PRIVATE_PASSAGE_NOTICE); return false; }
+    setTalkQueue({ words, on, place: talkPlace(on) });
+    return true;
+  };
+  sendQueuedTalk.current = () => {
+    if (!talkQueue) return;
+    const { words, on, place } = talkQueue;
+    setTalkQueue(null);
+    if (place !== talkPlace(on)) {
+      returnTalk(words);
+      setPassageNotice('You’ve moved to another place since you asked. Your question is back in the line.');
+      return;
+    }
+    if (on !== 'work' && privateSession) { returnTalk(words); setPassageNotice(PRIVATE_PASSAGE_NOTICE); return; }
+    if (on === 'work') {
+      setCompanion('work');
+      setWorkConversationOpen(true);
+      setTalkAsked({ n: ++talkCount.current, words });
+      return;
+    }
+    if (on !== 'passage') {
+      const section = props.context.sections.find((candidate) => candidate.draftSectionId === on.sectionId);
+      const located = section ? placeNow(props.writing.bodyOf(on.sectionId), on) : null;
+      if (!section || !located) {
+        returnTalk(words);
+        setPassageNotice('Those words have changed on your page. Select them again and I’m with you.');
+        return;
+      }
+      props.onHoldPassage(section, located.start, located.end, on.text);
+    }
+    lastPassageWords.current = words;
+    /* The three old buttons still work, said in the writer's own words: "show me an edit" may be answered with one straight away,
+       "teach me" is answered as teaching. A Work set to "MAIA asks, never rewrites" still refuses wording (here and on the server). */
+    const asked = plainRequest(words);
+    setPicked(null);
+    setAskAt(null);
+    setCompanion('passage');
+    setRequestedPassageAct({
+      key: Date.now(),
+      label: words.length > 40 ? `${words.slice(0, 40)}…` : words,
+      prompt: words,
+      ...(asked === 'teaching' ? { depth: 'learning' as const } : {}),
+      options: pausedSendOptions(asked === 'teaching' ? { proposalPolicy: 'reply_only', teachingAnchor: 'passage' }
+        : asked === 'wording' ? { ...spoken, proposalPolicy: 'allow', proposalRequested: true } : spoken, workRevisionsPaused),
+    });
+    props.onOpenWorkspace();
+  };
+  /* HIGHLIGHT, TAP, TALK (founder 2026-12-14). Tapping brings the words into the conversation and sends nothing. */
+  const askMaiaAboutPicked = () => {
+    if (!picked || !requireWork()) return;
+    const section = props.context.sections.find((candidate) => candidate.draftSectionId === picked.sectionId);
+    const located = section ? placeNow(props.writing.bodyOf(picked.sectionId), picked) : null;
+    if (!section || !located) return;
+    const words = selectionInPc3Editor()?.range ?? null;
+    markWords(words);
+    props.onHoldPassage(section, located.start, located.end, picked.text);
+    setPicked(null);
+    setAskAt(null);
+    setCompanion('passage');
+    props.onOpenWorkspace();
+    setLineFocus((n) => n + 1);
+    window.setTimeout(() => keepWordsInView(words), 60);
+  };
+  const talkStatus = passageNotice ? (
+    <>
+      <span>{passageNotice}</span>
+      {passageNotice === NO_WORK_NOTICE ? (
+        <button type="button" data-open-home-to-declare onClick={() => props.onMode('home')}>Make it a Work</button>
       ) : null}
-    </div>
-  ) : null;
-
+      <button type="button" aria-label="Dismiss" onClick={() => setPassageNotice(null)}>OK</button>
+    </>
+  ) : talkQueue ? <span>Saving your latest words first…</span> : null;
 
   /* First entry is quiet (founder polish 2026-11-16): with no relationship chosen, one plain line and one quiet button. Every
      existing choice is still there behind "See options"; nothing begins on the writer's behalf. */
@@ -1323,6 +1497,9 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
      Conversation must not replace the page." The conversation lives in MAIA's own column, beside the page, at every width.
      It must not carry `p4r1-context-card`: that class is a fixed floating card (position: fixed; right: 18px), which is what
      painted the conversation over MAIA's column while the centre stood empty from 2026-11-12 on. */
+  /* Refine with MAIA: only a short note, when the page could not follow her. */
+  const refineBar = refineNote ? <p className="ws-refine-note" role="status" data-refine-note>{refineNote}</p> : null;
+
   const workConversation = props.work && workConversationOpen ? (
     <div className="p4r1-work-conversation" data-p4r1-work-conversation data-write-conversation-beside="true">
       <WorkConversation
@@ -1331,17 +1508,27 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
         manuscriptId={props.context.manuscriptId}
         sectionId={props.focusId}
         /* Newcomer walk 2026-11-23: "Help me find a beginning" opens with a closed intent, never instruction prose in the box. */
-        initialDraft={workConversationStarter === BEGINNING_WORDS ? '' : workConversationStarter}
-        {...(workConversationStarter === BEGINNING_WORDS ? { startIntent: 'find-a-beginning' as const } : {})}
+        companion
+        more={talkToolsOpen}
+        asked={talkAsked}
+        onAskedReturned={returnTalk}
+        onBusy={setWorkTalkBusy}
         startFresh={stageNoteStarter !== null && workConversationStarter === stageNoteStarter}
         onStudioPlace={props.onStudioPlace}
         onKeepWords={props.onKeepWords}
+        onGoBackWords={props.onGoBackWords}
         /* Founder 2026-11-24 ("Yes, via the passage"): an example goes to the page only through the passage path. MAIA proposes
            a real edit there, measured against the writer's level; the writer applies it with "Use this", or not. */
-        onTryExampleOnPage={(exampleOrigin) => runPassageAct({
+        onTryExampleOnPage={(exampleOrigin) => {
+          /* Founder walk 2026-12-15 ("it just scrolled to a section without explanation nor highlight nor suggestions"): with
+             no words held, the whole section became the passage. The example goes to the words the writer holds. */
+          if (!props.held) { setPassageNotice(TRY_NEEDS_HOLD_NOTICE); return; }
+          runPassageAct({
           label: 'Try this on my page', prompt: TRY_EXAMPLE_WORDS,
           options: { proposalPolicy: 'allow', proposalRequested: true, passageAct: 'revise', exampleOrigin },
-        })}
+        }); }}
+        onEditorialAct={followAct}
+        onUseAgreed={useAgreed}
         onClose={() => {
           setWorkConversationOpen(false);
           setWorkConversationStarter('');
@@ -1459,6 +1646,8 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
       </header>
 
       <EditorialDancePanel
+        registerUseByWords={props.registerUseByWords}
+        onStepBack={props.onStepBack}
         livingWorkId={props.livingWorkId ?? null}
         notYetCopy={workStudioCopy?.notYet}
         stage
@@ -1578,64 +1767,44 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
     </div>
   ) : null;
 
-  const railSection = props.context.sections.find(
-    (section) => section.draftSectionId === (railSelectionId ?? props.focusId),
-  ) ?? null;
-  const railLabel = railSection
-    ? railSection.heading?.trim() || placeName(railSection.position)
-    : 'this section';
-
   const [coverageEpoch, setCoverageEpoch] = useState(0);
-  /* What MAIA read with the writer in this visit (first page). Bound to this manuscript and page: a different Work or page says
-     nothing, and an edit since makes it 'changed'. Set only by a successful authorized reading. */
-  const [pageReadWithMaia, setPageReadWithMaia] = useState<PageReadReceipt | null>(null);
-  /* The receipt names the exact section MAIA was shown: the page sent is the FOCUSED section's body (currentBody), so the
-     receipt is keyed to props.focusId, never to the editor's active section, which can differ or be unset (review 2026-11-16). */
-  /* …and to the Work: two Works may share one manuscript (#2298), and a change of Work never inherits the other's receipt. */
-  const sessionRead: SessionRead = sessionReadFor(pageReadWithMaia, {
-    workId: props.work?.id ?? null,
-    manuscriptId: props.context.manuscriptId,
-    focusId: props.focusId,
-    bodyOf: props.writing.bodyOf,
+  /* Founder 2026-12-14: opening MAIA always opens the one conversation. What used to stand in her column as instruction cards is
+     gone. Four things are still only a word away in the ••• menu, and come in above the conversation, never instead of it:
+     what she has read with her letter, a program Work's stage, and what she keeps for this Work (where the writer can leave it). */
+  const letterOffered = letterOfferVisible({
+    sections: props.context.sections.length,
+    bodies: props.context.sections.map((section) => props.writing.bodyOf(section.draftSectionId)),
   });
-  // Recomputed every render, so the answer always describes the screen as it is now.
-  const whatNext = whatNextInWrite({
-    pageEmpty: currentBody.trim().length === 0,
-    firstPage: firstPageEligible({ sections: props.context.sections.length, body: currentBody }),
-    chosenPlace: railSelectionId && railSection ? railLabel : null,
-    proseSwitchShown: proseAvailable && !canvas,
-    proseView,
-    isBook: letterOfferVisible({
-      sections: props.context.sections.length,
-      bodies: props.context.sections.map((section) => props.writing.bodyOf(section.draftSectionId)),
-    }),
-    /* The label exactly as the door renders it (priorConversationLabel: it changes when a conversation already exists). */
-    talkWholeLabel: priorConversationLabel(priorConversation, workStudioCopy ? workStudioCopy.whole : 'Talk about the whole Work').label,
-    pageRead: sessionRead,
-  });
-  const writeMaia = props.work ? (
-    <div className="fr-maia-inner p4r1-write-maia">
-      <div className="fr-maia-head">
-        <div className="fr-orb" aria-hidden="true" />
-        <div className="fr-maia-name">
-          <h2>MAIA</h2>
-          <span>{railSelectionId ? `In relation to ${railLabel}` : 'In relation to this writing place'}</span>
-        </div>
-        <span className="fr-dots" aria-hidden="true">•••</span>
-      </div>
-      <div className="fr-mbody">
-        {/* What she has read of this draft, always first, never a guess (WS-RELATIONAL-ARCHITECTURE step 1). */}
-        <div data-write-coverage="true" style={{ marginBottom: 10 }}>
+  const besideTitle = beside === 'letter' ? 'What MAIA has read' : beside === 'stage' ? 'Where this piece is' : beside === 'versions' ? 'Earlier versions' : 'What MAIA keeps for this Work';
+  const besideCard = beside && props.work ? (
+    <section className="nb-beside" data-notebook-beside={beside} aria-label={besideTitle}>
+      <header>
+        <h3>{besideTitle}</h3>
+        <button type="button" className="nb-close" aria-label={`Close ${besideTitle.toLowerCase()}`} onClick={() => setBeside(null)}><span aria-hidden="true">×</span></button>
+      </header>
+      {beside === 'letter' ? (
+        <>
           <CoverageLine
             manuscriptId={props.context.manuscriptId}
-            sessionRead={sessionRead}
             refreshKey={`${props.context.draftRevision ?? 'x'}:${coverageEpoch}`}
             labelOf={(id) => { const sec = props.context.sections.find((x) => x.draftSectionId === id); return sec ? (sec.heading?.trim() || placeName(sec.position)) : 'a section'; }}
           />
-        </div>
-        {/* A program Work's stage, its own words and the writer's private notes (founder 2026-11-16). Coaching beside the
-            page, never in it; notes reach MAIA only when the writer shows her. */}
-        {stageProgram && props.work ? (
+          {letterOffered ? (
+            <EditorialLetterPanel
+              revisionsPaused={workRevisionsPaused}
+              manuscriptId={props.context.manuscriptId}
+              sections={props.context.sections}
+              draftRevision={props.context.draftRevision ?? null}
+              onShowSection={go}
+              onEditOptions={(target) => props.onOpenPassIssue?.(target)}
+              onShowPassage={props.onShowPassIssue ? (target) => props.onShowPassIssue!(target) : undefined}
+              onTalk={(words) => openWorkConversation(words)}
+              onTalkPassage={props.onTalkPassIssue ? (target) => props.onTalkPassIssue!(target) : undefined}
+              onRead={() => setCoverageEpoch((n) => n + 1)}
+            />
+          ) : null}
+        </>
+      ) : beside === 'stage' && stageProgram ? (
           <StudioStageCard
             key={props.work.id}
             workId={props.work.id}
@@ -1649,94 +1818,14 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
             currentText={props.context.sections.filter((section) => section.editable)
               .map((section) => props.writing.bodyOf(section.draftSectionId)).join('\n\n')}
           />
+      ) : beside === 'thread' ? maiaRelationshipCard
+        : beside === 'versions' && props.earlierVersions ? (
+          <EarlierVersions manuscriptId={props.context.manuscriptId} settle={props.earlierVersions.settle}
+            currentRevision={props.earlierVersions.currentRevision} onRestored={props.earlierVersions.onRestored} />
         ) : null}
-        {/* MAIA's letter and the walk: beside the manuscript, never instead of it. It stays mounted while the writer talks with
-            MAIA, so the place they were on in the walk is still theirs when they come back. */}
-        {/* S5 (F16): no "Read my book" when there is no book yet; on a first page, B's "Show MAIA this page" is the offer.
-            Not mounted at all then, so reading by herself (when switched on) cannot start on an empty Work or a first page. */}
-        {letterOfferVisible({
-          sections: props.context.sections.length,
-          bodies: props.context.sections.map((section) => props.writing.bodyOf(section.draftSectionId)),
-        }) ? (
-          <div data-write-letter="true" data-letter-yields={workConversationOpen && !letterShownWhileTalking ? 'true' : 'false'} style={{ marginBottom: 12 }}>
-            {/* Conversation space contract (founder direction 2026-11-19): while a conversation is open the letter yields to it and
-                is one line away, on demand. It stays mounted (nothing it holds is lost) and returns in full when the conversation
-                closes. */}
-            {workConversationOpen ? (
-              <button type="button" className="p4r1-talk" data-write-letter-toggle="true" aria-expanded={letterShownWhileTalking}
-                onClick={() => setLetterShownWhileTalking((v) => !v)} style={{ fontSize: 12, padding: '2px 10px', marginBottom: 6 }}>
-                {letterShownWhileTalking ? 'Hide MAIA’s letter' : 'MAIA’s letter'}
-              </button>
-            ) : null}
-            <EditorialLetterPanel
-              revisionsPaused={workRevisionsPaused}
-              manuscriptId={props.context.manuscriptId}
-              sections={props.context.sections}
-              draftRevision={props.context.draftRevision ?? null}
-              onShowSection={go}
-              onEditOptions={(target) => props.onOpenPassIssue?.(target)}
-              onShowPassage={props.onShowPassIssue ? (target) => props.onShowPassIssue!(target) : undefined}
-              onTalk={(words) => openWorkConversation(words)}
-              onTalkPassage={props.onTalkPassIssue ? (target) => props.onTalkPassIssue!(target) : undefined}
-              onRead={() => setCoverageEpoch((n) => n + 1)}
-            />
-          </div>
-        ) : null}
-        {/* B0 (founder ruling 2026-11-19) supersedes the 2026-11-12 "conversation in the centre": the page stays in the centre and
-            the conversation happens here, in MAIA's column, beside the writing. Focus widens this column; the page stays usable. */}
-        {workConversationOpen ? (
-          workConversation
-        ) : railSelectionId && railSection ? (
-          <div className="p4r1-locus-support" data-write-locus-support={railSection.draftSectionId}>
-            <span className="p4r1-eyebrow">You selected</span>
-            <h3>{railLabel}</h3>
-            <p>
-              I’m with this exact place now. You do not need to hunt through another panel
-              before we can work with it.
-            </p>
-              <button
-                type="button"
-                className="p4r1-talk"
-                /* WS-STEP4 B (founder decision B, 2026-11-20): the door opens the conversation EMPTY. The chapter travels as
-                   context (the "You selected" panel and the conversation's sectionId); no app-written words are placed in the
-                   writer's composer, where they could be sent under her name (Benchmark 01, S4/S6). */
-                onClick={() => openWorkConversation('')}
-              >
-                Talk about this place
-              </button>
-            <details className="p4r1-locus-more">
-              <summary>More ways to work here</summary>
-              <div>
-                <button type="button" onClick={() => navigateMode('develop')}>Develop this place</button>
-                <button type="button" onClick={() => navigateMode('review')}>Review this place</button>
-              </div>
-            </details>
-            <p className="fr-also">Select exact words in the manuscript for passage-level revision.</p>
-          </div>
-        ) : (
-          <>
-            {/* B · The First Page: on a Work's first page, MAIA waits to be shown it (S3). */}
-            {props.work?.id && firstPageEligible({ sections: props.context.sections.length, body: currentBody }) ? (
-              <StudioFirstPageMaia
-                page={currentBody}
-                workId={props.work.id}
-                sanctuary={!props.sessionPosture.resolved || props.sessionPosture.sanctuary}
-                onAnswer={(starter) => openWorkConversation(starter)}
-                onRead={(page) => {
-                  // The section whose body was sent (currentBody = bodyOf(focusId)). No focused section: no receipt.
-                  if (shownSectionId) setPageReadWithMaia({ workId: props.work?.id ?? null, manuscriptId: props.context.manuscriptId, sectionId: shownSectionId, page });
-                }}
-              />
-            ) : null}
-            <div className="fr-say">
-              <p>
-                {workStudioCopy
-                  ? workStudioCopy.orient
-                  : 'Choose a chapter or section at left and I’ll orient to that place immediately. Or select exact words in the manuscript for passage-level work.'}
-              </p>
-            </div>
-            {/* Unit 2 (founder 2026-12-06): the conversation is kept apart from Undo. Offered here; never opened for the writer. */}
-            {props.returnOffer && props.onReopenEarlierConversation ? (
+    </section>
+  ) : null;
+  const returnOfferCard = props.returnOffer && props.onReopenEarlierConversation ? (
               <div className="p4r1-return-offer" data-return-offer={props.returnOffer.threadId}>
                 <b>{RETURN_OFFER_HEADING}</b>
                 <span className="p4r1-return-offer-passage">“{props.returnOffer.excerpt}”</span>
@@ -1750,52 +1839,7 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
                   {RETURN_OFFER_OPEN}
                 </button>
               </div>
-            ) : null}
-            {/* Named for what it opens (the conversation about the whole Work), so it is never confused with the passage door's
-                "Talk with MAIA" now that this column is always beside the manuscript. */}
-            {(() => {
-              const door = priorConversationLabel(priorConversation, workStudioCopy ? workStudioCopy.whole : 'Talk about the whole Work');
-              return (
-                <>
-                  {door.note ? <p className="fr-say" data-write-prior-conversation={priorConversation.kind} style={{ margin: '0 0 6px' }}>{door.note}</p> : null}
-                  <button type="button" className="p4r1-talk" data-write-talk-book="true" onClick={() => openWorkConversation('')}>
-                    {door.label}
-                  </button>
-                </>
-              );
-            })()}
-          </>
-        )}
-        {/* "What do I do next?" (persona walk 2026-11-19): MAIA's answer from what is on screen, at full size. It reads no
-            manuscript text and sends nothing; "Ask MAIA more" only places a question for the writer to send. */}
-        {!workConversationOpen ? (
-          <div data-write-what-next="true" style={{ marginTop: 12 }}>
-            <button type="button" className="p4r1-talk" aria-expanded={whatNextOpen} data-write-what-next-button="true"
-              onClick={() => setWhatNextOpen((open) => !open)}
-              style={{ width: '100%', fontSize: 15, fontWeight: 600 }}>
-              {WHAT_NEXT_LABEL}
-            </button>
-            {whatNextOpen ? (
-              <div role="status" data-write-what-next-answer="true" style={{ marginTop: 10, fontSize: 15, lineHeight: 1.5 }}>
-                {whatNext.say.map((line) => <p key={line} style={{ margin: '0 0 8px' }}>{line}</p>)}
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                  <button type="button" className="p4r1-talk" data-write-what-next-ask="true"
-                    onClick={() => { setWhatNextOpen(false); openWorkConversation(whatNext.ask); }}>
-                    {WHAT_NEXT_ASK_LABEL}
-                  </button>
-                  <button type="button" className="p4r1-talk" data-write-what-next-close="true" onClick={() => setWhatNextOpen(false)}>
-                    {WHAT_NEXT_CLOSE_LABEL}
-                  </button>
-                </div>
-              </div>
-            ) : null}
-          </div>
-        ) : null}
-        {maiaRelationshipCard}
-      </div>
-      <div className="fr-foot">{programCopy ? programCopy.foot : 'The manuscript stays primary; support follows your attention.'}</div>
-    </div>
-  ) : undefined;
+  ) : null;
 
   const blankArrival = blankArrivalVisible && props.work ? (
     <P4R1BlankWritingArrival
@@ -1810,6 +1854,7 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
     <WriteRoom
       fixture={projection.data}
       copy={{ ...WRITE_COPY, editorLabel: projection.data.title }}
+      quiet
       spark={props.work?.purpose ?? null}
       canvas={canvas}
       onCanvasChange={setCanvas}
@@ -1832,14 +1877,9 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
     ? <p role="status" data-write-page-notice style={{ margin: '8px 0', fontSize: '0.9em' }}>{props.planHandoffNotice}{' '}
         <button type="button" onClick={props.onDismissPlanHandoffNotice} style={{ background: 'none', border: 'none', color: 'inherit', textDecoration: 'underline', cursor: 'pointer', font: 'inherit' }}>OK</button></p>
     : null;
-  const modeSwitch = proseAvailable && !canvas ? (
+  const modeSwitch = proseAvailable && proseView ? (
     <div className="p4r1-write-view-switch" aria-label="Writing view">
-      <button type="button" aria-pressed={proseView} onClick={() => {
-        wholeEditRef.current?.captureMountedBeforeLeave();
-        setProseView(true);
-      }}>Prose</button>
-      <button type="button" aria-pressed={!proseView} onClick={() => setProseView(false)}>Edit</button>
-      {proseView ? <span className="p4r1-write-view-hint" style={{ fontSize: '0.8em', opacity: 0.7, marginLeft: 10 }}>To work with a passage, press Edit and select the words.</span> : null}
+      <button type="button" onClick={() => setProseView(false)}>Back to writing</button>
     </div>
   ) : null;
 
@@ -2119,82 +2159,18 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
     />
   ) : undefined;
 
-  const isolatedRoom = props.workspaceOpen && isolatedEditorial && !craftVisible && !craftScopeChanged ? (
-    <IsolatedEditorialRoom
-      appearance={props.appearance}
-      title={passagePlaceLabel(
-        props.context.sections.find((s) => s.draftSectionId === props.focusId),
-        currentBody,
-        props.held?.draftSectionId === props.focusId ? props.held : null,
-      )}
-      currentText={passageShown}
-      sectionBody={currentBody}
-      busy={busy}
-      editingLatitude={props.editLatitude}
-      onEditingLatitude={props.onLatitude}
-      mayRemoveParagraphs={props.mayRemoveParagraphs}
-      onMayRemoveParagraphs={props.onMayRemoveParagraphs}
-      mayProposeImmediately={props.mayProposeImmediately}
-      onMayProposeImmediately={props.onMayProposeImmediately}
-      stage
-      onClose={props.onCloseWorkspace}
-      onStartFresh={props.editorialThread ? props.onStartFreshConversation : undefined}
-      earlierConversations={props.earlierConversations ?? []}
-      onReopenEarlier={props.onReopenEarlierConversation}
-      onNextPassage={focusNextPassage}
-      nextPassageLabel={nextCraft?.label ?? null}
-      onAskWhereNext={focusAskWhereNext}
-      revisionsPaused={passageRevisionsPaused}
-      onPauseRevisions={heldKey && !workRevisionsPaused ? (paused) => setPausedPassageKey(paused ? heldKey : null) : undefined}
-      workRevisionsPaused={workRevisionsPaused}
-      onPauseWorkRevisions={props.work?.id ? (paused) => { void saveWorkRevisionsPaused(paused); } : undefined}
-      workPauseSaving={workPauseSaving}
-      workPauseError={workPauseError}
-    >
-      {props.carriedInsight ? (
-        <section className="p4r1-focus-origin" data-focus-origin>
-          <div>
-            <span className="p4r1-eyebrow">
-              {props.attentionReturnItemId
-                ? 'From Attention Map'
-                : props.carriedInsightReturnMode === 'review'
-                  ? 'From Review'
-                  : 'From MAIA’s reading'}
-            </span>
-            <b>{props.carriedInsight.observation.phenomenonLabel}</b>
-            <small>{props.carriedInsight.observation.stateLabel}</small>
-          </div>
-          <p>{props.carriedInsight.observation.observation}</p>
-          <footer>
-            <span>{props.carriedInsight.coverage}</span>
-            {props.carriedInsightReturnMode ? (
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => navigateMode(props.carriedInsightReturnMode!)}
-              >
-                {props.attentionReturnItemId
-                  ? 'Return to Attention Map'
-                  : `Return to ${props.carriedInsightReturnMode === 'review' ? 'Review' : 'Develop'}`}
-              </button>
-            ) : null}
-          </footer>
-        </section>
-      ) : null}
-
-      <P4R1FocusMaterials
-        work={props.work}
-        onUseWithMaia={(context) => props.onSendEditorial(context)}
-      />
-
+  const passagePanel = (
       <EditorialDancePanel
+        registerUseByWords={props.registerUseByWords}
+        onStepBack={props.onStepBack}
         livingWorkId={props.livingWorkId ?? null}
         notYetCopy={workStudioCopy?.notYet}
         stage
         conversationChoices={props.conversationChoices ?? []}
         onChooseConversation={props.onChooseConversation}
         onStartNewConversation={props.onStartNewFromChoice}
-        autoOpenWithMaia
+        /* Beside the page the writer speaks first; only the separate editing room opens with MAIA's own reading. */
+        autoOpenWithMaia={isolatedEditorial}
         onOpenWithMaia={props.onOpenWithMaia}
         openingFailure={props.openingFailure ?? null}
         earlierThread={props.earlierEditorialThread ?? null}
@@ -2245,8 +2221,193 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
         onKeep={props.onKeep}
         onDepth={props.onDepth}
       />
+  );
+
+  /* Where these words came from, and the way back, wherever the conversation about them is open. */
+  const focusOrigin = props.carriedInsight ? (
+        <section className="p4r1-focus-origin" data-focus-origin>
+          <div>
+            <span className="p4r1-eyebrow">
+              {props.attentionReturnItemId
+                ? 'From Attention Map'
+                : props.carriedInsightReturnMode === 'review'
+                  ? 'From Review'
+                  : 'From MAIA’s reading'}
+            </span>
+            <b>{props.carriedInsight.observation.phenomenonLabel}</b>
+            <small>{props.carriedInsight.observation.stateLabel}</small>
+          </div>
+          <p>{props.carriedInsight.observation.observation}</p>
+          <footer>
+            <span>{props.carriedInsight.coverage}</span>
+            {props.carriedInsightReturnMode ? (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => navigateMode(props.carriedInsightReturnMode!)}
+              >
+                {props.attentionReturnItemId
+                  ? 'Return to Attention Map'
+                  : `Return to ${props.carriedInsightReturnMode === 'review' ? 'Review' : 'Develop'}`}
+              </button>
+            ) : null}
+          </footer>
+        </section>
+      ) : null;
+  const isolatedRoom = props.workspaceOpen && isolatedEditorial && !craftVisible && !craftScopeChanged ? (
+    <IsolatedEditorialRoom
+      appearance={props.appearance}
+      title={passagePlaceLabel(
+        props.context.sections.find((s) => s.draftSectionId === props.focusId),
+        currentBody,
+        props.held?.draftSectionId === props.focusId ? props.held : null,
+      )}
+      currentText={passageShown}
+      sectionBody={currentBody}
+      busy={busy}
+      editingLatitude={props.editLatitude}
+      onEditingLatitude={props.onLatitude}
+      mayRemoveParagraphs={props.mayRemoveParagraphs}
+      onMayRemoveParagraphs={props.onMayRemoveParagraphs}
+      mayProposeImmediately={props.mayProposeImmediately}
+      onMayProposeImmediately={props.onMayProposeImmediately}
+      stage
+      onClose={props.onCloseWorkspace}
+      onStartFresh={props.editorialThread ? props.onStartFreshConversation : undefined}
+      earlierConversations={props.earlierConversations ?? []}
+      onReopenEarlier={props.onReopenEarlierConversation}
+      onNextPassage={focusNextPassage}
+      nextPassageLabel={nextCraft?.label ?? null}
+      onAskWhereNext={focusAskWhereNext}
+      revisionsPaused={passageRevisionsPaused}
+      onPauseRevisions={heldKey && !workRevisionsPaused ? (paused) => setPausedPassageKey(paused ? heldKey : null) : undefined}
+      workRevisionsPaused={workRevisionsPaused}
+      onPauseWorkRevisions={props.work?.id ? (paused) => { void saveWorkRevisionsPaused(paused); } : undefined}
+      workPauseSaving={workPauseSaving}
+      workPauseError={workPauseError}
+    >
+      {focusOrigin}
+
+      <P4R1FocusMaterials
+        work={props.work}
+        onUseWithMaia={(context) => props.onSendEditorial(context)}
+      />
+
+      {passagePanel}
     </IsolatedEditorialRoom>
   ) : null;
+
+  /* Craftsman's Table is its own room and keeps the full frame. */
+  const notebookOn = !craftVisible && !craftScopeChanged;
+  const closeCompanion = () => {
+    if (companionShown === 'passage') { props.onCloseWorkspace(); markWords(null); }
+    setWorkConversationOpen(false);
+    setWorkConversationStarter('');
+    setBeside(null);
+    setTalkToolsOpen(false);
+    setCompanion(null);
+  };
+  const setPassageAside = () => {
+    props.onCloseWorkspace();
+    markWords(null);
+    setCompanion(workConversationOpen ? 'work' : null);
+  };
+  const [maiaExpanded, setMaiaExpanded] = useState(false);
+  /* MAIA's column is moved and blurred with CSS, which would hold a fixed panel inside it; while larger, the column lets go. */
+  useEffect(() => {
+    const root = typeof document === 'undefined' ? null : document.querySelector('.fr-root');
+    if (!root) return;
+    if (maiaExpanded) root.setAttribute('data-maia-expanded', 'true'); else root.removeAttribute('data-maia-expanded');
+    const column = root.querySelector<HTMLElement>('.fr-maia');
+    if (maiaExpanded && column) {
+      for (const p of ['transform', 'backdrop-filter', '-webkit-backdrop-filter', 'filter']) column.style.setProperty(p, 'none', 'important');
+    }
+    return () => {
+      root.removeAttribute('data-maia-expanded');
+      if (column) for (const p of ['transform', 'backdrop-filter', '-webkit-backdrop-filter', 'filter']) column.style.removeProperty(p);
+    };
+  }, [maiaExpanded]);
+  const notebookMaia = (
+    <div className="nb-companion" data-companion={companionShown ?? 'none'} data-maia-expanded={maiaExpanded ? 'true' : 'false'}
+      onKeyDown={(e) => { if (e.key === 'Escape' && maiaExpanded) { e.stopPropagation(); setMaiaExpanded(false); } }}
+      style={maiaExpanded ? { position: 'fixed', inset: '4vh 5vw', height: 'auto', maxHeight: 'none', width: 'auto', zIndex: 60, display: 'flex', flexDirection: 'column', minHeight: 0 } : undefined}>
+      <header className="nb-companion-head">
+        <h2>MAIA</h2>
+        {/* Founder walk 2026-12-15 ("we need to be able to enlarge the box"): the same Larger / Smaller as Develop. */}
+        <button type="button" data-maia-expand-toggle="true"
+          aria-label={maiaExpanded ? 'Make the conversation smaller' : 'Make the conversation larger'} aria-pressed={maiaExpanded}
+          onClick={() => setMaiaExpanded((v) => !v)}
+          style={{ marginLeft: 'auto', marginRight: 8, flex: '0 0 auto', whiteSpace: 'nowrap', fontSize: 13, lineHeight: 1.2, padding: '5px 12px',
+            borderRadius: 999, border: '1px solid rgba(200,205,225,.35)', background: 'transparent', color: 'rgb(214,219,235)', cursor: 'pointer' }}>
+          {maiaExpanded ? '⤡ Smaller' : '⤢ Larger'}
+        </button>
+        <button type="button" className="nb-close" aria-label="Close and return to the page" onClick={closeCompanion}>
+          <span aria-hidden="true">×</span>
+        </button>
+      </header>
+      <div className="nb-companion-body">
+        {besideCard}
+        {/* One conversation to the writer: what was said about the Work stays above, and the passage joins it below. */}
+        {companionShown === 'passage' || companionShown === 'work' ? workConversation : null}
+        {companionShown === 'passage' && !isolatedEditorial ? (
+          <>
+            <figure className="nb-selected" data-selected-passage>
+              <figcaption>Selected passage
+                <button type="button" aria-label="Set this passage aside" onClick={setPassageAside}>×</button>
+              </figcaption>
+              <blockquote>{passageShown}</blockquote>
+            </figure>
+            {focusOrigin}
+            {!props.editorialThread?.turns.length && !props.pendingEditorialText && !requestedPassageAct && !props.editorialBusy
+              ? <p className="nb-invite" data-passage-invite>What would you like to explore?</p> : null}
+            {passagePanel}
+          </>
+        ) : null}
+        {companionShown === 'work' && talkToolsOpen ? returnOfferCard : null}
+      </div>
+    </div>
+  );
+  const privateNow = props.sessionPosture.resolved && props.sessionPosture.sanctuary;
+  const openBeside = (what: 'letter' | 'stage' | 'thread' | 'versions') => { openWorkConversation(''); setBeside(what); };
+  const notebookMore = (
+    <>
+      {props.work ? (
+        <>
+          <button type="button" className="nb-item" data-menu-closes data-notebook-letter onClick={() => openBeside('letter')}>What MAIA has read</button>
+          {stageProgram ? <button type="button" className="nb-item" data-menu-closes data-notebook-stage onClick={() => openBeside('stage')}>Where this piece is</button> : null}
+          <button type="button" className="nb-item" data-menu-closes data-notebook-talk-tools onClick={() => { const open = !talkToolsOpen; if (open) openWorkConversation(''); setTalkToolsOpen(open); }}>{talkToolsOpen ? 'Hide conversation options' : 'Conversation options'}</button>
+          <button type="button" className="nb-item" data-menu-closes data-notebook-thread onClick={() => openBeside('thread')}>What MAIA keeps for this Work</button>
+          {props.earlierVersions ? <button type="button" className="nb-item" data-menu-closes data-notebook-versions onClick={() => openBeside('versions')}>Earlier versions</button> : null}
+          {props.held ? (
+            <button type="button" className="nb-item" data-menu-closes data-notebook-editing-room onClick={() => {
+              if (!requestConversationDeparture()) return;
+              props.onOpenWorkspace();
+              setIsolatedEditorial(true);
+            }}>Work closely on these words</button>
+          ) : null}
+        </>
+      ) : null}
+    </>
+  );
+  const notebookMenu = (
+    <>
+      {proseAvailable ? (
+        <button type="button" className="nb-item" data-menu-closes onClick={() => {
+          if (!proseView) wholeEditRef.current?.captureMountedBeforeLeave();
+          setProseView(!proseView);
+        }}>{proseView ? 'Back to writing' : 'Read it through'}</button>
+      ) : null}
+      {props.work ? (
+        <>
+          <button type="button" className="nb-item" data-menu-closes onClick={() => openWorkConversation('')}>Our conversation about this Work</button>
+          <button type="button" className="nb-item" role="switch" aria-checked={privateNow} data-notebook-private
+            onClick={() => props.onChooseSessionPosture(!privateNow)}>
+            Keep this session private <span aria-hidden="true">{privateNow ? 'On' : 'Off'}</span>
+          </button>
+        </>
+      ) : null}
+    </>
+  );
 
   return (
     <>
@@ -2259,15 +2420,53 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
           memberInitial=""
           onSelectMode={mode => { requestCraftDeparture('Switch Studio room', () => props.onMode(mode)); }}
           canvas={craftVisible || craftScopeChanged ? false : canvas}
-          manuscript={<WriteManuscriptRail fixture={projection.data} onOpenChapter={go} />}
+          manuscript={<WriteManuscriptRail fixture={projection.data} onOpenChapter={(id) => { if (notebookOn) setOutlineOpen(false); go(id); }} />}
           work={craftScopeChanged ? (
             <div role="alert" data-craft-scope-refusal className="p4r1-craft-notice">
               The Work changed. The previous Craft session is closed; unsent wording was not restored.
               Select a passage in your current authorized Work to begin again.
             </div>
           ) : craftVisible ? craftWork : workSurface}
-          maia={craftScopeChanged ? undefined : craftVisible ? craftMaia : writeMaia}
+          maia={craftScopeChanged ? undefined : craftVisible ? craftMaia : notebookMaia}
+          notebook={notebookOn ? {
+            outlineOpen,
+            onOutline: setOutlineOpen,
+            companionOpen: companionShown !== null && !isolatedEditorial,
+            menu: notebookMenu,
+            more: notebookMore,
+            workNameOnPage: projection.data.title === props.work?.title,
+          } : undefined}
         />
+
+      {mounted && notebookOn && !isolatedEditorial && !blankArrivalVisible ? (
+        <ParagraphHold onGesture={() => { selectedByHand.current = true; }} style={appearanceVars(props.appearance) as CSSProperties} />
+      ) : null}
+      {mounted && notebookOn && !isolatedEditorial ? refineBar : null}
+      {mounted && notebookOn && props.maiaAct ? (
+        <PassageLight maiaAct={props.maiaAct} canUndo={props.agreedCanUndo === true}
+          onUse={() => { void props.onUseAgreedWording?.(); }} onUndo={() => { void props.onUndoAgreedWording?.(); }}
+          relationshipBusy={props.maiaRelationshipBusy} onBeginRelationship={props.onBeginMaiaRelationship}
+          onConfirmQuotation={() => { void props.onConfirmQuotationChange?.(); }} />
+      ) : null}
+      {mounted && notebookOn && !isolatedEditorial && picked && askAt ? (
+        <button type="button" className="nb-ask" data-ask-maia style={{ ...appearanceVars(props.appearance), ...askAt } as CSSProperties}
+          onPointerDown={(event) => event.preventDefault()} onMouseDown={(event) => event.preventDefault()} onClick={askMaiaAboutPicked}>
+          Ask MAIA
+        </button>
+      ) : null}
+      {mounted && notebookOn && !isolatedEditorial && !blankArrivalVisible ? (
+        <NotebookTalkLine
+          about={picked ? 'selected' : companionShown === 'passage' ? 'passage' : 'page'}
+          docked={companionShown === 'passage' || companionShown === 'work' ? 'side' : 'page'}
+          busy={Boolean(talkQueue) || (companionShown === 'work' && !picked ? workTalkBusy : props.editorialBusy)}
+          status={talkStatus}
+          returned={talkReturned}
+          onSend={speakToMaia}
+          focusRequest={lineFocus}
+          quiet={props.sessionPosture.resolved && props.sessionPosture.sanctuary}
+          style={appearanceVars(props.appearance) as CSSProperties}
+        />
+      ) : null}
 
       {isolatedRoom}
 
@@ -2288,7 +2487,7 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
             />
           ) : null}
 
-          {proposalMarkable && props.held && props.suggestedVersion ? (
+          {!notebookOn && proposalMarkable && props.held && props.suggestedVersion ? (
             <RevisionManuscriptLayer
               sectionId={props.held.draftSectionId}
               passageStart={props.held.start}
@@ -2305,7 +2504,6 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
             />
           ) : null}
 
-          {contextualActions}
           {editorial}
         </div>
       ) : null}

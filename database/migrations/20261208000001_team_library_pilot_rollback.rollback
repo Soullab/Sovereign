@@ -1,0 +1,62 @@
+-- Rollback for 20261208000001_team_library_pilot.sql (Team Library pilot, MKA-10, #1819).
+--
+-- reader_scope (B6) lives on team_library_collections and goes with that table.
+--
+-- Refuses while any image review copy or collection exists: those are people's contributions,
+-- and removing them is a deliberate act (withdrawal), never a side effect of a rollback.
+BEGIN;
+SET LOCAL lock_timeout = '5s';
+
+DO $$
+BEGIN
+  IF to_regclass('public.team_library_collections') IS NOT NULL
+     AND EXISTS (SELECT 1 FROM team_library_collections) THEN
+    RAISE EXCEPTION 'Refusing rollback: Team Library collections exist. Remove them deliberately first.';
+  END IF;
+  IF EXISTS (SELECT 1 FROM information_schema.columns
+             WHERE table_name = 'team_library_sources' AND column_name = 'kind')
+     AND EXISTS (SELECT 1 FROM team_library_sources WHERE kind <> 'document') THEN
+    RAISE EXCEPTION 'Refusing rollback: image review copies exist. Withdraw them deliberately first.';
+  END IF;
+  IF EXISTS (SELECT 1 FROM team_library_events WHERE action NOT IN ('import','duplicate_refused','authority_set','read')) THEN
+    RAISE EXCEPTION 'Refusing rollback: the audit log records pilot acts; the narrower action list would reject it.';
+  END IF;
+END $$;
+
+DROP TABLE IF EXISTS team_library_collection_items;
+DROP TABLE IF EXISTS team_library_collection_members;
+DROP TABLE IF EXISTS team_library_collections;
+
+ALTER TABLE team_library_events DROP CONSTRAINT IF EXISTS team_library_events_action_check;
+ALTER TABLE team_library_events ADD CONSTRAINT team_library_events_action_check
+  CHECK (action IN ('import','duplicate_refused','authority_set','read'));
+
+CREATE OR REPLACE FUNCTION team_library_sources_identity_write_once() RETURNS trigger AS $$
+BEGIN
+  IF NEW.checksum IS DISTINCT FROM OLD.checksum
+     OR NEW.storage_key IS DISTINCT FROM OLD.storage_key
+     OR NEW.original_filename IS DISTINCT FROM OLD.original_filename
+     OR NEW.byte_size IS DISTINCT FROM OLD.byte_size
+     OR NEW.uploaded_by IS DISTINCT FROM OLD.uploaded_by
+     OR NEW.created_at IS DISTINCT FROM OLD.created_at THEN
+    RAISE EXCEPTION 'team_library_sources identity columns are write-once';
+  END IF;
+  RETURN NEW;
+END $$ LANGUAGE plpgsql;
+
+DROP INDEX IF EXISTS idx_team_library_sources_fingerprint;
+ALTER TABLE team_library_sources
+  DROP CONSTRAINT IF EXISTS team_library_origin_shape,
+  DROP CONSTRAINT IF EXISTS team_library_fingerprint_shape,
+  DROP CONSTRAINT IF EXISTS team_library_image_needs_description,
+  DROP CONSTRAINT IF EXISTS team_library_sources_kind_check,
+  DROP COLUMN IF EXISTS origin,
+  DROP COLUMN IF EXISTS injection_cleared_at,
+  DROP COLUMN IF EXISTS injection_cleared_by,
+  DROP COLUMN IF EXISTS injection_flags,
+  DROP COLUMN IF EXISTS text_fingerprint,
+  DROP COLUMN IF EXISTS description,
+  DROP COLUMN IF EXISTS kind;
+
+DELETE FROM schema_migrations WHERE filename = '20261208000001_team_library_pilot.sql';
+COMMIT;

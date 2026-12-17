@@ -70,3 +70,11 @@ beginning?"); beta access answered `dated_beta_grant` until 2027-11-13, and the 
 soullab.life) with the same email and password, landed on Home, entered Writing, and reached the Studio (the Spark
 door) with the **identical** `dated_beta_grant` and end date. Sign-in was separate per address, as decided.
 
+
+## Change 2026-12-07 (identity integrity) — not re-walked
+
+This door no longer creates accounts. After a valid code, the invitation is redeemed for the signed-in member; without
+a session the person is sent to the emailed-code sign-in (`/signin?method=code`) and returns here. The name / email /
+password step described in the 2026-11-13 walk above is gone. Covered by API tests
+(`app/api/doorway/__tests__/register.test.ts`); not walked in a browser in this change (doorways remain behind
+`STUDIO_DOORWAYS_ENABLED`). The screenshots above show the earlier code step, which is unchanged.

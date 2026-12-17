@@ -5,13 +5,13 @@
  * and reports final page count + size + download URL.
  *
  * Source of truth (per book studio canon):
- *   docs/book-studio/ELEMENTAL_ALCHEMY_FROM_ORIGINAL_FULL.md
+ *   the sale edition in private book storage (lib/book/elementalAlchemyEdition.ts)
  *
  * Pipeline:
  *   markdown → pandoc HTML → wrap with print-book.css → Paged.js + Puppeteer → PDF
  *
  * Output:
- *   public/exports/elemental-alchemy-print.pdf
+ *   private book storage, exports/elemental-alchemy-print.pdf (founder download: /api/book-studio/export/)
  *
  * Returns:
  *   { ok: true, pdfUrl, pageCount, sizeKB, generatedAt }
@@ -29,16 +29,19 @@ import { execFileSync } from 'node:child_process';
 
 import { renderHtmlToPdf } from '@/lib/manuscript/render/pagedPdf';
 
+import { requireFounder } from '@/lib/founder/founderAuth';
+import { SALE_EDITION_FILE, bookExportsDir, bookPrivateDir } from '@/lib/book/elementalAlchemyEdition';
+
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 300; // 5 minutes — render takes 60–120s for full book
 
 const REPO_ROOT = process.cwd();
-const MD_PATH = path.join(REPO_ROOT, 'docs/book-studio/ELEMENTAL_ALCHEMY_FROM_ORIGINAL_FULL.md');
+const MD_PATH = path.join(bookPrivateDir(), SALE_EDITION_FILE);
 const CSS_PATH = path.join(REPO_ROOT, 'lib/manuscript/render/print-book.css');
-const OUT_DIR = path.join(REPO_ROOT, 'public/exports');
+const OUT_DIR = bookExportsDir();
 const PDF_OUT = path.join(OUT_DIR, 'elemental-alchemy-print.pdf');
-const PDF_URL = '/exports/elemental-alchemy-print.pdf';
+const PDF_URL = '/api/book-studio/export/elemental-alchemy-print.pdf';
 
 interface RenderError {
   step: string;
@@ -52,12 +55,17 @@ function fail(error: RenderError, status = 500) {
 }
 
 export async function POST() {
+  // BOOK-AUTH-01: protected exports are founder-only and never written to public/.
+  const founder = await requireFounder();
+  if (!founder.ok) {
+    return NextResponse.json({ ok: false, error: founder.error }, { status: founder.status, headers: { 'Cache-Control': 'private, no-store' } });
+  }
   // ── 1. Validate source ────────────────────────────────────────────
   if (!fs.existsSync(MD_PATH)) {
     return fail({
       step: 'validate-source',
       message: 'Manuscript source not found',
-      details: `Expected at ${MD_PATH}. Check that .dockerignore allows docs/book-studio/*.md.`,
+      details: 'The sale edition is not present in private book storage (BOOK_PRIVATE_DIR).',
     });
   }
   if (!fs.existsSync(CSS_PATH)) {

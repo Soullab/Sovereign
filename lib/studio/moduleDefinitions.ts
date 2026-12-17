@@ -409,7 +409,9 @@ export const MODULE_DEFINITIONS: ModuleDefinition[] = [
     category: 'collaboration',
     description: 'Co-lab collaboration and delegation',
     alwaysOn: false,
-    mode: 'practice',
+    // Founder 2026-12-16: Co-Lab is reachable from Personal Field as well as Practice,
+    // so the Dream Team can reach it without switching Studio mode.
+    mode: 'both',
   },
   {
     slug: 'maia',

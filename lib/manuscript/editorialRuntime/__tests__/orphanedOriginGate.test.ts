@@ -155,7 +155,9 @@ describe('what is deliberately NOT gated', () => {
   });
 
   it('GATE-14 (textual guard) the definition adds no strict-lock dependency and no request field: the adoption body stays two keys', () => {
-    expect(read('app/api/writers-studio/editorial/adoption/route.ts')).toContain("const BODY_KEYS = ['threadId', 'versionId'] as const;");
+    /* The orphaned-origin definition still adds no field. The one other key is the writer's own quotation yes (founder ruling
+       2026-12-15, "Yes, with my yes"), which is unrelated to origin. */
+    expect(read('app/api/writers-studio/editorial/adoption/route.ts')).toContain("const BODY_KEYS = ['threadId', 'versionId', 'quotationChangeConfirmed', 'sanctuary'] as const;");
     expect(read('lib/writers-studio/orphanedEditorialOrigin.ts')).not.toMatch(/lockCurrentEditorialOriginWithClient/);
   });
 });

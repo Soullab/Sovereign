@@ -33,7 +33,8 @@ test('every strength has a name', () => {
 
 test('the controller says these refusals through this module, and Preferences no longer says "Touch"', () => {
   const controller = read('app/dev/writers-studio-pc3-live/P4R1WriteEditController.tsx');
-  expect(controller).toContain('editTooStrongMessage(editLatitude, outcome.scope.wouldPassAtLatitude)');
+  // Founder 2026-12-15: an offer to go further replaces the trip to Preferences (editFurtherOffer.test.ts).
+  expect(controller).toContain('editFurtherOffer(latitudeForTurn, outcome.scope.wouldPassAtLatitude)');
   expect(controller).not.toContain('Revision latitude in Preferences');
   const room = read('app/dev/writers-studio-pc3-live/IsolatedEditorialRoom.tsx');
   expect(room).not.toContain('first at Touch');

@@ -169,7 +169,8 @@ export const ACCESS_RULES: AccessRule[] = [
   { exact: '/api/doorway/register', methods: ['POST'], public: true, notes: 'Studio doorway sign-up API — 404 unless STUDIO_DOORWAYS_ENABLED; redeems one studio invitation atomically, creates a normal members row + session; email-uniqueness prevents account forking' },
   { exact: '/library', public: true, notes: 'Public library browse' },
   { exact: '/book-studio', public: true, notes: 'Book Studio — editorial workspace index' },
-  { exact: '/book-studio/read', public: true, notes: 'Book Studio — manuscript reader' },
+  { exact: '/book-studio/read', public: true, notes: 'Book Studio — Read Flow: public preview signed out, complete sale edition for members (page-level check, BOOK-AUTH-01)' },
+  { exact: '/book-studio/book', public: true, notes: 'Book Studio — immersive reader: public preview signed out, complete sale edition for members (page-level check, BOOK-AUTH-01)' },
   { exact: '/book-studio/passages', public: true, notes: 'Book Studio — passage blocks index' },
   { exact: '/book-studio/illustrations', public: true, notes: 'Book Studio — illustration list' },
   { exact: '/book-studio/design-system', public: true, notes: 'Book Studio — design system v1' },
@@ -243,6 +244,21 @@ export const ACCESS_RULES: AccessRule[] = [
   // Partner portals
   { prefix: '/partner/', public: true, notes: 'Partner portals' },
   { exact: '/partner-welcome', public: true, notes: 'Partner welcome' },
+
+  // Community API (mapped 2026-12-11 so none of it rides the permissive unmapped default, #717).
+  // Member-scoped routes need a session here AND derive the member from the session in the handler.
+  { exact: '/api/community/user-stats', minTier: 'free', notes: "The signed-in member's own counts. Handler ignores ?userId= and derives the member from the session; it used to return any named member's breakthrough/conversation/memory counts to a signed-out caller." },
+  { exact: '/api/community/commons/post', minTier: 'free', notes: 'Commons contribution. Handler derives the member from the session; it used to trust x-user-id and return the named member\'s average cognitive level in its 403.' },
+  { exact: '/api/community/elemental-alchemy/ask', minTier: 'free', notes: 'Ask MAIA about a book passage. Handler derives the member from the session (MEMBER-ISO-04) and forwards only that session.' },
+  { exact: '/api/community/elemental-alchemy/list', minTier: 'free', notes: 'Complete Elemental Alchemy text — signed-in members only (BOOK-AUTH-01); handler also requires a verified session and sends no-store.' },
+  { exact: '/api/community/elemental-alchemy/journal', minTier: 'free', notes: 'Elemental journal — owner-scoped; handler derives the member from the session.' },
+  { exact: '/api/community/posts', public: true, notes: 'GET: published posts for the public community hub, explicit columns without the author member id. POST: handler requires a verified session and takes the author from it, never from x-user-id/x-user-name.' },
+  { exact: '/api/community/search', public: true, notes: 'Search over published posts (no author fields), the Commons library and the book index.' },
+  { exact: '/api/community/territories', public: true, notes: 'Territory list for community browse.' },
+  { exact: '/api/community/content', public: true, notes: 'Curated community content.' },
+  { exact: '/api/community/channels', public: true, notes: 'Static channel list; POST is a non-persisting stub.' },
+  { exact: '/api/community/commons/posts-list', public: true, notes: 'Curated Commons library (static).' },
+  { regex: /^\/api\/community\/commons\/posts\/[^/]+$/, public: true, notes: 'Single curated Commons post (static). One path segment only, so a future route below it is not public by inheritance.' },
 
   // Community browse (public, no contribution)
   { exact: '/maia/community', public: true, notes: 'Community hub browse' },
@@ -591,7 +607,7 @@ export const ACCESS_RULES: AccessRule[] = [
   { exact: '/admin/creative-field', minTier: 'free', adminRolesAnyOf: MARKETING_WORKSPACE_ROLES, notes: 'Creative Field — marketing workspace by admin_role; API enforces the same list' },
   // Team Library reading page (founder ruling 2026-12-05, "Yes, read-only"): founder and
   // admin support only. Import and authority changes stay founder-only in the API.
-  { exact: '/admin/team-library', minTier: 'free', adminRolesAnyOf: TEAM_LIBRARY_READERS, notes: 'Team Library — read by founder and admin support; API enforces the same list and keeps import founder-only' },
+  { exact: '/admin/team-library', minTier: 'free', adminRolesAnyOf: TEAM_LIBRARY_READERS, notes: 'Team Library — read by founder, admin support and the team (cto, operations); API enforces the same list and keeps import founder-only' },
   { prefix: '/admin', minTier: 'pro', rolesAnyOf: ['admin'], notes: 'Admin panel - admin only' },
   { prefix: '/founder', minTier: 'free', rolesAnyOf: ['admin'], notes: 'Founder ops console - admin only' },
   { prefix: '/api/founder', minTier: 'free', rolesAnyOf: ['admin'], notes: 'Founder ops API - admin only' },
@@ -672,7 +688,7 @@ export const ACCESS_RULES: AccessRule[] = [
   { exact: '/api/auth/refresh-and-redirect', public: true, notes: 'Refresh session cookies and redirect' },
   { exact: '/api/practitioners/check', public: true, notes: 'Check practitioner status' },
   { exact: '/api/commons/contributions', public: true, notes: 'GET public contributions' },
-  { exact: '/api/commons/contributions/orientation', public: true, notes: 'Orientation content' },
+  { exact: '/api/commons/contributions/orientation', minTier: 'free', notes: "The signed-in member's own orientation state (MEMBER-ISO-05); GET and POST need a session." },
 
   // ASTROLOGY-BETA-ACCESS-20261023 — exact routes only, no /api/astrology/* wildcard.
   // Calculators accept supplied sky/birth facts and never resolve a member or

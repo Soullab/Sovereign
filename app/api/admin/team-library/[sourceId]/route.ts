@@ -3,7 +3,11 @@
  *
  * GET   → source detail with chunk count and its text in reading order; records a 'read'
  *         event. Founder and admin support (lib/teamLibrary/readers.ts).
- * PATCH → set authority state { authority_state, superseded_by_id? }. Founder only.
+ * PATCH → set authority state { authority_state, superseded_by_id? }, or { clear_injection: true }
+ *         to let MAIA read a flagged source the founder has looked at. Founder only.
+ * DELETE → withdraw (pilot, MKA-10): a contributor their own source, the founder any. The
+ *         row, its passages and embeddings, its collection placement and the stored file
+ *         all go; the answer carries the derivative ledger, which must read zero.
  *
  * Individual sign-in only, 404 unless TEAM_LIBRARY_ENABLED=1.
  * See ../route.ts for the access-matrix note.
@@ -15,7 +19,11 @@ import { checkAuthorityChange } from '@/lib/teamLibrary/authority';
 import { teamLibraryEnabled } from '@/lib/teamLibrary/flag';
 import { TEAM_LIBRARY_AUDIENCE } from '@/lib/teamLibrary/audience';
 import { canReadTeamLibrary } from '@/lib/teamLibrary/readers';
-import { applyAuthorityChange, forReader, getSource, getSourcePassages, getSourceSummary, logEvent } from '@/lib/teamLibrary/store';
+import { teamLibraryAccess } from '@/lib/teamLibrary/routeAuth';
+import {
+  applyAuthorityChange, clearInjection, forReader, getSource, getSourcePassages, getSourceSummary,
+  liveDerivatives, logEvent, removeOriginal, withdrawSource,
+} from '@/lib/teamLibrary/store';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -103,7 +111,7 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
   const { sourceId } = await params;
   if (!UUID.test(sourceId)) return notFound();
 
-  let body: { authority_state?: unknown; superseded_by_id?: unknown };
+  let body: { authority_state?: unknown; superseded_by_id?: unknown; clear_injection?: unknown };
   try {
     body = await req.json();
   } catch {
@@ -111,6 +119,17 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
   }
   if (!body || typeof body !== 'object' || Array.isArray(body)) {
     return NextResponse.json({ error: 'Expected a JSON object' }, { status: 400, headers: NO_STORE });
+  }
+
+  if (body.clear_injection === true) {
+    try {
+      const cleared = await clearInjection(sourceId, who.memberId);
+      if (!cleared) return NextResponse.json({ error: 'This source has no flags to clear.' }, { status: 422, headers: NO_STORE });
+      return NextResponse.json({ source: await getSource(sourceId) }, { headers: NO_STORE });
+    } catch (error) {
+      console.error('[team-library] clear flags failed', error instanceof Error ? error.message : error);
+      return NextResponse.json({ error: 'Could not clear the flags' }, { status: 500, headers: NO_STORE });
+    }
   }
 
   const named = typeof body.superseded_by_id === 'string' && body.superseded_by_id ? body.superseded_by_id : null;
@@ -152,5 +171,35 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
   } catch (error) {
     console.error('[team-library] authority change failed', error instanceof Error ? error.message : error);
     return NextResponse.json({ error: 'Could not change authority' }, { status: 500, headers: NO_STORE });
+  }
+}
+
+export async function DELETE(req: NextRequest, { params }: Ctx) {
+  const who = await teamLibraryAccess(req, 'read');
+  if (who instanceof NextResponse) return who;
+
+  const { sourceId } = await params;
+  if (!UUID.test(sourceId)) return notFound();
+
+  try {
+    const outcome = await withdrawSource({ sourceId, memberId: who.memberId, isFounder: who.isFounder });
+    if (outcome.status === 'not_found') return notFound();
+    if (outcome.status === 'not_owner') {
+      return NextResponse.json({ error: 'Only the person who added this, or the founder, can withdraw it.' }, { status: 403, headers: NO_STORE });
+    }
+    if (outcome.status === 'is_successor') {
+      return NextResponse.json(
+        { error: 'This is recorded as the newer version of another document. Ask the founder to withdraw it.', reason: 'is_successor' },
+        { status: 409, headers: NO_STORE },
+      );
+    }
+    await removeOriginal(outcome.storageKey);
+    const remaining = await liveDerivatives(sourceId, outcome.storageKey);
+    const clean = Object.values(remaining).every((n) => n === 0);
+    if (!clean) console.error('[team-library] withdrawal left derivatives', sourceId, remaining);
+    return NextResponse.json({ status: clean ? 'withdrawn' : 'incomplete', remaining }, { status: clean ? 200 : 500, headers: NO_STORE });
+  } catch (error) {
+    console.error('[team-library] withdraw failed', error instanceof Error ? error.message : error);
+    return NextResponse.json({ error: 'Could not withdraw the source' }, { status: 500, headers: NO_STORE });
   }
 }

@@ -24,37 +24,37 @@
 import { REMOVE_MANY_WORK_COPY, deleteConfirmCopy, removeSharedWorkCopy } from '@/lib/writersStudio/deleteWork';
 
 const GOES_LIST_INTRO = 'That removes the Work and what you built inside it: ';
-const GOES_LIST = 'what you told MAIA about it, your corrections, your stage notes, its plans, where you left off, its list of materials, its image, and any conversation you had with MAIA about it while it held no writing';
+const GOES_LIST = 'what you told MAIA about it, your corrections, your stage notes, its plans, where you left off, its list of materials, its image, the conversation it began from in New Work, if there is one, and any conversation you had with MAIA about it while it held no writing';
 const IRREVERSIBLE = 'It cannot be undone, and private backups already taken can still hold a copy until they are retired on their normal schedule.';
 
-const STAYS_SINGULAR = 'Your conversations with MAIA about that writing are not part of the Work, so removing the Work does not remove them: they stay with the writing, and deleting the writing deletes them.';
-const STAYS_PLURAL = 'Your conversations with MAIA about those writings are not part of the Work, so removing the Work does not remove them: they stay with the writings, and deleting a writing deletes its conversations.';
+const STAYS_SINGULAR = 'Your other conversations with MAIA about that writing are not part of the Work, so removing the Work does not remove them: they stay with the writing, and deleting the writing deletes them.';
+const STAYS_PLURAL = 'Your other conversations with MAIA about those writings are not part of the Work, so removing the Work does not remove them: they stay with the writings, and deleting a writing deletes its conversations.';
 // The clause added by the founder's ruling of 2026-11-08 (lane record 6.9.5(e)): it follows the retention sentence, in both bodies.
 // It says what the Studio SHOWS ("offer"), never what can be reached, so the claims list at the end of this file still holds.
 const EDITING_CLAUSE = 'The conversations you worked through passage by passage are among them, and no Work will offer them again.';
 
 const SHARED_WITH_ONE =
   'This writing is also in another of your Works, so it cannot be deleted from here without taking it from there. '
-  + 'You can remove this Work instead. That removes the Work and what you built inside it: what you told MAIA about it, your corrections, your stage notes, its plans, where you left off, its list of materials, its image, and any conversation you had with MAIA about it while it held no writing. '
+  + 'You can remove this Work instead. That removes the Work and what you built inside it: what you told MAIA about it, your corrections, your stage notes, its plans, where you left off, its list of materials, its image, the conversation it began from in New Work, if there is one, and any conversation you had with MAIA about it while it held no writing. '
   + 'It cannot be undone, and private backups already taken can still hold a copy until they are retired on their normal schedule. '
   + 'The writing itself is not deleted: it stays in your other Work. '
-  + 'Your conversations with MAIA about that writing are not part of the Work, so removing the Work does not remove them: they stay with the writing, and deleting the writing deletes them. '
+  + 'Your other conversations with MAIA about that writing are not part of the Work, so removing the Work does not remove them: they stay with the writing, and deleting the writing deletes them. '
   + EDITING_CLAUSE;
 
 const sharedWithMany = (n: number) =>
   `This writing is also in ${n} of your other Works, so it cannot be deleted from here without taking it from there. `
-  + 'You can remove this Work instead. That removes the Work and what you built inside it: what you told MAIA about it, your corrections, your stage notes, its plans, where you left off, its list of materials, its image, and any conversation you had with MAIA about it while it held no writing. '
+  + 'You can remove this Work instead. That removes the Work and what you built inside it: what you told MAIA about it, your corrections, your stage notes, its plans, where you left off, its list of materials, its image, the conversation it began from in New Work, if there is one, and any conversation you had with MAIA about it while it held no writing. '
   + 'It cannot be undone, and private backups already taken can still hold a copy until they are retired on their normal schedule. '
   + 'The writing itself is not deleted: it stays in the other Works that hold it. '
-  + 'Your conversations with MAIA about that writing are not part of the Work, so removing the Work does not remove them: they stay with the writing, and deleting the writing deletes them. '
+  + 'Your other conversations with MAIA about that writing are not part of the Work, so removing the Work does not remove them: they stay with the writing, and deleting the writing deletes them. '
   + EDITING_CLAUSE;
 
 const MANY_WRITINGS =
   'This Work holds more than one writing, so it cannot be deleted from here without choosing which writing to delete. '
-  + 'You can remove the Work instead. That removes the Work and what you built inside it: what you told MAIA about it, your corrections, your stage notes, its plans, where you left off, its list of materials, its image, and any conversation you had with MAIA about it while it held no writing. '
+  + 'You can remove the Work instead. That removes the Work and what you built inside it: what you told MAIA about it, your corrections, your stage notes, its plans, where you left off, its list of materials, its image, the conversation it began from in New Work, if there is one, and any conversation you had with MAIA about it while it held no writing. '
   + 'It cannot be undone, and private backups already taken can still hold a copy until they are retired on their normal schedule. '
   + 'None of the writings is deleted: each stays in any other Work that holds it, or with your other writing that is not in a Work. '
-  + 'Your conversations with MAIA about those writings are not part of the Work, so removing the Work does not remove them: they stay with the writings, and deleting a writing deletes its conversations. '
+  + 'Your other conversations with MAIA about those writings are not part of the Work, so removing the Work does not remove them: they stay with the writings, and deleting a writing deletes its conversations. '
   + EDITING_CLAUSE;
 
 const DELETE_WITH_WRITING =
@@ -125,11 +125,11 @@ describe('the closing sentence: where the conversations about the writing live, 
   });
   it('the sentence is about the member\'s conversations being kept with the writing, and about the exit (deleting the writing), and about nothing else', () => {
     expect(STAYS_SINGULAR.split(/[.:]/).map((part) => part.trim()).filter(Boolean)).toEqual([
-      'Your conversations with MAIA about that writing are not part of the Work, so removing the Work does not remove them',
+      'Your other conversations with MAIA about that writing are not part of the Work, so removing the Work does not remove them',
       'they stay with the writing, and deleting the writing deletes them',
     ]);
     expect(STAYS_PLURAL.split(/[.:]/).map((part) => part.trim()).filter(Boolean)).toEqual([
-      'Your conversations with MAIA about those writings are not part of the Work, so removing the Work does not remove them',
+      'Your other conversations with MAIA about those writings are not part of the Work, so removing the Work does not remove them',
       'they stay with the writings, and deleting a writing deletes its conversations',
     ]);
   });

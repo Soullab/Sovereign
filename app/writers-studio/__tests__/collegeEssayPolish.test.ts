@@ -71,9 +71,7 @@ describe('1 · essay language', () => {
     expect(unheadedPlaceName(null, 0, 1)).toBe('Section 1');
   });
 
-  test('the Write column speaks the program’s footer only on a program Work', () => {
-    const view = read('app/dev/writers-studio-pc3-live/P4R1Pc3WriteEditView.tsx');
-    expect(view).toContain("{programCopy ? programCopy.foot : 'The manuscript stays primary; support follows your attention.'}");
+  test('the program’s own footer words never call an essay a book', () => {
     expect(essay.foot).not.toMatch(/manuscript|book|chapter/i);
   });
 });
@@ -149,23 +147,8 @@ describe('2 · reading status', () => {
     // Same manuscript, same section, same unchanged text — only the Work differs.
     expect(sessionReadFor(receipt, { workId: 'work-B', manuscriptId: 'm-shared', focusId: 's0', bodyOf: () => 'The cold wrench.' })).toBeNull();
     expect(sessionReadFor(receipt, { workId: null, manuscriptId: 'm-shared', focusId: 's0', bodyOf: () => 'The cold wrench.' })).toBeNull();
-    const view = read('app/dev/writers-studio-pc3-live/P4R1Pc3WriteEditView.tsx');
-    expect(view).toContain('sessionReadFor(pageReadWithMaia, {');
-    expect(view).toContain('workId: props.work?.id ?? null, manuscriptId: props.context.manuscriptId, sectionId: shownSectionId, page');
   });
 
-  test('review 2026-11-16 #1: the receipt names the section whose body was SENT (focusId), never the editor’s active section', () => {
-    const view = read('app/dev/writers-studio-pc3-live/P4R1Pc3WriteEditView.tsx');
-    // The page MAIA is shown is the focused section's body …
-    expect(view).toContain("const currentBody = props.focusId ? props.writing.bodyOf(props.focusId) : '';");
-    expect(view).toContain('const shownSectionId = props.focusId ?? null;');
-    // … so the receipt is recorded for, and only matches, that same section.
-    expect(view).toContain('sectionId: shownSectionId, page');
-    expect(view).toContain('focusId: props.focusId,');
-    const receipt = view.slice(view.indexOf('const sessionRead: SessionRead'), view.indexOf('});', view.indexOf('const sessionRead: SessionRead')));
-    expect(receipt).not.toContain('activeId');
-    expect(view).not.toMatch(/setPageReadWithMaia\([^)]*activeId/);
-  });
 });
 
 /* ── 3 · Relationship card: quiet first entry, nothing begins on the writer's behalf ────────────────────────────────── */

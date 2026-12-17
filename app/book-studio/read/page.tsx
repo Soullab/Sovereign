@@ -1,3 +1,5 @@
+import { getMemberIdIfAuthenticated } from '@/lib/auth/session';
+import { PUBLIC_PREVIEW_FILE, readSaleEditionMarkdown } from '@/lib/book/elementalAlchemyEdition';
 import StudioMarkdown from '../_lib/StudioMarkdown';
 import AnchorScrollHandler from './AnchorScrollHandler';
 
@@ -19,7 +21,13 @@ export const metadata = {
  */
 export const dynamic = 'force-dynamic';
 
-export default function ReadFlowPage() {
+export default async function ReadFlowPage() {
+  // BOOK-AUTH-01 (founder rulings 2026-12-13): signed-out readers get the public
+  // preview (Preface through Chapter 1); signed-in members get the complete sale
+  // edition, read from private storage through the member-checked loader.
+  const memberId = await getMemberIdIfAuthenticated();
+  const fullText = memberId ? await readSaleEditionMarkdown(memberId) : null;
+
   return (
     <div>
       {/* Platform eyebrow — Soullab Press / Read Flow surface */}
@@ -67,7 +75,19 @@ export default function ReadFlowPage() {
 
       {/* Cosmogram now lives inside the manuscript at the Preface threshold,
           so it does not compete with the cover and metadata at the top. */}
-      <StudioMarkdown file="ELEMENTAL_ALCHEMY_FROM_ORIGINAL_FULL.md" />
+      <StudioMarkdown file={PUBLIC_PREVIEW_FILE} markdown={fullText ?? undefined} />
+
+      {!fullText && (
+        <p className="mt-16 text-center text-amber-200/60 text-sm">
+          {memberId ? (
+            'The complete book will be here soon.'
+          ) : (
+            <a href="/signin?next=%2Fbook-studio%2Fread" className="underline underline-offset-4 hover:text-amber-200/90">
+              Sign in to read the complete book
+            </a>
+          )}
+        </p>
+      )}
 
       {/* Restores deep-link scroll on first paint and on hash changes — see
           component header for the two-cause rationale. Pure side effect. */}

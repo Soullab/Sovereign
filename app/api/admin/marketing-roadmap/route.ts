@@ -17,6 +17,18 @@ import {
 } from '@/lib/marketing/roadmapState';
 import { MAX_ADDED_ROWS, applyRoadmapEdit, countAddedEdits, readEditHistory, readRoadmapEdits } from '@/lib/marketing/roadmapEdits';
 import { isAddedTaskId, taskKey, validateEdit, type EditMap } from '@/lib/marketing/roadmapEditsMerge';
+import {
+  SUGGESTION_KINDS,
+  SUGGESTION_LIMITS,
+  SUGGESTION_MAX_CHARS,
+  SUGGESTION_STATUSES,
+  createSuggestion,
+  isUuid,
+  listSuggestions,
+  setSuggestionStatus,
+  type SuggestionKind,
+  type SuggestionStatus,
+} from '@/lib/marketing/suggestions';
 import { validateStrategyEdit } from '@/lib/marketing/strategyEditsMerge';
 import { applyDecisionLink, readDecisionLinks, readDreamTeamColab, visibleLinks } from '@/lib/marketing/dreamTeamColab';
 
@@ -55,6 +67,19 @@ export async function GET(req: NextRequest) {
   const auth = await checkAdminAuth(req, MARKETING_ROADMAP_ROLES);
   if (!auth.authed) return adminUnauthorized();
   if (auth.via !== 'member' || !auth.memberId) return sharedPasswordRefused();
+
+  // Team suggestions: everyone in the workspace sees them all.
+  if (req.nextUrl.searchParams.get('view') === 'suggestions') {
+    try {
+      return NextResponse.json(
+        { suggestions: await listSuggestions(), isFounder: auth.role === 'founder', limits: SUGGESTION_LIMITS },
+        { headers: NO_STORE },
+      );
+    } catch (err) {
+      console.error('[admin/marketing-roadmap] suggestions read failed:', err);
+      return bad('Suggestions could not be loaded.', 500);
+    }
+  }
 
   // One item's history of corrections: roles and times only.
   const historyKey = req.nextUrl.searchParams.get('history');
@@ -245,4 +270,56 @@ export async function PATCH(req: NextRequest) {
     console.error('[admin/marketing-roadmap] write failed:', err);
     return bad('The change could not be saved.', 500);
   }
+}
+
+/** Suggestions: { action: 'suggest', kind, body } by anyone in the workspace; { action: 'status', id, status } by the founder. */
+export async function POST(req: NextRequest) {
+  const auth = await checkAdminAuth(req, MARKETING_ROADMAP_ROLES);
+  if (!auth.authed) return adminUnauthorized();
+  if (auth.via !== 'member' || !auth.memberId) return sharedPasswordRefused();
+
+  if (!(req.headers.get('content-type') ?? '').toLowerCase().startsWith('application/json')) {
+    return bad('Content-Type must be application/json.', 415);
+  }
+  let body: Record<string, unknown>;
+  try {
+    body = (await req.json()) as Record<string, unknown>;
+  } catch {
+    return bad('Body must be JSON.');
+  }
+  if (!body || typeof body !== 'object') return bad('Body must be JSON.');
+
+  if (body.action === 'suggest') {
+    if (!SUGGESTION_KINDS.includes(body.kind as SuggestionKind)) return bad('Choose a kind for your suggestion.');
+    const text = typeof body.body === 'string' ? body.body.trim() : '';
+    if (text.length < 1) return bad('Write your suggestion first.');
+    if (text.length > SUGGESTION_MAX_CHARS) return bad(`Suggestions can be up to ${SUGGESTION_MAX_CHARS} characters.`);
+    if (text.includes('\u0000')) return bad('Your suggestion contains a character that cannot be saved.');
+    try {
+      const suggestion = await createSuggestion(auth.memberId, body.kind as SuggestionKind, text);
+      if (!suggestion) return bad("You've shared 20 suggestions this hour. Please share more a little later.", 429);
+      return NextResponse.json({ suggestion }, { headers: NO_STORE });
+    } catch (err) {
+      console.error('[admin/marketing-roadmap] suggestion save failed:', err);
+      return bad('Your suggestion could not be saved.', 500);
+    }
+  }
+
+  if (body.action === 'status') {
+    if (auth.role !== 'founder') {
+      return NextResponse.json({ error: 'Only the founder sets a suggestion status.' }, { status: 403, headers: NO_STORE });
+    }
+    if (!isUuid(body.id)) return bad('Unknown suggestion.');
+    if (!SUGGESTION_STATUSES.includes(body.status as SuggestionStatus)) return bad('Unknown status.');
+    try {
+      const suggestion = await setSuggestionStatus(body.id, body.status as SuggestionStatus, auth.memberId);
+      if (!suggestion) return bad('Unknown suggestion.', 404);
+      return NextResponse.json({ suggestion }, { headers: NO_STORE });
+    } catch (err) {
+      console.error('[admin/marketing-roadmap] suggestion status failed:', err);
+      return bad('The status could not be saved.', 500);
+    }
+  }
+
+  return bad('action must be suggest or status.');
 }

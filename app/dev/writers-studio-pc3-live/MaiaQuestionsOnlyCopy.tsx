@@ -12,9 +12,9 @@ export const NOT_YET_QUESTIONS_ONLY =
 export const NOT_YET_EDITS =
   'MAIA isn’t sitting with this Work yet. Start a conversation about it and MAIA can talk this passage through with you and suggest edits. You can keep writing here either way.';
 export const PROMISE_QUESTIONS_ONLY =
-  'Start with me and I can talk this passage through with you and ask questions. I won’t rewrite it: every sentence stays yours.';
+  'We can talk it through, and I’ll ask questions. Every sentence stays yours to write.';
 export const PROMISE_EDITS =
-  'Start with me and I can talk this passage through and suggest edits. Your writing stays fully yours either way.';
+  'We can talk it through and shape it together. Nothing changes on your page unless you choose it.';
 
 /** Craft's "Begin with MAIA" line. */
 export function MaiaNotYetNote({ paused }: { paused: boolean }) {
