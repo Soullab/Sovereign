@@ -91,3 +91,47 @@ describe('isPlainSpokenRequest', () => {
     expect(isPlainSpokenRequest({ proposalPolicy: 'allow', proposalRequested: true }) && acceptsGoFurther('yes')).toBe(false);
   });
 });
+
+/** Founder 2026-12-17: Edit strength must be adjustable inside the MAIA popup, not only four menus away. */
+describe('Edit strength inside the MAIA conversation popup', () => {
+  const view = fs.readFileSync(path.join(process.cwd(), 'app/dev/writers-studio-pc3-live/P4R1Pc3WriteEditView.tsx'), 'utf8');
+  const head = view.indexOf('<header className="nb-companion-head">');
+  const body = view.indexOf('<div className="nb-companion-body">', head);
+  const bar = view.slice(head, body);
+  it('sits between the popup header and its body, in the conversation', () => {
+    expect(bar).toContain('data-edit-strength-control="true"');
+  });
+  it('is the SAME saved setting as Preferences (editLatitude / onLatitude), never a second store', () => {
+    expect(bar).toMatch(/value=\{props\.editLatitude\}/);
+    expect(bar).toMatch(/props\.onLatitude\(Number\(e\.target\.value\) as EditorialLatitude\)/);
+    expect(bar).not.toMatch(/localStorage|apiFetch|saveSection|applyVersion|setEditLatitude/);
+  });
+  it('offers every strength the Preferences slider offers, by the same labels, and is disabled while MAIA is replying', () => {
+    expect(bar).toMatch(/EDITORIAL_LATITUDES\.map\(\(v\) => <option key=\{v\} value=\{v\}[^>]*>\{EDIT_STRENGTH_LABEL\[v\]\}<\/option>\)/);
+    expect(bar).toMatch(/disabled=\{props\.editorialBusy\}/);
+  });
+});
+
+/** Founder 2026-12-17: Preferences in the popup header beside Larger; reply length and explanation detail live there too. */
+describe('Preferences inside the MAIA popup header', () => {
+  const view = fs.readFileSync(path.join(process.cwd(), 'app/dev/writers-studio-pc3-live/P4R1Pc3WriteEditView.tsx'), 'utf8');
+  const head = view.indexOf('<header className="nb-companion-head">');
+  const headEnd = view.indexOf('</header>', head);
+  const header = view.slice(head, headEnd);
+  const panelAt = view.indexOf('data-maia-preferences="true"');
+  const panel = view.slice(panelAt, panelAt + 3500);
+  it('puts Preferences in the header, before Larger, as a one-click toggle that leaves the passage and conversation where they are', () => {
+    expect(header.indexOf('data-maia-preferences-toggle')).toBeGreaterThan(-1);
+    expect(header.indexOf('data-maia-preferences-toggle')).toBeLessThan(header.indexOf('data-maia-expand-toggle'));
+    expect(header).toMatch(/aria-expanded=\{prefsOpen\}/);
+    expect(header).toMatch(/setPrefsOpen\(\(v\) => !v\)/);
+  });
+  it('moves the REAL settings: ws.replyLength via the existing store, and editorialDepth via onDepth', () => {
+    expect(panel).toMatch(/clearReplyLength\(\); else chooseReplyLength\(id as ReplyLength\)/);
+    expect(panel).toMatch(/props\.onDepth\(id as EditorialDepth\)/);
+    expect(panel).not.toMatch(/writeWorkingStyle|localStorage|apiFetch/);
+  });
+  it('says what the explanation setting may not change', () => {
+    expect(panel).toMatch(/never what she notices or how much she writes of your prose/);
+  });
+});

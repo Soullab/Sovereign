@@ -34,6 +34,6 @@ test('when it is unclear which version is meant, the Studio asks and changes not
 });
 
 test('only the writer\'s own typed message reaches it, before anything is sent to MAIA', () => {
-  expect(controller).toMatch(/if \(!requestOptions && useByWordsRef\.current\?\.\(typed\)\) \{/);
+  expect(controller).toMatch(/if \(plainSpoken && useByWordsRef\.current\?\.\(typed\)\) \{/);
   expect(panel).toMatch(/useByWordsRef\.current = null;\n  if \(props\.stage\) \{/);
 });
