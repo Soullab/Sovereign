@@ -19,9 +19,12 @@ jest.mock('@/lib/db/postgres', () => ({
 // Live subscription status as Stripe would report it (read-only retrieve).
 const liveStatus: Record<string, string> = {};
 let liveReadFails = false;
+let liveCustomer = 'cus_test_alice';
+let duringLiveRead: (() => void) | null = null;
 const retrieve = jest.fn(async (id: string) => {
-  if (liveReadFails) throw new Error('stripe unavailable');
-  return { id, customer: 'cus_test_alice', status: liveStatus[id], current_period_end: 2100000000, metadata: {} };
+  duringLiveRead?.();
+  if (liveReadFails) throw Object.assign(new Error('stripe unavailable'), { type: 'StripeConnectionError' });
+  return { id, customer: liveCustomer, status: liveStatus[id], current_period_end: 2100000000, metadata: {} };
 });
 
 jest.mock('@/lib/stripe/config', () => ({
@@ -81,6 +84,8 @@ function aliceIntent(sessionId = 'cs_test_alice', tier = 'personal') {
 beforeEach(() => {
   for (const k of Object.keys(liveStatus)) delete liveStatus[k];
   liveReadFails = false;
+  liveCustomer = 'cus_test_alice';
+  duringLiveRead = null;
   retrieve.mockClear();
   state = emptyState();
   state.members[ALICE] = member(ALICE);
@@ -301,11 +306,33 @@ describe('an ended subscription ends the paid tier', () => {
     expect(state.members[ALICE]).toMatchObject({ tier: 'free', subscription_active: false });
   });
 
-  it('if the live status cannot be read, the tier is left unchanged', async () => {
+  it('if the live status cannot be read, nothing changes and Stripe retries the event (500)', async () => {
     liveReadFails = true;
-    const res = await POST(updated('evt_unreadable', 'canceled'));
-    expect(res.status).toBe(200);
+    const res = await POST(updated('evt_unreadable', 'unpaid'));
+    expect(res.status).toBe(500);
     expect(state.members[ALICE]).toMatchObject({ tier: 'pro', subscription_active: true, stripe_subscription_id: 'sub_test_alice' });
+    liveReadFails = false;
+    const retry = await POST(updated('evt_unreadable', 'unpaid'));
+    expect(retry.status).toBe(200);
+    expect(state.members[ALICE].tier).toBe('free');
+  });
+
+  it('a live subscription for a different customer changes nothing', async () => {
+    liveCustomer = 'cus_test_other';
+    await POST(updated('evt_live_mismatch', 'canceled'));
+    expect(state.members[ALICE]).toMatchObject({ tier: 'pro', stripe_subscription_id: 'sub_test_alice' });
+  });
+
+  it('a member relinked to a new subscription during the live read is not downgraded', async () => {
+    duringLiveRead = () => { state.members[ALICE].stripe_subscription_id = 'sub_test_alice_new'; };
+    await POST(updated('evt_relinked', 'canceled'));
+    expect(state.members[ALICE]).toMatchObject({ tier: 'pro', stripe_subscription_id: 'sub_test_alice_new' });
+  });
+
+  it('the live status wins when the event says canceled but the subscription is active', async () => {
+    await POST(updated('evt_says_cancel', 'canceled', 'cus_test_alice', 'active'));
+    expect(state.members[ALICE]).toMatchObject({ tier: 'pro', subscription_active: true, stripe_subscription_id: 'sub_test_alice' });
+    expect(retrieve).toHaveBeenCalledWith('sub_test_alice');
   });
 
   it('a renewal for a member already on a paid tier does not need the live status', async () => {

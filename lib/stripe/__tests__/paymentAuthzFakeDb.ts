@@ -154,13 +154,13 @@ export function makeFakeDb(state: FakeState, opts: { failOn?: RegExp } = {}) {
     }
     if (sql.startsWith('UPDATE members SET tier = $1, subscription_active = true')) {
       const m = state.members[p[2] as string];
-      if (m) Object.assign(m, { tier: p[0], subscription_active: true, subscription_expires_at: p[1] });
+      if (m && m.stripe_subscription_id === p[3]) Object.assign(m, { tier: p[0], subscription_active: true, subscription_expires_at: p[1] });
       return rows([]);
     }
     if (sql.startsWith("UPDATE members SET tier = 'free'")) {
       const m = state.members[p[0] as string];
       const unlink = /stripe_subscription_id\s*=\s*NULL/i.test(sql);
-      if (m) Object.assign(m, { tier: 'free', subscription_active: false, subscription_expires_at: null, ...(unlink ? { stripe_subscription_id: null } : {}) });
+      if (m && m.stripe_subscription_id === p[1]) Object.assign(m, { tier: 'free', subscription_active: false, subscription_expires_at: null, ...(unlink ? { stripe_subscription_id: null } : {}) });
       return rows([]);
     }
     if (sql.startsWith('UPDATE members SET subscription_active = $1, updated_at')) {
