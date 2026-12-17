@@ -45,6 +45,11 @@
       "file": "20261028000001_auth_return_01.sql",
       "sha256": "ba4c8bebb922ab45fae8e20aa5319461d8263656d5e3e5956fd9bc8b67f41e3b",
       "evidence": "byte-identical to production runtime 9856e27f7 (production recorded no checksum)"
+    },
+    {
+      "file": "20261210000001_stripe_payment_authority.sql",
+      "sha256": "e957032fecc8a9377dfea8bc1c97390052bb686aef3296ed65e15677c93e30d5",
+      "evidence": "applied in production 2026-12-10 15:25:54Z (schema_migrations, no checksum recorded); byte-identical to production runtime df7a19210; production catalog matches this version (uq_members_stripe_customer_id and uq_members_stripe_subscription_id present, membership_intent_has_member absent), read-only check 2026-12-17"
     }
   ]
 }
