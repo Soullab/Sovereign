@@ -6,6 +6,10 @@ surfaces:
   - app/maia/page.tsx
   - app/maia/encounter/page.tsx
   - components/maia/MaiaShell.tsx
+  # 2026-12-17: the old global "Ask Jeeves" page is closed (404) and its three links removed, so no
+  # second navigation map competes with the conversation. See lib/library/closedRoutes.ts.
+  - app/maia/library/page.tsx
+  - components/maia/panels/WisdomPanel.tsx
 
 change_class: experiential
 
