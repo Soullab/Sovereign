@@ -94,9 +94,9 @@ async function fakeQuery(rawSql: string, params: unknown[] = []): Promise<{ rows
   log.push({ sql, params });
   const out = (rows: Row[]) => ({ rows, rowCount: rows.length });
 
-  if (/^SELECT s\.member_id, m\.tier, m\.roles FROM auth_sessions s/.test(sql)) {
+  if (/^SELECT s\.member_id, m\.tier, m\.roles(?:, m\.admin_role)? FROM auth_sessions s/.test(sql)) {
     const member = TOKENS[String(params[0])];
-    return out(member ? [{ member_id: member, tier: 'free', roles: [] }] : []);
+    return out(member ? [{ member_id: member, tier: 'free', roles: [], admin_role: null }] : []);
   }
   if (/FROM practitioners p JOIN members m ON m\.id = p\.member_id WHERE/.test(sql)) {
     const hit = practitioners.filter(predicate(sql, params))[0];
