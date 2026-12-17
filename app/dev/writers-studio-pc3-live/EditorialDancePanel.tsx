@@ -340,7 +340,20 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
   const [usedOwn, setUsedOwn] = useState<Record<string, string>>({});
   useEffect(() => {
     // The newest turn, or MAIA thinking, stays in view at the bottom of the stage.
-    if (props.stage) stageEndRef.current?.scrollIntoView?.({ block: 'end', behavior: 'smooth' });
+    if (!props.stage) return;
+    const end = stageEndRef.current;
+    end?.scrollIntoView?.({ block: 'end' });
+    /* Founder 2026-12-17 (real walk): a long reply with its card was scrolled to the end, so her opening sat above the
+       panel's top edge. When the newest turn is MAIA's, her reply starts in view; the card follows below it. */
+    const latest = props.thread?.turns[props.thread.turns.length - 1];
+    if (!end || props.busy || props.pendingQuestion || latest?.speaker !== 'maia') return;
+    const replies = end.parentElement?.querySelectorAll<HTMLElement>('li[data-turn-speaker="maia"]:not([data-stage-gate]):not([data-stage-opening])');
+    const reply = replies && replies.length ? replies[replies.length - 1] : null;
+    let scroller: HTMLElement | null = end.parentElement;
+    while (scroller && !/(auto|scroll)/.test(getComputedStyle(scroller).overflowY)) scroller = scroller.parentElement;
+    if (!reply || !scroller) return;
+    const above = scroller.getBoundingClientRect().top - reply.getBoundingClientRect().top;
+    if (above > 0) scroller.scrollTop -= above + 8;
   }, [props.stage, props.thread?.turns.length, props.pendingQuestion, props.busy]);
   const [postureNudge, setPostureNudge] = useState(false);
   const postureRef = useRef<HTMLDivElement | null>(null);
