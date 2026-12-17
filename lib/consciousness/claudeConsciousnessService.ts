@@ -86,7 +86,7 @@ export async function consultClaudeForConsciousness(
   // (member-marked, provenance-framed, no synthesis) live inside the blocks
   // themselves, exactly as they read in MAIA's own prompt.
   const systemPromptWithRecall = contextAddenda
-    ? `${consultationPrompt.systemPrompt}\n\nMEMBER MEMORY CONTEXT (consent-gated recall carried by MAIA's prompt this turn — treat as grounding; do not synthesize beyond what the blocks state):\n\n${contextAddenda}`
+    ? `${consultationPrompt.systemPrompt}\n\nCONTEXT CARRIED BY MAIA'S PROMPT THIS TURN (MAIA's relational stance, which is the same for every member, and any consent-gated recall — treat as grounding; do not synthesize beyond what the blocks state):\n\n${contextAddenda}`
     : consultationPrompt.systemPrompt;
 
   try {

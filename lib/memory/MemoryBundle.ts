@@ -647,7 +647,12 @@ export const MemoryBundleService = {
     // Relationship context (brief)
     if (bundle.relationshipSnapshot.encounterCount > 0) {
       const rs = bundle.relationshipSnapshot;
-      parts.push(`🧠 RELATIONSHIP: ${rs.encounterCount} turns across sessions. ${rs.breakthroughCount} breakthroughs recorded${rs.dominantElement ? ` (${rs.dominantElement} dominant)` : ''}.`);
+      // D7: no turn or encounter count is stated; a count is not recognition.
+      // Nor is "prior conversations" claimed: the stored count includes the turn just saved,
+      // so a brand-new member would be told they have a history. Only recorded facts are stated.
+      if (rs.breakthroughCount > 0) {
+        parts.push(`🧠 RELATIONSHIP: ${rs.breakthroughCount} breakthroughs recorded${rs.dominantElement ? ` (${rs.dominantElement} dominant)` : ''}.`);
+      }
     }
 
     // Recent continuity

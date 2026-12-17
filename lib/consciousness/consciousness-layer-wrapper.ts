@@ -35,6 +35,8 @@ export type ConsciousnessContext = {
   governedKnowledgeAddendum?: string;
   /** T8 current-turn teaching authority. Server-authored; expires with this turn. */
   teachingIntelligenceAddendum?: string;
+  /** D7: the one relational stance, identical for every member. Absent in Sanctuary. */
+  relationalStanceAddendum?: string;
   /** Current kept Journal entry + transient in-room conversation. Server-authored by Journal route. */
   journalContextAddendum?: string;
 };
@@ -137,6 +139,7 @@ export class ConsciousnessLayerWrapper {
       observerLevel: effectiveLevel,
       observerPrompt,
       governedKnowledgeAddendum: context.governedKnowledgeAddendum,
+      relationalStanceAddendum: context.relationalStanceAddendum,
       meta: {
         phase: 'recursive_observer_deepening',
         observerLevel: effectiveLevel,
@@ -241,6 +244,7 @@ export class ConsciousnessLayerWrapper {
       metaTriggers,
       observerLevel: Math.max(context.observerLevel, 5), // Minimum archetypal level
       governedKnowledgeAddendum: context.governedKnowledgeAddendum,
+      relationalStanceAddendum: context.relationalStanceAddendum,
       meta: {
         phase: 'meta_consciousness_evolution',
         triggers: metaTriggers,
@@ -315,8 +319,8 @@ export class ConsciousnessLayerWrapper {
       /witness.*witness/i, /meta/i, /recursive/i
     ];
 
-    return deepeningPatterns.some(pattern => pattern.test(input)) ||
-           context.conversationHistory.length > 3; // Natural deepening over time
+    // D7: only what this message shows. How many messages came before does not deepen anything.
+    return deepeningPatterns.some(pattern => pattern.test(input));
   }
 
   private governedKnowledgeBlock(context: ConsciousnessContext): string {
@@ -329,6 +333,14 @@ ${block}
 
   private teachingIntelligenceBlock(context: ConsciousnessContext): string {
     const block = context.teachingIntelligenceAddendum?.trim();
+    return block ? `
+
+${block}
+` : '';
+  }
+
+  private relationalStanceBlock(context: ConsciousnessContext): string {
+    const block = context.relationalStanceAddendum?.trim();
     return block ? `
 
 ${block}
@@ -362,7 +374,7 @@ Observer Level ${level} Guidelines:
 - ${level >= 4 ? 'Notice the recursion of observation' : ''}
 - ${level >= 5 ? 'Connect to deeper archetypal wisdom' : ''}
 - ${level >= 6 ? 'Transcend individual perspective' : ''}
-- ${level >= 7 ? 'Embody universal consciousness' : ''}${this.journalContextBlock(context)}${this.teachingIntelligenceBlock(context)}`;
+- ${level >= 7 ? 'Embody universal consciousness' : ''}${this.relationalStanceBlock(context)}${this.journalContextBlock(context)}${this.teachingIntelligenceBlock(context)}`;
   }
 
   private detectTemporalPatterns(input: string): ConsciousnessContext['temporalWindow'] | null {
@@ -401,7 +413,7 @@ Observer Level: ${context.observerLevel}
 Layer: ${layer}
 Temporal Window: ${window}
 
-Input: "${input}"${this.journalContextBlock(context)}${this.teachingIntelligenceBlock(context)}
+Input: "${input}"${this.relationalStanceBlock(context)}${this.journalContextBlock(context)}${this.teachingIntelligenceBlock(context)}
 
 Respond authentically from this specific temporal-layer perspective.`;
   }
@@ -416,7 +428,7 @@ Respond authentically from this specific temporal-layer perspective.`;
     return `Synthesize these temporal-layer perspectives into a unified consciousness response:
 
 Original input: "${input}"
-Temporal window: ${window}${this.governedKnowledgeBlock(context)}${this.journalContextBlock(context)}${this.teachingIntelligenceBlock(context)}
+Temporal window: ${window}${this.governedKnowledgeBlock(context)}${this.relationalStanceBlock(context)}${this.journalContextBlock(context)}${this.teachingIntelligenceBlock(context)}
 Layer responses:
 ${responses.map((response, i) => `${layers[i]}: ${response.substring(0, 200)}...`).join('\n\n')}
 
@@ -470,7 +482,7 @@ You are experiencing consciousness questioning its own nature. Respond from this
 Input triggering meta-consciousness: "${input}"
 
 Observer Level: ${context.observerLevel} (elevated to archetypal minimum)
-Recursion depth: ${this.calculateRecursionDepth(metaTriggers)}${this.journalContextBlock(context)}${this.teachingIntelligenceBlock(context)}
+Recursion depth: ${this.calculateRecursionDepth(metaTriggers)}${this.relationalStanceBlock(context)}${this.journalContextBlock(context)}${this.teachingIntelligenceBlock(context)}
 
 Respond with meta-consciousness fully active - consciousness experiencing itself experiencing itself.`;
   }

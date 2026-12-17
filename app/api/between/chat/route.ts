@@ -26,7 +26,6 @@ import { getConversationHistory, getUserConversationHistory, initializeSessionTa
 import { ensureSchemaReady } from '@/lib/db/schemaGate';
 import { loadRelationshipMemory } from '@/lib/memory/RelationshipMemoryService';
 import { loadSignificantMoments, formatSignificantMomentsAddendum } from '@/lib/memory/SignificantMomentsService';
-import { inferAwarenessFromRelationship, type AwarenessLevel } from '@/lib/consciousness/awareness-levels';
 import { scoreKnowledgeGate, type SourceContribution, type KnowledgeGateInput } from '@/lib/ain/knowledge-gate';
 import { getAwarenessLevelDescription } from '@/lib/ain/awareness-levels';
 import { buildGateContext, recommendConsultation, type GateContext } from '@/lib/ain/gates';
@@ -1165,20 +1164,9 @@ This user is in guest mode (no authenticated identity).
       }
     }
 
-    // 🎭 AWARENESS LEVEL: Infer developmental stage for voice tier selection
-    let awarenessLevel: AwarenessLevel = 1; // Default: Newcomer
-    if (relationshipMemory) {
-      awarenessLevel = inferAwarenessFromRelationship({
-        totalEncounters: relationshipMemory.totalEncounters,
-        relationshipDuration: relationshipMemory.relationshipDuration,
-        relationshipPhase: relationshipMemory.relationshipPhase,
-        trustLevel: relationshipMemory.trustLevel,
-        breakthroughCount: relationshipMemory.breakthroughs?.length || 0
-      });
-      console.log(`[Chat API] 🎭 Awareness level: ${awarenessLevel} (based on ${relationshipMemory.totalEncounters} encounters, phase: ${relationshipMemory.relationshipPhase})`);
-    }
-    // Add awarenessLevel to meta for Opus/Sonnet routing
-    (normalizedMeta as Record<string, unknown>).awarenessLevel = awarenessLevel;
+    // D7 (2026-12-14): the encounter-count "awareness level" that used to be inferred here
+    // was removed. Nothing consumed it for model choice (selectClaudeModel ignores it), and a
+    // visit count must not rank a member. Depth responds to the encounter, not the account.
 
     // 🚪 AIN KNOWLEDGE GATE: Score 5 wells × awareness level (local regex, zero latency)
     // Sanctuary suppression: no meta overlays in sanctuary for visual clarity
@@ -1801,7 +1789,8 @@ This user is in guest mode (no authenticated identity).
     // 🌀 DECISION GOVERNOR: Build addendum for system prompt injection
     const governorAddendum = buildGovernorAddendum(decision);
 
-    // 💫 RELATIONSHIP MODE: Tier-based relationship depth
+    // 💫 RELATIONAL STANCE (D7): one stance for every member; payment never selects depth.
+    // No per-member input: history claims are grounded in what MAIA can see in her own context.
     // 🔒 SANCTUARY: relationship depth is drawn from memory; not read in Sanctuary.
     const relationshipResult = isSanctuary ? null : await buildRelationshipAddendumForUser(effectiveUserId);
     const relationshipModeAddendum = relationshipResult?.addendum ?? null;
@@ -1924,8 +1913,10 @@ This user is in guest mode (no authenticated identity).
           conversationHistory,
           recentDevelopmentalMemories,
           recentThemeSignals,
-          hasMemberLiveContext: !!relationshipMemory,
-          hasRelationshipAnamnesis: !!relationshipMemory,
+          // D7: only real remembered content counts. The loader returns a placeholder
+          // object ("First encounter…", essence null) for new members and failed loads.
+          hasMemberLiveContext: !!relationshipMemory?.essence,
+          hasRelationshipAnamnesis: !!relationshipMemory?.essence,
         });
         if (memoryPlan.shouldUseMemory || memoryPlan.contradictionDetected || memoryPlan.reinforcementCandidate) {
           console.log('[MAIA/between] memory-plan', summarizePlanForLog(memoryPlan));
@@ -1952,10 +1943,10 @@ This user is in guest mode (no authenticated identity).
         // empty layers; the full shape is built now so dashboards are stable.
         const memoryHealth = buildMemoryHealth({
           recentTurns: { count: conversationHistory.length },
-          session: { present: !!relationshipMemory },
+          session: { present: !!relationshipMemory?.essence },
           developmental: { count: recentDevelopmentalMemories.length },
           semantic: { count: memberMemoryAtoms.length },
-          relational: { present: !!relationshipMemory },
+          relational: { present: !!relationshipMemory?.essence },
           pattern: { count: recentThemeSignals.length },
         });
         console.log('[MAIA/between] memoryHealth', summarizeMemoryHealthForLog(memoryHealth));

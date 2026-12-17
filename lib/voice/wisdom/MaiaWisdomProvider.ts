@@ -341,7 +341,7 @@ export const MaiaWisdomProvider = {
 
     const rs = bundle.relationshipSnapshot;
     if (rs.encounterCount === 0) {
-      return 'First encounter with this person.';
+      return 'No earlier record of this person is available in this turn.';
     }
 
     const parts: string[] = [];
