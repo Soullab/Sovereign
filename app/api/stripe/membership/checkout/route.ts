@@ -15,6 +15,7 @@ import { isCheckoutPaused, CHECKOUT_PAUSED_MESSAGE } from '@/lib/stripe/checkout
 import { getMemberIdFromRequest } from '@/lib/auth/getMemberFromRequest';
 import { query } from '@/lib/db/postgres';
 import { bodyIdentityConflicts, recordIntentOrExpire } from '@/lib/stripe/paymentAuthority';
+import { checkoutReturnOrigin } from '@/lib/stripe/returnOrigin';
 import type Stripe from 'stripe';
 
 export const dynamic = 'force-dynamic';
@@ -136,7 +137,7 @@ export async function POST(request: NextRequest) {
 
     const stripe = getStripe();
     // Redirect targets are server-controlled; Origin is only a local-dev fallback.
-    const origin = process.env.APP_URL || request.headers.get('origin') || 'http://localhost:3000';
+    const origin = checkoutReturnOrigin(); // configuration only, never request headers (#1819)
     const pricing = MEMBERSHIP_PRICING[tier];
     const isAnnual = interval === 'year';
     const amountInCents = isAnnual ? pricing.annual : pricing.monthly;
