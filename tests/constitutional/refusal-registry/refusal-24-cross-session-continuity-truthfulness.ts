@@ -84,6 +84,15 @@ const STALE_SUMMARY_RE =
 // branch has established is empty. All four links below must hold.
 const A6_SUMMARY_RE =
   /summary:\s*`Conversation: \$\{conversationContext\.profile\.dominantElement\} element, \$\{coreContinuity\.depth\} \$\{coreContinuity\.unit\} on record`/;
+// Amended 2026-12-17 (founder ruling "D7 wins": no message, turn or session
+// count is told to MAIA as depth, stage or relationship). The summary may say
+// only THAT earlier exchanges are on record, never how many. The injected count
+// still reaches the model through the continuity addendum (the three A6 links
+// below), so limb 4's claim holds unchanged. A summary that interpolates any
+// number of exchanges or turns fails this form.
+const D7_SUMMARY_RE =
+  /summary:\s*`Conversation: \$\{conversationContext\.profile\.dominantElement\} element\$\{coreContinuity\.depth > 0 \? ', earlier exchanges on record' : ''\}`/;
+const SUMMARY_COUNT_RE = /summary:\s*`Conversation:[^`]*\$\{[^}]*(depth|length|count)[^}]*\}\s*(\$\{[^}]*\}\s*)?(turns|exchanges|on record)/;
 const A6_REPRESENTED_RE =
   /coreRepresentedCurrentSession\s*=\s*conversationHistory\.length\s*>\s*0\s*\?\s*Math\.min\(\s*CORE_PROMPT_HISTORY_APERTURE\s*,\s*effectiveHistory\.length\s*\)\s*:\s*0/;
 const A6_DERIVE_RE =
@@ -187,8 +196,9 @@ export const check: RefusalCheck = {
 
     // ── 4: truthful summary ──
     const legacyTruthful = TRUTHFUL_SUMMARY_RE.test(src);
+    const d7Summary = D7_SUMMARY_RE.test(src) && !SUMMARY_COUNT_RE.test(src);
     const a6Truthful =
-      A6_SUMMARY_RE.test(src) &&
+      (A6_SUMMARY_RE.test(src) || d7Summary) &&
       A6_REPRESENTED_RE.test(src) &&
       A6_DERIVE_RE.test(src) &&
       A6_INJECT_RE.test(src) &&
@@ -200,7 +210,9 @@ export const check: RefusalCheck = {
         'the summary counts the history actually injected',
         legacyTruthful
           ? 'interpolates effectiveHistory.length — not a variable the enclosing branch has established is empty'
-          : 'A6 form: summary states depth on record; the injected count (final aperture of effectiveHistory) reaches the model first as the continuity addendum',
+          : d7Summary
+            ? 'D7 form: summary says earlier exchanges are on record without a count; the injected count (final aperture of effectiveHistory) reaches the model first as the continuity addendum'
+            : 'A6 form: summary states depth on record; the injected count (final aperture of effectiveHistory) reaches the model first as the continuity addendum',
       );
     } else {
       io.fail(
