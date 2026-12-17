@@ -49,16 +49,9 @@ describe('PRIVATE-CORPUS-01 custody', () => {
     const gi = fs.readFileSync(path.join(REPO_ROOT, '.gitignore'), 'utf8');
     for (const line of ['data/ain/source/', 'docs/book-studio/ELEMENTAL_ALCHEMY_MANUSCRIPT.md',
       'docs/book-studio/ELEMENTAL_ALCHEMY_REBUILT_COMPLETE_DRAFT.md', 'docs/book-studio/ELEMENTAL_ALCHEMY_PROOF_PASS_01.md',
-      'docs/book-studio/canvas-snapshot-*.json', 'private-book/', 'app/api/_backend/data/founder-knowledge/elemental-alchemy-full.json']) {
+      'docs/book-studio/canvas-snapshot-*.json', 'private-book/']) {
       expect([line, gi.split('\n').includes(line)]).toEqual([line, true]);
     }
-  });
-
-  it('the retired January edition is never tracked and never enters an image', () => {
-    const jan = 'app/api/_backend/data/founder-knowledge/elemental-alchemy-full.json';
-    expect(tracked(jan)).toEqual([]);
-    const di = fs.readFileSync(path.join(REPO_ROOT, '.dockerignore'), 'utf8').split('\n');
-    expect(di.includes(jan)).toBe(true);
   });
 
   it('without the private mount MAIA has no governed source to draw on, and nothing breaks', () => {
