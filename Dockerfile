@@ -84,8 +84,7 @@ RUN npx prisma generate
 # J6A · production knowledge custody (PRIVATE-CORPUS-01, 2026-12-13). The build
 # context carries the governed declaration and its exact authority record, and NO
 # corpus text: the one admitted EA subject is mounted read-only from private server
-# storage at runtime, where the J6 authority plane hashes it when the process
-# first resolves authority (cached until restart).
+# storage at runtime, where the J6 authority plane re-hashes it on every read.
 # Refuse any corpus text in the image. The frozen EA witness runs wherever the
 # private source is present (tests, and the governed ingest inside the container).
 RUN test "$(find data/ain/source -type f 2>/dev/null | wc -l | tr -d ' ')" = "0" \

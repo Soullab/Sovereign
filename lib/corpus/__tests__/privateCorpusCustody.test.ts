@@ -1,7 +1,7 @@
 /**
  * PRIVATE-CORPUS-01 (founder, 2026-12-13): book and corpus text leaves the public repository and the
  * image. MAIA keeps its governed knowledge through a private read-only mount at the same governed path,
- * where the unchanged J6 authority plane hashes the source when the process first resolves authority.
+ * where the unchanged J6 authority plane re-hashes the source on every read.
  */
 import { execFileSync } from 'child_process';
 import * as fs from 'fs';
