@@ -1,5 +1,7 @@
 export const dynamic = 'force-dynamic';
 import { NextRequest, NextResponse } from 'next/server';
+import { getMemberIdFromRequest } from '@/lib/auth/getMemberFromRequest';
+import { unauthenticatedResponse } from '@/lib/auth/authFailure';
 
 export const revalidate = false;
 
@@ -11,7 +13,8 @@ export const revalidate = false;
  */
 
 interface ScoringRequest {
-  userId: string;
+  /** Ignored: the member comes from the session. Kept for older clients. */
+  userId?: string;
   assessmentId: string;
   responses: AssessmentResponse[];
   demographicData?: DemographicData;
@@ -285,8 +288,15 @@ type Element = 'earth' | 'water' | 'fire' | 'air' | 'aether';
 
 export async function POST(request: NextRequest) {
   try {
+    // The member is the signed-in session's member (#1819). A `userId` in the
+    // request body is ignored.
+    const userId = await getMemberIdFromRequest(request);
+    if (!userId) {
+      return unauthenticatedResponse();
+    }
+
     const body: ScoringRequest = await request.json();
-    const { userId, assessmentId, responses, demographicData, clinicalContext } = body;
+    const { assessmentId, responses, demographicData, clinicalContext } = body;
 
     // Validate access
     const accessCheck = await validateScoringAccess(userId);
@@ -338,7 +348,7 @@ export async function POST(request: NextRequest) {
 
 async function validateScoringAccess(userId: string) {
   try {
-    const rolesResponse = await fetch(`/api/auth/roles?userId=${userId}`);
+    const rolesResponse = await fetch(`/api/auth/roles?userId=${encodeURIComponent(userId)}`);
     if (!rolesResponse.ok) {
       return { authorized: false, reason: 'Unable to verify access' };
     }
