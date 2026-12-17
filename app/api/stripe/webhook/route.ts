@@ -254,8 +254,11 @@ async function handleSubscriptionChange(
       live = await getStripe().subscriptions.retrieve(subscription.id, {}, { timeout: LIVE_READ_TIMEOUT_MS });
     } catch (error) {
       const e = error as { type?: string; code?: string };
-      console.error('[Stripe Webhook] live subscription status unavailable; tier unchanged, event will be retried', {
+      // Searchable tag: Stripe retries for about 3 days. If this keeps appearing
+      // for a subscription past that window, reconcile its tier by hand.
+      console.error('[Stripe Webhook] SUBSCRIPTION_STATUS_UNREAD — tier unchanged, Stripe will retry; reconcile by hand if it persists', {
         subscriptionId: subscription.id,
+        eventStatus: subscription.status,
         errorType: e?.type ?? 'unknown',
         errorCode: e?.code ?? null,
       });
