@@ -210,8 +210,7 @@ services:
       - ${BOOK_PRIVATE_HOST_DIR:-/home/soullab/maia-private/book}:/app/private-book:ro
       # PRIVATE-CORPUS-01: MAIA's one admitted corpus source (Elemental Alchemy, exact
       # SHA-256 in docs/corpus-authority), never in the image. Must hold exactly that
-      # file (a regular file, not a link), readable by uid 1000 (owner-only 600/700 owned by
-      # soullab works: no userns-remap on minisforum). Absent → MAIA's governed
+      # file (a regular file, not a link), mode 0644 in a 0755 dir. Absent → MAIA's governed
       # book knowledge is unavailable (no crash) until the file is placed and maia restarts.
       # Check before deploy: scripts/verify-private-storage.sh (read-only, prints hashes only).
       - ${AIN_PRIVATE_SOURCE_HOST_DIR:-/home/soullab/maia-private/ain-source}:/app/data/ain/source:ro

@@ -13,16 +13,7 @@ say() { printf '%s\n' "$*"; }
 bad() { say "FAIL  $*"; fail=1; }
 sha() { if command -v sha256sum >/dev/null; then sha256sum "$1" | cut -d' ' -f1; else shasum -a 256 "$1" | cut -d' ' -f1; fi; }
 mode() { stat -c '%a' "$1" 2>/dev/null || stat -f '%Lp' "$1"; }
-owner_uid() { stat -c '%u' "$1" 2>/dev/null || stat -f '%u' "$1"; }
-# The container runs as node, uid 1000 (no userns-remap on the production host), so a path is
-# readable from inside if it is other-readable, or owned by uid 1000 with the owner bit set.
-# Directories also need the traverse bit. CONTAINER_UID overrides 1000.
-CONTAINER_UID="${CONTAINER_UID:-1000}"
-other_readable() {
-  local m bits; m=$(mode "$1"); bits=4; [ -d "$1" ] && bits=5
-  [ $(( 8#$m & bits )) -eq "$bits" ] && return 0
-  [ "$(owner_uid "$1")" = "$CONTAINER_UID" ] && [ $(( (8#$m >> 6) & bits )) -eq "$bits" ]
-}
+other_readable() { local m; m=$(mode "$1"); [ $(( 8#$m & 8#004 )) -ne 0 ]; }
 
 # MAIA's corpus source: exactly one regular file, the governed SHA, readable by the container user.
 if [ ! -d "$CORPUS_DIR" ]; then bad "corpus dir missing: $CORPUS_DIR"; else
@@ -33,7 +24,7 @@ if [ ! -d "$CORPUS_DIR" ]; then bad "corpus dir missing: $CORPUS_DIR"; else
   elif [ ! -f "$f" ]; then bad "corpus file missing: $EA_FILE";
   else
     [ "$(sha "$f")" = "$EA_SHA" ] && say "ok    corpus file SHA-256 matches the governed record" || bad "corpus file SHA-256 differs from the governed record"
-    other_readable "$f" && other_readable "$CORPUS_DIR" && say "ok    corpus file readable by the container user" || bad "corpus file or dir not readable by uid $CONTAINER_UID (mode $(mode "$f") / $(mode "$CORPUS_DIR"))"
+    other_readable "$f" && other_readable "$CORPUS_DIR" && say "ok    corpus file readable by the container user" || bad "corpus file or dir not other-readable (mode $(mode "$f") / $(mode "$CORPUS_DIR"))"
   fi
 fi
 
@@ -43,7 +34,7 @@ if [ ! -d "$BOOK_DIR" ]; then bad "book dir missing: $BOOK_DIR"; else
   if [ ! -f "$b" ] || [ -L "$b" ]; then bad "sale edition missing or a symlink: $BOOK_FILE";
   else
     say "ok    sale edition present ($(wc -c <"$b" | tr -d ' ') bytes, SHA-256 $(sha "$b"))"
-    other_readable "$b" && other_readable "$BOOK_DIR" && say "ok    sale edition readable by the container user" || bad "sale edition or dir not readable by uid $CONTAINER_UID (mode $(mode "$b") / $(mode "$BOOK_DIR"))"
+    other_readable "$b" && other_readable "$BOOK_DIR" && say "ok    sale edition readable by the container user" || bad "sale edition or dir not other-readable"
   fi
 fi
 
