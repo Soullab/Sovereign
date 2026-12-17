@@ -22,7 +22,19 @@ export async function GET(request: NextRequest) {
   if (!userId) return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
 
   try {
-    const connectors = await getConnectors(userId);
+    // Only what a connector list shows: never stored settings or credentials.
+    const connectors = (await getConnectors(userId)).map((c) => ({
+      id: c.id,
+      provider: c.provider,
+      connectorClass: c.connectorClass,
+      status: c.status,
+      displayName: c.displayName,
+      capabilities: c.capabilities,
+      lastConnectedAt: c.lastConnectedAt,
+      lastUsedAt: c.lastUsedAt,
+      lastError: c.lastError,
+      isEnabled: c.isEnabled,
+    }));
     return NextResponse.json({
       connectors,
       definitions: CONNECTOR_DEFINITIONS,

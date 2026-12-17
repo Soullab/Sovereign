@@ -33,3 +33,18 @@ it('without a verified session nothing is listed', async () => {
   expect((await GET(req(`userId=${OTHER}`))).status).toBe(401);
   expect(getConnectors).not.toHaveBeenCalled();
 });
+
+it('the list carries no stored settings or secret values', async () => {
+  resolve.mockResolvedValue(ME);
+  (getConnectors as jest.Mock).mockResolvedValueOnce([{
+    id: 'c1', memberId: ME, provider: 'caldav', connectorClass: 'calendar', status: 'connected', displayName: 'Calendar',
+    capabilities: ['calendar.read'], config: { serverUrl: 'https://calendar.example.com', username: 'fictional', apiKey: 'SECRET-K' },
+    configEncrypted: { password: 'SECRET-P', accessToken: 'SECRET-T', refreshToken: 'SECRET-R' },
+    metadata: { email: 'fictional@example.com' }, lastConnectedAt: null, lastUsedAt: null, lastError: null, isEnabled: true,
+  }]);
+  const body = await (await GET(req(''))).json();
+  const text = JSON.stringify(body.connectors);
+  expect(text).not.toMatch(/SECRET-|password|token|apiKey|configEncrypted|"config"|username|serverUrl|fictional@/i);
+  expect(Object.keys(body.connectors[0]).sort()).toEqual(
+    ['capabilities', 'connectorClass', 'displayName', 'id', 'isEnabled', 'lastConnectedAt', 'lastError', 'lastUsedAt', 'provider', 'status']);
+});

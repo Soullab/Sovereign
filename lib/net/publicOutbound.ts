@@ -158,17 +158,33 @@ export function __setFetchForTests(fn: Fetcher | null): void {
 
 const MAX_REDIRECTS = 5;
 
+/** Headers that carry credentials; never sent to a different origin than the one the caller named. */
+const CREDENTIAL_HEADERS = ['authorization', 'cookie', 'proxy-authorization'];
+
+function withoutCredentials(headers: HeadersInit | undefined): Headers {
+  const out = new Headers(headers);
+  for (const h of CREDENTIAL_HEADERS) out.delete(h);
+  return out;
+}
+
 /**
  * fetch() for a member-named server: every hop is checked, redirects are followed here (at most five), and
- * the connection itself refuses non-public addresses.
+ * the connection itself refuses non-public addresses. A redirect to another origin is followed without the
+ * caller's credentials, and a redirect from https to http is refused.
  */
 export async function fetchPublic(raw: string, init: RequestInit = {}): Promise<Response> {
-  let current = (await assertPublicUrl(raw)).toString();
+  let current = await assertPublicUrl(raw);
+  let headers = new Headers(init.headers);
   for (let hop = 0; ; hop++) {
-    const response = await fetcher(current, { ...init, redirect: 'manual', dispatcher: publicAgent() } as Record<string, unknown>);
+    const response = await fetcher(current.toString(), {
+      ...init, headers, redirect: 'manual', dispatcher: publicAgent(),
+    } as Record<string, unknown>);
     const location = response.status >= 300 && response.status < 400 ? response.headers.get('location') : null;
     if (!location) return response;
     if (hop >= MAX_REDIRECTS) throw new BlockedDestinationError('too_many_redirects');
-    current = (await assertPublicUrl(new URL(location, current))).toString();
+    const next = await assertPublicUrl(new URL(location, current));
+    if (current.protocol === 'https:' && next.protocol !== 'https:') throw new BlockedDestinationError('downgrade');
+    if (next.origin !== current.origin) headers = withoutCredentials(headers);
+    current = next;
   }
 }

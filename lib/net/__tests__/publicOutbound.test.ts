@@ -132,3 +132,44 @@ describe('connect-time lookup (a name that changes its answer between check and 
     });
   });
 });
+
+describe('fetchPublic redirect hops', () => {
+  const sent: Array<{ url: string; headers: Headers }> = [];
+  beforeEach(() => {
+    sent.length = 0;
+    resolveTo({ 'calendar.example.com': [PUBLIC_V4], 'p01.calendar.example.net': [PUBLIC_V4] });
+  });
+  const record = (responses: Response[]) => __setFetchForTests(async (url, init) => {
+    sent.push({ url, headers: new Headers(init.headers as HeadersInit) });
+    return responses.shift()!;
+  });
+  const init = { method: 'PROPFIND', headers: { Authorization: 'Basic ZmljdGlvbmFsOm5vdC1yZWFs', Cookie: 'k=v', 'Proxy-Authorization': 'Basic eA==', Depth: '0' } };
+
+  it('a hop to another server carries only the request headers', async () => {
+    record([reply(301, 'https://p01.calendar.example.net/dav/'), reply(207)]);
+    await fetchPublic('https://calendar.example.com/dav', init);
+    expect(sent[0]!.headers.get('authorization')).toBe('Basic ZmljdGlvbmFsOm5vdC1yZWFs');
+    expect(sent[1]!.url).toBe('https://p01.calendar.example.net/dav/');
+    for (const h of ['authorization', 'cookie', 'proxy-authorization']) expect(sent[1]!.headers.has(h)).toBe(false);
+    expect(sent[1]!.headers.get('depth')).toBe('0');
+  });
+
+  it('a hop within the same server keeps them', async () => {
+    record([reply(302, '/dav/calendars/'), reply(207)]);
+    await fetchPublic('https://calendar.example.com/dav', init);
+    expect(sent[1]!.url).toBe('https://calendar.example.com/dav/calendars/');
+    expect(sent[1]!.headers.get('authorization')).toBe('Basic ZmljdGlvbmFsOm5vdC1yZWFs');
+  });
+
+  it('once headers are left behind they stay behind, even on a hop back', async () => {
+    record([reply(302, 'https://p01.calendar.example.net/a'), reply(302, 'https://calendar.example.com/b'), reply(207)]);
+    await fetchPublic('https://calendar.example.com/dav', init);
+    expect(sent[2]!.headers.has('authorization')).toBe(false);
+  });
+
+  it('a hop from https to http is not followed', async () => {
+    record([reply(301, 'http://calendar.example.com/dav')]);
+    await expect(fetchPublic('https://calendar.example.com/dav', init)).rejects.toBeInstanceOf(BlockedDestinationError);
+    expect(sent).toHaveLength(1);
+  });
+});
