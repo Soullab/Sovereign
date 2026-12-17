@@ -57,6 +57,26 @@ contextBridge.exposeInMainWorld('jarvis', {
   // scripts/builder/__tests__/desktop-preload-allowlist.mjs — the one place to
   // come and argue for an eleventh channel.
   revealWorkspace: () => ipcRenderer.invoke('jarvis:reveal-workspace'),
+  // JARVIS talk (founder ruling 2026-12-01, #1913). One channel, a fixed verb
+  // set, and only these fields cross: words, audio bytes with the listen id
+  // MAIN issued, or a brief id MAIN issued. No text can become a URL, a command
+  // or an approval; MAIN composes the only outward act (open a brief in Claude
+  // Code, where Kelly presses Send). Ratified in desktop-preload-allowlist.mjs.
+  talk: (verb, payload = {}) => {
+    const p = payload && typeof payload === 'object' ? payload : {};
+    const req = { verb: String(verb || '') };
+    if (typeof p.text === 'string') req.text = p.text;
+    if (typeof p.listen_id === 'string') req.listen_id = p.listen_id;
+    if (p.wav instanceof Uint8Array) req.wav = p.wav;
+    if (typeof p.brief_id === 'string') req.brief_id = p.brief_id;
+    return ipcRenderer.invoke('jarvis:talk', req);
+  },
+  onTalkState: (fn) => {
+    if (typeof fn !== 'function') return () => {};
+    const handler = (_evt, s) => fn(s);
+    ipcRenderer.on('jarvis:talk-state', handler);
+    return () => ipcRenderer.removeListener('jarvis:talk-state', handler);
+  },
   onRepoChanged: (fn) => {
     if (typeof fn !== 'function') return () => {};
     const handler = (_evt, state) => fn(state);

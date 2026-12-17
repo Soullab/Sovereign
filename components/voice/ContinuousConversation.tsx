@@ -45,6 +45,7 @@ import {
   type TurnRhythmState,
   type TurnTakingPreferences,
 } from '@/lib/voice/turnTaking';
+import { startFailureMessage, tapNotStartedStatus } from '@/lib/voice/micTapOutcome';
 import {
   TURN_COMPLETE_RECOVERABLE,
   shouldNormalizeToIdle,
@@ -451,6 +452,14 @@ export const ContinuousConversation = forwardRef<ContinuousConversationRef, Cont
     level: 'info' | 'warning' | 'error'; cause: string; userMessage: string; recoverable: boolean;
   }) => void>();
   const salvageTranscriptFnRef = useRef<(cause: string) => boolean>();
+  /**
+   * True while the start attempt in progress came from an explicit member
+   * gesture (`user_tap`). Only those attempts owe the member an outcome: the
+   * parent shows "Preparing to listen…" after a tap and waits for either a live
+   * mic or an event that says why not. Automatic restarts keep their existing
+   * quiet behaviour.
+   */
+  const startFromUserTapRef = useRef<boolean>(false);
 
   /** Stamp capture activity: the pipeline is demonstrably alive right now. */
   const markCaptureActivity = useCallback((audioOpened?: boolean) => {
@@ -566,6 +575,8 @@ export const ContinuousConversation = forwardRef<ContinuousConversationRef, Cont
     const prev = micStateRef.current;
     if (prev === newState) return;
     micStateRef.current = newState;
+    // A tap that reached LISTENING has its outcome: later restarts are not it.
+    if (newState === 'LISTENING') startFromUserTapRef.current = false;
     console.log(`🔄 [MicState] ${prev} → ${newState} (via ${source})`);
   }, []);
   useEffect(() => {
@@ -2952,6 +2963,18 @@ export const ContinuousConversation = forwardRef<ContinuousConversationRef, Cont
         }
         setMicState('IDLE', 'arming_timeout');
         isStartingRef.current = false;
+        // This component is mounted sr-only: a local error is seen by nobody.
+        // A tap that ended here must be told to the parent, or the member is
+        // left on "Preparing to listen…" with no way to know it is over.
+        if (startFromUserTapRef.current) {
+          startFromUserTapRef.current = false;
+          reportVoiceStatusFnRef.current?.({
+            level: 'warning',
+            cause: 'MIC_ARMING_TIMEOUT',
+            userMessage: 'The microphone did not start. Tap to try again.',
+            recoverable: true,
+          });
+        }
       }
       armingTimeoutRef.current = null;
     }, 2000);
@@ -3089,6 +3112,15 @@ export const ContinuousConversation = forwardRef<ContinuousConversationRef, Cont
           // DON'T show "Listening..." if we can't actually listen
           isStartingRef.current = false;
           setMicState('IDLE', 'permissions_failed');
+          if (startFromUserTapRef.current) {
+            startFromUserTapRef.current = false;
+            reportVoiceStatusFnRef.current?.({
+              level: 'warning',
+              cause: 'MIC_NATIVE_NOT_READY',
+              userMessage: 'Voice input is not available right now. Check microphone and speech permissions, then tap to try again.',
+              recoverable: true,
+            });
+          }
           return;
         }
 
@@ -4022,6 +4054,9 @@ export const ContinuousConversation = forwardRef<ContinuousConversationRef, Cont
     // Re-entrancy. One restart at a time, whatever asked for it.
     if (restartRequestInFlightRef.current) {
       console.log('🎙️ [RESTART] BLOCKED', JSON.stringify({ source, reason: 'request_in_flight' }));
+      // The attempt already running now answers for this tap: whatever it
+      // ends in (live mic, timeout, error) is reported to the member.
+      if (isUserTap) startFromUserTapRef.current = true;
       return;
     }
 
@@ -4055,6 +4090,7 @@ export const ContinuousConversation = forwardRef<ContinuousConversationRef, Cont
     });
     if (!policy.allowed) {
       console.log('🎙️ [RESTART] BLOCKED', JSON.stringify({ source, reason: policy.reason }));
+      if (isUserTap) reportVoiceStatusFnRef.current?.(tapNotStartedStatus(policy.reason));
       return;
     }
 
@@ -4069,10 +4105,12 @@ export const ContinuousConversation = forwardRef<ContinuousConversationRef, Cont
     });
     if (!guard.allowed && !opts?.forceOverride) {
       console.log('🎙️ [RESTART] BLOCKED', JSON.stringify({ source, reason: guard.reason }));
+      if (isUserTap) reportVoiceStatusFnRef.current?.(tapNotStartedStatus(guard.reason));
       return;
     }
 
     restartRequestInFlightRef.current = true;
+    startFromUserTapRef.current = isUserTap;
     console.log('🎙️ [RESTART] ALLOWED', JSON.stringify({ source, mic: micStateRef.current }));
     try {
       // The authority decision was made HERE, so the lifecycle is invoked with
@@ -4081,6 +4119,17 @@ export const ContinuousConversation = forwardRef<ContinuousConversationRef, Cont
       await startListeningFnRef.current?.({ forceOverride: true });
     } catch (e: any) {
       console.warn('🎙️ [RESTART] startListening threw:', e?.message || e);
+      // The parent's handle is fire-and-forget, so a throw here is otherwise
+      // invisible. A tap that ended in an error is told, with its reason.
+      if (startFromUserTapRef.current) {
+        startFromUserTapRef.current = false;
+        reportVoiceStatusFnRef.current?.({
+          level: 'warning',
+          cause: `MIC_START_FAILED_${String(e?.message || 'UNKNOWN')}`,
+          userMessage: startFailureMessage(e?.message),
+          recoverable: true,
+        });
+      }
     } finally {
       restartRequestInFlightRef.current = false;
     }

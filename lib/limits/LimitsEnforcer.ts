@@ -37,7 +37,12 @@ export interface UsageCheckParams {
 
 const LIMITS = {
   free: {
-    text_turns_per_day: 10,
+    // MKT-D5 (founder ruling 2026-11-30): no daily ration for free members.
+    // Capacity is bounded by cohort admission and a monthly spend ceiling.
+    // This is only a dignity pause at the doc's "red / review" threshold —
+    // a fairness and abuse guard, never an upgrade moment. (Was 10, from the
+    // unsigned 2026-02-03 "orientation" model the Sanctuary Economy superseded.)
+    text_pause_turns_per_day: 100,
     voice_demo_seconds_lifetime: 180, // 3 min
     journals_saved: true,   // Sanctuary Economy: journals are depth, not capacity. Always saved.
     threads_saved: true,    // Sanctuary Economy: threads are continuity. Always saved.
@@ -63,7 +68,8 @@ const LIMITS = {
 
 const MESSAGES = {
   // Free tier (Sanctuary)
-  free_text_limit: "You're working at today's capacity. We can continue tomorrow, or you can expand to give MAIA more room.",
+  // MKT-D5: no upgrade pitch at the pause. Same words as the Member+ pause.
+  free_text_pause: "Taking a pause to stay grounded. Your conversations continue tomorrow.",
   free_voice_exhausted: "Your voice time for now has completed.",
   // free_no_journal removed — journals are always saved (Sanctuary Economy)
 
@@ -162,10 +168,10 @@ export class LimitsEnforcer {
     if (resource === 'text') {
       const dailyUsage = await this.getDailyTextUsage(memberId, anonId);
 
-      if (dailyUsage >= LIMITS.free.text_turns_per_day) {
+      if (dailyUsage >= LIMITS.free.text_pause_turns_per_day) {
         return {
           action: 'block',
-          message: MESSAGES.free_text_limit,
+          message: MESSAGES.free_text_pause,
         };
       }
       return { action: 'allow' };

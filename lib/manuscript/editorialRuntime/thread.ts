@@ -1,4 +1,5 @@
-import { readApplicationRecovery, type ApplicationRecovery } from './recovery';
+import { readAcceptedEdits, readApplicationRecovery, type ApplicationRecovery } from './recovery';
+import { offeredOnUndoneEdit } from './offeredOnUndoneEdit';
 /**
  * WS-EDITORIAL-UI-01 · THE EDITORIAL RELATIONSHIP DOOR — open, and read.
  *
@@ -338,6 +339,11 @@ export interface EditorialThreadVersion {
   readonly wording: string;
   readonly supersedes: string | null;
   readonly rationale: string | null;
+  /**
+   * This proposal was offered on an edit the writer accepted and has since undone, and that edit's wording is not what
+   * stands now (`offeredOnUndoneEdit.ts`). Present only when true. A mark for the card; it refuses nothing.
+   */
+  readonly offeredOnUndoneEdit?: true;
 }
 
 export interface EditorialThreadView {
@@ -485,18 +491,24 @@ export async function readEditorialThread(
      around broken succession would show the writer a history nobody authored. */
   const work = await readProposalWork(memberId, chainId);
   if (!work.ok) return { ok: false, reason: 'chain_unreadable' };
+  const application = await readApplicationRecovery(memberId, threadId);
+  const acceptedEdits = application ? await readAcceptedEdits(memberId, threadId) : [];
+  const standingNow = application && !application.undone
+    ? work.work.versions.find((v) => v.id === application.versionId)?.replacementText ?? null : null;
   const versions: EditorialThreadVersion[] = work.work.versions.map((v) => ({
     id: v.id,
     author: v.author,
     wording: v.replacementText,
     supersedes: v.supersedes,
     rationale: v.rationale ?? null,
+    ...(v.author === 'maia' && offeredOnUndoneEdit(new Date(v.authoredAt).getTime(), acceptedEdits, standingNow)
+      ? { offeredOnUndoneEdit: true as const } : {}),
   }));
 
   return {
     ok: true,
     view: {
-      application: await readApplicationRecovery(memberId, threadId),
+      application,
       threadId, chainId,
       /* ⭐ From the same validated read as the succession. ⛔ Not a second lookup. */
       workId: work.work.chain.locus.workId,

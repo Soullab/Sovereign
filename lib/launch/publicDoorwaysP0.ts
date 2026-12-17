@@ -46,7 +46,7 @@ export const PUBLIC_DOORWAYS = [
   },
   {
     slug: 'astrology-pro',
-    name: 'Astrology Pro',
+    name: 'Astrology Studio',
     audience: 'For astrologers, serious students and symbolic researchers',
     status: 'Development preview',
     statusDetail: 'Professional chart tools and private-chart consent gates are still in acceptance.',

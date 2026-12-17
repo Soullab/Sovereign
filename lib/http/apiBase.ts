@@ -10,6 +10,7 @@
 
 import { withTimeout } from '@/lib/utils/withTimeout';
 import { pushVoiceDebug } from '@/lib/voice/voiceDebugBus';
+import { clearLivingBookmarks } from '@/lib/writersStudio/livingBookmark';
 
 // Hard fallback for iOS/Capacitor - NEVER use relative /api on mobile
 const FALLBACK_API_BASE_URL = 'https://soullab.life';
@@ -219,6 +220,7 @@ export function getValidMemberId(): string | null {
       localStorage.removeItem('memberId');
       localStorage.removeItem('explorerName');
       localStorage.removeItem('signup_completed');
+      clearLivingBookmarks();   // the Writer's Studio's cursor and scroll positions go with the sign-in record (one rule, founder 2026-12-06)
       return null;
     }
 
@@ -346,6 +348,28 @@ export async function healIdentity(): Promise<HealedIdentity | null> {
 }
 
 /**
+ * Remove the device-local conversation caches (`maia_conversation_<sessionId>`,
+ * written by components/OracleConversation.tsx). They belong to the account
+ * that wrote them, so they leave the device with that account's auth state
+ * (#1819). Keys are collected first, then removed, so removal cannot skip keys.
+ */
+export const CONVERSATION_CACHE_PREFIX = 'maia_conversation_';
+
+export function clearConversationCaches(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const keys: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (key && key.startsWith(CONVERSATION_CACHE_PREFIX)) keys.push(key);
+    }
+    for (const key of keys) localStorage.removeItem(key);
+  } catch {
+    // Storage unavailable — nothing cached to clear.
+  }
+}
+
+/**
  * Clear all auth-related local storage (for poisoned states)
  *
  * IMPORTANT: This must be exhaustive. Any leftover identity key can
@@ -359,6 +383,9 @@ export function clearAuthState(): void {
   // Primary session
   localStorage.removeItem('beta_user');
   localStorage.removeItem('beta_users'); // Legacy plaintext store
+
+  // Writer's Studio: where this account was on the page (Unit 3)
+  clearLivingBookmarks();
 
   // Member identity
   localStorage.removeItem('memberId');
@@ -379,6 +406,9 @@ export function clearAuthState(): void {
   localStorage.removeItem('maia_session_token'); // Safari/iOS header-based auth
   localStorage.removeItem('maia_session_id');
   localStorage.removeItem('maia_session_date');
+
+  // Cached conversations of this account (#1819)
+  clearConversationCaches();
 }
 
 // Expose healIdentity for console debugging
@@ -577,6 +607,16 @@ async function apiFetchWithHeaders(url: string, options: RequestInit): Promise<R
   if (visitorId && visitorId !== 'server_render') {
     headers.set('x-maia-anon-id', visitorId);
   }
+
+  // 🔞 ADULTS-ONLY-01: carry a guest's own 18+ confirmation (recorded by the
+  // one-time confirmation screen) so native requests, which do not send cookies
+  // cross-origin, still reach the single adult check. Members are checked from
+  // their verified row on the server; this header is never member authority.
+  try {
+    if (typeof window !== 'undefined' && localStorage.getItem('maia_adult_attested') === '1') {
+      headers.set('x-maia-adult-attested', '1');
+    }
+  } catch { /* storage unavailable: the server asks again */ }
 
   // Keep/Capture auth diagnostic: surface member/session presence + response
   // status to the VOICE TRACE overlay for the traced endpoints only (no flood).

@@ -163,6 +163,8 @@ export default function SecurityMonitorPage() {
     title: string; message: string; notified: boolean; acknowledged: boolean; createdAt: string;
   }[]>([]);
   const [checkingNow, setCheckingNow] = useState(false);
+  // The alerts feed failing must be visible: an unreadable alert list is not an empty one.
+  const [alertsError, setAlertsError] = useState<string | null>(null);
 
   useEffect(() => {
     const user = betaSession.getUser();
@@ -174,10 +176,16 @@ export default function SecurityMonitorPage() {
   const fetchAlerts = useCallback(async () => {
     try {
       const res = await adminFetch('/api/admin/security/alerts');
-      if (!res.ok) return;
+      if (!res.ok) {
+        setAlertsError(`Alerts unavailable: HTTP ${res.status}`);
+        return;
+      }
       const json = await res.json();
       setAlerts(json.alerts ?? []);
-    } catch { /* non-fatal */ }
+      setAlertsError(null);
+    } catch (e) {
+      setAlertsError(`Alerts unavailable: ${e instanceof Error ? e.message : 'request failed'}`);
+    }
   }, []);
 
   const runCheck = useCallback(async () => {
@@ -265,13 +273,17 @@ export default function SecurityMonitorPage() {
     ? Object.values(data.environment.vars).every(Boolean)
     : false;
 
-  const overallThreatLevel: 'clear' | 'watch' | 'alert' =
-    !data ? 'clear'
+  // Fail loud: with no data, a failed refresh, or an unreadable alert feed the monitor cannot
+  // vouch for anything, so it must say UNKNOWN, never ALL CLEAR (observed 2026-11-30: ALL CLEAR
+  // rendered beside "HTTP 401").
+  const overallThreatLevel: 'unknown' | 'clear' | 'watch' | 'alert' =
+    !data || error || alertsError ? 'unknown'
     : data.auth.failedSignins24h > 10 ? 'alert'
     : data.auth.failedSignins24h > 3  ? 'watch'
     : 'clear';
 
   const threatColor = {
+    unknown: 'text-slate-400',
     clear: 'text-emerald-400',
     watch: 'text-amber-400',
     alert: 'text-red-400',
@@ -321,10 +333,12 @@ export default function SecurityMonitorPage() {
             <span className={`text-xs font-semibold px-2 py-1 rounded-full border ${
               overallThreatLevel === 'alert' ? 'border-red-500/50 text-red-400 bg-red-500/10'
               : overallThreatLevel === 'watch' ? 'border-amber-500/50 text-amber-400 bg-amber-500/10'
+              : overallThreatLevel === 'unknown' ? 'border-slate-500/50 text-slate-300 bg-slate-500/10'
               : 'border-emerald-500/50 text-emerald-400 bg-emerald-500/10'
             }`}>
               {overallThreatLevel === 'alert' ? 'ALERT'
                 : overallThreatLevel === 'watch' ? 'WATCH'
+                : overallThreatLevel === 'unknown' ? (loading && !data ? 'CHECKING…' : 'UNKNOWN')
                 : 'ALL CLEAR'}
             </span>
             <button
@@ -338,9 +352,10 @@ export default function SecurityMonitorPage() {
           </div>
         </div>
 
-        {error && (
+        {(error || alertsError) && (
           <div className="mb-6 p-4 bg-red-900/30 border border-red-500/40 rounded-lg text-red-300 text-sm">
-            {error}
+            {error && <div>Security data unavailable: {error}{data ? ' — figures below are from the last successful refresh.' : ''}</div>}
+            {alertsError && <div>{alertsError}</div>}
           </div>
         )}
 

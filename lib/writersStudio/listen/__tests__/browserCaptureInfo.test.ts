@@ -1,4 +1,3 @@
-import { describe, expect, it } from 'vitest';
 import { browserCaptureInfo, outputFormatLabel, recordingConstraints } from '../browserCaptureInfo';
 
 describe('Listen · honest capture information', () => {

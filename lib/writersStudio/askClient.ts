@@ -13,9 +13,12 @@
  * says — only asked about the one it already holds.
  */
 
+import type { EditorialLatitude } from '@/lib/manuscript/editorialScope/contract';
+import type { StudioIntent } from './beginningTurn';
 import { declaredSanctuaryPosture } from '@/lib/sanctuary/currentClientPosture';
 import type { TeachingAnchor } from './teachingTurn';
 import { apiFetch } from '@/lib/http/apiBase';
+import type { ReadingReceipt } from '@/lib/manuscript/ask/readingReceipt';
 import type { AskAnchor } from '@/lib/manuscript/ask/anchor';
 import type { StalenessState } from '@/lib/manuscript/ask/staleness';
 import type { CurrentLocation } from '@/lib/manuscript/development/resolve';
@@ -29,6 +32,8 @@ export interface AskTurnView {
   speaker: 'author' | 'maia';
   body: string;
   staleness: StalenessState;
+  /** Package C: what MAIA read for THIS answer, as the server projected it (no ids, digests, model or hash). MAIA turns only. */
+  receipt?: ReadingReceipt;
 }
 
 export interface AskThreadView {
@@ -102,10 +107,14 @@ export async function ask(input: {
   responseStyle?: ExplanationDepth;
   /** G-3: the Teach me pressed. The server owns the teaching shape. */
   teachingAnchor?: TeachingAnchor;
+  /** A pressed "Help me find a beginning". The server owns the answer's shape. */
+  studioIntent?: StudioIntent;
   /** WS-WHOLE-BOOK-CONVERSATION: the writer's declared scope ("About: where I am · the whole book"). Omitted = where I am. */
   carryScope?: 'here' | 'whole_book';
   /** The conversation's room can carry out MAIA's acting offers (WorkConversation with `onStudioAct`). */
   roomActs?: boolean;
+  /** The writer's selected Revision latitude: how much an example MAIA shows may change their words (founder 2026-11-24). */
+  exampleLatitude?: EditorialLatitude;
 }): Promise<AskOutcome> {
   try {
     const res = await apiFetch(url(input.manuscriptId), {
@@ -119,8 +128,10 @@ export async function ask(input: {
         ...(input.sectionId ? { sectionId: input.sectionId } : {}),
         ...(input.responseStyle ? { responseStyle: input.responseStyle } : {}),
         ...(input.teachingAnchor ? { teachingAnchor: input.teachingAnchor } : {}),
+        ...(input.studioIntent ? { studioIntent: input.studioIntent } : {}),
         ...(input.carryScope === 'whole_book' ? { carryScope: 'whole_book' } : {}),
         ...(input.roomActs ? { roomActs: true } : {}),
+        ...(input.exampleLatitude !== undefined ? { exampleLatitude: input.exampleLatitude } : {}),
         // Every request to this route declares its Sanctuary posture when it can; the server keeps nothing for one that does not.
         ...(input.sanctuary !== undefined ? { sanctuary: input.sanctuary } : declaredSanctuaryPosture()),
       }),
@@ -313,6 +324,7 @@ export async function askLivingWork(input: {
   workId: string;
   question: string;
   threadId?: string;
+  exampleLatitude?: EditorialLatitude;
 }): Promise<AskOutcome> {
   try {
     const res = await apiFetch(livingWorkAskUrl(input.workId), {
@@ -321,6 +333,7 @@ export async function askLivingWork(input: {
       body: JSON.stringify({
         question: input.question,
         ...(input.threadId ? { threadId: input.threadId } : {}),
+        ...(input.exampleLatitude !== undefined ? { exampleLatitude: input.exampleLatitude } : {}),
         ...declaredSanctuaryPosture(),
       }),
     });
@@ -377,6 +390,8 @@ export async function threadsOnLivingWorkAsk(
         id: String(thread.id),
         openedAt: String(thread.openedAt),
         turnCount: Number(thread.turnCount),
+        opening: typeof thread.opening === 'string' ? thread.opening : null,
+        lastAt: thread.lastAt ? String(thread.lastAt) : null,
       })),
     };
   } catch {

@@ -1,5 +1,7 @@
 # LC-01A — Vision Studio Crossing + Center Conformance Investigation
 
+**Supersedes:** `LIVING_CONSTELLATION_LC01_EXISTING_REALITY_CENSUS_2026-09-18.md` — same-day succession for programme-state ordering (R-S1), founder-approved 2026-12-01. Status succession only: earlier records stay preserved and their content is not withdrawn.
+
 **Date:** 2026-09-18
 **Class:** read-only conformance investigation
 **Status:** Candidate evidence record — no repair authority

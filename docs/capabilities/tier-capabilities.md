@@ -29,11 +29,11 @@ MAIA knows you. Not as a demo, not as a preview — as a real relationship. Your
 
 ### Capacity Boundaries
 
-The sanctuary has finite holding capacity. Free users work within daily and weekly bounds — not to limit depth, but because infrastructure has real costs.
+The sanctuary has finite holding capacity, and infrastructure has real costs. Per founder ruling MKT-D5 (2026-11-30), free capacity is held at the door (phased cohort admission and a monthly spend ceiling), not by rationing each person's day. Free members have no daily ration; a dignity pause at 100 turns/day remains as a fairness and abuse guard.
 
-When approaching capacity:
+At the pause:
 
-> "You're working at today's capacity. We can continue tomorrow, or you can expand to give MAIA more room."
+> "Taking a pause to stay grounded. Your conversations continue tomorrow."
 
 Never:
 

@@ -32,3 +32,14 @@ describe('R20 governed restore atomic compatibility',()=>{
     expect(source).toContain('restored snapshot lacks required deletion-governance tables');
   });
 });
+
+describe('R20 governed restore re-applies in-place anonymizations (LM-03c)',()=>{
+  it('re-anonymizes interruption-ledger rows inside the atomic restore transaction',()=>{
+    expect(source).toMatch(/restore sweep complete[\s\S]+restore re-anonymization \(LM-03c\)[\s\S]+\} \| "\$\{PSQL_ATOMIC\[@\]\}"/);
+    expect(source).toMatch(/UPDATE public\.agent_runs\s+SET user_id = NULL, session_id = NULL\s+WHERE agent_name = 'interruption-ledger'/);
+  });
+  it('stays idempotent and safe for dumps without agent_runs',()=>{
+    expect(source).toContain("AND (user_id IS NOT NULL OR session_id IS NOT NULL)");
+    expect(source).toContain("IF to_regclass('public.agent_runs') IS NOT NULL THEN");
+  });
+});

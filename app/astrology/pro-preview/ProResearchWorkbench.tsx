@@ -8,11 +8,20 @@
 import { useMemo, useState } from 'react';
 import type { BirthChart } from '@/lib/astrology/proEphemerisCalculator';
 import { createProResearchSnapshot, researchAspectsWithinOrb } from '@/lib/astrology/proResearchSnapshot';
+import type { ProShowItem } from '@/lib/astrology/proAskFocus';
+import { aspectHighlighted, buildHighlightModel, describeInHand, pairMatches, type InHand } from './inHand';
+import { researchAspectTarget, researchBodyTarget, researchHouseTarget } from './studioActions';
 import styles from './pro-research-workbench.module.css';
 
 type OrbSetting = 'all' | '1' | '3' | '5' | '8';
 
-export default function ProResearchWorkbench({ chart, subjectLabel = null }: {
+export default function ProResearchWorkbench({ chart, subjectLabel = null, onAsk, selection = null, highlights = [] }: {
+  /** What the astrologer has in hand, marked in gold (M2). */
+  selection?: InHand | null;
+  /** What MAIA is showing, marked in her colour (M2). */
+  highlights?: readonly ProShowItem[];
+  /** Set an evidence row in hand and open MAIA about it. Rows that name nothing selectable get no control. */
+  onAsk?: (item: InHand) => void;
   chart: BirthChart | null;
   /** The saved (client) chart's label; null when the astrologer's own chart is open. */
   subjectLabel?: string | null;
@@ -21,6 +30,12 @@ export default function ProResearchWorkbench({ chart, subjectLabel = null }: {
   const snapshot = useMemo(() => chart ? createProResearchSnapshot(chart) : null, [chart]);
   const orb = orbSetting === 'all' ? null : Number(orbSetting);
   const aspects = useMemo(() => researchAspectsWithinOrb(snapshot, orb), [snapshot, orb]);
+  const model = useMemo(() => buildHighlightModel(highlights), [highlights]);
+  const mark = (maia: boolean, mine: boolean) => [maia ? styles.maia : '', mine ? styles.inHand : ''].filter(Boolean).join(' ') || undefined;
+  const askButton = (item: InHand | null) => (onAsk && item ? (
+    <button type="button" className={styles.ask} aria-label={`Ask MAIA about ${describeInHand(item)}`}
+      title="Ask MAIA about this" onClick={() => onAsk(item)}>{item.kind === 'house' ? `Ask · house ${item.house}` : 'Ask MAIA'}</button>
+  ) : null);
 
   return (
     <section id="research" className={styles.workbench} aria-labelledby="pro-research-title">
@@ -47,11 +62,15 @@ export default function ProResearchWorkbench({ chart, subjectLabel = null }: {
               <thead>
                 <tr><th scope="col">Point</th><th scope="col">Zodiac</th>
                   <th scope="col">Longitude</th><th scope="col">Chart house</th>
-                  <th scope="col">Geometric house</th><th scope="col">Motion</th></tr>
+                  <th scope="col">Geometric house</th><th scope="col">Motion</th>{onAsk && <th scope="col">MAIA</th>}</tr>
               </thead>
               <tbody>
                 {snapshot.positions.map(point => (
-                  <tr key={point.name}>
+                  <tr key={point.name}
+                    className={mark(model.bodies.has(point.name) || model.houses.has(point.calculatedHouse),
+                      (selection?.kind === 'body' && selection.name === point.name) ||
+                      (selection?.kind === 'house' && selection.house === point.calculatedHouse))}
+                    data-maia-highlight={model.bodies.has(point.name) || undefined}>
                     <th scope="row"><span aria-hidden="true">{point.glyph} </span>{point.name}</th>
                     <td>{point.zodiacSign} {point.zodiacDegree.toFixed(2)}°</td>
                     <td>{point.longitude.toFixed(2)}°</td>
@@ -61,6 +80,7 @@ export default function ProResearchWorkbench({ chart, subjectLabel = null }: {
                     </td>
                     <td>{point.motion === 'stationary-uncertain' ? 'Station uncertain' :
                       point.motion === 'not-evaluated' ? 'Not evaluated' : point.motion}</td>
+                    {onAsk && <td>{askButton(researchBodyTarget(point.name))}{askButton(researchHouseTarget(point.calculatedHouse))}</td>}
                   </tr>
                 ))}
               </tbody>
@@ -92,11 +112,15 @@ export default function ProResearchWorkbench({ chart, subjectLabel = null }: {
             <div className={styles.tableScroll}>
               <table className={styles.table} aria-label="Reported aspects">
                 <thead><tr><th scope="col">Point A</th><th scope="col">Aspect</th>
-                  <th scope="col">Point B</th><th scope="col">Orb</th><th scope="col">Engine exact</th></tr></thead>
+                  <th scope="col">Point B</th><th scope="col">Orb</th><th scope="col">Engine exact</th>{onAsk && <th scope="col">MAIA</th>}</tr></thead>
                 <tbody>{aspects.map((a, i) => (
-                  <tr key={a.planet1 + ':' + a.type + ':' + a.planet2 + ':' + i}>
+                  <tr key={a.planet1 + ':' + a.type + ':' + a.planet2 + ':' + i}
+                    className={mark(aspectHighlighted(model, a.planet1, a.planet2, a.type),
+                      selection?.kind === 'aspect' && pairMatches(selection.a, selection.b, a.planet1, a.planet2))}
+                    data-maia-highlight={aspectHighlighted(model, a.planet1, a.planet2, a.type) || undefined}>
                     <td>{a.planet1}</td><td>{a.type}</td><td>{a.planet2}</td>
                     <td>{a.orb.toFixed(2)}°</td><td>{a.exact ? 'Yes' : 'No'}</td>
+                    {onAsk && <td>{askButton(researchAspectTarget(a.planet1, a.planet2, a.type))}</td>}
                   </tr>
                 ))}</tbody>
               </table>

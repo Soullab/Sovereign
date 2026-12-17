@@ -95,6 +95,7 @@ const fictionalWork = {
 
 type Overrides = Partial<{
   work: unknown; maiaRelationship: unknown; sessionPosture: { resolved: boolean; sanctuary: boolean }; onMode: unknown;
+  editorialBusy: boolean;
 }>;
 
 describe('Write view dead ends', () => {
@@ -156,7 +157,7 @@ describe('Write view dead ends', () => {
       editorialDepth: 'direct', editLatitude: 1,
       mayRemoveParagraphs: false, mayProposeImmediately: false,
       voiceNotice: null, sessionPosture: overrides.sessionPosture ?? { resolved: true, sanctuary: false },
-      onChooseSessionPosture: jest.fn(), editorialBusy: false,
+      onChooseSessionPosture: jest.fn(), editorialBusy: overrides.editorialBusy ?? false,
       adoptionBusy: false, memberVersionBusy: false, editorialFailure: null,
       adoptionOutcome: null, undoMessage: null, lastMaiaEditorialTurn: null,
       onOpenWorkspace: () => setWorkspaceOpen(true),
@@ -296,6 +297,27 @@ describe('Write view dead ends', () => {
 
   it('own words are HELD while the privacy posture is unanswered', () => {
     mount({ sessionPosture: { resolved: false, sanctuary: false } });
+    openMenu();
+    askInOwnWords('Make it quieter.');
+    expect(onSend).not.toHaveBeenCalled();
+    expect(node.querySelector('[data-fiction-dance]')?.getAttribute('data-held-act')).toBe('Make it quieter.');
+  });
+
+  // Re-walk 2026-12-01: "Show me an edit" pressed while MAIA was mid-reply produced only her
+  // greeting. The controller refuses a send while busy and returns false without a word, so a
+  // request sent then is lost. It must wait in the same held path a closed gate uses.
+  it.each([
+    ['What’s happening here?'], ['Show me an edit'], ['Teach me the craft'],
+  ])('%s is HELD, not sent into a refusal, while MAIA is mid-reply', (label) => {
+    mount({ editorialBusy: true });
+    openMenu();
+    clickButton(label);
+    expect(onSend).not.toHaveBeenCalled();
+    expect(node.querySelector('[data-fiction-dance]')?.getAttribute('data-held-act')).toBe(label);
+  });
+
+  it('own words are HELD while MAIA is mid-reply', () => {
+    mount({ editorialBusy: true });
     openMenu();
     askInOwnWords('Make it quieter.');
     expect(onSend).not.toHaveBeenCalled();

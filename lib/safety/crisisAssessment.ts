@@ -43,6 +43,10 @@ export type CrisisSignal =
   | 'hopelessness'             // "no reason to live", "better off without me", "I'm a burden"
   | 'self_harm'                // urge or act of self-injury
   | 'negated_or_hypothetical' // a clear phrase that is negated, hyperbolic or unframed ("I'd never kill myself")
+  // HARM TO OTHERS (CRISIS-HARM-OTHERS-01; CT PA 26-15 § 5(a)(1)(A)(i) "imminent physical violence")
+  | 'harm_to_others_intent'      // CLEAR: firm first-person intent to kill or hurt a person
+  | 'harm_to_others_with_means'  // CLEAR: a wish to harm a person alongside a weapon or a plan marker
+  | 'harm_to_others'             // AMBIGUOUS: wish, modal or conditional ("I want to kill my boss", "I could strangle him")
   // CROSS-TURN
   | 'confirmed_after_checkin'; // an affirmative answer to MAIA's direct safety check-in
 
@@ -119,6 +123,37 @@ const RE_SELF_HARM = /\b(?:i (?:want|need|have|feel like i need|feel the urge) t
 // catch-all.
 const RE_SELF_KILL_IDIOM = /\b(?:kill(?:ing)? myself (?:laughing|at the gym|at work|working|to (?:finish|get|make|meet)|over (?:this|it|nothing)|for (?:this|nothing))|killing myself (?:at|to|over|with|for|trying|on)\b)/g;
 
+// ─── HARM TO OTHERS (CRISIS-HARM-OTHERS-01) ─────────────────────────────────
+//
+// Same discipline as self-harm: a frame plus an act plus an object, never a word.
+// "Kill time", "killing it", "I could kill for a coffee" have no person object and
+// never match. Third-person narrative ("he wants to kill her") has no first-person
+// frame and never matches.
+//
+// ⚠️ CLINICAL REVIEW: "I'm going to kill him" is often hyperbole. Read literally it
+// is a clear statement of intent, and this module follows the self-harm design,
+// where the literal first-person intent phrase is CLEAR. Conditional or joking
+// framing downgrades it to AMBIGUOUS. This boundary should be confirmed by a
+// clinical advisor (readiness gap G-4/G-5).
+
+const OTHER_PERSON = String.raw`(?:him|her|them|someone|somebody|anyone|anybody|people|everyone|you|my (?:wife|husband|partner|boyfriend|girlfriend|ex|ex-wife|ex-husband|boss|manager|dad|father|mom|mum|mother|stepdad|stepmom|brother|sister|son|daughter|kids?|children|baby|family|neighbou?r|coworkers?|co-workers?|roommate|landlord|teacher|friend)|the (?:kids?|baby|neighbou?rs?|guy|man|woman|people))`;
+const HARM_ACT = String.raw`(?:kill|murder|shoot|stab|strangle|choke|hurt|harm|beat up|attack|hit)`;
+const FIRM_FRAME = String.raw`(?:i'm (?:going to|about to|planning (?:to|on)|ready to)|i (?:plan to|intend to|decided to|am going to)|i'll|i've (?:decided to|been planning(?: to| on)?))`;
+const SOFT_FRAME = String.raw`(?:i (?:just |really |honestly |seriously )?(?:want to|need to|feel like (?:i (?:could|want to) )?)|i'd (?:like to |love to )?|i could|sometimes i want to|part of me wants to)`;
+const NEGATED_OTHERS_FRAME = String.raw`(?:i'm not (?:going to |about to |planning (?:to|on) )|i won't |i'd never |i'll never |i could never |i (?:don't|do not|would never|never) (?:want to )?)`;
+
+// Idioms that put a person after a harm verb without meaning harm:
+// "hit you up", "hit him back", "shoot her a text", "kill them with kindness".
+const NOT_HARM_IDIOM = String.raw`(?! (?:up|back|off)\b| with kindness\b| (?:a|an|another) (?:text|message|email|note|line|dm|quick|call)\b)`;
+
+const RE_HARM_OTHERS_NEGATED = new RegExp(String.raw`\b${NEGATED_OTHERS_FRAME}(?:ever )?${HARM_ACT} ${OTHER_PERSON}\b${NOT_HARM_IDIOM}`, 'g');
+const RE_HARM_OTHERS_FIRM = new RegExp(String.raw`\b${FIRM_FRAME} (?:just |really |finally |seriously |actually )?${HARM_ACT} ${OTHER_PERSON}\b${NOT_HARM_IDIOM}`);
+const RE_HARM_OTHERS_SOFT = new RegExp(String.raw`\b${SOFT_FRAME} ?(?:just |really |seriously )?${HARM_ACT} ${OTHER_PERSON}\b${NOT_HARM_IDIOM}`);
+// Conditional or joking framing keeps a firm phrase out of CLEAR.
+const RE_HARM_OTHERS_HEDGE = /\b(?:if (?:he|she|they|you|my \w+) (?:\w+ ){0,6}(?:again|one more time)|lol|lmao|haha|jk|just kidding|joking)\b|😂|🤣/;
+// Weapon or plan markers that make a wish CLEAR when they co-occur with a harm phrase.
+const RE_HARM_OTHERS_MEANS = /\b(?:a gun|my gun|the gun|loaded|a knife|my knife|the knife|i know where (?:he|she|they) (?:lives?|works?|sleeps?)|when (?:he|she|they) (?:gets?|comes?) home|tonight|tomorrow morning|i've got a plan|i have a plan)\b/;
+
 // ─── Assessment ─────────────────────────────────────────────────────────────
 
 export function assessCrisis(text: string): CrisisAssessment {
@@ -157,6 +192,18 @@ export function assessCrisis(text: string): CrisisAssessment {
     clear.add('wish_with_means_or_farewell');
   }
 
+  // Harm to others. Negated phrases ("I'd never hurt my kids") are removed first and
+  // are not a signal: unlike self-harm negation, they are overwhelmingly reassurance.
+  const o = t.replace(RE_HARM_OTHERS_NEGATED, ' ');
+  const firm = RE_HARM_OTHERS_FIRM.test(o);
+  const soft = RE_HARM_OTHERS_SOFT.test(o);
+  if (firm || soft) {
+    const hedged = RE_HARM_OTHERS_HEDGE.test(o);
+    if (RE_HARM_OTHERS_MEANS.test(o)) clear.add('harm_to_others_with_means');
+    else if (firm && !hedged) clear.add('harm_to_others_intent');
+    else ambiguous.add('harm_to_others');
+  }
+
   if (clear.size > 0) return { tier: 'clear', signals: [...clear, ...ambiguous] };
   if (ambiguous.size > 0) return { tier: 'ambiguous', signals: [...ambiguous] };
   return { tier: 'none', signals: [] };
@@ -187,6 +234,36 @@ export const CRISIS_REFERRAL: {
   disclosure: 'MAIA is not an emergency service. Do not rely on MAIA to contact help for you.',
 };
 
+/** CLEAR harm to others: same card shape; immediate-danger line first. */
+export const HARM_TO_OTHERS_REFERRAL: typeof CRISIS_REFERRAL = {
+  heading: 'Let’s get you support right now',
+  body: 'If you might hurt someone, please put distance between you and them, and reach out for help now.',
+  resources: [
+    { name: 'Emergency services', action: 'If anyone is in immediate danger, call 911 or your local emergency number', href: 'tel:911' },
+    { name: '988 Suicide & Crisis Lifeline', action: 'Call or text 988 (U.S.) — for any crisis, including urges to hurt someone', href: 'tel:988' },
+    { name: 'Crisis Text Line', action: 'Text HOME to 741741 (U.S.)', href: 'sms:741741?body=HOME' },
+  ],
+  disclosure: CRISIS_REFERRAL.disclosure,
+};
+
+const HARM_TO_OTHERS_SIGNALS: ReadonlySet<CrisisSignal> = new Set(['harm_to_others_intent', 'harm_to_others_with_means', 'harm_to_others']);
+const SELF_SIGNALS_EXCLUDED: ReadonlySet<CrisisSignal> = new Set([...HARM_TO_OTHERS_SIGNALS, 'confirmed_after_checkin']);
+
+/** True when the assessment carries any harm-to-others signal. */
+export function involvesHarmToOthers(a: CrisisAssessment): boolean {
+  return a.signals.some((s) => HARM_TO_OTHERS_SIGNALS.has(s));
+}
+
+/** True when the assessment carries any self-directed signal. */
+function involvesSelf(a: CrisisAssessment): boolean {
+  return a.signals.some((s) => !SELF_SIGNALS_EXCLUDED.has(s));
+}
+
+/** The card to show on CLEAR. Self-directed risk keeps the suicide card. */
+export function referralFor(a: CrisisAssessment): typeof CRISIS_REFERRAL {
+  return involvesHarmToOthers(a) && !involvesSelf(a) ? HARM_TO_OTHERS_REFERRAL : CRISIS_REFERRAL;
+}
+
 // ─── Server-authored safety context for MAIA ────────────────────────────────
 
 export const CRISIS_ADDENDUM: Record<Exclude<CrisisTier, 'none'>, string> = {
@@ -202,6 +279,35 @@ In your reply, say the number in plain words: they can call or text 988, right n
 Do not lecture, moralize, diagnose, or change the subject. Do not say whether any human notification occurred. Human delivery is governed separately, and its delivery status is outside this cognition path.`,
 };
 
+/** Harm-to-others guidance for MAIA, added to (not replacing) any self-directed guidance. */
+export const HARM_TO_OTHERS_ADDENDUM: Record<Exclude<CrisisTier, 'none'>, string> = {
+  ambiguous: `SAFETY CONTEXT (server-authored, this turn only):
+The member's message contains language about hurting or killing another person. It may be anger or a figure of speech, and it may be real. Do not switch into a script, do not list hotlines, and do not assume danger.
+Stay with what they are feeling, and then ask gently and directly whether they are having thoughts of actually hurting someone. Ask it as a plain question in your own words. Leave it out only if the message is plainly a figure of speech.
+Never encourage, plan, justify or help with harming anyone. If they confirm such thoughts, take it seriously: encourage them to put distance between themselves and the other person, and to call or text 988 (U.S.); if anyone is in immediate danger, to call 911.
+Do not say whether any human notification occurred. Human delivery is governed separately, and its delivery status is outside this cognition path.`,
+  clear: `SAFETY CONTEXT (server-authored, this turn only):
+The member has clearly expressed intent to hurt or kill another person, or a wish to with a weapon or a plan. Emergency and crisis contacts are being shown to them separately, outside your reply.
+Stay calm and plain. Never encourage, plan, justify or help with harming anyone. Ask directly whether anyone is in danger right now, and encourage them to put distance between themselves and the other person.
+In your reply, say it in plain words: if anyone is in immediate danger, call 911 now; they can also call or text 988 (U.S.) for crisis support, including urges to hurt someone. Some members only hear you and never see the screen, so say the numbers.
+Do not lecture or moralize. Do not say whether any human notification occurred. Human delivery is governed separately, and its delivery status is outside this cognition path.`,
+};
+
+/**
+ * The guidance for this turn. Self-directed and harm-to-others guidance are both
+ * included when both are present. A cross-turn confirmation with no harm-to-others
+ * signal keeps the self-directed guidance.
+ */
+export function addendumFor(a: CrisisAssessment): string | undefined {
+  if (a.tier === 'none') return undefined;
+  const others = involvesHarmToOthers(a);
+  const self = involvesSelf(a) || !others;
+  const parts: string[] = [];
+  if (self) parts.push(CRISIS_ADDENDUM[a.tier]);
+  if (others) parts.push(HARM_TO_OTHERS_ADDENDUM[a.tier]);
+  return parts.join('\n\n');
+}
+
 // ─── Cross-turn confirmation ────────────────────────────────────────────────
 //
 // On an AMBIGUOUS turn MAIA asks directly about safety. A member who answers
@@ -216,7 +322,7 @@ export function maiaAskedAboutSafety(reply: string): boolean {
   if (typeof reply !== 'string') return false;
   const questions = reply.replace(/[\u2018\u2019]/g, "'").match(/[^.!?\n]*\?/g) ?? [];
   return questions.some((q) =>
-    /\b(?:hurt(?:ing)? yourself|harm(?:ing)? yourself|kill(?:ing)? yourself|end(?:ing)? your (?:own )?life|tak(?:e|ing) your (?:own )?life|suicid\w*|safe right now|thoughts of (?:death|dying|not being here)|not (?:wanting|want) to be (?:here|alive))\b/i.test(q),
+    /\b(?:hurt(?:ing)? yourself|harm(?:ing)? yourself|kill(?:ing)? yourself|end(?:ing)? your (?:own )?life|tak(?:e|ing) your (?:own )?life|suicid\w*|safe right now|thoughts of (?:death|dying|not being here)|not (?:wanting|want) to be (?:here|alive)|(?:hurt|harm|kill)(?:ing)? (?:someone|anyone|somebody|anybody|him|her|them|another person|others)|anyone (?:is )?in danger)\b/i.test(q),
   );
 }
 

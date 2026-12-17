@@ -1,5 +1,6 @@
 'use client';
 
+import type { ExampleOriginRef } from '@/lib/writersStudio/exampleOrigin';
 import { FREE_WORK_LIMIT_CODE, FREE_WORK_LIMIT_MESSAGE } from '@/lib/writersStudio/workLimitShared';
 import { revealHeldPassage } from '@/lib/writersStudio/revealHeldPassage';
 import type { TeachingAnchor } from '@/lib/writersStudio/teachingTurn';
@@ -15,6 +16,7 @@ import { apiFetch } from '@/lib/http/apiBase';
 import ContinuousDraftWayIn, { writeForwardFor } from '@/app/writers-studio/ContinuousDraftWayIn';
 import { readCurrentSanctuaryPosture, type CurrentPostureRead } from '@/lib/sanctuary/currentClientPosture';
 import { useLivingWorks } from '@/app/writers-studio/useLivingWorks';
+import { placeWordsOnSection, type KeepWordsResult } from '@/lib/writersStudio/keepWords';
 import { currentWork } from '@/app/writers-studio/workContext';
 import { resolveSituatedWorkContext, studioHomeReturnSearch } from '@/app/writers-studio/situatedWork';
 import { useHouseStudioH1WorkClaim } from '@/app/writers-studio/useHouseStudioH1WorkClaim';
@@ -34,6 +36,10 @@ import { QUOTE_NOT_IN_TEXT_DETAIL, QUOTE_HELD_FOR_QUESTIONS_ONLY_DETAIL } from '
 import type { SectionWriting } from '@/lib/writersStudio/useSectionWriting';
 import { chapterSpanFor, type RebuildSection } from '@/lib/writersStudio/rebuild/model';
 import { locationForSection, replacePlaceAddress, resolveInitialSection, SECTION_PARAM } from '@/lib/writersStudio/placeInWork';
+import { passagePlaceAfterUndo } from '@/lib/writersStudio/passageAfterUndo';
+import { conversationIsAbout, standingAppliedWording, placeUnconfirmedBinding } from '@/lib/writersStudio/conversationPassage';
+import { EARLIER_CONVERSATION_NOTE, earlierConversationsOffPage, reopenedEarlierAllows, returnOfferFor, stillOffPage, writerMayOpen, type EarlierConversation, type ReturnOffer } from '@/lib/writersStudio/earlierConversations';
+import { nextHeldApplication } from '@/lib/writersStudio/heldApplication';
 import {
   adoptBoundEditorialVersion,
   discoverEditorialRelationships,
@@ -43,15 +49,16 @@ import {
   openBoundEditorialThread,
   readBoundEditorialThread,
   sendBoundEditorialTurn,
+  TRANSPORT_DROPPED,
   type AdoptionWireOutcome,
   type RebuildEditorialRelationship,
   type RebuildEditorialThread,
 } from '@/lib/writersStudio/rebuild/editorialCollaboration';
+import { deliveryAfterDrop } from '@/lib/writersStudio/deliveryAfterDrop';
 import { useEditingLatitude } from '@/app/writers-studio/insight/EditingLatitude';
 import { DEFAULT_EDITORIAL_DEPTH, type EditorialDepth } from '@/lib/writersStudio/editorialDepth';
 import type { ProposalPolicy } from '@/lib/manuscript/editorialScope/sequence';
 import {
-  LATITUDE_BANDS,
   isEditorialLatitude,
 } from '@/lib/manuscript/editorialScope/contract';
 import { appendEditorialNote } from '@/lib/writersStudio/editorialApproaches';
@@ -93,6 +100,8 @@ import { decideHandoff, HANDOFF_REFUSAL_COPY, PLAN_HANDOFF_KEY, PLAN_HANDOFF_EVE
 import { decidePassageHandoff, decodePassageHandoff, PASSAGE_HANDOFF_EVENT, PASSAGE_HANDOFF_KEY, PASSAGE_HANDOFF_REFUSAL_COPY } from '@/lib/writersStudio/passageHandoff';
 import { P4R1Pc3WriteEditView, UNDO_RESTORED_MESSAGES, type Pc3HeldPassage } from './P4R1Pc3WriteEditView';
 import StudioSignedOut from './StudioSignedOut';
+import { editTooStrongMessage, editTooStrongNoFitMessage } from '@/lib/writersStudio/editStrength';
+import { wordsHeldInThread } from '@/lib/writersStudio/wordsHeldInThread';
 
 interface ContextReady {
   state: 'section_aware';
@@ -125,11 +134,42 @@ type EditorialReturnCandidate = {
 };
 
 const UNVERIFIED_URL_THREAD = 'This saved manuscript conversation has not been verified for the current Living Work. Nothing was opened, sent, saved or applied.';
+/* P0-A (#1800), after WS-F1: a dropped connection is not evidence either way. The thread is
+   re-read before the writer is told anything, and neither message invites an immediate resend:
+   the first request may still be running, and a second press could start a second MAIA call. */
+const PASSAGE_HELD_AFTER_DROP = 'Your words are saved in this conversation, but MAIA’s reply isn’t available yet. Give her a moment, then reopen the passage before sending again.';
+const PASSAGE_UNCONFIRMED_AFTER_DROP = 'The connection dropped before her reply came back, so it isn’t known whether your request reached her. Reopen the passage to check before you send it again.';
+
+/** A manuscript that is not the signed-in writer's, or no longer exists. Never says which. */
+export const NOT_YOURS_OR_GONE = 'This manuscript isn’t one of yours, or it no longer exists. Each Work belongs to the writer who made it. Nothing has changed.';
 
 /** Search params can lag the Studio's own address rewrites; read the live one. */
 function addressStillNames(threadId: string): boolean {
   if (typeof window === 'undefined') return true;
   return new URLSearchParams(window.location.search).get(CANVAS_EDITORIAL_THREAD_PARAM) === threadId;
+}
+
+/* Said when a send reaches the controller while it is busy (MAIA replying, or conversations still resolving), so the request
+   is never dropped in silence. Neutral about WHY it is busy, and withdrawn when the in-flight request lands. */
+const BUSY_REFUSAL = 'I’m in the middle of something, so I haven’t sent this. Ask me again in a moment.';
+
+/** True only for the first Studio arrival of a document the browser loaded by reload (Navigation Timing). The navigation
+    entry keeps saying "reload" for every in-app navigation after it, so it is answered once per document: a later link
+    inside the app is never mistaken for a reload; and only a reload of the Studio's own address counts. */
+let reloadAnswered = false;
+function pageWasReloaded(): boolean {
+  if (reloadAnswered) return false;
+  reloadAnswered = true;
+  try {
+    const nav = typeof performance !== 'undefined' ? performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined : undefined;
+    if (nav?.type !== 'reload') return false;
+    /* the Studio's code may first load after an in-app link from a page that was itself reloaded: the entry then names that
+       other page, so only a reload of this very address counts (review 2026-12-06) */
+    const strip = (u: string) => u.split('#')[0];
+    return strip(nav.name) === strip(window.location.href);
+  } catch {
+    return false;
+  }
 }
 
 export default function FlagshipWriteEditController() {
@@ -167,6 +207,8 @@ export default function FlagshipWriteEditController() {
   /* WS-DECISION-CONTINUITY: after "Keep mine", offer (never assume) to note the decision. */
   const [keepNoteFor, setKeepNoteFor] = useState<{ sectionId: string; label: string | null } | null>(null);
   const [selectedPassage, setSelectedPassage] = useState<Pc3HeldPassage | null>(null);
+  const selectedPassageRef = useRef<Pc3HeldPassage | null>(null);
+  selectedPassageRef.current = selectedPassage;
   const writingRef = useRef<SectionWriting | null>(null);
   const { phase: worksPhase, works, reload: reloadWorks } = useLivingWorks();
   // H1 · R2: the seam produces the arrival; the hook only supplies the admission fact.
@@ -211,6 +253,13 @@ export default function FlagshipWriteEditController() {
   const editorialReturnPreparationRef = useRef<string | null>(null);
   // One-shot [sectionId, passage] for which the writer asked to start fresh.
   const freshConversationRef = useRef<string | null>(null);
+  /* Earlier conversations of the chapter whose words are no longer on the page (`earlierConversations.ts`), as the
+     last lookup found them; and the one the writer reopened from that list, if any. */
+  const [earlierConversations, setEarlierConversations] = useState<{ sectionId: string; items: readonly EarlierConversation[] } | null>(null);
+  const [reopenedEarlierId, setReopenedEarlierId] = useState<string | null>(null);
+  /* Unit 2: MAIA's last conversation in a returned chapter, offered and never opened by the Studio (`earlierConversations.ts`). */
+  const [returnOffer, setReturnOffer] = useState<ReturnOffer | null>(null);
+  const reopenedEarlierRef = useRef<string | null>(null);
   // A refusal notice is only safe to show under its originating Work scope,
   // even when no active A2 relationship remains in presentation state.
   const a2MessageScopeRef = useRef<string | null>(null);
@@ -296,6 +345,8 @@ export default function FlagshipWriteEditController() {
     thread: RebuildEditorialThread | null;
     versionId: string | null;
     livingWorkScope: string | null;
+    /** The thread above was a reopened earlier conversation: it returns as one, never as an ordinary conversation. */
+    reopenedEarlierId: string | null;
   } | null>(null);
   const load = useCallback(async () => {
     setPhase('loading');
@@ -321,6 +372,14 @@ export default function FlagshipWriteEditController() {
         '/api/writers-studio/rebuild/context?manuscriptId=' + encodeURIComponent(manuscriptId),
       );
       if (response.status === 401) { setPhase('unauthorized'); return; }
+      /* Storyteller-elder walk 2026-11-23: a helper opening a Work that is not theirs saw "could not read this manuscript just
+         now", which reads as a passing fault. The server answers not_found for both "not yours" and "gone" (it never says which),
+         so the page says both, honestly, and invites no retry. */
+      if (response.status === 404) {
+        setPhase('error');
+        setMessage(NOT_YOURS_OR_GONE);
+        return;
+      }
       if (!response.ok) throw new Error('context');
       let body = await response.json() as ContextPayload;
 
@@ -433,6 +492,9 @@ export default function FlagshipWriteEditController() {
   // presentation state. The legitimate old Work's saved history is preserved.
   useEffect(() => {
     if (!workReentryRequired.current) return;
+    reopenedEarlierRef.current = null;
+    setReopenedEarlierId(null);
+    setReturnOffer(null);
     setEditorialThread(null);
     setHeldApplicationThread(null);
     setEditorialLivingWorkId(null);
@@ -504,6 +566,11 @@ export default function FlagshipWriteEditController() {
   }, []);
 
   const placeReturnHydrated = useRef<string | null>(null);
+  /* asked once, when the Studio first mounts in this document, so a later in-app link can never inherit the reload */
+  const reloadedAtArrival = useRef<boolean | null>(null);
+  if (reloadedAtArrival.current === null && typeof window !== 'undefined') reloadedAtArrival.current = pageWasReloaded();
+  /* Unit 3: set only when the saved place chose the chapter and nothing else named where the writer should be */
+  const [livingBookmarkReturn, setLivingBookmarkReturn] = useState<{ sectionId: string; nonce: number } | null>(null);
 
   useEffect(() => {
     if (!context || workContext.kind !== 'work' || !work) return;
@@ -515,6 +582,14 @@ export default function FlagshipWriteEditController() {
     if (requestedSection) {
       if (!focusId || !context.sections.some((section) => section.draftSectionId === focusId)) return;
       placeReturnHydrated.current = key;
+      /* Unit 3: a browser reload of the page the writer was already on is not a new instruction about where to be. The
+         chapter in the link is the one the Studio itself wrote there, so the writer's place in it comes back. Any hand-off
+         still wins, and a link followed from elsewhere (not a reload) restores nothing (founder 2026-12-06, "Reload"). */
+      if (reloadedAtArrival.current && !planHandoffPlace.current && !(incomingReading || incomingObservation || incomingAction
+        || hasDevelopReturn || reviewReturnRun || attentionReturnItemId || lineageReturnChapterId || requestedEditorialThread)) {
+        setLivingBookmarkReturn({ sectionId: focusId, nonce: Date.now() });
+      }
+      reloadedAtArrival.current = false;   // answers this arrival only: a later work or chapter link in this mount is not a reload
       void persistPlaceReturnOrdered(
         { livingWorkId: work.id, manuscriptId: context.manuscriptId },
         focusId,
@@ -523,14 +598,24 @@ export default function FlagshipWriteEditController() {
     }
 
     placeReturnHydrated.current = key;
+    reloadedAtArrival.current = false;
     let cancelled = false;
     void readPlaceReturnClient({
       livingWorkId: work.id,
       manuscriptId: context.manuscriptId,
     }).then((saved) => {
-      if (cancelled || !saved.ok || !saved.sectionId) return;
+      if (cancelled || !saved.ok) return;
       if (planHandoffPlace.current) return;   // a plan hand-off already chose where the writer is
+      /* Unit 3: nothing named where the writer should be, so the Living Bookmark may put them back where they were in the
+         chapter this return lands on: the saved place's chapter, or (no place saved yet) the chapter the Studio opened on. */
+      const handedOff = Boolean(incomingReading || incomingObservation || incomingAction || hasDevelopReturn
+        || reviewReturnRun || attentionReturnItemId || lineageReturnChapterId || requestedEditorialThread);
+      if (!saved.sectionId) {
+        if (!handedOff && focusId) setLivingBookmarkReturn({ sectionId: focusId, nonce: Date.now() });
+        return;
+      }
       if (!context.sections.some((section) => section.draftSectionId === saved.sectionId)) return;
+      if (!handedOff) setLivingBookmarkReturn({ sectionId: saved.sectionId, nonce: Date.now() });
       setFocusId(saved.sectionId);
       writingRef.current?.goToSection(saved.sectionId);
       if (typeof window !== 'undefined') {
@@ -729,6 +814,9 @@ export default function FlagshipWriteEditController() {
   const admitFreshA2Relationship = (relationship: A2RelationshipSummary) => {
     if (workReentryRequired.current) {
       // Clear all former Work context before lifting the presentation fence.
+      reopenedEarlierRef.current = null;
+      setReopenedEarlierId(null);
+      setReturnOffer(null);
       setEditorialThread(null);
       setHeldApplicationThread(null);
       setEditorialLivingWorkId(null);
@@ -965,6 +1053,8 @@ export default function FlagshipWriteEditController() {
   }, []);
 
   const clearEditorial = useCallback(() => {
+    reopenedEarlierRef.current = null;
+    setReopenedEarlierId(null);
     setEditorialThread(null);
     setConversationChoices([]);
     cancelConversationChoice();
@@ -1131,6 +1221,7 @@ export default function FlagshipWriteEditController() {
           if (d.focusSectionId) {
             // The editor follows its OWN active section: move it too, exactly as a rail click does (focus + goToSection).
             planHandoffPlace.current = d.focusSectionId;
+            setLivingBookmarkReturn(null);   // Unit 3: a hand-off that lands late still wins over the Living Bookmark
             C.focusWritingSection(d.focusSectionId);
             if (writingRef.current && writingRef.current.activeId !== d.focusSectionId) writingRef.current.goToSection(d.focusSectionId);
           }
@@ -1140,6 +1231,7 @@ export default function FlagshipWriteEditController() {
         setPlanHandoffNotice(null);
         const section = ctx.sections.find((x) => x.draftSectionId === d.sectionId)!;
         planHandoffPlace.current = d.sectionId;
+        setLivingBookmarkReturn(null);
         if (writingRef.current && writingRef.current.activeId !== d.sectionId) writingRef.current.goToSection(d.sectionId);
         C.holdPassage(section, d.start, d.end, d.text);
         // A change already applied on this thread before the hand-off is not this step's change.
@@ -1170,6 +1262,7 @@ export default function FlagshipWriteEditController() {
       const focus = d.kind === 'hold' ? d.sectionId : d.focusSectionId;
       if (focus) {
         planHandoffPlace.current = focus;
+        setLivingBookmarkReturn(null);
         L.focusWritingSection(focus);
         if (writingRef.current && writingRef.current.activeId !== focus) writingRef.current.goToSection(focus);
       }
@@ -1189,7 +1282,7 @@ export default function FlagshipWriteEditController() {
   // A Work that becomes ready AFTER the id was left (context/work load late) still receives it.
   useEffect(() => { if (context && work && workContext.kind === 'work') { try { window.dispatchEvent(new Event(PLAN_HANDOFF_EVENT)); } catch { /* ignore */ } } }, [context, work, workContext.kind]);
 
-  const bindEditorialThread = useCallback((thread: RebuildEditorialThread): boolean => {
+  const bindEditorialThread = useCallback((thread: RebuildEditorialThread, options?: { reopenedEarlier?: boolean }): boolean => {
     // The server-owned thread must belong to the active manuscript as well as
     // its section. Matching paragraph text and a URL thread ID are insufficient.
     if (!context || !focusId || !thread.workId || !work
@@ -1202,12 +1295,43 @@ export default function FlagshipWriteEditController() {
     }
 
     const live = writingRef.current?.bodyOf(focusId) ?? focusSection?.body ?? '';
-    const returnBinding = resolveEditorialReturnBinding(thread, live);
-    if (!returnBinding) {
+    /* ⭐ A conversation whose accepted edit stands on the page is bound to THAT wording (founder 2026-12-03). It is
+       asked first: the original's characters usually survive inside the accepted edit, and binding to them would
+       hold half of the passage. The return rule below is unchanged for every other case.
+       ⛔ Only when the SERVER found that wording in place (`atItsPlace === true`); a legacy edit with no snapshot
+       keeps the return rule. ⛔ And only when the writer is holding exactly that wording, or holding nothing in this
+       section: a writer who selected OTHER words (the original typed again elsewhere, or part of the passage) keeps
+       their own selection and the return rule decides, refusals included (review 2026-12-03). */
+    const heldHere = selectedPassageRef.current?.draftSectionId === focusId ? selectedPassageRef.current.text : null;
+    const standingNow = thread.application?.atItsPlace === true ? standingAppliedWording(thread) : null;
+    const standingWanted = standingNow !== null && (heldHere === null || heldHere === standingNow);
+    const standingPlace = !standingWanted || standingNow === null ? null
+      : standingNow === live ? { start: 0, end: Array.from(live).length } : passagePlaceAfterUndo(live, standingNow);
+    /* ⭐ The server could not confirm the passage's place, but the wording is on the page exactly once (walk
+       2026-12-04). The conversation is given back so its history is not lost: `placeUnconfirmedBinding`.
+       ⛔ Only when the writer is holding EXACTLY those words. The hold is given current offsets for the words they
+       already selected; no other words are chosen for them, and nothing can be applied in this conversation while
+       the place is unconfirmed. */
+    const unconfirmedPlace = placeUnconfirmedBinding(thread, heldHere, live);
+    const returnBinding = standingNow !== null && standingPlace
+      ? { source: 'active_application' as const, text: standingNow, start: standingPlace.start, end: standingPlace.end }
+      : unconfirmedPlace
+        ? { source: 'place_unconfirmed' as const, ...unconfirmedPlace }
+        : resolveEditorialReturnBinding(thread, live);
+    /* ⭐ The writer reopened this conversation from the chapter's earlier ones, and its words are not on the page:
+       it is shown to read and continue, bound to NO passage. Nothing is held for it and nothing can be applied.
+       ⛔ Only by that act of the writer. Every other bind without a place is refused, as before. */
+    const reopened = options?.reopenedEarlier === true && !returnBinding;
+    if (!returnBinding && !reopened) {
       setEditorialFailure('This conversation’s original or actively applied passage is no longer uniquely present here. Nothing was changed.');
       return false;
     }
-    if (returnBinding.text !== live || returnBinding.source === 'active_application') {
+    reopenedEarlierRef.current = reopened ? thread.threadId : null;
+    /* A conversation is open now: the offer has done its work, or the writer chose another. */
+    setReturnOffer(null);
+    setReopenedEarlierId(reopened ? thread.threadId : null);
+    if (reopened) setSelectedPassage(null);
+    if (returnBinding && (returnBinding.text !== live || returnBinding.source === 'active_application')) {
       setSelectedPassage({
         draftSectionId: focusId,
         start: returnBinding.start,
@@ -1221,14 +1345,12 @@ export default function FlagshipWriteEditController() {
     // It is NOT server proof that this transcript belongs to LivingWork.id.
     setEditorialLivingWorkId(work.id);
     const previous = editorialThreadRef.current;
-    const previousApp = previous?.application;
-    if (previous && previous.threadId !== thread.threadId
-      && previous.targetSectionId === thread.targetSectionId
-      && previousApp && !previousApp.undone && previousApp.canUndo) {
-      setHeldApplicationThread(previous);
-    } else if (thread.application && !thread.application.undone) {
-      setHeldApplicationThread(null);
-    }
+    /* Which conversation's Undo stays reachable beside this one: `heldApplication.ts` (founder 2026-12-03). */
+    /* ⛔ Not beside a reopened earlier conversation (review 2026-12-05): another conversation's turns would be shown
+       there as "about the previous wording" with a live Undo, which is untrue of it and can change the page. That
+       conversation's Undo is reached from its own passage, as always. */
+    if (reopened) setHeldApplicationThread(null);
+    else setHeldApplicationThread((held) => nextHeldApplication({ previous, incoming: thread, held }));
     setEditorialThread(thread);
     if (typeof window !== 'undefined') {
       window.history.replaceState(
@@ -1281,11 +1403,32 @@ export default function FlagshipWriteEditController() {
         }
         return;
       }
-      // Return exists to keep an applied edit undoable (f0b2a6001). Without
-      // one, reopening the place must not reopen the old conversation.
+      /* The chapter's conversations, read once on return, so the earlier ones are listed under More from the first
+         act and not only after a new passage is chosen (walk 2026-12-06: the list was empty after a return).
+         Read-only: no MAIA call, nothing opened. */
+      const sectionAtRead = candidate.sectionId;
+      const listing = discoverEditorialRelationships(sectionAtRead);
+      // Return exists to keep an applied edit undoable (f0b2a6001, #2048). With one, it opens as before.
       const app = out.thread.application;
-      if (!app || app.undone || !app.canUndo) return;
-      bindEditorialThread(out.thread);
+      const undoable = Boolean(app && !app.undone && app.canUndo);
+      if (undoable) bindEditorialThread(out.thread);
+      /* ⛔ Not tied to this effect's `cancelled`: clearing the candidate above re-runs the effect, and its cleanup
+         would drop the answer (walk 2026-12-06: the offer never appeared). The Work, relationship and generation
+         checks below are what make an answer stale; a chapter change is caught where the offer is shown. */
+      void listing.then((found) => {
+        if (!found.ok
+          || activeA2ScopeRef.current !== scopeAtRead
+          || a2AsyncGenerationRef.current !== generationAtRead
+          || a2RelationshipIdRef.current !== candidate.relationshipId
+          || workReentryRequired.current) return;
+        const bodyNow = writingRef.current?.bodyOf(sectionAtRead);
+        if (typeof bodyNow === 'string') {
+          setEarlierConversations({ sectionId: sectionAtRead, items: earlierConversationsOffPage(found.relationships, bodyNow) });
+        }
+        /* ⭐ Unit 2 (founder 2026-12-06): without an undoable edit the conversation is no longer dropped. It is
+           OFFERED. ⛔ Never opened here: #2048 stands, and opening is the writer's click. */
+        if (!undoable) setReturnOffer(returnOfferFor(found.relationships, out.thread.threadId, sectionAtRead));
+      });
     });
 
     return () => { cancelled = true; };
@@ -1336,7 +1479,7 @@ export default function FlagshipWriteEditController() {
     if (!focusId || !context || !work || workContext.kind !== 'work'
       || workReentryRequired.current || !currentWorkGesture() || !stillCurrent()) return null;
     if (!scopedA2Relationship) {
-      setEditorialFailure('MAIA isn\'t sitting with this book yet. Begin a conversation with MAIA about it, then ask again. Nothing was sent.');
+      setEditorialFailure('We haven’t started on this Work together yet. Start with me, and I’ll pick this up. I haven’t sent anything.');
       return null;
     }
     if (!(await settleWriting()) || !currentWorkGesture() || !stillCurrent()) return null;
@@ -1374,8 +1517,14 @@ export default function FlagshipWriteEditController() {
       return startNewEditorial(stillCurrent);
     }
 
+    /* The conversation on the stage is still THE conversation when the wanted text is its original passage or the
+       wording its own standing edit put on the page (founder 2026-12-02: a conversation continues across an accepted
+       edit). Anything else is a different passage and is resolved below, as before. */
     if (scopedEditorialThread?.targetSectionId === focusId
-      && scopedEditorialThread.locusText === desired) {
+      && (conversationIsAbout(scopedEditorialThread, desired)
+        /* The earlier conversation the writer reopened, while they hold nothing here (`earlierConversations.ts`). */
+        || reopenedEarlierAllows(reopenedEarlierRef.current, scopedEditorialThread.threadId,
+          selectedPassage?.draftSectionId === focusId))) {
       return scopedEditorialThread;
     }
     if (editorialThread && !scopedEditorialThread) return null;
@@ -1387,7 +1536,19 @@ export default function FlagshipWriteEditController() {
       return null;
     }
 
-    const matching = found.relationships.filter((relationship) => relationship.locusText === desired);
+    /* A conversation is offered back for its original passage, as always, AND for the wording its own standing
+       accepted edit put on the page (founder 2026-12-03: "Yes, offer it back"; live walk the same day: after one
+       hand-typed word, selecting the accepted words opened a new conversation and MAIA had lost the thread).
+       The server read the page for `standingWording`; the same rules as before then apply: one verified
+       conversation is continued, several are put to the writer, and "start a new conversation" still starts one. */
+    /* What the rule below cannot offer: conversations whose words are no longer on the page. Listed for the writer
+       under More; never opened for them (founder 2026-12-05). */
+    setEarlierConversations({
+      sectionId: focusId,
+      items: earlierConversationsOffPage(found.relationships, writingRef.current?.bodyOf(focusId) ?? focusSection.body),
+    });
+    const matching = found.relationships.filter((relationship) => relationship.locusText === desired
+      || (typeof relationship.standingWording === 'string' && relationship.standingWording === desired));
     setRelationshipChoices([]);
     setConversationChoices([]);
     if (matching.length === 0) return startNewEditorial(stillCurrent);
@@ -1492,18 +1653,36 @@ export default function FlagshipWriteEditController() {
 
   const removeCarrySource = useCallback(() => setSelectedCarrySource(null), []);
 
+  /**
+   * KEEP MY WORDS (founder standard 2026-11-23). The writer's own message goes onto the
+   * page they are on, exactly as written, after a blank line — through the same writing
+   * queue as typing, so it is saved, versioned and undoable like any keystroke of theirs.
+   * ⛔ Refused (nothing changed) while that section has unsaved typing in flight: the
+   * editor would otherwise hold its own text over the appended words.
+   */
+  const keepWordsOnPage = useCallback((text: string): KeepWordsResult => (
+    placeWordsOnSection(writingRef.current, focusId, text)
+  ), [focusId]);
+
   const sendEditorial = useCallback(async (
     requestText?: string,
-    options?: { proposalPolicy?: ProposalPolicy; proposalRequested?: boolean; displayText?: string; teachingAnchor?: TeachingAnchor; turnShape?: TurnShape; passageAct?: PassageAct; origin?: ArrivalOriginRef },
-  ) => {
+    options?: { proposalPolicy?: ProposalPolicy; proposalRequested?: boolean; displayText?: string; teachingAnchor?: TeachingAnchor; turnShape?: TurnShape; passageAct?: PassageAct; origin?: ArrivalOriginRef; exampleOrigin?: ExampleOriginRef },
+  ): Promise<boolean> => {
     // displayText belongs to the local author-facing Craft presentation only.
     // It is neither a persistable author-turn field nor server authority.
     const text = (requestText ?? editorialDraft).trim();
-    if (!text || editorialBusy) return;
+    if (!text) return false;
+    if (editorialBusy) {
+      // A refusal the writer cannot see reads as a dead button, and this one was silent: a request that
+      // reached here while MAIA was replying simply vanished (re-walk 2026-12-01). The Write view now
+      // holds such requests instead of sending them; this line is for any path that still arrives.
+      setEditorialFailure(BUSY_REFUSAL);
+      return false;
+    }
     if (!focusId || !context || !work || !currentWorkGesture()) {
       // A refusal the writer cannot see reads as a dead button.
-      setEditorialFailure('MAIA can\'t see this passage just now. Select it again, or reopen the book, and then ask. Nothing was sent and your writing is untouched.');
-      return;
+      setEditorialFailure('I can’t see this passage just now. Select it again, or reopen the Work, and ask me again. I haven’t sent anything, and your writing is untouched.');
+      return false;
     }
     // A current or formerly current A2 that failed a fresh check is not an
     // invitation to silently fall through to manuscript-global legacy send.
@@ -1512,13 +1691,13 @@ export default function FlagshipWriteEditController() {
       || a2PendingGestureRef.current?.scope === currentLivingWorkScope
     )) {
       setEditorialFailure('The MAIA relationship is not available for current use or is being checked. Confirm a relationship for this Work before sending; your writing remains here.');
-      return;
+      return false;
     }
     // A manuscript may remain the same while the Living Work changes. Never
     // launch a new request with an earlier Work's MAIA thread or context.
     if (workReentryRequired.current || (editorialThread && !scopedEditorialThread)) {
       setEditorialFailure('This is a different Living Work. The earlier MAIA conversation is not shared automatically. Reenter through an authorized Work relationship.');
-      return;
+      return false;
     }
 
     // The writing queue is fresher than the parent context during a pending
@@ -1533,14 +1712,31 @@ export default function FlagshipWriteEditController() {
       || !Number.isSafeInteger(revisionAtGesture) || Number(revisionAtGesture) < 0
       || unsettled(writingAtGesture)) {
       setEditorialFailure('Finish or reconcile your current manuscript writing before MAIA reads this passage. No editorial request was sent.');
-      return;
+      return false;
     }
     const heldAtGesture = selectedPassage?.draftSectionId === focusId ? selectedPassage : null;
     if (heldAtGesture
       && (heldAtGesture.revisionNumber !== revisionAtGesture
         || Array.from(bodyAtGesture).slice(heldAtGesture.start, heldAtGesture.end).join('') !== heldAtGesture.text)) {
-      setEditorialFailure('The selected manuscript words or revision changed. Select the current passage before requesting MAIA.');
-      return;
+      /* The hold's place or revision is out of date (the writer typed elsewhere, or an autosave moved the revision).
+         If the held words are the bound conversation's own passage and still stand on the page exactly once, the
+         conversation is still about exactly those words, so the message goes. This matters since Undo began holding
+         the passage for the writer: they selected nothing and cannot be told to "select the current passage".
+         ⛔ Any other stale hold is refused as before: changed words, a passage that is gone or occurs twice, or a hold
+         that is not this conversation's. The hold is NOT rewritten here; changing it mid-send would restart this act. */
+      const stillTheConversationsPassage = scopedEditorialThread?.targetSectionId === focusId
+        && conversationIsAbout(scopedEditorialThread, heldAtGesture.text)
+        && passagePlaceAfterUndo(bodyAtGesture, heldAtGesture.text) !== null;
+      if (!stillTheConversationsPassage) {
+        /* The hold WAS this conversation's passage and the page no longer reads it (the writer changed those words by
+           hand). They may have selected nothing, so they are told what happened, not that "the selection changed". */
+        setEditorialFailure(scopedEditorialThread?.targetSectionId === focusId
+          && conversationIsAbout(scopedEditorialThread, heldAtGesture.text)
+          && !bodyAtGesture.includes(heldAtGesture.text)
+          ? 'The words this conversation is about have changed on your page. Select the passage as it reads now to go on with MAIA.'
+          : 'The selected manuscript words or revision changed. Select the current passage before requesting MAIA.');
+        return false;
+      }
     }
     const scopeAtGesture = editorialActScopeRef.current;
     const generation = ++editorialActGenerationRef.current;
@@ -1570,18 +1766,20 @@ export default function FlagshipWriteEditController() {
 
     try {
       const thread = await resolveEditorialForAct(stillCurrent);
-      if (!thread || !stillCurrent()) return;
+      if (!thread || !stillCurrent()) return false;
       const desired = selectedPassage?.draftSectionId === focusId
         ? selectedPassage.text : focusSection?.body ?? '';
+      const reopenedEarlier = reopenedEarlierAllows(reopenedEarlierRef.current, thread.threadId,
+        selectedPassage?.draftSectionId === focusId);
       if (thread.workId !== context.manuscriptId
-        || thread.targetSectionId !== focusId || thread.locusText !== desired) {
-        setEditorialFailure('The editorial conversation could not be matched to this exact Work and passage. Nothing was sent.');
-        return;
+        || thread.targetSectionId !== focusId || !(conversationIsAbout(thread, desired) || reopenedEarlier)) {
+        setEditorialFailure('I couldn’t match our conversation to this exact Work and passage, so I haven’t sent anything. Select the passage again and I’ll pick it up.');
+        return false;
       }
       const posture = readCurrentSanctuaryPosture();
       if (!stillCurrent() || !posture.resolved || posture.sanctuary) {
-        if (stillCurrent()) setEditorialFailure('MAIA editorial work is unavailable in Sanctuary or before Ordinary is chosen. Nothing was sent.');
-        return;
+        if (stillCurrent()) setEditorialFailure('Sanctuary is on, or you haven’t chosen how I should hold this yet, so I haven’t sent anything. Your passage is unchanged.');
+        return false;
       }
       // The current writer act MUST contain ONLY the authored text. Any
       // register, pedagogy or model policy is server-owned and never stored as
@@ -1615,12 +1813,16 @@ export default function FlagshipWriteEditController() {
         {
           // Keep display-safe writer wording out of the orchestration/API
           // options. The client has no durable display-text custody contract.
-          ...(options?.proposalPolicy ? { proposalPolicy: options.proposalPolicy } : {}),
+          /* ⛔ A reopened earlier conversation has no passage on the page: MAIA is asked to reply only, so no card is
+             made for wording that could go nowhere. */
+          ...(reopenedEarlier ? { proposalPolicy: 'reply_only' as const }
+            : options?.proposalPolicy ? { proposalPolicy: options.proposalPolicy } : {}),
           responseDepth: editorialDepth,
           ...(options?.teachingAnchor ? { teachingAnchor: options.teachingAnchor } : {}),
           ...(options?.turnShape ? { turnShape: options.turnShape } : {}),
           ...(options?.passageAct ? { passageAct: options.passageAct } : {}),
           ...(options?.origin ? { origin: options.origin } : {}),
+          ...(options?.exampleOrigin ? { exampleOrigin: options.exampleOrigin } : {}),
           ...(a2Relationship ? { relationshipId: a2Relationship.id } : {}),
           ...(carry ? { carry } : {}),
         },
@@ -1631,12 +1833,62 @@ export default function FlagshipWriteEditController() {
       // Never publish an obsolete reply as guidance on the current Source.
       if (!stillCurrent()) {
         if (sameVisibleRequest()) setEditorialFailure('MAIA’s earlier reply was withheld because the current Work, relationship, passage or writing could not be reconfirmed. No change was applied.');
-        return;
+        return false;
       }
       const currentPosture = readCurrentSanctuaryPosture();
       if (!currentPosture.resolved || currentPosture.sanctuary) {
         setEditorialFailure('The session privacy posture changed during MAIA’s response. The old response was not shown.');
-        return;
+        return false;
+      }
+      if (!outcome.ok && outcome.reason === 'unavailable' && outcome.detail === TRANSPORT_DROPPED) {
+        // Ask the server before telling the writer anything (WS-F1, applied to the passage path).
+        const reread = await readBoundEditorialThread(thread.threadId, focusId, a2Relationship?.id ?? null)
+          .catch(() => null);
+        if (!stillCurrent()) return false;
+        const after = reread?.ok && reread.thread.threadId === thread.threadId ? reread.thread : null;
+        const delivery = deliveryAfterDrop(thread.turns.length, after, exactWords);
+        const publishable = after !== null && mayPublishEditorialResponse({
+          scope: scopeAtGesture, generation, threadId: thread.threadId,
+          workId: context.manuscriptId, sectionId: focusId,
+        }, {
+          scope: editorialActScopeRef.current,
+          generation: editorialActGenerationRef.current,
+          posture: readCurrentSanctuaryPosture(),
+        }, after);
+        if ((delivery === 'answered' || delivery === 'held') && publishable) setEditorialThread(after);
+        if (delivery === 'answered' && publishable) {
+          if (!requestText) setEditorialDraft('');
+          return true;
+        }
+        setEditorialFailure(delivery === 'held' ? PASSAGE_HELD_AFTER_DROP : PASSAGE_UNCONFIRMED_AFTER_DROP);
+        return false;
+      }
+      /* Walk 2026-12-03 (item 2): when the server kept the writer's turn and the screen now shows it in the conversation,
+         the same words must not also stay in the box they were typed in (it read as unsent, and invited sending twice).
+         True only when the adopted thread itself holds that turn as the writer's. */
+      let wordsShownInConversation = false;
+      if (!outcome.ok && typeof outcome.memberTurnIndex === 'number') {
+        /* P0-A (#1800, E0 walk 2026-11-23): the server KEPT the writer's turn and refused only
+           MAIA's reply. The screen must show what the server holds. Left stale, the thread
+           looked empty: the writer's question vanished from view, and the panel's "MAIA opens"
+           step fired on a thread that was not new, so its "couldn't start" note replaced the
+           real reason. Only the exact thread named in this request is adopted. */
+        const reread = await readBoundEditorialThread(thread.threadId, focusId, a2Relationship?.id ?? null)
+          .catch(() => null);
+        if (!stillCurrent()) return false;
+        if (reread?.ok && reread.thread.threadId === thread.threadId && mayPublishEditorialResponse({
+          scope: scopeAtGesture, generation, threadId: thread.threadId,
+          workId: context.manuscriptId, sectionId: focusId,
+        }, {
+          scope: editorialActScopeRef.current,
+          generation: editorialActGenerationRef.current,
+          posture: readCurrentSanctuaryPosture(),
+        }, reread.thread)) {
+          setEditorialThread(reread.thread);
+          /* ⛔ Only for an edit that was too big (review 2026-12-03): sending the same words again gets the same
+             answer. After a passing failure ("please try again") the words stay in the box to send again. */
+          wordsShownInConversation = outcome.reason === 'scope_refused' && wordsHeldInThread(reread.thread, outcome.memberTurnIndex);
+        }
       }
       if (!outcome.ok) {
         if (outcome.reason === 'scope_refused') {
@@ -1645,15 +1897,11 @@ export default function FlagshipWriteEditController() {
               `This revision would remove ${outcome.scope.wholeParagraphsRemoved} whole paragraph${outcome.scope.wholeParagraphsRemoved === 1 ? '' : 's'}. Paragraph-removal proposals are a separate permission in Preferences. Nothing was changed.`,
             );
           } else if (isEditorialLatitude(outcome.scope?.wouldPassAtLatitude)) {
-            const current = LATITUDE_BANDS[editLatitude].label;
-            const needed = LATITUDE_BANDS[outcome.scope.wouldPassAtLatitude].label;
-            setEditorialFailure(
-              `This revision goes beyond your current “${current}” latitude. It would fit at “${needed}.” Nothing was changed. You can change Revision latitude in Preferences, then choose Show revision options again.`,
-            );
+            setEditorialFailure(editTooStrongMessage(editLatitude, outcome.scope.wouldPassAtLatitude));
           } else {
             setEditorialFailure(outcome.voice?.note
               ?? outcome.detail
-              ?? `This revision goes beyond your current “${LATITUDE_BANDS[editLatitude].label}” latitude. Nothing was changed. Review Revision latitude in Preferences before trying again.`);
+              ?? editTooStrongNoFitMessage(editLatitude));
           }
         } else if (outcome.reason === 'sanctuary_unavailable') {
           setEditorialFailure('Editorial revision is unavailable in Sanctuary. Nothing was changed.');
@@ -1669,7 +1917,9 @@ export default function FlagshipWriteEditController() {
           if (outcome.detail) console.warn('[editorial/turn] refused:', outcome.detail);
           setEditorialFailure('MAIA couldn’t answer that just now. Nothing was changed. Please try again.');
         }
-        return;
+        /* The return value tells the composer whether the writer's words landed (`clearWhenSent`), not whether MAIA
+           answered: the refusal is said by the message set above. */
+        return wordsShownInConversation;
       }
 
       if (!mayPublishEditorialResponse({
@@ -1681,12 +1931,20 @@ export default function FlagshipWriteEditController() {
         posture: currentPosture,
       }, outcome.thread)) {
         setEditorialFailure('An earlier MAIA response no longer belongs to the active Work and passage. It was not shown.');
-        return;
+        return false;
       }
       setEditorialThread(outcome.thread);
       setVoiceNotice(outcome.voice?.note ?? null);
+      // A "still busy" refusal raised while this request was in flight has nothing left to say once it lands.
+      setEditorialFailure((current) => (current === BUSY_REFUSAL ? null : current));
       if (outcome.producedVersionId) setSuggestedVersionId(outcome.producedVersionId);
       if (!requestText) setEditorialDraft('');
+      return true;
+    } catch (error) {
+      // A thrown send must not vanish silently: say so, and keep the writer's words.
+      console.warn('[editorial/turn] send failed:', error);
+      if (sameVisibleRequest()) setEditorialFailure('MAIA couldn’t answer that just now. Nothing was changed. Your words are still here.');
+      return false;
     } finally {
       if (sameVisibleRequest()) setEditorialBusy(false);
     }
@@ -1776,7 +2034,7 @@ export default function FlagshipWriteEditController() {
       if (!after.resolved || after.sanctuary) return true;
       if (!outcome.ok) {
         setOpeningFailure(outcome.reason === 'sanctuary_unavailable'
-          ? 'MAIA doesn’t open conversations in Sanctuary. Nothing was sent.'
+          ? 'Sanctuary is on, so I didn’t start this conversation. I haven’t sent anything.'
           : outcome.reason === 'accountability_unresolved'
             ? 'MAIA may have received the passage, but Soullab could not confirm the record, so her words were withheld.'
             : 'MAIA couldn’t start this conversation just now. Nothing was changed.');
@@ -1835,6 +2093,12 @@ export default function FlagshipWriteEditController() {
   const applyVersionById = useCallback(async (versionId: string) => {
     if (!focusId || !scopedEditorialThread || !scopedA2Relationship || !versionId || adoptionBusy
       || workReentryRequired.current || !currentWorkGesture()) return;
+    /* ⛔ The controller's own refusal, whatever surface asked (review 2026-12-05): a reopened earlier conversation has
+       no passage on the page, so nothing of it is applied. The buttons being off is not the guard; this is. */
+    if (reopenedEarlierRef.current !== null && reopenedEarlierRef.current === scopedEditorialThread.threadId) {
+      setEditorialFailure(EARLIER_CONVERSATION_NOTE);
+      return;
+    }
     // Client defense in depth ONLY. The adoption endpoint still needs a
     // separately authorized server-side current-posture/consent enforcement.
     const gesturePosture = readCurrentSanctuaryPosture();
@@ -1843,6 +2107,7 @@ export default function FlagshipWriteEditController() {
       return;
     }
     const scopeAtGesture = memberSaveScopeRef.current;
+    const selectedAtApply = selectedPassage;
     setAdoptionBusy(true);
     setEditorialFailure(null);
     setUndoMessage(null);
@@ -1861,6 +2126,20 @@ export default function FlagshipWriteEditController() {
         setEditorialFailure('The active Work or revision changed before Apply. Nothing was submitted for Apply.');
         return;
       }
+      // Apply changes the Work underneath the mounted Write session. Observe its
+      // clean section now so the session can adopt the applied revision afterwards,
+      // exactly as Undo does. Without this the session keeps the pre-Apply base,
+      // its next save is refused as stale, and the section latches "Needs
+      // attention" with the pre-Apply text shown as the writer's own (#1800,
+      // production re-walk 2026-12-01).
+      const writingAtGesture = writingRef.current;
+      const observation = writingAtGesture?.observeCleanSection?.(focusId) ?? null;
+      if (writingAtGesture && (!observation
+        || typeof writingAtGesture.reconcileCleanSection !== 'function')) {
+        setEditorialFailure('Finish or reconcile your current writing before Apply. Nothing was submitted for Apply.');
+        return;
+      }
+      const revisionReader = writingAtGesture?.currentRevisionId;
       const result = await adoptBoundEditorialVersion(
         scopedEditorialThread.threadId,
         focusId,
@@ -1878,21 +2157,74 @@ export default function FlagshipWriteEditController() {
         return;
       }
 
+      let holdApplied: ((versions: readonly { readonly id: string; readonly wording: string }[]) => void) | null = null;
       setAdoptionOutcome(result.outcome);
       if (result.outcome.kind === 'applied') {
         setAppliedVersionId(versionId);
-        const fresh = await refreshContext();
-        if (fresh) {
-          const section = fresh.sections.find((candidate) => candidate.draftSectionId === focusId);
-          if (section) {
-            setSelectedPassage(null);
+        const fresh = await refreshContext(false).catch(() => null);
+        // Same mounted queue (or still none): a session that appeared or was
+        // replaced during the awaits must not receive an unreconciled publish.
+        const sameRequest = writingRef.current?.currentRevisionId === revisionReader
+          && memberSaveScopeRef.current === scopeAtGesture
+          && !workReentryRequired.current && currentWorkGesture();
+        if (!fresh && sameRequest) {
+          setEditorialFailure('Your revision was applied, but the current text could not be read just now. Your local writing has been preserved; review it before continuing.');
+        } else if (fresh && sameRequest) {
+          const reconciled = !writingAtGesture || !observation
+            || writingRef.current?.reconcileCleanSection?.({
+              observation,
+              authoritativeRevision: fresh.version,
+              authoritativeSections: fresh.sections.map((section) => ({
+                id: section.draftSectionId, body: section.body, editable: section.editable,
+              })),
+            });
+          if (reconciled) {
+            setContext(fresh);
+            const section = fresh.sections.find((candidate) => candidate.draftSectionId === focusId);
+            if (section) {
+              /* "Use it" put this conversation's wording on the page. Hold THAT wording, at its place in the refreshed
+                 text, so the conversation on the stage stays the conversation: the next message is about what the page
+                 now reads, in the same thread (founder 2026-12-02). Letting go of the passage here (#2519) sent the next
+                 message to a conversation about the whole section.
+                 · The applied version's own saved wording, exact and unique in the section, or nothing is held.
+                 · Only while the stage is open and no message is in flight, and never over a selection the writer made
+                   while Apply was running (the same limits as after Undo).
+                 · A whole-section conversation needs no hold: the section is already what an unheld message is about. */
+              /* ⭐ The wording is read from the conversation AS RE-READ AFTER Apply, below (live walk 2026-12-02): "Use it"
+                 can apply a version saved by this very act, which the conversation read before Apply does not contain.
+                 Looking it up there found nothing, held nothing, and the next message left the conversation. */
+              holdApplied = (versions) => {
+                /* Run after one more network read: the same mounted session only, and the body and revision as they
+                   are THEN, not as captured before it. */
+                if (writingRef.current?.currentRevisionId !== revisionReader) return;
+                const bodyNow = writingRef.current?.bodyOf(focusId) ?? section.body;
+                const revisionNumber = writingRef.current?.currentRevisionId() ?? fresh.version;
+                const appliedWording = versions.find((candidate) => candidate.id === versionId)?.wording ?? null;
+                const place = workspaceOpen && !editorialBusy && appliedWording
+                  ? passagePlaceAfterUndo(bodyNow, appliedWording) : null;
+                const held: Pc3HeldPassage | null = place && appliedWording ? {
+                  draftSectionId: focusId,
+                  start: place.start,
+                  end: place.end,
+                  text: appliedWording,
+                  revisionNumber,
+                } : null;
+                setSelectedPassage((current) => (current === selectedAtApply ? held : current));
+              };
+            }
+          } else {
+            setEditorialFailure('Your revision was applied, but the current writing could not be safely refreshed. Your local writing has been preserved; review it before continuing.');
           }
         }
       }
 
       const reread = await readBoundEditorialThread(scopedEditorialThread.threadId, focusId, scopedA2Relationship.id);
-      if (memberSaveScopeRef.current === scopeAtGesture && !workReentryRequired.current
-        && currentWorkGesture() && reread.ok) setEditorialThread(reread.thread);
+      if (memberSaveScopeRef.current === scopeAtGesture && !workReentryRequired.current && currentWorkGesture()) {
+        if (reread.ok) setEditorialThread(reread.thread);
+        /* Held in the same update as the re-read conversation, so the stage never shows one without the other. If the
+           re-read failed, the conversation as it was is the only source left. */
+        holdApplied?.(reread.ok ? reread.thread.versions : scopedEditorialThread.versions);
+      }
     } finally {
       setAdoptionBusy(false);
     }
@@ -1905,6 +2237,9 @@ export default function FlagshipWriteEditController() {
     settleWriting,
     refreshContext,
     workGestureEpoch,
+    workspaceOpen,
+    editorialBusy,
+    selectedPassage,
   ]);
   const applySuggested = useCallback(async () => {
     if (suggestedVersion) await applyVersionById(suggestedVersion.id);
@@ -1936,6 +2271,10 @@ export default function FlagshipWriteEditController() {
       && writingRef.current?.currentRevisionId === revisionReader;
     let serverUndone = false;
     let visibleRestored = false;
+    const selectedAtGesture = selectedPassage;
+    /* What this Undo itself held after restoring the page (possibly nothing). A later step of the same Undo may replace
+       exactly that, and never a selection the writer made meanwhile. */
+    let undoHeld: Pc3HeldPassage | null = null;
 
     setAdoptionBusy(true);
     setUndoMessage(null);
@@ -1962,7 +2301,31 @@ export default function FlagshipWriteEditController() {
         if (reconciled && fresh) {
           visibleRestored = true;
           setContext(fresh);
-          setSelectedPassage(null);
+          /* If the conversation ON THE STAGE is about a passage that the restored page reads again, hold that passage at
+             its place in the refreshed text. Letting go of it here (as this did since 2026-10-28) left the stage open with
+             nothing held: the next message was then taken to be about the whole section and went to a different
+             conversation, silently (production walk 2026-12-02).
+             · Exact and unique or nothing (passagePlaceAfterUndo); a whole-section conversation needs no hold.
+             · It is the stage's conversation (`scopedEditorialThread`), which is not always the one whose edit was undone
+               (`undoThread` may be a conversation held aside). When the stage's passage is not on the restored page,
+               nothing is held, exactly as before.
+             · Only while the stage is open and no message is in flight: with the desk closed there is no conversation to
+               keep, and a new hold restarts the editorial act, which must not cut off a reply on its way.
+             · Never over a selection the writer made while Undo was running. */
+          const conversation = workspaceOpen && !editorialBusy && scopedEditorialThread?.targetSectionId === focusId
+            ? scopedEditorialThread : null;
+          const restoredSection = fresh.sections.find((section) => section.draftSectionId === focusId);
+          const place = conversation && restoredSection
+            ? passagePlaceAfterUndo(restoredSection.body, conversation.locusText) : null;
+          const held: Pc3HeldPassage | null = place && conversation ? {
+            draftSectionId: focusId,
+            start: place.start,
+            end: place.end,
+            text: conversation.locusText,
+            revisionNumber: writingRef.current?.currentRevisionId() ?? fresh.version,
+          } : null;
+          undoHeld = held;
+          setSelectedPassage((current) => (current === selectedAtGesture ? held : current));
           setUndoMessage(UNDO_RESTORED_MESSAGES.complete);
         } else {
           setUndoMessage('Undo was saved on the server, but the current writing could not be safely refreshed. Your local writing has been preserved; review it before continuing.');
@@ -1970,14 +2333,50 @@ export default function FlagshipWriteEditController() {
         setAppliedVersionId(null);
       } else {
         setUndoMessage('That application could not be undone just now. Nothing else was changed.');
+        /* The conversation held aside is a copy from when it was left; it is never re-read. If the server refuses its
+           Undo, offering the same control again would only fail again (review 2026-12-03). It is let go, and said. */
+        if (undoThread && undoThread === heldApplicationThread && response.ok && body?.kind === 'refused') {
+          setHeldApplicationThread(null);
+          setUndoMessage('That earlier edit can no longer be undone: the page has changed since. Nothing was changed.');
+        }
       }
 
       if (undoThread && undoThread === heldApplicationThread) {
         // The held conversation's edit is undone; nothing is left to hold.
-        if (serverUndone && sameRequest()) setHeldApplicationThread(null);
+        if (serverUndone && sameRequest()) {
+          setHeldApplicationThread(null);
+          /* That conversation is not re-read here, so whether one of its earlier accepted edits is what came back is
+             not known: only what Undo guarantees is said. */
+          if (visibleRestored) setUndoMessage(UNDO_RESTORED_MESSAGES.steppedBack);
+        }
       } else if (scopedEditorialThread) {
         const reread = await readBoundEditorialThread(scopedEditorialThread.threadId, focusId, scopedA2Relationship.id);
-        if (reread.ok && sameRequest()) setEditorialThread(reread.thread);
+        if (!reread.ok && sameRequest() && visibleRestored) setUndoMessage(UNDO_RESTORED_MESSAGES.historyPending);
+        if (reread.ok && sameRequest()) {
+          setEditorialThread(reread.thread);
+          /* ⭐ Undo steps back ONE accepted edit (founder ruling 2026-12-02; live walk the same day). If an earlier
+             accepted edit of this conversation is what came back, THAT wording is the passage now: it is held in place
+             of the original (whose characters usually survive inside it), and the writer is told an edit is back, not
+             that their own wording is. Same limits as the hold above: exact and unique on the restored page, stage
+             open, no message in flight. It replaces only what this Undo itself held or the hold at the gesture.
+             ⛔ "The edit is back" is said only when the page READS that edit; "Undo again" only when the server offers
+             Undo for it. Otherwise only what Undo guarantees is said (review 2026-12-02). */
+          const earlier = visibleRestored ? standingAppliedWording(reread.thread) : null;
+          const restoredBody = earlier ? writingRef.current?.bodyOf(focusId) ?? null : null;
+          const place = earlier && restoredBody !== null && workspaceOpen && !editorialBusy
+            && reread.thread.targetSectionId === focusId ? passagePlaceAfterUndo(restoredBody, earlier) : null;
+          const earlierOnPage = Boolean(earlier && restoredBody !== null && passagePlaceAfterUndo(restoredBody, earlier));
+          if (earlier) setUndoMessage(earlierOnPage && reread.thread.application?.canUndo === true
+            ? UNDO_RESTORED_MESSAGES.earlierEdit : UNDO_RESTORED_MESSAGES.steppedBack);
+          if (earlier && place) {
+            const held: Pc3HeldPassage = {
+              draftSectionId: focusId, start: place.start, end: place.end, text: earlier,
+              revisionNumber: writingRef.current?.currentRevisionId() ?? 0,
+            };
+            setSelectedPassage((current) => (
+              current === selectedAtGesture || current === undoHeld ? held : current));
+          }
+        }
       }
     } catch {
       if (sameRequest()) setUndoMessage(visibleRestored
@@ -1991,7 +2390,7 @@ export default function FlagshipWriteEditController() {
       if (currentWorkGesture()) setAdoptionBusy(false);
     }
   }, [editorialThread, scopedEditorialThread, heldApplicationThread, scopedA2Relationship, adoptionBusy, refreshContext, focusId,
-    workGestureEpoch]);
+    workGestureEpoch, workspaceOpen, editorialBusy, selectedPassage]);
 
   const saveWorkingRevision = useCallback(async (draft: CraftWorkingSaveDraft): Promise<boolean> => {
     if (memberVersionBusy || !focusId || !context || !work || workContext.kind !== 'work'
@@ -2086,6 +2485,11 @@ export default function FlagshipWriteEditController() {
   const saveMemberRevisionForId = useCallback(async (draft: MemberRevisionDraft): Promise<string | null> => {
     if (memberVersionBusy || !scopedEditorialThread || !scopedA2Relationship || !focusId || !context || !work
       || workReentryRequired.current || !currentWorkGesture()) return null;
+    /* ⛔ No new version is saved into a reopened earlier conversation: it could be applied nowhere (review 2026-12-05). */
+    if (reopenedEarlierRef.current !== null && reopenedEarlierRef.current === scopedEditorialThread.threadId) {
+      setEditorialFailure(EARLIER_CONVERSATION_NOTE);
+      return null;
+    }
     if (draft.threadId !== scopedEditorialThread.threadId || draft.sectionId !== focusId
       || scopedEditorialThread.workId !== context.manuscriptId) {
       setEditorialFailure('The current Work or revision conversation could not be verified. Your words remain here; nothing was applied.');
@@ -2188,6 +2592,7 @@ export default function FlagshipWriteEditController() {
         thread: scopedEditorialThread,
         versionId: suggestedVersionId,
         livingWorkScope: currentLivingWorkScope,
+        reopenedEarlierId: reopenedEarlierRef.current,
       };
     }
     if (insight) setWorkspaceInsight(insight);
@@ -2226,6 +2631,12 @@ export default function FlagshipWriteEditController() {
     if (previous) {
       setFocusId(previous.focusId);
       setSelectedPassage(previous.selectedPassage);
+      /* ⛔ A reopened earlier conversation comes back AS one (review 2026-12-05): restored as an ordinary
+         conversation its "Use it" would be live over a passage that is not on the page. */
+      const returnsReopened = previous.thread !== null && previous.reopenedEarlierId === previous.thread.threadId
+        ? previous.thread.threadId : null;
+      reopenedEarlierRef.current = returnsReopened;
+      setReopenedEarlierId(returnsReopened);
       setEditorialThread(previous.thread);
       setSuggestedVersionId(previous.versionId);
       // Only return to a history scoped to the very same Living Work.
@@ -2272,6 +2683,27 @@ export default function FlagshipWriteEditController() {
     if (!currentContextGesture()) return;
     setWorkspaceOpen(false);
   }, [currentLivingWorkScope, workGestureEpoch]);
+
+  /* The writer opens one of the chapter's earlier conversations whose words are no longer on the page
+     (`earlierConversations.ts`). Their act, by name; the Studio never does this for them.
+     If the passage turns out to be on the page after all, the ordinary bind applies and it is an ordinary conversation. */
+  const reopenEarlierConversation = useCallback(async (threadId: string) => {
+    if (!currentWorkGesture() || !focusId || workReentryRequired.current || !scopedA2Relationship
+      || editorialBusy || adoptionBusy || memberVersionBusy
+      /* Only a conversation the Studio listed or offered here, opened by the writer's click. */
+      || !writerMayOpen(threadId, focusId, earlierConversations, returnOffer)) return;
+    const scopeAtRequest = editorialActScopeRef.current;
+    const relationshipId = scopedA2Relationship.id;
+    const out = await readBoundEditorialThread(threadId, focusId, relationshipId);
+    if (editorialActScopeRef.current !== scopeAtRequest || a2RelationshipIdRef.current !== relationshipId
+      || workReentryRequired.current || !currentWorkGesture()) return;
+    if (!out.ok) {
+      setEditorialFailure('That earlier conversation could not be opened here. Nothing was changed.');
+      return;
+    }
+    bindEditorialThread(out.thread, { reopenedEarlier: true });
+  }, [focusId, scopedA2Relationship, editorialBusy, adoptionBusy, memberVersionBusy, earlierConversations, returnOffer,
+    bindEditorialThread, currentLivingWorkScope, workGestureEpoch]);
 
   /* The writer sets this passage's conversation aside. It stays saved and
      untouched; the next act here opens a new one instead of resuming it. */
@@ -2586,6 +3018,8 @@ export default function FlagshipWriteEditController() {
         writingRef.current = writing;
         return (
           <P4R1Pc3WriteEditView
+            onKeepWords={keepWordsOnPage}
+            livingWorkId={work?.id ?? null}
             context={context}
             writing={writing}
             work={work}
@@ -2594,6 +3028,7 @@ export default function FlagshipWriteEditController() {
             initialSearch={initialSearch}
             initial={focusId ?? ''}
             focusId={focusId}
+            livingBookmarkReturn={livingBookmarkReturn}
             held={selectedPassage}
             onFocusSection={focusWritingSection}
             onHoldPassage={holdPassage}
@@ -2674,7 +3109,7 @@ export default function FlagshipWriteEditController() {
             )}
             onDepth={(value) => { if (currentContextGesture()) setEditorialDepth(value); }}
             onInstruction={(text) => { if (currentContextGesture()) setEditorialDraft(text); }}
-            onSendEditorial={(text, options) => void sendEditorial(text, options)}
+            onSendEditorial={(text, options) => sendEditorial(text, options)}
             onStopEditorial={stopEditorialForAuthor}
             onOpenWithMaia={openWithMaia}
             openingFailure={openingFailure}
@@ -2707,6 +3142,12 @@ export default function FlagshipWriteEditController() {
             onReviseInsight={reviseInsightPassage}
             onChoosePassage={chooseOwnPassage}
             onStartFreshConversation={startFreshConversation}
+            earlierConversations={earlierConversations?.sectionId === focusId
+              ? stillOffPage(earlierConversations.items, writingRef.current?.bodyOf(focusId) ?? focusSection?.body ?? '')
+                .filter((c) => c.threadId !== scopedEditorialThread?.threadId) : []}
+            returnOffer={returnOffer?.sectionId === focusId && !scopedEditorialThread ? returnOffer : null}
+            onReopenEarlierConversation={reopenEarlierConversation}
+            reopenedEarlier={reopenedEarlierId !== null && reopenedEarlierId === scopedEditorialThread?.threadId}
             onChooseRelationship={(threadId) => void chooseRelationship(threadId)}
             onBeginMaiaRelationship={() => void beginA2Relationship()}
             onChooseMaiaRelationship={(relationshipId) => void chooseA2Relationship(relationshipId)}

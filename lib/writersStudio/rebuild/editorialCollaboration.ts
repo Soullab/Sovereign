@@ -1,4 +1,5 @@
 import type { TeachingAnchor } from '@/lib/writersStudio/teachingTurn';
+import type { ExampleOriginRef } from '@/lib/writersStudio/exampleOrigin';
 import type { TurnShape } from '@/lib/writersStudio/conversationTurn';
 import type { PassageAct } from '@/lib/writersStudio/passageActs';
 import type { ArrivalOriginRef } from '@/lib/writersStudio/arrivalOrigin';
@@ -27,10 +28,12 @@ export interface RebuildEditorialVersion {
   wording: string;
   supersedes: string | null;
   rationale: string | null;
+  /** Server-read: offered on an accepted edit the writer has since undone. Present only when true. */
+  offeredOnUndoneEdit?: true;
 }
 
 export interface RebuildEditorialThread {
-  application?: { authorizationId: string; versionId: string; resultingVersion: number; undone: boolean; canUndo: boolean } | null;
+  application?: { authorizationId: string; versionId: string; resultingVersion: number; undone: boolean; canUndo: boolean; atItsPlace?: boolean; placeUnconfirmed?: boolean; replacedText?: string } | null;
   threadId: string;
   chainId: string;
   /** Verified server read includes the owning manuscript Work; older client fixtures may omit it. */
@@ -233,6 +236,8 @@ export async function sendBoundEditorialTurn(
     passageAct?: PassageAct;
     /** Where the writer arrived from (F1): identities only; the server loads the observation. */
     origin?: ArrivalOriginRef;
+    /** "Try this on my page": MAIA's own earlier example, identities only; the server loads it. */
+    exampleOrigin?: ExampleOriginRef;
   } | string,
 ): Promise<EditorialTurnOutcome> {
   if (!posture.resolved) return { ok: false, reason: 'posture_unresolved' };
@@ -244,6 +249,7 @@ export async function sendBoundEditorialTurn(
   const turnShape = typeof options === 'string' ? undefined : options?.turnShape;
   const passageAct = typeof options === 'string' ? undefined : options?.passageAct;
   const origin = typeof options === 'string' ? undefined : options?.origin;
+  const exampleOrigin = typeof options === 'string' ? undefined : options?.exampleOrigin;
   if (!relationshipId) return { ok: false, reason: 'scope_refused', detail: 'relationship_required' };
   try {
     const res = await apiFetch('/api/writers-studio/editorial/turn', {
@@ -261,6 +267,7 @@ export async function sendBoundEditorialTurn(
         ...(turnShape ? { turnShape } : {}),
         ...(passageAct ? { passageAct } : {}),
         ...(origin ? { origin } : {}),
+        ...(exampleOrigin ? { exampleOrigin } : {}),
         ...replyLengthField(),
       }),
     });
@@ -379,9 +386,15 @@ export async function sendBoundEditorialTurn(
     return { ok: true, thread: reread.thread, producedVersionId, voice,
       memberTurnIndex, maiaTurnIndex };
   } catch {
-    return { ok: false, reason: 'unavailable' };
+    /* P0-A (#1800): a thrown request is a transport fact, not a verdict. It says nothing
+       about which side of the wire the writer's words reached, so it is labelled for the
+       caller to re-read the thread before telling the writer anything (WS-F1). */
+    return { ok: false, reason: 'unavailable', detail: TRANSPORT_DROPPED };
   }
 }
+
+/** The detail on an `unavailable` outcome that came from a thrown request, not a server answer. */
+export const TRANSPORT_DROPPED = 'transport_dropped';
 
 /**
  * R2 "MAIA opens" (O1(a)). The writer's deliberate gesture asks MAIA to speak first on a
@@ -557,6 +570,8 @@ export interface RebuildEditorialRelationship {
   turnCount: number;
   versionCount: number;
   legacyLocus: boolean;
+  /** Server-read: the conversation's standing accepted wording, on the page now, in place. Absent or null otherwise. */
+  standingWording?: string | null;
 }
 
 export type RelationshipDiscovery =

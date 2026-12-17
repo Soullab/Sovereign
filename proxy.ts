@@ -18,8 +18,8 @@ import { stripClientIdentityAssertions } from './lib/auth/identityAssertions';
 import { deriveVerifiedAccess, type VerifiedAccess } from './lib/auth/verifiedAccess';
 import { canonicalStudioRoute } from './lib/writersStudio/canonicalStudioRoute';
 import { isTesterGatedAstrologyPage, memberIsAstrologyTester } from './lib/astrology/testerGate';
-import { writerStudioAdmissionForMember } from './lib/writersStudio/admissionServer';
-import { isWriterStudioRestrictedPath } from './lib/writersStudio/restrictedCorridor';
+import { pressCreationAdmissionForMember, writerStudioAdmissionForMember } from './lib/writersStudio/admissionServer';
+import { isPressCreationPath, isWriterStudioRestrictedPath } from './lib/writersStudio/restrictedCorridor';
 import { doorwayForHost, doorwayRewrite, doorwaysEnabled } from './lib/studios/doorways';
 
 // =============================================================================
@@ -524,7 +524,7 @@ export async function proxy(req: NextRequest) {
   // ---------------------------------------------------------------------
   // Check access — every input below is server-derived
   // ---------------------------------------------------------------------
-  const { allowed, reason, rule } = checkAccess(pathname, tier, roles, authed);
+  const { allowed, reason, rule } = checkAccess(pathname, tier, roles, authed, verified.adminRole ?? null);
 
   // ---------------------------------------------------------------------
   // Handle denials
@@ -683,7 +683,15 @@ export async function proxy(req: NextRequest) {
   // Studio is narrower during the founder-approved beta: one existing private
   // roster grants complimentary Pro. Query flags, member tier, and browser
   // state cannot open this corridor.
-  if (isWriterStudioRestrictedPath(pathname)) {
+  //
+  // Starting a new Work through the shared Press paths is gated by the same
+  // authority (founder ruling 2026-12-06, #1800 W1), except that a member who
+  // already has a Work stays able to start another. Reading, editing,
+  // exporting and erasing one's own Work are never gated here.
+  const writerGate = isWriterStudioRestrictedPath(pathname)
+    ? 'studio'
+    : isPressCreationPath(pathname, req.method) ? 'press-creation' : null;
+  if (writerGate) {
     if (!verified.memberId) {
       if (pathname.startsWith('/api/')) {
         return NextResponse.json(
@@ -701,7 +709,9 @@ export async function proxy(req: NextRequest) {
     }
 
     try {
-      const admission = await writerStudioAdmissionForMember(verified.memberId);
+      const admission = writerGate === 'studio'
+        ? await writerStudioAdmissionForMember(verified.memberId)
+        : await pressCreationAdmissionForMember(verified.memberId);
       if (!admission.allowed) {
         if (pathname.startsWith('/api/')) {
           return NextResponse.json(

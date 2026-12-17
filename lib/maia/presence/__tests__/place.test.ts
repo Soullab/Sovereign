@@ -186,7 +186,12 @@ describe('isMaiaHandleVisible (affordance, not eligibility)', () => {
 
   it('room-scoped rooms are unchanged — they advertise across the room', () => {
     expect(isMaiaHandleVisible('/studio/decisions', placeFromPathname('/studio/decisions'))).toBe(true);
-    expect(isMaiaHandleVisible('/home', placeFromPathname('/home'))).toBe(true);
+  });
+
+  it('Home never advertises the ambient handle — the Home owns its MAIA threshold (#1875, Jury A1)', () => {
+    expect(isMaiaHandleVisible('/home', placeFromPathname('/home'))).toBe(false);
+    // The place facts are still known, so MAIA opened from the Home's own bar keeps its context.
+    expect(placeFromPathname('/home')?.placeId).toBe('home');
   });
 
   it("Journal never advertises the House handle — the room owns its threshold", () => {
@@ -206,6 +211,14 @@ describe('isMaiaHandleVisible (affordance, not eligibility)', () => {
     // a message the member intentionally sends. Only the advertisement is gone.
     expect(resolveGovernedRoom('/journal')?.placeId).toBe('journal');
     expect(placeFromPathname('/journal')?.placeName).toBe('Journal');
+  });
+
+  it('Divination is governed but never advertises the House handle', () => {
+    // Founder ruling 2026-11-25: Ask MAIA opens over the room; no ambient handle.
+    for (const route of ['/oracle', '/oracle/iching', '/oracle/atlas/iching/43']) {
+      expect(resolveGovernedRoom(route)?.placeId).toBe('divination');
+      expect(isMaiaHandleVisible(route, placeFromPathname(route))).toBe(false);
+    }
   });
 
   it('never widens eligibility: ungoverned routes and full surfaces stay false', () => {

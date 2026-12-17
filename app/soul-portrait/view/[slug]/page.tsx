@@ -2,6 +2,7 @@ import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
 import { getDeliveredPortraitBySlug } from '@/lib/soulPortrait/portraitStore';
 import { isPortraitConsentLive } from '@/lib/soulPortrait/consentAccess';
+import { portraitLinkPreview, previewName } from '@/lib/soulPortrait/linkPreview';
 import { SoulPortraitRenderer } from '@/components/soulPortrait/SoulPortraitRenderer';
 import { SoulPortraitColophon } from '@/components/soulPortrait/SoulPortraitColophon';
 
@@ -38,10 +39,20 @@ export async function generateMetadata({
   const portrait = await getDeliveredPortraitBySlug(slug);
   const live = portrait ? await isPortraitConsentLive(portrait.id) : false;
   const name = live ? portrait?.immutableText?.person?.name : null;
+  const title = name ? `${name} — A Spiralogic Soul Portrait` : 'Soul Portrait';
+  const description = 'A human-centered, symbolic soul portrait — patterns to work with, never a prediction.';
   return {
-    title: name ? `${name} — A Spiralogic Soul Portrait` : 'Soul Portrait',
-    description: 'A human-centered, symbolic soul portrait — patterns to work with, never a prediction.',
+    title,
+    description,
     robots: { index: false, follow: false },
+    // The link preview is built from the SAME gated name — never one the title
+    // withholds — and shows a minor by first name only.
+    ...portraitLinkPreview(
+      name
+        ? `${previewName(name, portrait?.immutableText?.person?.isMinor)} — A Spiralogic Soul Portrait`
+        : title,
+      description,
+    ),
   };
 }
 

@@ -5,7 +5,7 @@ import styles from './explore.module.css';
 
 export const metadata: Metadata = {
   title: 'Explore Soullab — One ecosystem, many doors',
-  description: 'Discover Writer’s Studio, Pro Studio, Astrology Pro, MAIA, AIN OS and the experiences taking shape across Soullab.',
+  description: 'Discover Writer’s Studio, Pro Studio, Astrology Studio, MAIA, AIN OS and the experiences taking shape across Soullab.',
   robots: { index: false, follow: false }, // public preview only; SEO awaits founder release.
 };
 

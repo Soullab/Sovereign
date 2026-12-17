@@ -15,7 +15,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ stub: true });
   }
 
-  if (!isAdminRequest(req)) {
+  if (!(await isAdminRequest(req))) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 

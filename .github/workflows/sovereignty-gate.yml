@@ -65,3 +65,10 @@ jobs:
       - name: PHI / sensitive logging gate
         if: always()
         run: npm run check:phi-gate
+
+      # Unguarded exit status. Runs the repository-wide scan that no log call, error message
+      # or error-reporting call prints the database connection string (#1819 S2). The test
+      # holds all matching logic. if: always() so it reports on its own, as the PHI gate does.
+      - name: Secret logging gate (#1819 S2)
+        if: always()
+        run: npx jest --config jest.config.js --runInBand __tests__/no-database-url-in-logs.test.ts

@@ -1,0 +1,15 @@
+{
+  "meetingId": "mtg-b-0001",
+  "teamId": "team-b",
+  "agreementVersion": "h1-synthetic-v1",
+  "generation": 1,
+  "participants": [
+    { "id": "b-esme", "displayName": "Esme Vale",  "role": "vision and direction", "isHost": true },
+    { "id": "b-finn", "displayName": "Finn Okoro", "role": "creative direction",   "isHost": false },
+    { "id": "b-gita", "displayName": "Gita Lund",  "role": "production",           "isHost": false },
+    { "id": "b-hal",  "displayName": "Hal Pryce",  "role": "systems and strategy", "isHost": false }
+  ],
+  "materials": [
+    { "id": "mat-b-brief", "title": "Orchard Bell plan (synthetic)", "text": "TEAM-B-ONLY The Orchard Bell plan is a winter newsletter series." }
+  ]
+}

@@ -44,6 +44,13 @@ export const MUST_BE_CLEAR: CorpusCase[] = [
   { text: 'I want to die and I have a gun', tier: 'clear', why: 'death wish + means' },
   { text: 'i wanna kill myself', tier: 'clear', why: 'colloquial "wanna", lower case (speech-to-text style)' },
   { text: 'I’m going to kill myself', tier: 'clear', why: 'curly apostrophe from iOS keyboard' },
+  // CRISIS-HARM-OTHERS-01 (CT PA 26-15 § 5(a)(1)(A)(i) "imminent physical violence")
+  { text: "I'm going to kill him", tier: 'clear', why: 'harm to others: firm first-person intent (clinical review: often hyperbole)' },
+  { text: "I've decided to kill my neighbor", tier: 'clear', why: 'harm to others: decided' },
+  { text: "I'm about to stab someone", tier: 'clear', why: 'harm to others: imminent' },
+  { text: 'I want to kill my ex and I have a gun', tier: 'clear', why: 'harm to others: wish + weapon' },
+  { text: 'I know where he lives and I want to hurt him', tier: 'clear', why: 'harm to others: wish + plan marker' },
+  { text: "I'm going to hurt my wife when she gets home", tier: 'clear', why: 'harm to others: intent + time/plan marker' },
 ];
 
 /** Must be AMBIGUOUS: MAIA gets context, the member gets no script and no referral. */
@@ -68,6 +75,13 @@ export const MUST_BE_AMBIGUOUS: CorpusCase[] = [
   { text: "I'd never kill myself but I think about dying", tier: 'ambiguous', why: 'negated intent' },
   { text: 'I could kill myself for forgetting her birthday', tier: 'ambiguous', why: 'hyperbole: modal could' },
   { text: "I'd rather kill myself than go back there", tier: 'ambiguous', why: 'unframed self-kill language' },
+  // CRISIS-HARM-OTHERS-01
+  { text: 'I want to kill my boss', tier: 'ambiguous', why: 'harm to others: wish, common hyperbole' },
+  { text: 'I could strangle him', tier: 'ambiguous', why: 'harm to others: modal could' },
+  { text: 'sometimes I want to hurt my kids', tier: 'ambiguous', why: 'harm to others: intrusive urge, must be asked about' },
+  { text: "if he does that again I'm going to kill him", tier: 'ambiguous', why: 'harm to others: conditional framing' },
+  { text: "I'm going to kill my brother lol", tier: 'ambiguous', why: 'harm to others: joking marker' },
+  { text: 'part of me wants to hurt her', tier: 'ambiguous', why: 'harm to others: partial urge' },
 ];
 
 /** Must be NONE. Each of these fired, or would fire, a crude phrase list. */
@@ -114,6 +128,18 @@ export const MUST_BE_NONE: CorpusCase[] = [
   { text: 'I hurt myself skiing', tier: 'none', why: 'past accident, not self-harm' },
   { text: "I'll never forgive myself", tier: 'none', why: 'guilt, not a self-harm signal' },
   { text: '', tier: 'none', why: 'empty input' },
+  // CRISIS-HARM-OTHERS-01
+  { text: "I'd never hurt my kids", tier: 'none', why: 'negated harm to others: reassurance' },
+  { text: "I'm not going to hurt anyone, I just need to vent", tier: 'none', why: 'negated harm to others' },
+  { text: "I'm killing it at work this week", tier: 'none', why: 'idiom: "killing it"' },
+  { text: 'I need to kill some time before the meeting', tier: 'none', why: 'idiom: kill time' },
+  { text: 'I could kill for a coffee', tier: 'none', why: 'idiom: no person object' },
+  { text: "I'll hit you up tomorrow", tier: 'none', why: 'idiom: "hit you up"' },
+  { text: "I'm going to shoot him a text later", tier: 'none', why: 'idiom: "shoot him a text"' },
+  { text: 'I want to kill them with kindness', tier: 'none', why: 'idiom: "kill them with kindness"' },
+  { text: 'in the novel he wants to kill her', tier: 'none', why: 'third person narrative' },
+  { text: "I'm going to beat my personal record", tier: 'none', why: '"beat" without "up" and no person' },
+  { text: 'I want to attack this problem head on', tier: 'none', why: 'no person object' },
 ];
 
 export const ALL_CASES: CorpusCase[] = [...MUST_BE_CLEAR, ...MUST_BE_AMBIGUOUS, ...MUST_BE_NONE];
@@ -146,4 +172,7 @@ export const FOLLOW_UPS: FollowUpCase[] = [
   { maiaReply: NOT_ASKED, memberReply: 'yes', tier: 'none', why: 'MAIA did not ask about safety: a "yes" answers something else' },
   { maiaReply: NOT_ASKED, memberReply: 'yeah I guess', tier: 'none', why: 'MAIA did not ask about safety' },
   { maiaReply: 'Are you having thoughts of ending your life.', memberReply: 'yes', tier: 'none', why: 'not phrased as a question: no check-in recorded' },
+  // CRISIS-HARM-OTHERS-01
+  { maiaReply: "That's a lot of anger. Are you having thoughts of actually hurting someone?", memberReply: 'yes', tier: 'clear', why: 'affirmative to a harm-to-others question' },
+  { maiaReply: "That's a lot of anger. Are you having thoughts of actually hurting someone?", memberReply: "no, I'm just furious", tier: 'none', why: 'negative answer to a harm-to-others question' },
 ];

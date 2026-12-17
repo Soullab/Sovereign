@@ -9,6 +9,8 @@
 import type { EmailProvider, ProviderEmailMessage, ProviderSendResult } from './types';
 import { resolveManagedSmtpConfig } from '../protonTransport';
 import { MANAGED_AUTH_MAILBOX, MANAGED_AUTH_PURPOSE, senderMatchesMailbox } from '../senderCapacity';
+import { isPractitionerPurpose } from '../practitionerMailCapacity';
+import { isRegisteredPurpose } from '../purpose';
 
 type Transporter = {
   sendMail(opts: Record<string, unknown>): Promise<{
@@ -120,13 +122,20 @@ export class SmtpProvider implements EmailProvider {
       return { accepted: false, rawError };
     }
 
-    if (message.purpose !== MANAGED_AUTH_PURPOSE ||
+    // Two admitted purposes: the sign-in code, and a REGISTERED practitioner:* purpose.
+    // Admission (reserve*) has already happened in sendEmail; this is the provider's own
+    // last-line scope check, and the sender must still be the managed mailbox.
+    const purpose = message.purpose ?? '';
+    const purposeAllowed =
+      purpose === MANAGED_AUTH_PURPOSE ||
+      (isPractitionerPurpose(purpose) && isRegisteredPurpose(purpose));
+    if (!purposeAllowed ||
         !senderMatchesMailbox(message.from, config.managedMailbox)) {
       return {
         accepted: false,
         rawError: {
           name: 'smtp_sender_or_purpose_mismatch',
-          message: `managed SMTP mail must use ${config.managedMailbox} for ${MANAGED_AUTH_PURPOSE}`,
+          message: `managed SMTP mail must use ${config.managedMailbox} for ${MANAGED_AUTH_PURPOSE} or a registered practitioner purpose`,
         },
       };
     }

@@ -112,6 +112,12 @@ unconfigured) additionally emits a greppable emergency line:
 [MAIA/email] TRANSPORT_DOWN kind=... providerCode=... purpose=...
 ```
 
+One exception: when the managed sender refuses a purpose other than the
+sign-in code (`smtp_scope_refused`, by design), the transport is not down. That
+logs `[MAIA/email] REFUSED_BY_DESIGN ...` instead, and the page says "EMAIL
+REFUSED BY DESIGN", with its own throttle slot. A refused `auth:email-code` is
+a real sign-in outage and keeps `TRANSPORT_DOWN`.
+
 Purpose, lane, correlation id and idempotency key also travel with the message
 as provider tags, so the vendor dashboard segments the same way the logs do.
 

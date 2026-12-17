@@ -10,11 +10,20 @@
  * Age comes from the birth date; under 18 the portrait is always written as a
  * minor's. Saved charts promise they are not shared with MAIA, so the panel
  * says MAIA will read this chart before anything is sent; nothing is sent until
- * "Write draft". The draft is private and opens in a new tab.
+ * "Write draft". The draft is private.
+ *
+ * Once written, the draft opens in this tab (founder ruling 2026-11-24), as the
+ * standalone Soul Portrait form does. The client link is made on the draft
+ * page: the astrologer reads the draft, then, under Send this portrait, ticks
+ * that the person agreed and chooses Create private link (which makes the
+ * portrait final). Before this, Pro stopped at "Draft ready · Open draft" in a
+ * new tab; in the 2026-11-24 founder walk four drafts were written, the draft
+ * page was never opened, and no link was made.
  */
 import { useState } from 'react';
 import { PORTRAIT_THEMES, DEFAULT_PORTRAIT_THEME, type PortraitMode, type PortraitThemeKey } from '@/lib/soulPortrait/schema';
 import { parseTransitReport } from '@/lib/soulPortrait/generator/transitReportParser';
+import { requestPortraitDraft, type DraftResult } from '@/lib/soulPortrait/requestDraft';
 import styles from './pro-saved-charts.module.css';
 
 const MODES: Array<[PortraitMode, string]> = [
@@ -31,13 +40,18 @@ export function ageOn(birthDate: string, today = new Date()): number | null {
   return age >= 0 && age < 130 ? age : null;
 }
 
+/** Where Part II's transits come from: our ephemeris, a pasted report, or nowhere. */
+type YearAheadSource = 'calculated' | 'pasted' | 'none';
+
 type State =
   | { kind: 'form' }
   | { kind: 'writing' }
-  | { kind: 'done'; previewUrl: string }
+  | { kind: 'done'; previewUrl: string; minor: boolean }
   | { kind: 'error'; message: string };
 
-export default function ProSoulPortraitPanel({ source, label, chartLine, birthDate, onClose }: {
+function openInThisTab(url: string) { window.location.assign(url); }
+
+export default function ProSoulPortraitPanel({ source, label, chartLine, birthDate, onClose, openDraft = openInThisTab, requestDraft = requestPortraitDraft }: {
   /** 'mine' or a saved chart id. */
   source: 'mine' | string;
   /** Name shown on the portrait, prefilled; '' when Pro does not know it. */
@@ -46,6 +60,10 @@ export default function ProSoulPortraitPanel({ source, label, chartLine, birthDa
   chartLine: string;
   birthDate?: string;
   onClose: () => void;
+  /** Opens the written draft; this tab by default. */
+  openDraft?: (url: string) => void;
+  /** Writes the draft; a background job by default. */
+  requestDraft?: (payload: Record<string, unknown>) => Promise<DraftResult>;
 }) {
   const knownAge = birthDate ? ageOn(birthDate) : null;
   const [name, setName] = useState(label);
@@ -53,6 +71,7 @@ export default function ProSoulPortraitPanel({ source, label, chartLine, birthDa
   const [theme, setTheme] = useState<PortraitThemeKey>(DEFAULT_PORTRAIT_THEME);
   const [age, setAge] = useState(knownAge !== null ? String(knownAge) : '');
   const [minorTicked, setMinorTicked] = useState(false);
+  const [yearAhead, setYearAhead] = useState<YearAheadSource>('calculated');
   const [transitReport, setTransitReport] = useState('');
   const [state, setState] = useState<State>({ kind: 'form' });
 
@@ -60,38 +79,47 @@ export default function ProSoulPortraitPanel({ source, label, chartLine, birthDa
   const ageValid = ageNumber === null || (Number.isInteger(ageNumber) && ageNumber >= 0 && ageNumber < 130);
   const minorByAge = ageNumber !== null && ageValid && ageNumber < 18;
   const isMinor = minorByAge || minorTicked;
-  const transitParse = transitReport.trim() ? parseTransitReport(transitReport) : null;
+  const pasted = yearAhead === 'pasted' ? transitReport.trim() : '';
+  const transitParse = pasted ? parseTransitReport(pasted) : null;
   const transitUnreadable = transitParse !== null && transitParse.transits.length === 0;
-  const ready = name.trim().length > 0 && ageValid && !transitUnreadable;
+  const ready = name.trim().length > 0 && ageValid && !transitUnreadable && !(yearAhead === 'pasted' && !pasted);
+  const withYearAhead = yearAhead === 'calculated' || transitParse !== null;
 
   async function write() {
     setState({ kind: 'writing' });
-    try {
-      const res = await fetch('/api/soul-portrait/generate', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
-        body: JSON.stringify({
-          name: name.trim(), mode, theme, isMinor,
-          age: ageNumber ?? undefined,
-          transitReport: transitReport.trim() || undefined,
-          proChartSource: source,
-        }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (res.status === 401) setState({ kind: 'error', message: 'Please sign in again to write a portrait.' });
-      else if (!res.ok || !data.previewUrl) setState({ kind: 'error', message: data.error || 'The draft could not be written. Please try again.' });
-      else setState({ kind: 'done', previewUrl: data.previewUrl });
-    } catch {
-      setState({ kind: 'error', message: 'The draft could not be written. Please try again.' });
+    // Background job + polling (lib/soulPortrait/requestDraft.ts): a portrait
+    // with a Year Ahead can outlast a single request.
+    const result = await requestDraft({
+      name: name.trim(), mode, theme, isMinor,
+      age: ageNumber ?? undefined,
+      transitReport: pasted || undefined,
+      transitSource: yearAhead === 'calculated' ? 'calculated' : undefined,
+      proChartSource: source,
+    });
+    if (result.kind === 'unauthorized') setState({ kind: 'error', message: 'Please sign in again to write a portrait.' });
+    else if (result.kind === 'error') setState({ kind: 'error', message: result.message });
+    else {
+      setState({ kind: 'done', previewUrl: result.previewUrl, minor: isMinor });
+      openDraft(result.previewUrl);
     }
   }
 
   if (state.kind === 'done') {
+    const who = name.trim() || 'this person';
+    // Shown while the draft opens, or if it does not.
     return (
       <div className={styles.portraitPanel} role="group" aria-label="Soul Portrait">
-        <p role="status"><strong>Draft ready.</strong> It is private until you choose to share it.</p>
+        <p role="status"><strong>Draft ready.</strong> Opening it now. It is private until you send it.</p>
+        {state.minor ? (
+          <p className={styles.note}>This portrait is of a minor, so it cannot be sent and no client link can be made yet.</p>
+        ) : (
+          <p className={styles.note}>
+            To give {who} a link: at the end of the draft, under Send this portrait, tick that {who} has agreed to
+            receive it and choose Create private link. Sending makes the portrait final.
+          </p>
+        )}
         <div className={styles.portraitActions}>
-          <a href={state.previewUrl} target="_blank" rel="noopener noreferrer">Open draft</a>
-          <button type="button" onClick={() => setState({ kind: 'form' })}>Write another</button>
+          <a href={state.previewUrl}>Open draft</a>
           <button type="button" onClick={onClose}>Close</button>
         </div>
       </div>
@@ -102,7 +130,7 @@ export default function ProSoulPortraitPanel({ source, label, chartLine, birthDa
   return (
     <div className={styles.portraitPanel} role="group" aria-label="Soul Portrait">
       <p className={styles.portraitChart}><span>Chart</span> {chartLine}</p>
-      <p className={styles.note}>MAIA will read this chart to write a private draft. Nothing is sent until you choose Write draft.</p>
+      <p className={styles.note}>MAIA will read this chart to write a private draft. Nothing is sent until you choose Write draft; the draft then opens here, and you make the client link at its end.</p>
       <div className={styles.portraitFields}>
         <label>Name on the portrait
           <input value={name} onChange={(e) => setName(e.target.value)} disabled={writing} maxLength={120} />
@@ -127,23 +155,47 @@ export default function ProSoulPortraitPanel({ source, label, chartLine, birthDa
           onChange={(e) => setMinorTicked(e.target.checked)} />
         {' '}Subject is a minor{minorByAge ? ' (under 18 by birth date)' : ''}
       </label>
-      <details className={styles.portraitYear}>
-        <summary>Add the Year Ahead (optional)</summary>
-        <p className={styles.note}>
-          Paste the client&rsquo;s 12-month transit report (Astrograph format). Only the transit data is read; every
-          word of the Year Ahead is written fresh.
-        </p>
-        <textarea value={transitReport} onChange={(e) => setTransitReport(e.target.value)} rows={5} disabled={writing}
-          placeholder={'Transiting Pluto in opposition with natal Jupiter\nMarch 4, 2026 until January 10, 2027'} />
-        {transitParse && transitParse.transits.length > 0 && (
-          <p className={styles.note}>{transitParse.transits.length} transit{transitParse.transits.length === 1 ? '' : 's'} found.</p>
+      <fieldset className={styles.portraitYear} disabled={writing}>
+        <legend>Year Ahead</legend>
+        <label className={styles.portraitCheck}>
+          <input type="radio" name="year-ahead" checked={yearAhead === 'calculated'} onChange={() => setYearAhead('calculated')} />
+          {' '}Calculate from this chart
+        </label>
+        <label className={styles.portraitCheck}>
+          <input type="radio" name="year-ahead" checked={yearAhead === 'pasted'} onChange={() => setYearAhead('pasted')} />
+          {' '}Paste a transit report
+        </label>
+        <label className={styles.portraitCheck}>
+          <input type="radio" name="year-ahead" checked={yearAhead === 'none'} onChange={() => setYearAhead('none')} />
+          {' '}No Year Ahead
+        </label>
+        {yearAhead === 'calculated' && (
+          <p className={styles.note}>
+            Jupiter, Saturn, Uranus, Neptune and Pluto over the next 12 months: their aspects to this chart, exact
+            dates with retrograde passes, and house ingresses, calculated here. Every word of the Year Ahead is
+            written fresh from those dates.
+          </p>
         )}
-        {transitUnreadable && <p role="alert" className={styles.alert}>No transit lines recognised. Clear the field or paste the report text.</p>}
-      </details>
+        {yearAhead === 'pasted' && (
+          <>
+            <p className={styles.note}>
+              Paste the client&rsquo;s 12-month transit report (Astrograph format). Only the transit data is read; every
+              word of the Year Ahead is written fresh.
+            </p>
+            <textarea value={transitReport} onChange={(e) => setTransitReport(e.target.value)} rows={5}
+              aria-label="Transit report"
+              placeholder={'Transiting Pluto in opposition with natal Jupiter\nMarch 4, 2026 until January 10, 2027'} />
+            {transitParse && transitParse.transits.length > 0 && (
+              <p className={styles.note}>{transitParse.transits.length} transit{transitParse.transits.length === 1 ? '' : 's'} found.</p>
+            )}
+            {transitUnreadable && <p role="alert" className={styles.alert}>No transit lines recognised. Clear the field or paste the report text.</p>}
+          </>
+        )}
+      </fieldset>
       {state.kind === 'error' && <p role="alert" className={styles.alert}>{state.message}</p>}
       <div className={styles.portraitActions}>
         <button type="button" onClick={() => void write()} disabled={!ready || writing}>
-          {writing ? `Writing… about ${transitParse ? 2 : 1} min` : 'Write draft'}
+          {writing ? `Writing… about ${withYearAhead ? 2 : 1} min` : 'Write draft'}
         </button>
         <button type="button" onClick={onClose} disabled={writing}>Cancel</button>
       </div>

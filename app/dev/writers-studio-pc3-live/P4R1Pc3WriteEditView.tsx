@@ -1,19 +1,32 @@
 'use client';
 
+import { conversationIsAbout } from '@/lib/writersStudio/conversationPassage';
+import { TRY_EXAMPLE_WORDS } from '@/lib/writersStudio/exampleOrigin';
+import type { ExampleOriginRef } from '@/lib/writersStudio/exampleOrigin';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { apiFetch } from '@/lib/http/apiBase';
+import { apiFetch, getValidMemberId } from '@/lib/http/apiBase';
 import { MaiaNotYetNote } from './MaiaQuestionsOnlyCopy';
 import { studioPathById, unheadedPlaceName } from '@/lib/writersStudio/studioPaths';
 import { Shell } from '@/app/writers-studio/full-redesign/Shell';
+import { capturePagePlace, restorePagePlace, type PagePlace } from '@/lib/writersStudio/pageReturn';
+import { bookmarkRestorePlan, caretOffsetsIn, loadLivingBookmark, placeCaretIn, saveLivingBookmark } from '@/lib/writersStudio/livingBookmark';
 import { WriteManuscriptRail, WriteRoom, isWriteRoomReadbackCurrent, type WriteBlock, type WriteRoomReadback } from '@/app/writers-studio/full-redesign/WriteRoom';
 import { WRITE_COPY } from '@/app/writers-studio/full-redesign/fixtures';
 import { WRITE_GEOMETRY, appearanceVars } from '@/app/writers-studio/full-redesign/tokens';
 import { EditorialLetterPanel, type PassIssueTarget } from './EditorialLetterPanel';
 import { CoverageLine, sessionReadFor, type PageReadReceipt, type SessionRead } from './CoverageLine';
+import { CONTINUING_THREAD_EXPLAINER, CONTINUING_THREAD_HEADLINE } from '@/lib/writersStudio/continuingThreadCopy';
 
 export const UNDO_RESTORED_MESSAGES = {
   complete: 'Undone. Your own wording is back.',
-  historyPending: 'Undone. Your own wording is back, but I couldn’t refresh our conversation just now.',
+  /* ⛔ Says only what Undo guarantees. The conversation could not be re-read, so whether an earlier accepted edit or the
+     writer's own wording is what came back is not known here (review 2026-12-02). */
+  historyPending: 'Undone. The page reads as it did before that edit, but I couldn’t refresh our conversation just now.',
+  /* An earlier accepted edit is involved but is not what can be claimed: said plainly, with no promise of a further Undo. */
+  steppedBack: 'Undone. The page reads as it did before that edit.',
+  /* Undo steps back one accepted edit at a time (founder ruling 2026-12-02). When an earlier accepted edit is what
+     came back, the page does not yet read the writer's own wording, and is not said to. */
+  earlierEdit: 'Undone. The edit you accepted before this one is back. Undo again to step back further.',
 } as const;
 
 export function undoMessageForVisibleDraft(
@@ -23,7 +36,9 @@ export function undoMessageForVisibleDraft(
   body: string,
 ): string | null {
   const claimsRestoration = message === UNDO_RESTORED_MESSAGES.complete
-    || message === UNDO_RESTORED_MESSAGES.historyPending;
+    || message === UNDO_RESTORED_MESSAGES.historyPending
+    || message === UNDO_RESTORED_MESSAGES.earlierEdit
+    || message === UNDO_RESTORED_MESSAGES.steppedBack;
   return claimsRestoration && !isWriteRoomReadbackCurrent(readback, sectionId, body)
     ? 'The words on this page have not been confirmed against the saved draft. Your current writing remains visible.'
     : message;
@@ -38,6 +53,10 @@ const WRITE_RELATIONAL_GEOMETRY = {
 };
 import { projectPc3LiveWrite } from '@/app/writers-studio/full-redesign/liveWriteAdapter';
 import WorkConversation from '@/app/writers-studio/canvas/WorkConversation';
+import { BEGINNING_WORDS } from '@/lib/writersStudio/beginningTurn';
+import type { KeepWordsResult } from '@/lib/writersStudio/keepWords';
+import { threadsOn, threadsOnLivingWorkAsk } from '@/lib/writersStudio/askClient';
+import { priorConversationLabel, priorConversationOffer, type PriorConversationOffer } from '@/lib/writersStudio/priorConversation';
 import { WholeManuscriptSurface, type WholeManuscriptSurfaceHandle } from '@/app/writers-studio/canvas/WholeManuscriptSurface';
 import { requestConversationDeparture } from '@/lib/writersStudio/conversationDeparture';
 import RevisionDesk, { type CarryChooserPresentation, type MemberRevisionDraft } from '@/app/writers-studio/insight/RevisionDesk';
@@ -56,6 +75,7 @@ import P4R1FocusMaterials from './P4R1FocusMaterials';
 import P4R1BlankWritingArrival from './P4R1BlankWritingArrival';
 import StudioFirstPageMaia from './StudioFirstPageMaia';
 import { firstPageEligible, letterOfferVisible } from '@/lib/writersStudio/inspirationOpening';
+import { whatNextInWrite, WHAT_NEXT_LABEL, WHAT_NEXT_ASK_LABEL, WHAT_NEXT_CLOSE_LABEL } from '@/lib/writersStudio/whatNext';
 import CraftsmansTableR1 from './CraftsmansTableR1';
 import CraftFocusToolsR1 from './CraftFocusToolsR1';
 import MaiaCraftCompanionR1, { type MaiaCraftComposerPort, type MaiaCraftComposerSnapshot } from './MaiaCraftCompanionR1';
@@ -69,6 +89,7 @@ import type { EditorialLatitude } from '@/lib/manuscript/editorialScope/contract
 import type { CurrentPostureRead } from '@/lib/sanctuary/currentClientPosture';
 import type { Appearance } from '@/app/writers-studio/full-redesign/types';
 import { focusPassageShown } from '@/lib/writersStudio/heldPassageContinuity';
+import { lastSpokeLabel, RETURN_OFFER_HEADING, RETURN_OFFER_OPEN, type EarlierConversation, type ReturnOffer } from '@/lib/writersStudio/earlierConversations';
 import { resolveEditorialReturnBinding, type A2RelationshipSummary, type EligibleCarrySource } from '@/lib/writersStudio/rebuild/relationshipOrchestration';
 import type { CraftWorkingSaveDraft } from '@/lib/writersStudio/craftSaveContractR1';
 import { teachingQuestion, type TeachingAnchor } from '@/lib/writersStudio/teachingTurn';
@@ -110,6 +131,8 @@ export type P4R1Pc3WriteEditViewProps = {
   initial: string;
 
   focusId: string | null;
+  /** Unit 3: the return chose this chapter from the saved place, with no hand-off; put the writer back where they were in it */
+  livingBookmarkReturn?: { sectionId: string; nonce: number } | null;
   held: Pc3HeldPassage | null;
   onFocusSection: (id: string) => void;
   onHoldPassage: (section: RebuildSection, start: number, end: number, text: string) => void;
@@ -123,6 +146,8 @@ export type P4R1Pc3WriteEditViewProps = {
   lineageReturnCandidateId: string | null;
   workspaceInsight: { readingId: string; key: string } | null;
   editorialThread: RebuildEditorialThread | null;
+  /** The Living Work, so the passage room can offer to keep a correction (#2358 route). */
+  livingWorkId?: string | null;
   /** Conversation Stage: the conversation still holding an undoable edit after Use this. */
   earlierEditorialThread?: RebuildEditorialThread | null;
   relationshipChoices: readonly RebuildEditorialRelationship[];
@@ -166,6 +191,8 @@ export type P4R1Pc3WriteEditViewProps = {
   canReturnToStartingPassage: boolean;
   onDepth: (depth: EditorialDepth) => void;
   onInstruction: (text: string) => void;
+  /** Keep my words: put the writer's own message onto the page they are on, through the writing queue. */
+  onKeepWords?: (text: string) => Promise<KeepWordsResult> | KeepWordsResult;
   onSendEditorial: (text?: string, options?: {
     proposalPolicy?: 'allow' | 'reply_only';
     proposalRequested?: boolean;
@@ -179,7 +206,9 @@ export type P4R1Pc3WriteEditViewProps = {
     passageAct?: PassageActId;
     /** Where the writer arrived from (F1): identities only; the server loads the observation. */
     origin?: ArrivalOriginRef;
-  }) => void;
+    /** "Try this on my page" (founder 2026-11-24): MAIA's own earlier example, by reference; the server loads it. */
+    exampleOrigin?: ExampleOriginRef;
+  }) => void | Promise<boolean>;
   /** Retire pending visible editorial result after an author STOP. */
   onStopEditorial: () => void;
   /** R2 "MAIA opens": ask MAIA to speak first in a new conversation. The controller owns the laws. */
@@ -201,6 +230,13 @@ export type P4R1Pc3WriteEditViewProps = {
   onReviseInsight: NonNullable<Parameters<typeof InsightReadings>[0]['onRevise']>;
   onChoosePassage: NonNullable<Parameters<typeof InsightReadings>[0]['onChoosePassage']>;
   onStartFreshConversation?: () => void;
+  /** This chapter's earlier conversations whose words are no longer on the page (`earlierConversations.ts`). */
+  earlierConversations?: readonly EarlierConversation[];
+  onReopenEarlierConversation?: (threadId: string) => void;
+  /** Unit 2: MAIA's last conversation in a returned chapter, offered; opened only by the writer's click. */
+  returnOffer?: ReturnOffer | null;
+  /** The conversation on the stage is one of those, reopened by the writer: readable, nothing applicable. */
+  reopenedEarlier?: boolean;
   /** Design 1B: open a Develop place for this Work (navigation only). */
   onStudioPlace?: (place: 'develop-overview' | 'editorial-pass') => void;
   onChooseRelationship: (threadId: string) => void;
@@ -334,6 +370,9 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
   const [passageNotice, setPassageNotice] = useState<string | null>(null);
   const [requestedPassageAct, setRequestedPassageAct] = useState<(PassageAct & { key: number }) | null>(null);
   const [isolatedEditorial, setIsolatedEditorial] = useState(false);
+  /* Unit 2: the conversation the writer chose to open from the return offer. Once it is bound, its room opens: the
+     writer sees it, with nothing sent (walk 2026-12-06: it was bound and nothing showed). Cleared on a chapter change. */
+  const [openingOffered, setOpeningOffered] = useState<string | null>(null);
   // Craftsman's Table is entered only by an author's explicit passage action.
   // Default Write and its already-authorized editorial room remain unchanged.
   const [craftOpen, setCraftOpen] = useState(false);
@@ -356,6 +395,27 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
   const pendingCraftDeparture = useRef<{ action: () => void; proof: string; label: string } | null>(null);
   const [craftDiscardOffer, setCraftDiscardOffer] = useState<string | null>(null);
   const [railSelectionId, setRailSelectionId] = useState<string | null>(null);
+  const [whatNextOpen, setWhatNextOpen] = useState(false);
+  /* Relationship visibility (live walk WS-LIVE-WALK-01 W5): a returning writer is told a conversation exists, in MAIA's column,
+     instead of being greeted as on day one. Discovery only READS which threads exist (the same GET WorkConversation makes); it opens,
+     adopts and sends nothing. An unavailable answer offers nothing, never "no conversations". Re-read when a conversation closes. */
+  const [priorConversation, setPriorConversation] = useState<PriorConversationOffer>({ kind: 'none' });
+  /* Conversation space contract: the letter is on demand while a conversation is open; closing the conversation resets it. */
+  const [letterShownWhileTalking, setLetterShownWhileTalking] = useState(false);
+  useEffect(() => { if (!workConversationOpen) setLetterShownWhileTalking(false); }, [workConversationOpen]);
+  const priorWorkId = props.work?.id ?? null;
+  const priorManuscriptId = props.context.manuscriptId ?? null;
+  useEffect(() => {
+    if (!priorWorkId || workConversationOpen) return;
+    let cancelled = false;
+    void (async () => {
+      const discovery = priorManuscriptId
+        ? await threadsOn(priorManuscriptId, { on: 'work' })
+        : await threadsOnLivingWorkAsk(priorWorkId);
+      if (!cancelled) setPriorConversation(priorConversationOffer(discovery));
+    })();
+    return () => { cancelled = true; };
+  }, [priorWorkId, priorManuscriptId, workConversationOpen]);
   const [proseView, setProseView] = useState(() => !props.held && !props.carriedInsight);
   const wholeEditRef = useRef<WholeManuscriptSurfaceHandle | null>(null);
   const [mounted, setMounted] = useState(false);
@@ -366,9 +426,169 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
     if (props.held || props.carriedInsight || props.workspaceOpen || isolatedEditorial) setProseView(false);
   }, [props.held, props.carriedInsight, props.workspaceOpen, isolatedEditorial]);
 
+  /* Conversation-stage step 5: "Back to the page" returns to the same passage and scroll position. The place is recorded on every
+     scroll of the page while the page is in view (so opening the room cannot overwrite it), and restored after the room closes. */
+  const pagePlace = useRef<PagePlace | null>(null);
+  const roomOpen = useRef(props.workspaceOpen);
+  const focusNow = useRef(props.focusId);
+  focusNow.current = props.focusId;
+  useEffect(() => {
+    const onScroll = (event: Event) => {
+      const el = event.target;
+      if (roomOpen.current || !(el instanceof HTMLElement) || !el.classList.contains('fr-write-scroll')) return;
+      pagePlace.current = capturePagePlace(el, focusNow.current ?? null);
+    };
+    document.addEventListener('scroll', onScroll, true);
+    return () => document.removeEventListener('scroll', onScroll, true);
+  }, []);
+  useEffect(() => {
+    const wasOpen = roomOpen.current;
+    roomOpen.current = props.workspaceOpen;
+    if (props.workspaceOpen && !wasOpen) {
+      /* the offset is the page's last known position (recorded on scroll); the passage is the one the room opens on */
+      pagePlace.current = pagePlace.current
+        ? { scrollTop: pagePlace.current.scrollTop, focusId: props.focusId ?? null }
+        : capturePagePlace(document.querySelector<HTMLElement>('.fr-write-scroll'), props.focusId ?? null);
+    }
+    if (!props.workspaceOpen && wasOpen) {
+      const place = pagePlace.current;
+      const sectionId = props.focusId ?? null;
+      const restore = () => {
+        const passageEl = sectionId ? document.querySelector<HTMLElement>(`[data-write-editor][data-section-id="${CSS.escape(sectionId)}"]`) : null;
+        const scrollerEl = document.querySelector<HTMLElement>('.fr-write-scroll');
+        restorePagePlace(scrollerEl, place, sectionId, passageEl);
+        pagePlace.current = capturePagePlace(scrollerEl, sectionId);
+      };
+      /* two frames: the page has re-rendered and laid out before the position is set */
+      requestAnimationFrame(() => requestAnimationFrame(restore));
+    }
+  }, [props.workspaceOpen, props.focusId]);
+
   useEffect(() => {
     setBlankArrivalDismissed(false);
   }, [props.focusId]);
+
+  /* Unit 3, the Living Bookmark (founder 2026-12-06): where the writer was in each chapter is kept on this device, per account,
+     as numbers only (lib/writersStudio/livingBookmark.ts). Nothing is kept until the writer has done something on this visit, so
+     an arrival can never overwrite the place it is about to restore; and once the writer has acted, nothing is restored over it. */
+  const writerActed = useRef(false);
+  const lastCaret = useRef<{ sectionId: string; start: number; end: number } | null>(null);
+  const bodyOfNow = useRef(props.writing.bodyOf);
+  bodyOfNow.current = props.writing.bodyOf;
+  const savedRevisionNow = useRef(props.writing.currentRevisionId);
+  savedRevisionNow.current = props.writing.currentRevisionId;
+  const savedRevision = (): number | null => {
+    try {
+      const r = savedRevisionNow.current();
+      return Number.isSafeInteger(r) && r >= 0 ? r : null;
+    } catch {
+      return null;
+    }
+  };
+  const bookmarkManuscript = useRef(props.context.manuscriptId);
+  bookmarkManuscript.current = props.context.manuscriptId;
+  const bookmarkSurface = (sectionId: string) => {
+    const editor = document.querySelector<HTMLElement>(`[data-write-editor][data-section-id="${CSS.escape(sectionId)}"]`);
+    const area = editor ? null : document.querySelector<HTMLTextAreaElement>(`[data-whole-manuscript-section="${CSS.escape(sectionId)}"] textarea`);
+    /* the element that actually scrolls the chapter: its own pane on wide screens, the whole page on a phone (walk 2026-12-06) */
+    let scroller: HTMLElement | null = null;
+    for (let el = (editor ?? area)?.parentElement ?? null; el && el !== document.body && el !== document.documentElement; el = el.parentElement) {
+      if (/(auto|scroll)/.test(getComputedStyle(el).overflowY) && el.scrollHeight > el.clientHeight) { scroller = el; break; }
+    }
+    scroller = scroller ?? (document.scrollingElement as HTMLElement | null);
+    return { editor, area, scroller };
+  };
+  const keepBookmark = (sectionId: string | null) => {
+    if (!sectionId || !writerActed.current || roomOpen.current) return;
+    const { editor, area, scroller } = bookmarkSurface(sectionId);
+    if (!scroller) return;
+    const caretNow = editor ? caretOffsetsIn(editor)
+      : area && document.activeElement === area ? { start: area.selectionStart, end: area.selectionEnd } : null;
+    if (caretNow) lastCaret.current = { sectionId, ...caretNow };
+    const caret = lastCaret.current?.sectionId === sectionId ? lastCaret.current : { start: 0, end: 0 };
+    saveLivingBookmark(getValidMemberId(), bookmarkManuscript.current, sectionId, {
+      caretStart: caret.start, caretEnd: caret.end, scrollTop: scroller.scrollTop, bodyLength: bodyOfNow.current(sectionId).length,
+      /* only when nothing is waiting to save: then the acknowledged revision describes the words on the page */
+      draftRevision: props.writing.hasUnsavedWork() ? null : savedRevision(),
+    });
+  };
+  const keepBookmarkNow = useRef(keepBookmark);
+  keepBookmarkNow.current = keepBookmark;
+  useEffect(() => {
+    let timer: number | null = null;
+    const soon = () => {
+      if (timer !== null) return;
+      timer = window.setTimeout(() => { timer = null; keepBookmarkNow.current(focusNow.current ?? null); }, 600);
+    };
+    const acted = () => { writerActed.current = true; soon(); };
+    const leave = () => keepBookmarkNow.current(focusNow.current ?? null);
+    /* beforeinput: dictation, IME and other input that arrives without a key or pointer still counts as the writer acting */
+    const gestures = ['pointerdown', 'keydown', 'beforeinput', 'wheel', 'touchstart'] as const;
+    gestures.forEach((g) => document.addEventListener(g, acted, { capture: true, passive: true }));
+    document.addEventListener('scroll', soon, true);
+    document.addEventListener('selectionchange', soon);
+    window.addEventListener('pagehide', leave);
+    const hidden = () => { if (document.visibilityState === 'hidden') leave(); };
+    document.addEventListener('visibilitychange', hidden);
+    return () => {
+      if (timer !== null) window.clearTimeout(timer);
+      leave();
+      gestures.forEach((g) => document.removeEventListener(g, acted, { capture: true }));
+      document.removeEventListener('scroll', soon, true);
+      document.removeEventListener('selectionchange', soon);
+      window.removeEventListener('pagehide', leave);
+      document.removeEventListener('visibilitychange', hidden);
+    };
+  }, []);
+  /* when a save is acknowledged, the kept place takes the new revision, so a cursor kept just after typing can still return */
+  const revisionShown = savedRevision();
+  const unsavedShown = props.writing.hasUnsavedWork();
+  useEffect(() => {
+    if (!unsavedShown) keepBookmarkNow.current(focusNow.current ?? null);
+  }, [revisionShown, unsavedShown]);
+  /* the chapter the writer is leaving keeps its place before the next one shows */
+  const bookmarkedFocus = useRef(props.focusId);
+  if (bookmarkedFocus.current !== props.focusId) {
+    keepBookmark(bookmarkedFocus.current ?? null);
+    bookmarkedFocus.current = props.focusId;
+  }
+  useEffect(() => {
+    const ask = props.livingBookmarkReturn;
+    if (!ask || ask.sectionId !== props.focusId || writerActed.current) return;
+    const kept = loadLivingBookmark(getValidMemberId(), props.context.manuscriptId, ask.sectionId);
+    if (!kept) return;
+    /* the page may still be laying out: wait (up to five seconds) until the chapter is on the page and tall enough to reach
+       the kept position, then put it back, held inside the page as it is */
+    const started = Date.now();
+    let timer = 0;
+    const apply = () => {
+      if (writerActed.current || focusNow.current !== ask.sectionId) return;
+      const { editor, area, scroller } = bookmarkSurface(ask.sectionId);
+      const body = bodyOfNow.current(ask.sectionId);
+      const shown = (editor || area) && (body.length === 0 || (editor ? (editor.textContent ?? '').length > 0 : area!.value.length > 0));
+      const reach = scroller ? scroller.scrollHeight - scroller.clientHeight : -1;
+      const waited = Date.now() - started > 5000;
+      if (!scroller || !shown || (reach < kept.scrollTop && !waited)) {
+        if (!waited) timer = window.setTimeout(apply, 100);
+        return;
+      }
+      const textLength = editor ? (editor.textContent ?? '').length : area ? area.value.length : 0;
+      const plan = bookmarkRestorePlan(kept, {
+        bodyLength: body.length, editorTextLength: textLength, maxScrollTop: reach,
+        draftRevision: props.writing.hasUnsavedWork() ? null : savedRevision(),
+      });
+      scroller.scrollTop = plan.scrollTop;
+      if (plan.caret) {
+        lastCaret.current = { sectionId: ask.sectionId, ...plan.caret };
+        /* the cursor is put back without focusing the editor, so no keyboard opens on a touch screen */
+        if (editor) placeCaretIn(editor, plan.caret.start, plan.caret.end);
+        else if (area) area.setSelectionRange(plan.caret.start, plan.caret.end);
+      }
+    };
+    timer = window.setTimeout(apply, 0);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [props.livingBookmarkReturn?.nonce, props.focusId]);
 
   useEffect(() => {
     if (!props.workspaceOpen) {
@@ -387,6 +607,14 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
   useEffect(() => {
     craftRevisionPauseRef.current = false;
   }, [currentCraftScope]);
+
+  useEffect(() => { setOpeningOffered(null); }, [props.focusId]);
+  useEffect(() => {
+    if (!openingOffered || props.editorialThread?.threadId !== openingOffered) return;
+    setOpeningOffered(null);
+    props.onOpenWorkspace();
+    setIsolatedEditorial(true);
+  }, [openingOffered, props.editorialThread?.threadId]);
 
   useEffect(() => {
     if (!craftScopeChanged) return;
@@ -679,6 +907,12 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
     if (workConversationOpen && starter !== workConversationStarter && !requestConversationDeparture()) return;
     setWorkConversationStarter(starter);
     setWorkConversationOpen(true);
+    /* B0: the conversation lives in MAIA's column, which Full Canvas folds to zero width, so opening it leaves Full Canvas
+       (the page stays where it is). On a phone the column follows the page, so bring the conversation into view. */
+    setCanvas(false);
+    if (typeof window !== 'undefined' && window.matchMedia?.('(max-width: 720px)').matches) {
+      window.setTimeout(() => document.querySelector('[data-write-conversation-beside="true"]')?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 80);
+    }
   };
 
   const blankArrivalVisible = Boolean(
@@ -826,7 +1060,7 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
   // Every passage action needs a Living Work. Without one the MAIA panel (where
   // refusals are normally shown) is not on screen, so an action used to do
   // nothing at all. Say why, here, where the writer just clicked.
-  const NO_WORK_NOTICE = 'MAIA works inside a Living Work. This manuscript is not in exactly one declared Work yet, so nothing was sent. Declare it as a Work (or choose one Work if several include it), then try again.';
+  const NO_WORK_NOTICE = 'I work with you inside a Living Work, and this manuscript isn’t in exactly one yet, so I haven’t read it and I haven’t sent anything. Make it a Work (or choose one, if several include it), and I’m here.';
   const requireWork = (): boolean => {
     if (props.work) { setPassageNotice(null); return true; }
     setPassageNotice(NO_WORK_NOTICE);
@@ -837,13 +1071,19 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
   // One path for every MAIA-backed passage act. If a gate (privacy posture, MAIA
   // relationship) is still open the act is HELD and continues once the writer has
   // answered it, never sent early and never dropped. Under Sanctuary it never runs.
+  // MAIA mid-reply (`editorialBusy`) is one more thing to wait for. The controller refuses a send
+  // while it is busy and says nothing (it returns false), so sending then dropped the writer's request
+  // in silence: the passage desk opened and only MAIA's opening arrived (re-walk 2026-12-01,
+  // "Show me an edit" answered by a greeting). Held, the act continues when she is free, and the
+  // panel says so with a way to call it back. Only `editorialBusy` holds: that is the one state
+  // the controller refuses on; an Apply or a save in flight is left exactly as it was.
   const runPassageAct = (requested: PassageAct, isolate = false) => {
     // While the Work is "MAIA asks, never rewrites", every passage act, sent now or held
     // behind a gate, asks for a reply only (the server enforces this regardless).
     const act: PassageAct = { ...requested, options: pausedSendOptions(requested.options, workRevisionsPaused) };
     if (!requireWork()) return;
     setSelectionMenuOpen(false);
-    if (passageGatesOpen()) {
+    if (passageGatesOpen() && !props.editorialBusy) {
       if (act.depth) props.onDepth(act.depth);
       props.onOpenWorkspace();
       if (isolate) setIsolatedEditorial(true);
@@ -884,9 +1124,14 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
             <div role="status" className="p4r1-selection-notice" style={{ margin: '6px 10px', fontSize: '0.85em', lineHeight: 1.4 }}>
               <p style={{ margin: 0 }}>{passageNotice}</p>
               {passageNotice === NO_WORK_NOTICE ? (
-                <button type="button" data-open-home-to-declare onClick={() => { setSelectionMenuOpen(false); props.onMode('home'); }}>
-                  Open Home to declare this Work
-                </button>
+                <span style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 6 }}>
+                  <button type="button" data-open-home-to-declare onClick={() => { setSelectionMenuOpen(false); props.onMode('home'); }}>
+                    Make it a Work
+                  </button>
+                  <button type="button" data-no-work-keep-writing onClick={() => { setSelectionMenuOpen(false); setPassageNotice(null); }}>
+                    Just keep writing
+                  </button>
+                </span>
               ) : null}
             </div>
           ) : null}
@@ -973,7 +1218,7 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
           <span>Relationship with MAIA</span>
           <strong>
             {props.maiaRelationship
-              ? 'Continuing one relationship across this Work'
+              ? CONTINUING_THREAD_HEADLINE
               : 'Choose whether this Work should carry a continuing MAIA relationship'}
           </strong>
         </div>
@@ -997,10 +1242,10 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
       ) : props.maiaRelationship ? (
         <div>
           <p className="p4r1-empty">
-            Editorial acts can carry this relationship without merging distinct passages or Review findings.
+            {CONTINUING_THREAD_EXPLAINER}
           </p>
-          <p className="p4r1-empty">
-            Started {new Date(props.maiaRelationship.createdAt).toLocaleString()} · {props.maiaRelationship.episodeCount} carried act{props.maiaRelationship.episodeCount === 1 ? '' : 's'}
+          <p className="p4r1-empty" data-continuing-thread-started>
+            Started {new Date(props.maiaRelationship.createdAt).toLocaleString()}
           </p>
           {maiaRelationshipChooserOpen ? (
             <div className="p4r1-relationships" data-p4r1-maia-relationship-chooser>
@@ -1074,16 +1319,29 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
     </section>
   ) : null;
 
+  /* B0 (founder ruling 2026-11-19, live walk WS-LIVE-WALK-01): "The manuscript remains primary. MAIA accompanies the writing.
+     Conversation must not replace the page." The conversation lives in MAIA's own column, beside the page, at every width.
+     It must not carry `p4r1-context-card`: that class is a fixed floating card (position: fixed; right: 18px), which is what
+     painted the conversation over MAIA's column while the centre stood empty from 2026-11-12 on. */
   const workConversation = props.work && workConversationOpen ? (
-    <div className="p4r1-context-card p4r1-work-conversation" data-p4r1-work-conversation>
+    <div className="p4r1-work-conversation" data-p4r1-work-conversation data-write-conversation-beside="true">
       <WorkConversation
         key={`${props.work.id}:${workConversationStarter}`}
         work={props.work}
         manuscriptId={props.context.manuscriptId}
         sectionId={props.focusId}
-        initialDraft={workConversationStarter}
+        /* Newcomer walk 2026-11-23: "Help me find a beginning" opens with a closed intent, never instruction prose in the box. */
+        initialDraft={workConversationStarter === BEGINNING_WORDS ? '' : workConversationStarter}
+        {...(workConversationStarter === BEGINNING_WORDS ? { startIntent: 'find-a-beginning' as const } : {})}
         startFresh={stageNoteStarter !== null && workConversationStarter === stageNoteStarter}
         onStudioPlace={props.onStudioPlace}
+        onKeepWords={props.onKeepWords}
+        /* Founder 2026-11-24 ("Yes, via the passage"): an example goes to the page only through the passage path. MAIA proposes
+           a real edit there, measured against the writer's level; the writer applies it with "Use this", or not. */
+        onTryExampleOnPage={(exampleOrigin) => runPassageAct({
+          label: 'Try this on my page', prompt: TRY_EXAMPLE_WORDS,
+          options: { proposalPolicy: 'allow', proposalRequested: true, passageAct: 'revise', exampleOrigin },
+        })}
         onClose={() => {
           setWorkConversationOpen(false);
           setWorkConversationStarter('');
@@ -1092,19 +1350,6 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
     </div>
   ) : null;
 
-  /* The conversation about the Work, in the centre (founder direction 2026-11-12). The manuscript is one click away. */
-  const workCentre = workConversation ? (
-    <div className="p4r1-work-conversation-centre" data-write-centre-conversation="true" style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: '18px 24px', height: '100%', overflow: 'auto' }}>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-        <span className="p4r1-eyebrow">Talking with MAIA · {props.work?.title || 'this Work'}</span>
-        <button type="button" data-write-centre-back="true" onClick={() => { if (!requestConversationDeparture()) return; setWorkConversationOpen(false); setWorkConversationStarter(''); }}
-          style={{ font: 'inherit', fontSize: 12, cursor: 'pointer', color: 'inherit', background: 'none', border: '1px solid color-mix(in srgb, currentColor 22%, transparent)', borderRadius: 999, padding: '3px 11px' }}>
-          Back to the page
-        </button>
-      </div>
-      {workConversation}
-    </div>
-  ) : null;
 
   const craftRevision = props.writing.currentRevisionId();
   const craftSection = props.held
@@ -1127,7 +1372,7 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
   } : null;
   const craftThread = craftTarget && props.editorialThread
     && props.editorialThread.targetSectionId === craftTarget.sectionId
-    && props.editorialThread.locusText === craftTarget.text
+    && conversationIsAbout(props.editorialThread, craftTarget.text)
     ? props.editorialThread : null;
   const craftVersion = craftThread && props.suggestedVersion
     && craftThread.versions.some(version => version.id === props.suggestedVersion?.id)
@@ -1145,7 +1390,7 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
   const passageRevisionsPaused = heldKey !== null && pausedPassageKey === heldKey;
   const revisionsPaused = passageRevisionsPaused || workRevisionsPaused;
   const focusSend: P4R1Pc3WriteEditViewProps['onSendEditorial'] = (text, options) => {
-    props.onSendEditorial(text, pausedSendOptions(options, revisionsPaused));
+    return props.onSendEditorial(text, pausedSendOptions(options, revisionsPaused));
   };
   // Step 5b: the next paragraph, from Craftsman's Table's own passage logic. Moving
   // opens that passage's own conversation; nothing is saved or applied by moving.
@@ -1214,6 +1459,7 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
       </header>
 
       <EditorialDancePanel
+        livingWorkId={props.livingWorkId ?? null}
         notYetCopy={workStudioCopy?.notYet}
         stage
         conversationChoices={props.conversationChoices ?? []}
@@ -1226,7 +1472,9 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
         revisionsPaused={revisionsPaused}
         pendingQuestion={props.pendingEditorialText ?? null}
         manuscriptTitle={props.context.sections.find((s) => s.draftSectionId === props.focusId)?.heading ?? 'this passage'}
-        currentText={currentText}
+        /* A reopened earlier conversation holds no passage: the stage shows what it WAS about, labelled as that. */
+        currentText={props.reopenedEarlier && props.editorialThread ? props.editorialThread.locusText : currentText}
+        reopenedEarlier={props.reopenedEarlier === true}
         sectionBody={currentBody}
         thread={props.editorialThread}
         version={props.suggestedVersion}
@@ -1287,7 +1535,11 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
           response={props.lastMaiaEditorialTurn?.body ?? null}
           onKeep={props.onKeep}
           appliedVersionId={props.appliedVersionId}
-          onUndo={props.onUndo}
+          /* ⛔ "Undo this change" / "Undo that application" here name THIS conversation's applied version. They are
+             offered only when the server offers Undo for it (founder 2026-12-03; review found these two ungated).
+             Otherwise the press did nothing, or reached another conversation's edit. */
+          onUndo={props.editorialThread?.application && !props.editorialThread.application.undone
+            && props.editorialThread.application.canUndo ? props.onUndo : undefined}
           undoMessage={visibleUndoMessage}
           latitude={props.editLatitude}
           onLatitude={props.onLatitude}
@@ -1346,6 +1598,21 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
     focusId: props.focusId,
     bodyOf: props.writing.bodyOf,
   });
+  // Recomputed every render, so the answer always describes the screen as it is now.
+  const whatNext = whatNextInWrite({
+    pageEmpty: currentBody.trim().length === 0,
+    firstPage: firstPageEligible({ sections: props.context.sections.length, body: currentBody }),
+    chosenPlace: railSelectionId && railSection ? railLabel : null,
+    proseSwitchShown: proseAvailable && !canvas,
+    proseView,
+    isBook: letterOfferVisible({
+      sections: props.context.sections.length,
+      bodies: props.context.sections.map((section) => props.writing.bodyOf(section.draftSectionId)),
+    }),
+    /* The label exactly as the door renders it (priorConversationLabel: it changes when a conversation already exists). */
+    talkWholeLabel: priorConversationLabel(priorConversation, workStudioCopy ? workStudioCopy.whole : 'Talk about the whole Work').label,
+    pageRead: sessionRead,
+  });
   const writeMaia = props.work ? (
     <div className="fr-maia-inner p4r1-write-maia">
       <div className="fr-maia-head">
@@ -1391,7 +1658,16 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
           sections: props.context.sections.length,
           bodies: props.context.sections.map((section) => props.writing.bodyOf(section.draftSectionId)),
         }) ? (
-          <div data-write-letter="true" style={{ marginBottom: 12 }}>
+          <div data-write-letter="true" data-letter-yields={workConversationOpen && !letterShownWhileTalking ? 'true' : 'false'} style={{ marginBottom: 12 }}>
+            {/* Conversation space contract (founder direction 2026-11-19): while a conversation is open the letter yields to it and
+                is one line away, on demand. It stays mounted (nothing it holds is lost) and returns in full when the conversation
+                closes. */}
+            {workConversationOpen ? (
+              <button type="button" className="p4r1-talk" data-write-letter-toggle="true" aria-expanded={letterShownWhileTalking}
+                onClick={() => setLetterShownWhileTalking((v) => !v)} style={{ fontSize: 12, padding: '2px 10px', marginBottom: 6 }}>
+                {letterShownWhileTalking ? 'Hide MAIA’s letter' : 'MAIA’s letter'}
+              </button>
+            ) : null}
             <EditorialLetterPanel
               revisionsPaused={workRevisionsPaused}
               manuscriptId={props.context.manuscriptId}
@@ -1406,10 +1682,10 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
             />
           </div>
         ) : null}
-        {/* Founder direction 2026-11-12: the conversation is the creative process, so it happens in the centre (workCentre below).
-            This column stays the guide and dashboard: what she has read, the letter and its places, decisions, relationship. */}
+        {/* B0 (founder ruling 2026-11-19) supersedes the 2026-11-12 "conversation in the centre": the page stays in the centre and
+            the conversation happens here, in MAIA's column, beside the writing. Focus widens this column; the page stays usable. */}
         {workConversationOpen ? (
-          <p className="fr-say" data-write-conversation-in-centre="true" style={{ fontSize: 12, opacity: .8 }}>We’re talking in the middle of the page.</p>
+          workConversation
         ) : railSelectionId && railSection ? (
           <div className="p4r1-locus-support" data-write-locus-support={railSection.draftSectionId}>
             <span className="p4r1-eyebrow">You selected</span>
@@ -1421,11 +1697,10 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
               <button
                 type="button"
                 className="p4r1-talk"
-                onClick={() => openWorkConversation([
-                  `I selected “${railLabel}” and want to work with this place directly.`,
-                  'Start with what is happening here and ask me one useful question about what I want from it.',
-                  'Do not rewrite anything unless I ask.',
-                ].join('\n\n'))}
+                /* WS-STEP4 B (founder decision B, 2026-11-20): the door opens the conversation EMPTY. The chapter travels as
+                   context (the "You selected" panel and the conversation's sectionId); no app-written words are placed in the
+                   writer's composer, where they could be sent under her name (Benchmark 01, S4/S6). */
+                onClick={() => openWorkConversation('')}
               >
                 Talk about this place
               </button>
@@ -1460,13 +1735,62 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
                   : 'Choose a chapter or section at left and I’ll orient to that place immediately. Or select exact words in the manuscript for passage-level work.'}
               </p>
             </div>
+            {/* Unit 2 (founder 2026-12-06): the conversation is kept apart from Undo. Offered here; never opened for the writer. */}
+            {props.returnOffer && props.onReopenEarlierConversation ? (
+              <div className="p4r1-return-offer" data-return-offer={props.returnOffer.threadId}>
+                <b>{RETURN_OFFER_HEADING}</b>
+                <span className="p4r1-return-offer-passage">“{props.returnOffer.excerpt}”</span>
+                <span className="p4r1-return-offer-when">{lastSpokeLabel(props.returnOffer.lastSpokeAt)}</span>
+                <button type="button" data-return-offer-open
+                  onClick={() => {
+                    const id = props.returnOffer!.threadId;
+                    setOpeningOffered(id);
+                    props.onReopenEarlierConversation?.(id);
+                  }}>
+                  {RETURN_OFFER_OPEN}
+                </button>
+              </div>
+            ) : null}
             {/* Named for what it opens (the conversation about the whole Work), so it is never confused with the passage door's
                 "Talk with MAIA" now that this column is always beside the manuscript. */}
-            <button type="button" className="p4r1-talk" data-write-talk-book="true" onClick={() => openWorkConversation('')}>
-              {workStudioCopy ? workStudioCopy.whole : 'Talk about the whole Work'}
-            </button>
+            {(() => {
+              const door = priorConversationLabel(priorConversation, workStudioCopy ? workStudioCopy.whole : 'Talk about the whole Work');
+              return (
+                <>
+                  {door.note ? <p className="fr-say" data-write-prior-conversation={priorConversation.kind} style={{ margin: '0 0 6px' }}>{door.note}</p> : null}
+                  <button type="button" className="p4r1-talk" data-write-talk-book="true" onClick={() => openWorkConversation('')}>
+                    {door.label}
+                  </button>
+                </>
+              );
+            })()}
           </>
         )}
+        {/* "What do I do next?" (persona walk 2026-11-19): MAIA's answer from what is on screen, at full size. It reads no
+            manuscript text and sends nothing; "Ask MAIA more" only places a question for the writer to send. */}
+        {!workConversationOpen ? (
+          <div data-write-what-next="true" style={{ marginTop: 12 }}>
+            <button type="button" className="p4r1-talk" aria-expanded={whatNextOpen} data-write-what-next-button="true"
+              onClick={() => setWhatNextOpen((open) => !open)}
+              style={{ width: '100%', fontSize: 15, fontWeight: 600 }}>
+              {WHAT_NEXT_LABEL}
+            </button>
+            {whatNextOpen ? (
+              <div role="status" data-write-what-next-answer="true" style={{ marginTop: 10, fontSize: 15, lineHeight: 1.5 }}>
+                {whatNext.say.map((line) => <p key={line} style={{ margin: '0 0 8px' }}>{line}</p>)}
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                  <button type="button" className="p4r1-talk" data-write-what-next-ask="true"
+                    onClick={() => { setWhatNextOpen(false); openWorkConversation(whatNext.ask); }}>
+                    {WHAT_NEXT_ASK_LABEL}
+                  </button>
+                  <button type="button" className="p4r1-talk" data-write-what-next-close="true" onClick={() => setWhatNextOpen(false)}>
+                    {WHAT_NEXT_CLOSE_LABEL}
+                  </button>
+                </div>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
         {maiaRelationshipCard}
       </div>
       <div className="fr-foot">{programCopy ? programCopy.foot : 'The manuscript stays primary; support follows your attention.'}</div>
@@ -1478,12 +1802,7 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
       work={props.work}
       onStartWriting={focusRealEditor}
       onTalkWithMaia={() => openWorkConversation('')}
-      onHelpBegin={() => openWorkConversation([
-        'I have a blank writing place for this Work and I want help finding a beginning.',
-        'Please begin by helping me clarify what I want to say, not by writing the opening for me.',
-        'Nothing feeding this Work has been handed to you automatically. Do not assume you have read any Idea or Source unless I explicitly bring words from it into this conversation.',
-        'Ask me one useful question to help me begin in my own words.',
-      ].join('\n\n'))}
+      onHelpBegin={() => openWorkConversation(BEGINNING_WORDS)}
     />
   ) : null;
 
@@ -1491,6 +1810,7 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
     <WriteRoom
       fixture={projection.data}
       copy={{ ...WRITE_COPY, editorLabel: projection.data.title }}
+      spark={props.work?.purpose ?? null}
       canvas={canvas}
       onCanvasChange={setCanvas}
       live={{
@@ -1500,6 +1820,8 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
         onReadback: onWriteReadback,
         onPrevious: () => go(projection.previousId),
         onNext: () => go(projection.nextId),
+        hasPrevious: Boolean(projection.previousId),
+        hasNext: Boolean(projection.nextId),
         onOpenChapter: go,
       }}
     />
@@ -1817,6 +2139,8 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
       stage
       onClose={props.onCloseWorkspace}
       onStartFresh={props.editorialThread ? props.onStartFreshConversation : undefined}
+      earlierConversations={props.earlierConversations ?? []}
+      onReopenEarlier={props.onReopenEarlierConversation}
       onNextPassage={focusNextPassage}
       nextPassageLabel={nextCraft?.label ?? null}
       onAskWhereNext={focusAskWhereNext}
@@ -1864,6 +2188,7 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
       />
 
       <EditorialDancePanel
+        livingWorkId={props.livingWorkId ?? null}
         notYetCopy={workStudioCopy?.notYet}
         stage
         conversationChoices={props.conversationChoices ?? []}
@@ -1886,7 +2211,9 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
           readingId: props.carriedInsight.readingId,
           observationKey: props.carriedInsight.observation.key,
         } : null}
-        currentText={currentText}
+        /* A reopened earlier conversation holds no passage: the stage shows what it WAS about, labelled as that. */
+        currentText={props.reopenedEarlier && props.editorialThread ? props.editorialThread.locusText : currentText}
+        reopenedEarlier={props.reopenedEarlier === true}
         sectionBody={currentBody}
         thread={props.editorialThread}
         version={props.suggestedVersion}
@@ -1938,7 +2265,7 @@ export function P4R1Pc3WriteEditView(props: P4R1Pc3WriteEditViewProps) {
               The Work changed. The previous Craft session is closed; unsent wording was not restored.
               Select a passage in your current authorized Work to begin again.
             </div>
-          ) : craftVisible ? craftWork : workCentre ?? workSurface}
+          ) : craftVisible ? craftWork : workSurface}
           maia={craftScopeChanged ? undefined : craftVisible ? craftMaia : writeMaia}
         />
 

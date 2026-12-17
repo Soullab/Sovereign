@@ -542,7 +542,14 @@ export function DevelopStage(props: {
 }
 
 /** MAIA beside the work: one conversation, and — always visible, never behind a menu (L8) — which chapters she was handed for her last answer. */
-export function DevelopCompanion(props: { conversation: ReactNode; lastRead: readonly { sectionId: string; label: string | null }[] | null; reading?: ReactNode; coverage?: ReactNode }) {
+/** The conversation's share of MAIA's column in Develop. The reading card above it is the block that gives way (it already shrinks and
+ *  scrolls); the she-read line never does. Not a floor on the transcript itself: the composer is pinned, and a transcript pushed past
+ *  the column sits underneath it (seen on the live page, 2026-12-03). */
+export const DEVELOP_CONVERSATION_FLOOR = 'min(340px, 55%)';
+
+/** `brief` (founder go-ahead 2026-12-03: MAIA's answer was squeezed into a strip): true once the conversation has turns. The notices
+ *  above it then take one line each so her words have the room. The she-read line stays on the face of the column either way (L8). */
+export function DevelopCompanion(props: { conversation: ReactNode; lastRead: readonly { sectionId: string; label: string | null }[] | null; reading?: ReactNode; coverage?: ReactNode; brief?: boolean }) {
   /* At the top, not the bottom: the floating "Report a bug" control covered it there (founder screenshot 2026-11-09). */
   return (
     <div data-develop-companion="true" style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0, gap: 8, ...ink }}>
@@ -550,13 +557,15 @@ export function DevelopCompanion(props: { conversation: ReactNode; lastRead: rea
       <p data-develop-she-read="true" aria-live="polite" style={{ flex: '0 0 auto', margin: 0, fontSize: 11, opacity: .75, borderBottom: hair, paddingBottom: 6 }}>
         {props.lastRead === null
           /* Before an answer in this visit we do not know what she was handed earlier, so we do not claim "nothing". */
-          ? 'MAIA reads the chapter you open only if you have let her read your saved work; otherwise she reads what you ask. After her next answer, this line shows exactly what she read for it.'
+          ? (props.brief
+            ? 'After her next answer, this line shows exactly what she read for it.'
+            : 'MAIA reads the chapter you open only if you have let her read your saved work; otherwise she reads what you ask. After her next answer, this line shows exactly what she read for it.')
           : props.lastRead.length === 0
             ? 'Read for her last answer: only the chapter you were on.'
             : `Read for her last answer: ${props.lastRead.map((r) => r.label ?? 'a section').join(' · ')}`}
       </p>
       {props.reading ?? null}
-      <section aria-label="Talk with MAIA about this chapter" data-develop-conversation="true" style={{ flex: '1 1 auto', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+      <section aria-label="Talk with MAIA about this chapter" data-develop-conversation="true" style={{ flex: '1 1 auto', display: 'flex', flexDirection: 'column', minHeight: DEVELOP_CONVERSATION_FLOOR }}>
         {props.conversation}
       </section>
     </div>
@@ -631,6 +640,8 @@ export function StageReadingInvitation(props: {
   needsCheckpoint: boolean;
   onRead: () => void;
   onCheckpointAndRead: () => void;
+  /** A conversation is on screen: the plain offer takes one line. The checkpoint notice, a failure and progress are never shortened. */
+  brief?: boolean;
 }) {
   const [asked, setAsked] = useState(false);
   /* state alone is stale until the next render, so two clicks in one batch would both pass; the ref latches synchronously */
@@ -643,6 +654,26 @@ export function StageReadingInvitation(props: {
   }, [asked]);
   const r = props.reading;
   if (r.status === 'ready') return null;
+  if (props.brief && r.status === 'idle' && !props.needsCheckpoint) {
+    return (
+      <div data-develop-maia-reading-invitation={r.status}
+        style={{ flex: '0 0 auto', display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', fontSize: 12,
+          borderBottom: '1px solid color-mix(in srgb, currentColor 16%, transparent)', paddingBottom: 6 }}>
+        <span style={{ opacity: .8 }}>No completed reading of {r.chapterLabel} yet.</span>
+        <button type="button" data-develop-maia-read-chapter="true" disabled={asked} aria-disabled={asked}
+          onClick={() => {
+            if (askedNow.current) return;
+            askedNow.current = true;
+            setAsked(true);
+            props.onRead();
+          }}
+          style={{ font: 'inherit', color: 'inherit', cursor: asked ? 'default' : 'pointer', opacity: asked ? 0.6 : 1,
+            background: 'none', border: '1px solid color-mix(in srgb, currentColor 25%, transparent)', borderRadius: 6, padding: '2px 8px' }}>
+          Read this chapter with MAIA
+        </button>
+      </div>
+    );
+  }
   return (
     <div data-develop-maia-reading-invitation={r.status}
       style={{ flex: '0 0 auto', borderBottom: '1px solid color-mix(in srgb, currentColor 16%, transparent)', paddingBottom: 10, fontSize: 13, lineHeight: 1.5 }}>

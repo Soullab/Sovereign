@@ -5,6 +5,7 @@ import { getMemberIdFromSessionToken } from '@/lib/auth/getMemberFromRequest';
 import { proMemberAllowed, proPreviewEnabled } from '@/lib/astrology/proAccess';
 import ProAstrologyExperience from './ProAstrologyExperience';
 import { proHelpEnabled } from '@/lib/astrology/proHelp';
+import { proVoiceInputAvailable } from '@/lib/astrology/proVoice';
 
 /**
  * Explicitly opt-in isolated preview, not an entitlement or a public Pro tier.
@@ -14,7 +15,7 @@ import { proHelpEnabled } from '@/lib/astrology/proHelp';
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
-  title: 'Astrology Pro · Relational Observatory Preview · Soullab',
+  title: 'Astrology Studio · Preview · Soullab',
   description: 'A member-authored, chart-first exploration of celestial and symbolic relationships. Private development preview.',
   robots: { index: false, follow: false },
 };
@@ -35,5 +36,5 @@ export default async function AstrologyProPreviewPage() {
     notFound();
   }
   if (!memberId || !(await proMemberAllowed(memberId, process.env))) notFound();
-  return <ProAstrologyExperience verifiedSessionMemberId={memberId} helpEnabled={proHelpEnabled(process.env)} />;
+  return <ProAstrologyExperience verifiedSessionMemberId={memberId} helpEnabled={proHelpEnabled(process.env)} voiceInputAvailable={proVoiceInputAvailable(process.env)} />;
 }

@@ -21,6 +21,8 @@
 #      deletion-manifest scope — the restore-side half of R20. (The DB-side
 #      half is the s5_refuse_tombstoned BEFORE INSERT trigger, which covers
 #      data-only restores into a live schema.)
+#   4b. RE-ANONYMIZES rows that were anonymized in place, because tombstones
+#      cannot re-apply an UPDATE (LM-03c: interruption-ledger user_id/session_id).
 #   5. Reports counts only — never content.
 #
 # Usage:
@@ -317,6 +319,27 @@ BEGIN
   END LOOP;
 
   RAISE NOTICE '[PROVENANCE] restore sweep complete — % row(s) refused resurrection', total;
+END $$;
+SQL
+  # ── 4b. Re-apply in-place anonymizations ─────────────────────────────────────
+  # Tombstones re-delete rows; they cannot re-apply an UPDATE. A dump taken before
+  # an in-place anonymization would silently restore the identifiers it removed.
+  # LM-03c (founder ruling, #1819, 2026-11-29): the 117 legacy interruption-ledger
+  # rows were anonymized in production (user_id and session_id cleared) at 18:48Z,
+  # and every restore must re-apply that. The statement is idempotent, so it is safe
+  # for any dump, older or newer. The ledger is retired, so new rows never need it.
+  cat <<'SQL'
+DO $$
+DECLARE n int := 0;
+BEGIN
+  IF to_regclass('public.agent_runs') IS NOT NULL THEN
+    UPDATE public.agent_runs
+       SET user_id = NULL, session_id = NULL
+     WHERE agent_name = 'interruption-ledger'
+       AND (user_id IS NOT NULL OR session_id IS NOT NULL);
+    GET DIAGNOSTICS n = ROW_COUNT;
+  END IF;
+  RAISE NOTICE '[PROVENANCE] restore re-anonymization (LM-03c): % interruption-ledger row(s) re-anonymized', n;
 END $$;
 SQL
 } | "${PSQL_ATOMIC[@]}" >/dev/null

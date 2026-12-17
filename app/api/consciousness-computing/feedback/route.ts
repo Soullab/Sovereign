@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 
 export const revalidate = false;
 import { PrismaClient } from '@prisma/client';
+import { isAdminRequest } from '@/lib/admin/requireAdmin';
 
 // Skip during static export (Capacitor builds)
 
@@ -94,6 +95,11 @@ export async function GET(request: NextRequest) {
   if (process.env.CAPACITOR_BUILD) {
     return NextResponse.json({ stub: true });
   }
+  // GET returns members' feedback (insights, ratings, user ids): admin only. It had no gate;
+  // it went unnoticed only because the backing table is absent in production (2026-11-30).
+  if (!(await isAdminRequest(request))) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
   try {
     const { searchParams } = new URL(request.url);
     const limit = parseInt(searchParams.get('limit') || '50');
@@ -154,6 +160,14 @@ export async function GET(request: NextRequest) {
     });
 
   } catch (error) {
+    // P2021 = table does not exist. consciousness_computing_feedback has never been provisioned
+    // in production (observed 2026-11-30); say so instead of a bare 500.
+    if ((error as { code?: string })?.code === 'P2021') {
+      return NextResponse.json(
+        { error: 'not_provisioned', detail: 'consciousness_computing_feedback table is not present in this database' },
+        { status: 503 }
+      );
+    }
     console.error('🔴 [Feedback Analytics] API error:', error);
     return NextResponse.json(
       { error: 'Internal server error' },

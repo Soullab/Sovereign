@@ -31,6 +31,8 @@ import {
   type ExplanationDepth,
   type WorkingPace,
 } from '@/lib/writersStudio/workingStyle';
+import { EDIT_STRENGTH_LABEL } from '@/lib/writersStudio/editStrength';
+import { lastSpokeLabel, type EarlierConversation } from '@/lib/writersStudio/earlierConversations';
 
 type Props = {
   appearance: Appearance;
@@ -47,6 +49,9 @@ type Props = {
   onClose: () => void;
   /** Present only while a conversation is open for this passage. */
   onStartFresh?: () => void;
+  /** This chapter's earlier conversations whose words are no longer on the page. The writer opens one; the Studio never does. */
+  earlierConversations?: readonly EarlierConversation[];
+  onReopenEarlier?: (threadId: string) => void;
   /** Conversation-first step 5b (from Craftsman's Table): move to the next paragraph. */
   onNextPassage?: () => void;
   nextPassageLabel?: string | null;
@@ -70,13 +75,6 @@ const MAX_LEFT = 68;
 const clamp = (value: number) => Math.max(MIN_LEFT, Math.min(MAX_LEFT, value));
 
 const SESSION_PREF_KEY = 'writers-studio:p4r1:focus-view';
-const EDIT_STRENGTH_LABEL: Record<EditorialLatitude, string> = {
-  1: 'Light',
-  2: 'Careful',
-  3: 'Moderate',
-  4: 'Substantial',
-  5: 'Heavy',
-};
 
 type FocusLayout = 'balanced' | 'passage' | 'maia' | 'stacked' | 'custom';
 type ReadingSize = StudioReadingSize;
@@ -159,6 +157,8 @@ export default function IsolatedEditorialRoom({
   onMayProposeImmediately,
   onClose,
   onStartFresh,
+  earlierConversations,
+  onReopenEarlier,
   onNextPassage,
   nextPassageLabel,
   onAskWhereNext,
@@ -527,7 +527,7 @@ export default function IsolatedEditorialRoom({
                       disabled={busy}
                       onChange={(event) => onMayProposeImmediately(event.target.checked)}
                     />
-                    <span><b>Suggest wording straight away</b><small>Otherwise MAIA discusses the passage first at Touch.</small></span>
+                    <span><b>Suggest wording straight away</b><small>Otherwise, when Edit strength is Light, MAIA’s first reply talks the passage through without offering wording, unless you press “Show me an edit”. A typed message is not read as a request for an edit.</small></span>
                   </label>
                 ) : null}
               </section>
@@ -604,6 +604,22 @@ export default function IsolatedEditorialRoom({
             <button type="button" disabled={busy} onClick={onStartFresh} title="The earlier conversation stays saved">
               Start a new conversation
             </button>
+          ) : null}
+          {onReopenEarlier && (earlierConversations?.length ?? 0) > 0 ? (
+            <>
+              {/* Direct children of the menu card, so they take its button styling. */}
+              <p className="p4r1-isolated-earlier" data-earlier-conversations>
+                <b>Earlier conversations in this chapter</b>
+                <span>Their words are no longer on your page. Open one to read it and go on talking; nothing in it can change your text.</span>
+              </p>
+              {(earlierConversations ?? []).map((c) => (
+                <button key={c.threadId} type="button" disabled={busy} data-earlier-conversation={c.threadId}
+                  onClick={() => onReopenEarlier(c.threadId)}>
+                  <b>“{c.excerpt}”</b>
+                  <span>{lastSpokeLabel(c.lastSpokeAt)}</span>
+                </button>
+              ))}
+            </>
           ) : null}
               </>
             );

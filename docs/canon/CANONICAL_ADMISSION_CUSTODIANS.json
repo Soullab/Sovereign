@@ -1,0 +1,82 @@
+{
+  "schema_version": "1",
+  "schema": "E2 D2 (docs/programme/CANONICAL-ADMISSION-ENFORCEMENT-01_E2_CUSTODY_CONTRACT_FALSIFIER_DESIGN_2026-09-23.md), extended by the founder interim custody ruling https://github.com/Soullab/Sovereign/issues/1913#issuecomment-7451661511 with custody_mode and admission_label. Further extended by the founder interim gate ruling (founder: \"Yes, build it\", 2026-12-06): custody_mode founder_interim_gate, with agent_reachable and approval_environment.",
+  "semantics": "Read only from the base branch (E3 T4). A record authorizes concurrence only when its status is active (E2 D3). Creating or amending this file is Class A governance.",
+  "founder_identities": [
+    {
+      "github_login": "Soullab",
+      "github_user_id": 7103224,
+      "note": "The founder's account. Every Claude Code session also acts as this account."
+    },
+    {
+      "github_login": "SoullabCovenant",
+      "github_user_id": 297414131,
+      "note": "Governed founder alias, founder-custodied per docs/governance/PR_1145_CLASS_A_BOOTSTRAP_EXCEPTION_2026-08-28.md."
+    }
+  ],
+  "agent_reachable_identities": [
+    {
+      "github_login": "Soullab",
+      "github_user_id": 7103224,
+      "reason": "Every human and Claude Code session acts as this account; a review from it cannot be told apart from an agent's (issuecomment-7451661511)."
+    }
+  ],
+  "records": [
+    {
+      "record_id": "cae-founder-interim-01",
+      "custodian_human_name": "The Founder (sole human custodian, interim)",
+      "github_login": "SoullabCovenant",
+      "github_user_id": 297414131,
+      "github_actor_type": "User",
+      "role": "canonical_class_a_custodian",
+      "custody_mode": "founder_interim",
+      "admission_label": "FOUNDER_INTERIM_CUSTODY: not independent concurrence",
+      "distinct_from_founder_assertion": false,
+      "exclusive_control_assertion": "SoullabCovenant is the founder-only identity. No agent environment holds its credentials (no token in any gh config, CI secret, MCP server or session); it is protected by the founder's own second factor. Asserted by the founder's own APPROVED review, as SoullabCovenant, on the exact head of the activation PR (E3 B4).",
+      "scope": ["canonical_class_a"],
+      "effective_at": "2026-12-06T00:00:00Z",
+      "authorized_by_founder_act": "https://github.com/Soullab/Sovereign/issues/1913#issuecomment-7451661511",
+      "status": "superseded",
+      "supersedes": null,
+      "revocation_or_supersession": {
+        "superseded_by": "cae-founder-interim-gate-01",
+        "reason": "identity unusable: the founder holds no credentials for SoullabCovenant (no sign-in, no longer a collaborator), so no Class A PR can obtain its review",
+        "effective": "when the Class A PR that adds cae-founder-interim-gate-01 is admitted"
+      },
+      "governed_aliases": [],
+      "activation_requires": [
+        "the founder confirms the identity (login and immutable user id replace the placeholders)",
+        "the founder confirms no agent environment holds its credentials",
+        "the founder confirms it is protected by the founder's own second factor",
+        "a Class A PR sets status to active with effective_at, admitted under E3 B4"
+      ],
+      "ends": "When a second human custodian is appointed by a founder act; this record is then revoked through a Class A PR (E2 D3)."
+    },
+    {
+      "record_id": "cae-founder-interim-gate-01",
+      "custodian_human_name": "The Founder (sole human custodian, interim, by environment approval)",
+      "github_login": "Soullab",
+      "github_user_id": 7103224,
+      "github_actor_type": "User",
+      "role": "canonical_class_a_custodian",
+      "custody_mode": "founder_interim_gate",
+      "admission_label": "FOUNDER_INTERIM_CUSTODY: not independent concurrence",
+      "distinct_from_founder_assertion": false,
+      "agent_reachable": true,
+      "agent_reachable_note": "Every Claude Code session acts as Soullab. An agent holding its token can approve the canonical-admission deployment through the API (POST /repos/{owner}/{repo}/actions/runs/{run_id}/pending_deployments) exactly as the founder can in the browser; the approval record cannot tell them apart. This record therefore asserts no exclusive control. It records that the gate was approved by this account, not that a human pressed it.",
+      "approval_environment": "canonical-admission",
+      "approval_semantics": "Class A is admitted only inside a canonical-admit run whose canonical-admission environment deployment was approved, with no rejection, by github_user_id 7103224 only (immutable id, never login), on that same run, for the PR and head named in its run-name. No PR review is required or consulted.",
+      "scope": ["canonical_class_a"],
+      "effective_at": "2026-12-06T00:00:00Z",
+      "authorized_by_founder_act": "https://github.com/Soullab/Sovereign/issues/1913 (founder interim custody ruling issuecomment-7451661511; gate design authorized by the founder, \"Yes, build it\", 2026-12-06)",
+      "status": "active",
+      "supersedes": "cae-founder-interim-01",
+      "revocation_or_supersession": null,
+      "governed_aliases": [],
+      "requires_settings": [
+        "environment canonical-admission: required reviewer Soullab (7103224), prevent_self_review false, can_admins_bypass false, deployment branch policy clean-main-no-secrets only, no secrets, no variables"
+      ],
+      "ends": "When a second human custodian is appointed by a founder act, or a founder-only identity becomes usable; this record is then superseded through a Class A PR (E2 D3)."
+    }
+  ]
+}

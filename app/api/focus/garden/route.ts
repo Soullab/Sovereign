@@ -14,14 +14,13 @@ export const dynamic = 'force-dynamic';
 import { NextRequest, NextResponse } from 'next/server';
 import { logAction } from '@/lib/focus/weightTracking';
 import { insertOne, query } from '@/lib/db/postgres';
+import { getMemberIdFromRequest } from '@/lib/auth/getMemberFromRequest';
 
 interface GardenVisitRequest {
-  memberId?: string;
   action: 'visit' | 'complete';
 }
 
 interface GardenCompleteRequest {
-  memberId?: string;
   action: 'complete';
   obstacle: {
     name: string;
@@ -41,7 +40,11 @@ type GardenRequest = GardenVisitRequest | GardenCompleteRequest;
 export async function POST(request: NextRequest) {
   try {
     const body: GardenRequest = await request.json();
-    const { memberId, action } = body;
+    const { action } = body;
+
+    // Identity is derived from the verified session only; a memberId in the
+    // request body is never read or trusted. Anonymous callers get null.
+    const memberId = await getMemberIdFromRequest(request).catch(() => null);
 
     if (!action || !['visit', 'complete'].includes(action)) {
       return NextResponse.json(
@@ -50,7 +53,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    console.log(`🐘 [Garden] ${action}${memberId ? ` for ${memberId.slice(0, 8)}...` : ''}`);
+    console.log(`🐘 [Garden] ${action}${memberId ? ' (identified)' : ' (anonymous)'}`);
 
     // Log weight based on action
     if (memberId) {
@@ -69,9 +72,11 @@ export async function POST(request: NextRequest) {
     if (action === 'complete' && 'obstacle' in body) {
       const completeBody = body as GardenCompleteRequest;
 
-      // Always log completion for analytics (anonymized if no memberId)
+      // Persist the person's words ONLY if they chose to keep them and are identified.
+      // Otherwise nothing of their obstacle/answers is stored (weight tracking above is separate).
+      const keep = Boolean(memberId) && completeBody.savePattern === true;
       try {
-        await insertOne('focus_garden_sessions', {
+        if (keep) await insertOne('focus_garden_sessions', {
           member_id: memberId || null,
           obstacle_name: completeBody.obstacle.name,
           obstacle_reframe: completeBody.obstacle.reframe || null,
@@ -79,7 +84,7 @@ export async function POST(request: NextRequest) {
           gate_accept: completeBody.gateAnswers.accept,
           gate_small_action: completeBody.gateAnswers.smallAction,
           chosen_action: completeBody.chosenAction,
-          pattern_saved: completeBody.savePattern || false,
+          pattern_saved: true,
         });
       } catch (dbError) {
         // Graceful degradation - table may not exist yet
@@ -117,13 +122,12 @@ export async function POST(request: NextRequest) {
  */
 export async function GET(request: NextRequest) {
   try {
-    const { searchParams } = new URL(request.url);
-    const memberId = searchParams.get('memberId');
+    const memberId = await getMemberIdFromRequest(request).catch(() => null);
 
     if (!memberId) {
       return NextResponse.json(
-        { error: 'memberId required' },
-        { status: 400 }
+        { error: 'Unauthorized' },
+        { status: 401 }
       );
     }
 

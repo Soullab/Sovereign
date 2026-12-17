@@ -61,7 +61,7 @@ export default function IdeaWorkBridge({ ideaId }: Props) {
       setSelectedWorkId(null);
       setSentence('');
       setOpen(false);
-      setMessage(`This Idea now feeds ${workName(work)}. The Idea itself is unchanged.`);
+      setMessage(`This Idea is now linked to ${workName(work)}. The Idea itself is unchanged.`);
     } catch {
       setMessage('That relationship could not be saved just now. The Idea has not changed.');
     } finally {
@@ -84,7 +84,7 @@ export default function IdeaWorkBridge({ ideaId }: Props) {
         return;
       }
       await reload();
-      setMessage(`This Idea no longer feeds ${workName(work)}. The Idea itself is still here.`);
+      setMessage(`This Idea is no longer linked to ${workName(work)}. The Idea itself is still here.`);
     } catch {
       setMessage('That relationship could not be removed just now. The Idea has not changed.');
     } finally {
@@ -118,10 +118,10 @@ export default function IdeaWorkBridge({ ideaId }: Props) {
             className="mt-1 text-[17px] text-stone-200 font-light"
             style={{ fontFamily: 'Spectral, Georgia, serif' }}
           >
-            Let this idea feed a Work
+            Link this Idea to a Work
           </h2>
           <p className="mt-1.5 max-w-xl text-xs leading-relaxed text-stone-500">
-            The Idea stays here. Nothing is copied into your manuscript. This only records that you say the Idea feeds a Work.
+            The Idea stays here. Nothing is copied into your manuscript. Linking only records that you say this Idea belongs with a Work.
           </p>
         </div>
         {candidates.length > 0 ? (
@@ -135,7 +135,7 @@ export default function IdeaWorkBridge({ ideaId }: Props) {
             }}
             className="flex-none text-xs text-amber-300/70 hover:text-amber-200 transition-colors"
           >
-            {open ? 'Close' : 'Bring to a Work'}
+            {open ? 'Close' : 'Link to a Work'}
           </button>
         ) : null}
       </div>
@@ -150,14 +150,14 @@ export default function IdeaWorkBridge({ ideaId }: Props) {
               <div className="flex items-start justify-between gap-4">
                 <div className="min-w-0">
                   <p className="text-sm text-stone-200" style={{ fontFamily: 'Spectral, Georgia, serif' }}>
-                    Feeds {workName(work)}
+                    Linked to {workName(work)}
                   </p>
                   {material.sentence ? (
                     <p className="mt-1 text-xs leading-relaxed text-stone-400">
                       “{material.sentence}”
                     </p>
                   ) : (
-                    <p className="mt-1 text-[11px] text-stone-600">brought without a note</p>
+                    <p className="mt-1 text-[11px] text-stone-600">linked without a note</p>
                   )}
                 </div>
                 <button
@@ -166,7 +166,7 @@ export default function IdeaWorkBridge({ ideaId }: Props) {
                   onClick={() => void remove(work)}
                   className="flex-none text-[11px] text-stone-600 hover:text-stone-400 disabled:opacity-40 transition-colors"
                 >
-                  no longer feeds this Work
+                  unlink from this Work
                 </button>
               </div>
             </div>
@@ -189,7 +189,7 @@ export default function IdeaWorkBridge({ ideaId }: Props) {
           {!selected ? (
             <>
               <p className="mb-2 text-[10px] uppercase tracking-[0.12em] text-stone-600">
-                Which Work does this feed?
+                Which Work does this belong with?
               </p>
               <div className="space-y-2">
                 {candidates.map((work) => (
@@ -217,14 +217,14 @@ export default function IdeaWorkBridge({ ideaId }: Props) {
           ) : (
             <div className="rounded-lg border border-stone-800/70 bg-stone-950/20 p-3.5">
               <p className="text-sm text-stone-200" style={{ fontFamily: 'Spectral, Georgia, serif' }}>
-                Bring this idea to {workName(selected)}
+                Link this Idea to {workName(selected)}
               </p>
               <textarea
                 value={sentence}
                 onChange={(event) => setSentence(event.target.value)}
                 rows={2}
                 maxLength={2000}
-                placeholder="What does this feed? In your words — or leave it unwritten."
+                placeholder="How does this Idea relate to the Work? In your words — or leave it unwritten."
                 className="mt-2 w-full resize-none rounded-lg border border-stone-800 bg-transparent p-2.5 text-xs leading-relaxed text-stone-300 outline-none placeholder:text-stone-700 focus:border-amber-500/30"
               />
               <div className="mt-2.5 flex items-center gap-4">
@@ -234,7 +234,7 @@ export default function IdeaWorkBridge({ ideaId }: Props) {
                   onClick={() => void bring(selected)}
                   className="text-xs text-amber-300/80 hover:text-amber-200 disabled:opacity-40 transition-colors"
                 >
-                  Bring it to this Work
+                  Link it to this Work
                 </button>
                 <button
                   type="button"

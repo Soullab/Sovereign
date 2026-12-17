@@ -115,11 +115,16 @@ const PROVENANCE_RULE = 'Which JARVIS is this? = the artifact that is running ·
 const STATE_PLAIN = Object.freeze({
   DRAFT: 'Drafted, not yet bound to a checkout',
   BOUND: 'Bound to a checkout; scope fixed',
+  BOUNDED: 'Scope fixed; not yet authorized',
+  AUTHORIZED: 'Authorized; nothing has run',
   ROUTED: 'Route chosen; nothing has run',
   EXECUTING: 'Running under a one-time authority',
   EVIDENCE_READY: 'Finished running; evidence is ready for your judgement',
   ADJUDICATED: 'You have ruled on it',
   CLOSED: 'Closed',
+  STOPPED: 'Stopped and retired; nothing more will run',
+  RETURNED: 'Returned without running',
+  SUPERSEDED: 'Finished elsewhere; retired here',
 });
 
 /**

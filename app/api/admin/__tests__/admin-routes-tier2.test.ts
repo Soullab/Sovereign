@@ -15,6 +15,12 @@ jest.mock('@/lib/db/postgres', () => ({
   default: { query: (...a: unknown[]) => mockQuery(...a) },
   query: (...a: unknown[]) => mockQuery(...a),
 }));
+// opus-pulse/turns reads through the legacy pool, not lib/db/postgres. Unmocked, getPool() refuses to build a pool
+// without DATABASE_URL and throws outside the route's try block, so the guard test failed on database setup, not on auth.
+jest.mock('@/lib/database/postgres', () => ({
+  __esModule: true,
+  getPool: () => ({ query: (...a: unknown[]) => mockQuery(...a) }),
+}));
 jest.mock('@/lib/ai/agentMonitorQueries', () => ({
   __esModule: true,
   getAgentRuns: jest.fn(async () => []),

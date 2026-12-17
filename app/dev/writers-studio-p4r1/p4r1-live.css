@@ -3798,6 +3798,21 @@
 @media(max-width:760px){
   .p4r1-root [data-maia-composer='true'] textarea{min-height:120px!important}
 }
+/* CONVERSATION SPACE CONTRACT, conversation side (founder direction 2026-11-19). In MAIA's column, at every width above a phone:
+   the composer starts at three lines and grows (Focus keeps its larger box); the header's redundant "In relation to <title>" steps
+   aside so its controls keep to one row; and settled decisions, when opened, are an OVERLAY anchored under their control with
+   their own scroll, so they never take height from the messages ("collapse the decision list, not the relationship"). */
+@media(min-width:721px){
+  .p4r1-root .fr-maia [data-maia-focus='false'] [data-maia-composer='true'] textarea{min-height:76px!important;max-height:180px!important}
+  .p4r1-root .fr-maia [data-studio-conversation='situated'] [data-situated-label='true']{display:none}
+  .p4r1-root .fr-maia [data-studio-conversation='situated']{gap:6px!important;margin-bottom:6px!important;padding-bottom:6px!important}
+}
+.p4r1-root .fr-maia [data-maia-work-conversation] [data-settled-decisions='true']{position:relative;flex:0 0 auto}
+.p4r1-root .fr-maia [data-maia-work-conversation] [data-settled-decisions='true'] > [id]{
+  position:absolute;top:calc(100% + 4px);left:0;right:0;z-index:8;max-height:min(50vh,360px);overflow:auto;
+  padding:10px 12px;border:1px solid var(--fr-line);border-radius:10px;background:var(--fr-panel);
+  box-shadow:0 12px 32px rgba(8,20,59,.28)
+}
 
 /* WRITE PROSE VIEW — the chapter reads like a book; edit machinery stays one gesture away. */
 .p4r1-root .p4r1-prose-host,.p4r1-root .p4r1-edit-host{position:relative;min-height:0;height:100%}
@@ -5243,6 +5258,7 @@
 .p4r1-root .ws-stage-why-full{ margin-top:8px !important; font-size:14px; color:var(--fr-ink2); }
 .p4r1-root .ws-stage-option{ margin-top:12px; padding:12px 14px; border:1px solid var(--fr-action-line); border-radius:10px; background:var(--fr-panel-soft, var(--fr-field)); }
 .p4r1-root .ws-stage-option-words{ margin:0 0 10px; font:400 16px/1.65 var(--fr-serif-stack); white-space:pre-wrap; }
+.p4r1-root .ws-stage-option-moved{ margin:0 0 10px; padding:6px 10px; font:400 13px/1.5 var(--fr-sans-stack, system-ui); color:var(--fr-ink, inherit); border-left:2px solid #d9a441; background:rgba(217,164,65,.10); border-radius:3px; }
 .p4r1-root .ws-stage-option-words del{ color:#f0b8ae; background:rgba(192,103,91,.22); text-decoration:line-through; text-decoration-color:#e07a6c; text-decoration-thickness:2px; border-radius:3px; padding:0 2px; }
 .p4r1-root .ws-stage-option-words ins{ color:#d8f2e6; text-decoration:none; background:rgba(110,190,155,.28); border-radius:3px; padding:0 2px; box-shadow:inset 0 -2px 0 rgba(110,190,155,.75); }
 .p4r1-root .ws-stage-option-count{ margin:0 0 6px; font:600 11px/1.4 var(--fr-sans-stack, system-ui); letter-spacing:.06em; text-transform:uppercase; color:var(--fr-muted); }
@@ -5379,3 +5395,58 @@
 .p4r1-stage-diff { margin: 0; line-height: 1.7; overflow-wrap: anywhere; }
 .p4r1-stage-diff del { opacity: .7; }
 .p4r1-stage-diff ins { text-decoration: underline; text-decoration-thickness: 2px; }
+/* Contract, item 3 (composer stays usable without eating the conversation): in MAIA's column the composer's hint line steps aside
+   (the box's placeholder and Send already say it), and on short windows the box starts at two lines and grows as the writer types. */
+@media(min-width:721px){
+  .p4r1-root .fr-maia [data-maia-composer='true'] > div:first-child{display:none!important}
+}
+@media(min-width:721px) and (max-height:760px){
+  .p4r1-root .fr-maia [data-maia-focus='false'] [data-maia-composer='true'] textarea{min-height:52px!important}
+}
+
+/* CONVERSATION SPACE CONTRACT (founder direction 2026-11-19). While a conversation is open in MAIA's column:
+   1. the manuscript is untouched (it is its own grid track, never resized for MAIA beyond the column clamp);
+   2. the conversation owns the column's vertical space (it is the only flexible child of the column body);
+   3. its composer stays inside the column;
+   4./5. permission status and settled decisions are the D3 follow-on's (compact line; decisions overlay, never compress);
+   6. the guide, letter and footer yield: the relationship note and footer step aside, the letter is one line, on demand.
+   One rule set for every width above a phone; phones (<=720px) keep their stacked order, page first. */
+.p4r1-root .fr-maia:has([data-write-conversation-beside='true']) [data-p4r1-maia-relationship]{display:none}
+.p4r1-root .fr-maia:has([data-write-conversation-beside='true']) .fr-foot{display:none}
+/* While a conversation sits beside the page, the MAIA footer line is hidden, and with it the room it kept clear of the
+   site's floating "Report a bug" button (full-redesign-review.css, `.fr-foot`). The composer then ran to the bottom of
+   the panel and the button covered "Send" (walk 2026-12-03 item 6; measured 2026-12-04 at 1440x900: Send 1357-1412 x
+   855-887, the button 1301-1424 x 850-884). Keep room clear here: 52px, because 46px left Send's foot touching the
+   button's top by a pixel. */
+.p4r1-root .fr-maia:has([data-write-conversation-beside='true']) .fr-mbody{padding-bottom:52px}
+.p4r1-root .fr-maia [data-write-letter='true'][data-letter-yields='true'] > :not([data-write-letter-toggle]){display:none}
+.p4r1-root .fr-maia [data-write-letter='true'][data-letter-yields='false'] > [data-write-letter-toggle] ~ *{max-height:40vh;overflow:auto}
+@media(min-width:721px){
+  .p4r1-root .fr-maia:has([data-write-conversation-beside='true']) .fr-mbody{display:flex;flex-direction:column;overflow:hidden}
+  .p4r1-root .fr-maia:has([data-write-conversation-beside='true']) .fr-mbody > :not([data-write-conversation-beside='true']){flex:0 0 auto}
+  .p4r1-root .fr-maia .fr-mbody > [data-write-conversation-beside='true']{flex:1 1 auto;min-height:0;height:auto}
+}
+/* Contract, item 6 (guide yields): while talking, MAIA's column header keeps her name and drops its subtitle, and the column body's
+   top padding tightens. 900x600 walk 2026-11-19: fixed chrome left the messages 18px. */
+@media(min-width:721px){
+  .p4r1-root .fr-maia:has([data-write-conversation-beside='true']) .fr-maia-head{height:44px}
+  .p4r1-root .fr-maia:has([data-write-conversation-beside='true']) .fr-maia-name span{display:none}
+  .p4r1-root .fr-maia:has([data-write-conversation-beside='true']) .fr-mbody{padding-top:10px}
+}
+
+/* The continuing-thread card's heading is a sentence, not a title: it wraps. On one line it was cut off with an ellipsis
+   at the MAIA panel's default width, so the writer could not read it (walk 2026-12-04). */
+.p4r1-root .p4r1-maia-relationship .p4r1-context-head strong{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}
+/* Earlier conversations whose words are no longer on the page (lib/writersStudio/earlierConversations.ts). */
+.p4r1-root .p4r1-isolated-earlier{ margin:10px 0 2px; padding-top:10px; border-top:1px solid var(--fr-line, rgba(255,255,255,.12)); display:grid; gap:3px; }
+.p4r1-root .p4r1-isolated-earlier b{ font:600 12px var(--fr-sans-stack); color:var(--fr-title); }
+.p4r1-root .p4r1-isolated-earlier span{ font:400 12px/1.45 var(--fr-sans-stack); color:var(--fr-ink2); }
+.p4r1-root .ws-stage-passage > p.ws-stage-studio-note{ margin-top:10px; padding:8px 10px; border-left:3px solid var(--fr-action); font:400 13px/1.5 var(--fr-sans-stack); color:var(--fr-ink2); white-space:normal; }
+.p4r1-root .p4r1-isolated-more-card > .p4r1-isolated-earlier{ order:2; }
+
+/* Unit 2: MAIA's last conversation in a returned chapter, offered in one quiet card (lib/writersStudio/earlierConversations.ts). */
+.p4r1-root .p4r1-return-offer{ display:grid; gap:4px; margin:6px 0 12px; padding:10px 12px; border:1px solid var(--fr-line, rgba(255,255,255,.12)); border-radius:10px; }
+.p4r1-root .p4r1-return-offer b{ font:600 12px var(--fr-sans-stack); color:var(--fr-title); }
+.p4r1-root .p4r1-return-offer-passage{ font:400 13px/1.45 var(--fr-serif-stack, Georgia, serif); color:var(--fr-ink); overflow-wrap:anywhere; }
+.p4r1-root .p4r1-return-offer-when{ font:400 12px var(--fr-sans-stack); color:var(--fr-ink2); }
+.p4r1-root .p4r1-return-offer button{ justify-self:start; min-height:36px; margin-top:4px; }

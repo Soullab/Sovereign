@@ -19,6 +19,9 @@ run_case(){ # observed_pending observed_old migrate_rc
   EXPECTED_OLD="$OLD" OBSERVED_OLD="$observed_old" MIGRATE_RC="$migrate_rc" \
   bash -c '
     source "$1" >/dev/null 2>&1
+    # Database continuity guard: fixture database is running/healthy and unchanged.
+    database_state() { echo running/healthy; }
+    database_identity() { echo "fixture-db 2026-12-11T00:00:00Z"; }
     set +e
     MAIA_BUILD_CONTEXT=/tmp/step3-fixture-snapshot
     PROJECT_DIR=/tmp/step3-fixture-repo

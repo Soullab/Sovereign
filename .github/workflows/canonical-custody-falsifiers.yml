@@ -1,0 +1,36 @@
+name: Canonical Custody Falsifiers
+on:
+  pull_request:
+    paths:
+      - 'scripts/canonical-custody/**'
+      - 'docs/canon/CANONICAL_ADMISSION_*'
+      - '.github/workflows/**'
+      - '.github/CODEOWNERS'
+  push:
+    branches: [clean-main-no-secrets]
+    paths:
+      - 'scripts/canonical-custody/**'
+      - 'docs/canon/CANONICAL_ADMISSION_*'
+      - '.github/workflows/**'
+      - '.github/CODEOWNERS'
+
+# CAE-01 · E3 §7 offline acceptance. Runs the falsifier suite and the E2 §I mutation run on the
+# PR's own code. That is the point (it tests the candidate), so this workflow holds no secret and
+# no environment and cannot post the canonical-custody context (lint role "falsifier").
+# Dependency-free: node:test only, no install.
+
+permissions:
+  contents: read
+
+jobs:
+  falsifiers:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Falsifier suite (E2 §H, E3 §7, E3R1, founder interim) and mutation run (E2 §I)
+        run: node --test scripts/canonical-custody/test/*.test.cjs

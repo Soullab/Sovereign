@@ -11,8 +11,11 @@ describe('Writer Studio editorial latitude experience', () => {
   const scope = read('lib/manuscript/editorialScope/contract.ts');
 
   it('makes light-to-heavy edit authority visible in writer language', () => {
-    expect(room).toContain("1: 'Light'");
-    expect(room).toContain("5: 'Heavy'");
+    /* The names moved to one shared module so refusals use the same words as the slider (walk 2026-12-03). */
+    const strength = read('lib/writersStudio/editStrength.ts');
+    expect(strength).toContain("1: 'Light'");
+    expect(strength).toContain("5: 'Heavy'");
+    expect(room).toContain("import { EDIT_STRENGTH_LABEL } from '@/lib/writersStudio/editStrength';");
     expect(room).toContain('Light stays close to your wording. Heavy allows a larger recast.');
     expect(room).toContain('Your voice remains the reference');
   });
@@ -57,14 +60,15 @@ describe('Writer Studio editorial latitude experience', () => {
     expect(dance).toContain('MAIA’s latest response');
     expect(dance).toContain('data-editorial-latest-response');
     expect(dance).toContain("{ proposalPolicy: 'allow', proposalRequested: true }");
-    expect(controller).toContain('options?: { proposalPolicy?: ProposalPolicy; proposalRequested?: boolean; displayText?: string; teachingAnchor?: TeachingAnchor; turnShape?: TurnShape; passageAct?: PassageAct; origin?: ArrivalOriginRef }');
-    expect(controller).toContain('onSendEditorial={(text, options) => void sendEditorial(text, options)}');
+    expect(controller).toContain('options?: { proposalPolicy?: ProposalPolicy; proposalRequested?: boolean; displayText?: string; teachingAnchor?: TeachingAnchor; turnShape?: TurnShape; passageAct?: PassageAct; origin?: ArrivalOriginRef; exampleOrigin?: ExampleOriginRef }');
+    // The send outcome reaches the panel so a failed send keeps the writer's words (#1800 P0).
+    expect(controller).toContain('onSendEditorial={(text, options) => sendEditorial(text, options)}');
     expect(dance).toContain('{postureGate}');
     expect(dance).toContain('disabled={props.busy || postureBlocksEditorial}');
   });
 
   it('fails closed when MAIA proposes beyond the chosen latitude', () => {
-    expect(controller).toContain('This revision goes beyond your current');
+    expect(controller).toContain('editTooStrongMessage(editLatitude, outcome.scope.wouldPassAtLatitude)');
     expect(controller).toContain('Nothing was changed.');
     expect(scope).toContain('proposal beyond the latitude is refused');
   });

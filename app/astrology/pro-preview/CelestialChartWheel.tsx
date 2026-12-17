@@ -12,6 +12,8 @@ import {
   normalizeLongitude, radialPoint, toEclipticLongitude, layoutChartMarkers,
 } from '@/lib/astrology/proChartGeometry';
 import type { TransitBody } from '@/lib/astrology/proTransits';
+import type { ProShowItem } from '@/lib/astrology/proAskFocus';
+import { aspectHighlighted, buildHighlightModel, pairMatches, type InHand } from './inHand';
 import styles from './astrology-pro-preview.module.css';
 
 interface Props {
@@ -30,6 +32,32 @@ interface Props {
   /** The words in the wheel's centre. Defaults to "Your chart"; Pro passes the
    *  client's label when a saved (client) chart is open. */
   centreLabel?: string;
+  /** The one element the astrologer has in hand (aspect, house or body). Drawn in gold. */
+  selection?: InHand | null;
+  /** What MAIA has pointed at, drawn in a different colour from the astrologer's own selection. */
+  highlights?: readonly ProShowItem[];
+  /** Select a house by its sector (M2). Absent where there is no conversation, such as a shared chart. */
+  onSelectHouse?: (house: number) => void;
+  /** Select an aspect by its line (M2). Absent where there is no conversation. */
+  onSelectAspect?: (a: string, b: string, type: string) => void;
+}
+
+const MAIA_COLOUR = '#7fe3d2';
+const HOUSE_STEPS = 8;
+
+/** A house sector between two cusps, as a polygon so it is right whichever way the wheel turns. */
+function sectorPath(from: number, to: number, ascendant: number, inner: number, outer: number): string {
+  const span = normalizeLongitude(to - from) || 30;
+  const points: string[] = [];
+  for (let i = 0; i <= HOUSE_STEPS; i++) {
+    const p = radialPoint(from + (span * i) / HOUSE_STEPS, ascendant, outer);
+    points.push(`${p.x.toFixed(1)},${p.y.toFixed(1)}`);
+  }
+  for (let i = HOUSE_STEPS; i >= 0; i--) {
+    const p = radialPoint(from + (span * i) / HOUSE_STEPS, ascendant, inner);
+    points.push(`${p.x.toFixed(1)},${p.y.toFixed(1)}`);
+  }
+  return `M ${points.join(' L ')} Z`;
 }
 
 /** Fits a label into the centre circle: shorter labels stay large, longer ones shrink, then truncate. */
@@ -74,7 +102,12 @@ export function CelestialChartWheel({
   outerBodies2,
   outerLabel2 = 'Second ring',
   centreLabel = 'Your chart',
+  selection = null,
+  highlights = [],
+  onSelectHouse,
+  onSelectAspect,
 }: Props) {
+  const model = useMemo(() => buildHighlightModel(highlights), [highlights]);
   const centre = centreText(centreLabel);
   const outerMarkers = useMemo(() => outerBodies?.length ? layoutOuter(outerBodies) : [], [outerBodies]);
   const outerMarkers2 = useMemo(() => outerBodies2?.length ? layoutOuter(outerBodies2) : [], [outerBodies2]);
@@ -86,13 +119,19 @@ export function CelestialChartWheel({
   const endpoints = useMemo(() => aspectEndpointLongitudes(chart), [chart]);
   // The whole aspect web, as in a professional chart, including aspects to the
   // Ascendant and Midheaven; the focused body's aspects are drawn on top and stronger.
+  // Drawn last, so on top: the astrologer's selection and MAIA's highlights, then the focused body's aspects.
+  const rank = (x: { planet1: string; planet2: string; type: string }) =>
+    Number(isFocused(x, focusedBody)) +
+    (aspectHighlighted(model, x.planet1, x.planet2, x.type) ? 2 : 0) +
+    (selection?.kind === 'aspect' && pairMatches(selection.a, selection.b, x.planet1, x.planet2) ? 2 : 0);
   const aspects = useMemo(
     () => (chart.aspects || []).filter(
-      (aspect) => Number.isFinite(aspect.orb) && aspect.orb >= 0 &&
-        (maxAspectOrb === null || aspect.orb <= maxAspectOrb) &&
-        endpoints.has(aspect.planet1) && endpoints.has(aspect.planet2),
-    ).sort((x, y) => Number(isFocused(x, focusedBody)) - Number(isFocused(y, focusedBody))),
-    [chart, focusedBody, endpoints, maxAspectOrb],
+      (aspect) => endpoints.has(aspect.planet1) && endpoints.has(aspect.planet2) &&
+        // MAIA's highlighted aspects are drawn whatever the orb settings: the server validated them against the chart.
+        (aspectHighlighted(model, aspect.planet1, aspect.planet2, aspect.type) ||
+          (Number.isFinite(aspect.orb) && aspect.orb >= 0 && (maxAspectOrb === null || aspect.orb <= maxAspectOrb))),
+    ).sort((x, y) => rank(x) - rank(y)),
+    [chart, focusedBody, endpoints, maxAspectOrb, model, selection],
   );
 
   const visualMarkers = useMemo(() =>
@@ -146,6 +185,40 @@ export function CelestialChartWheel({
           );
         })}
 
+        {chart.houses.map((longitude, index) => {
+          const house = index + 1;
+          const byMaia = model.houses.has(house);
+          const byMember = selection?.kind === 'house' && selection.house === house;
+          if (!byMaia && !byMember) return null;
+          const next = chart.houses[(index + 1) % chart.houses.length];
+          return (
+            <path key={`sector-${house}`} d={sectorPath(longitude, next, ascendant, 163, 273)}
+              fill={byMaia ? MAIA_COLOUR : '#f6e3b5'} fillOpacity={byMaia ? 0.22 : 0.14}
+              stroke={byMaia ? MAIA_COLOUR : '#f6e3b5'} strokeWidth={byMaia ? 2.4 : 1.6}
+              strokeDasharray={byMaia ? undefined : '5 4'} pointerEvents="none"
+              data-house-highlight={byMaia ? 'maia' : 'selected'} />
+          );
+        })}
+
+        {/* Each house can be selected by its sector (M2); the planets drawn later stay on top. */}
+        {onSelectHouse && chart.houses.map((longitude, index) => {
+          const house = index + 1;
+          const next = chart.houses[(index + 1) % chart.houses.length];
+          return (
+            <path key={`hit-${house}`} d={sectorPath(longitude, next, ascendant, 163, 273)}
+              fill="transparent" stroke="none" className={styles.wheelHouse}
+              role="button" tabIndex={0} aria-label={`Select house ${house}`}
+              aria-pressed={selection?.kind === 'house' && selection.house === house}
+              onClick={() => onSelectHouse(house)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onSelectHouse(house); }
+              }}
+              data-house-hit={house}>
+              <title>{`House ${house}`}</title>
+            </path>
+          );
+        })}
+
         {showHouseLines && chart.houses.map((longitude, index) => {
           const inner = radialPoint(longitude, ascendant, 163);
           const outer = radialPoint(longitude, ascendant, 273);
@@ -168,7 +241,7 @@ export function CelestialChartWheel({
           );
         })}
 
-        {showAspects && aspects.map((aspect, index) => {
+        {aspects.map((aspect, index) => {
           const a = endpoints.get(aspect.planet1);
           const b = endpoints.get(aspect.planet2);
           if (a === undefined || b === undefined) return null;
@@ -176,15 +249,35 @@ export function CelestialChartWheel({
           const end = radialPoint(b, ascendant, 156);
           const focused = isFocused(aspect, focusedBody);
           const minor = !MAJOR_ASPECTS.has(aspect.type);
+          const byMaia = aspectHighlighted(model, aspect.planet1, aspect.planet2, aspect.type);
+          // With the Aspects toggle off, only MAIA's highlighted aspects are drawn.
+          if (!showAspects && !byMaia) return null;
+          const byMember = selection?.kind === 'aspect' && pairMatches(selection.a, selection.b, aspect.planet1, aspect.planet2);
+          const dimmed = model.active && !byMaia && !byMember;
           return (
-            <line key={index}
+            <g key={index}>
+            <line
               x1={start.x} y1={start.y} x2={end.x} y2={end.y}
-              stroke={ASPECT_COLOR[aspect.type] || '#a8b6be'}
-              strokeDasharray={minor ? '4 3' : undefined}
-              strokeWidth={focused ? 2 : minor ? 0.8 : 1.1} opacity={focused ? 0.95 : 0.5}
+              stroke={byMaia ? MAIA_COLOUR : byMember ? '#f6e3b5' : ASPECT_COLOR[aspect.type] || '#a8b6be'}
+              strokeDasharray={minor && !byMaia && !byMember ? '4 3' : undefined}
+              strokeWidth={byMaia || byMember ? 3.4 : focused ? 2 : minor ? 0.8 : 1.1}
+              opacity={byMaia || byMember ? 1 : dimmed ? 0.12 : focused ? 0.95 : 0.5}
+              style={byMaia ? { filter: `drop-shadow(0 0 4px ${MAIA_COLOUR})` } : undefined}
               data-aspect={aspect.planet1 + '-' + aspect.type + '-' + aspect.planet2}
               data-focused={focused || undefined}
+              data-maia-highlight={byMaia || undefined}
+              data-selected={byMember || undefined}
+              pointerEvents="none"
             />
+            {/* A wider, invisible line to click (M2). The aspect grid is the keyboard way to the same aspects. */}
+            {onSelectAspect && (
+              <line x1={start.x} y1={start.y} x2={end.x} y2={end.y} stroke="transparent" strokeWidth="11"
+                className={styles.wheelAspect} data-aspect-hit={aspect.planet1 + '-' + aspect.type + '-' + aspect.planet2}
+                onClick={() => onSelectAspect(aspect.planet1, aspect.planet2, aspect.type)}>
+                <title>{`${aspect.planet1} ${aspect.type} ${aspect.planet2} · orb ${aspect.orb.toFixed(2)}°`}</title>
+              </line>
+            )}
+            </g>
           );
         })}
 
@@ -192,8 +285,14 @@ export function CelestialChartWheel({
           const body = bodyMap.get(point.name);
           if (!body) return null;
           const isSelected = body.name === focusedBody;
+          const byMaia = model.bodies.has(body.name);
           return (
             <g key={body.name}>
+              {byMaia && (
+                <circle cx={point.x} cy={point.y} r="31" fill="none" stroke={MAIA_COLOUR} strokeWidth="3.2"
+                  pointerEvents="none" data-body-highlight={body.name}
+                  style={{ filter: `drop-shadow(0 0 6px ${MAIA_COLOUR})` }} />
+              )}
               <line
                 x1={point.anchorX} y1={point.anchorY}
                 x2={point.x} y2={point.y}
@@ -295,8 +394,13 @@ export function CelestialChartWheel({
           </g>
         )}
       </svg>
+      {model.active && (
+        <p className={styles.wheelShowing} role="status">
+          MAIA is showing: {highlights.map((item) => item.kind === 'body' ? item.name : item.kind === 'house' ? `house ${item.house}` : `${item.a} ${item.type} ${item.b}`).join(', ')}.
+        </p>
+      )}
       <p className={styles.wheelCaption}>
-        Anchor dots and aspect lines mark calculated longitudes; glyphs can move slightly to avoid overlap. Independent astronomical precision verification remains pending.
+        Anchor dots and aspect lines mark calculated longitudes; glyphs can move slightly to avoid overlap.
       </p>
       <p className={styles.wheelMobileHelp}>
         On a small screen, use the full-size planet buttons below the wheel for easier selection.

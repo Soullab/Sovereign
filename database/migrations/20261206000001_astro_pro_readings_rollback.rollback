@@ -1,0 +1,24 @@
+-- Rollback for 20261206000001_astro_pro_readings.sql (READING-DESK-01).
+--
+-- Refuses if any reading exists: dropping the table would destroy an
+-- astrologer's written work, and the ciphertext cannot be recovered from a
+-- dropped table. Remove the rows deliberately first if that is really intended.
+BEGIN;
+SET LOCAL lock_timeout = '5s';
+
+DO $$
+DECLARE
+  has_rows boolean := false;
+BEGIN
+  -- Dynamic, so the block still parses when the table is absent (idempotent re-run).
+  IF to_regclass('public.astro_pro_readings') IS NOT NULL THEN
+    EXECUTE 'SELECT EXISTS (SELECT 1 FROM astro_pro_readings)' INTO has_rows;
+    IF has_rows THEN
+      RAISE EXCEPTION 'Refusing rollback: astro_pro_readings holds readings.';
+    END IF;
+  END IF;
+END $$;
+
+DROP TABLE IF EXISTS astro_pro_readings;
+
+COMMIT;

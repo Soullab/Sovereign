@@ -22,14 +22,22 @@ import {
   threadsOnLivingWorkAsk,
   type AskThreadView,
 } from '@/lib/writersStudio/askClient';
+import { deliveryAfterDrop } from '@/lib/writersStudio/deliveryAfterDrop';
+import { receiptSentence } from '@/lib/manuscript/ask/readingReceipt';
 import {
-  resumeDecision, sendMode, threadChoiceLabel,
+  resumeDecision, sendMode, threadChoiceTitle, threadChoiceContext,
   type ResumeDecision, type ThreadDiscovery,
 } from '@/lib/writersStudio/observationDialogueResume';
 import type { LivingWork } from '../useLivingWorks';
+import type { KeepWordsResult } from '@/lib/writersStudio/keepWords';
 import { createWriterCorrection } from '@/lib/writersStudio/writerCorrectionsClient';
 import { readWorkingStyle, writeWorkingStyle } from '@/lib/writersStudio/workingStyle';
-import { teachingQuestion, type TeachingAnchor } from '@/lib/writersStudio/teachingTurn';
+import { TEACHING_ANCHORS, teachingQuestion, type TeachingAnchor } from '@/lib/writersStudio/teachingTurn';
+import { BEGINNING_WORDS, type StudioIntent } from '@/lib/writersStudio/beginningTurn';
+import { DEEPER_EXAMPLE_WORDS, LIGHTER_EXAMPLE_WORDS, containsExample, stepLatitude } from '@/lib/writersStudio/exampleLevel';
+import { EXAMPLE_REPLY_MAX, type ExampleOriginRef } from '@/lib/writersStudio/exampleOrigin';
+import { DEFAULT_EDITORIAL_LATITUDE, LATITUDE_BANDS, type EditorialLatitude } from '@/lib/manuscript/editorialScope/contract';
+import { readStoredLatitude, writeStoredLatitude } from '@/lib/writersStudio/editingLatitude';
 import {
   proposePresentationRequest, writeStudioPresentation,
   type SafePresentationProposal,
@@ -37,6 +45,7 @@ import {
 import { setStudioReadingSize } from '@/lib/writersStudio/readingSizePreference';
 import { CONVERSATION_DEPARTURE_EVENT, requestConversationDeparture } from '@/lib/writersStudio/conversationDeparture';
 import { WRITER_CORRECTION_KINDS, WRITER_CORRECTION_LABEL, type WriterCorrectionKind } from '@/lib/writersStudio/writerCorrections';
+import { CORRECTION_OFFER_ACCEPT, CORRECTION_OFFER_COPY, CORRECTION_OFFER_DECLINE, correctionOfferFor } from '@/lib/writersStudio/correctionOffer';
 import { studioPathById } from '@/lib/writersStudio/studioPaths';
 
 /**
@@ -142,10 +151,38 @@ const REORIENTATION_PROMPT = [
   'If any of that is unknown, say so. Do not introduce a new interpretation yet.',
 ].join('\n');
 
+/**
+ * D3 (R3.4.4 founder ruling A, 2026-11-19): the per-answer disclosure. `read` is exactly what the server says it handed MAIA
+ * (WS-WORK-CONTINUITY Part B receipts); nothing here infers or widens it. "None of your saved work" is said plainly, because
+ * without a permission (or in Sanctuary) that is the truth, and it is the writer's assurance.
+ */
+export function answerReadSentence(read: readonly { sectionId: string; label: string | null }[]): string {
+  if (read.length === 0) return 'For this answer MAIA read none of your saved work.';
+  const names = read.map((s) => s.label?.trim() || 'an untitled section');
+  return `For this answer MAIA read your saved ${names.length === 1 ? 'section' : 'sections'}: ${names.join(', ')}.`;
+}
+
+/* WS-F1: the connection dropped, the server was asked, and the question HAD arrived. Said once, quietly, above her answer. */
+const DELIVERED_AFTER_DROP = 'The connection dropped, but your question did reach her. Her answer is above.';
 /* Review (2026-11-09): a failed Teach me never touched the box, so it must not say the question is still there. */
 const TEACH_NOT_ANSWERED = 'MAIA couldn’t answer the Teach me this time. Nothing you wrote was changed; press it again when you’re ready.';
+/* Beginning walk 2026-11-23: a pressed button's words (Teach me, Help me find a beginning) are stored as the writer's turn, but
+   they are not writing. Keep my words is offered only under what the writer said themselves. */
+const PRESSED_BUTTON_WORDS: ReadonlySet<string> = new Set([
+  BEGINNING_WORDS, LIGHTER_EXAMPLE_WORDS, DEEPER_EXAMPLE_WORDS,
+  ...TEACHING_ANCHORS.filter((a) => a !== 'change').map((a) => teachingQuestion(a)),
+]);
+const isPressedButtonWords = (body: string) => PRESSED_BUTTON_WORDS.has(body.trim());
+const EXAMPLE_NOT_ANSWERED = 'MAIA couldn’t answer this time. Nothing you wrote was changed; press it again when you’re ready.';
+const BEGINNING_NOT_ANSWERED = 'MAIA couldn’t answer this time. Nothing you wrote was changed; press “Help me find a beginning” again when you’re ready.';
 const REFUSAL_SAYS: Record<string, string> = {
-  unreachable: 'That didn’t reach her. Nothing was lost — try again.',
+  /* WS-F1: "That didn't reach her" was removed. Every 'unreachable' now goes through afterDrop, and neither a transport error nor
+     one re-read showing nothing new proves the question never arrived (it may still be on its way).
+     WS-F1: the connection dropped and it is not established whether the question arrived (no re-read, or nothing visible yet). */
+  unconfirmed: 'The connection dropped before her reply came back, so it isn’t known whether that reached her. Your question is still in the box. Reopen this conversation to see whether she answered before you send it again.',
+  /* WS-F1 (review 2026-11-21): the question is saved (kept before the model runs) and no answer is visible YET. It may still be
+     processing, so the writer is NOT told to resend: a second press could start a second model call while the first runs. */
+  held: 'Your question is saved, but MAIA’s answer isn’t available yet. Check the conversation again before sending another request.',
   empty_answer: 'MAIA returned nothing. Try asking again.',
   /* WS-ASK-ANSWER-TRUNCATION: she ran out of room before finishing, so the cut answer was not kept or shown. */
   answer_incomplete: 'MAIA ran out of room before she finished, so that answer wasn’t kept. Nothing you wrote was lost — ask again, or ask about a narrower part of the book.',
@@ -161,6 +198,7 @@ const when = (iso: string) => {
   return Number.isNaN(d.getTime()) ? 'earlier' : d.toLocaleDateString();
 };
 
+
 export interface WorkConversationProps {
   work: LivingWork;
   /** Null before a manuscript exists; the conversation then belongs directly to the Living Work. */
@@ -170,18 +208,22 @@ export interface WorkConversationProps {
    * it is handed to the server on each turn and it is not part of the anchor.
    */
   sectionId: string | null;
-  /** Optional member-facing starter held in the composer. Never auto-sent. */
+  /** Optional member-facing starter, offered OUTSIDE the composer as a suggestion ("Use this"). Never auto-sent. Never placed in the box by itself. */
   initialDraft?: string;
+  /**
+   * A Studio button the writer pressed that opened this conversation (today: "Help me find a beginning"). Offered as one press
+   * that sends the button's own words with a closed intent; the server owns how MAIA answers. Never placed in the box.
+   */
+  startIntent?: StudioIntent;
   /**
    * The draft opens a NEW topic the writer brought from elsewhere (e.g. "Show MAIA this note" from a College Essay stage). When the
    * Work has several conversations, begin a new one instead of asking which to continue, so Send never silently waits (live walk
    * 2026-11-16). One existing conversation is still continued, exactly as before. Never sends anything by itself.
    */
   startFresh?: boolean;
-  /** Place words into the EXISTING composer (a starter, or the writer's selected words) without re-creating the conversation.
-   *  A new `n` places `text` once: into an empty composer it replaces; after the writer's own unsent text it is added below, never
-   *  replacing it. Never sent. (Founder P0 direction 2026-11-11: a late or placed text must not reset the conversation or clear
-   *  the writer's unsent prompt.) */
+  /** Offer words (a starter, or the writer's selected words) to the EXISTING conversation without re-creating it. A new `n` shows
+   *  `text` once as the suggestion outside the composer; the composer itself is never touched (WS-STEP4 B). Never sent. (Founder P0
+   *  direction 2026-11-11: a late or placed text must not reset the conversation or clear the writer's unsent prompt.) */
   placeDraft?: { text: string; n: number };
   /** Design 1B: open a Develop place MAIA offered (navigation only). Absent → no such button. */
   onStudioPlace?: (place: 'develop-overview' | 'editorial-pass') => void;
@@ -191,6 +233,9 @@ export interface WorkConversationProps {
   quiet?: boolean;
   /** Which saved sections MAIA was handed for the answer just received (ids + headings only). */
   onRead?: (read: readonly { sectionId: string; label: string | null }[]) => void;
+  /** Whether this conversation has any turn on screen (a count's truth only, never content). The Develop stage uses it to give the
+   *  conversation room: its notices go to one line each once there is something to read (founder go-ahead 2026-12-03). */
+  onHasTurns?: (has: boolean) => void;
   /** G4: MAIA offered "Read this chapter" and the writer clicked it. Absent → no such button. Only the click starts a reading. */
   onReadChapter?: (lens: DevelopmentalLens) => Promise<{ ok: true; label: string } | { ok: false; message: string }>;
   /** Design 1B amendment 2: the acting controls MAIA may offer (grant reading, make a plan, note a decision, open the desk). Absent →
@@ -199,6 +244,17 @@ export interface WorkConversationProps {
   /** The heading of a chapter id MAIA named, if it is in this Work; null → no "go to chapter" button. */
   chapterLabel?: (sectionId: string) => string | null;
   onClose: () => void;
+  /**
+   * KEEP MY WORDS (founder standard 2026-11-23: "the writer's first act is authorship").
+   * Puts the writer's OWN message, exactly as sent, onto their page through the host's
+   * writing queue — the same path as typing. Never offered on MAIA's words. Resolves
+   * whether the words are now on the page. Absent → no button.
+   */
+  /** true = the words are on the page; 'saving' = refused while the page saves; false = they could not be placed here. */
+  /** "Try this on my page" (founder 2026-11-24): take MAIA's example to the passage, where she proposes a real edit that is
+   *  checked against the writer's level and applied only by their own "Use this". Identities only; the server loads the example. */
+  onTryExampleOnPage?: (ref: ExampleOriginRef) => void;
+  onKeepWords?: (text: string) => Promise<KeepWordsResult> | KeepWordsResult;
 }
 
 export type StudioAct =
@@ -231,7 +287,7 @@ export default function WorkConversation(props: WorkConversationProps) {
 }
 
 function ScopedWorkConversation({
-  work, manuscriptId, sectionId, initialDraft = '', placeDraft, onClose, onStudioPlace, hideHoldings = false, quiet = false, onRead, onReadChapter, onStudioAct, chapterLabel, identity, startFresh: freshForNewTopic = false,
+  work, manuscriptId, sectionId, initialDraft = '', startIntent, placeDraft, onClose, onStudioPlace, hideHoldings = false, quiet = false, onRead, onHasTurns, onReadChapter, onStudioAct, chapterLabel, identity, startFresh: freshForNewTopic = false, onKeepWords, onTryExampleOnPage,
 }: WorkConversationProps & { identity: ReturnType<typeof useMemberIdentity> }) {
   /* A program Work (e.g. a college essay) names its whole-Work scope in its own words; an ordinary Work keeps "the whole book". */
   const wholeScope = studioPathById(work.studioPath ?? null)?.studioCopy.wholeScope ?? 'the whole book';
@@ -247,6 +303,12 @@ function ScopedWorkConversation({
   /* Sanctuary exchanges: shown for this moment only, held in this component's memory, never stored anywhere. */
   /* `after` = how many kept turns the conversation had when this exchange happened, so it is shown in its place in time. */
   const [sanctuaryTurns, setSanctuaryTurns] = useState<{ question: string; answer: string; after: number }[]>([]);
+  /* Is there anything on screen to read? Kept turns or this moment's Sanctuary exchanges. Only the yes/no leaves this component. */
+  const hasTurns = (thread?.turns.length ?? 0) > 0 || sanctuaryTurns.length > 0;
+  useEffect(() => { onHasTurns?.(hasTurns); }, [hasTurns, onHasTurns]);
+  /* D3: which saved sections the server handed MAIA for her latest answer (ids + headings, never text), tied to the conversation
+     generation and the turn count it arrived with, so it is never shown under a different answer or conversation. */
+  const [answerRead, setAnswerRead] = useState<{ gen: number; turns: number; read: readonly { sectionId: string; label: string | null }[] } | null>(null);
   /* ⭐ G4 isolation: every switch of conversation (adopt, start fresh) starts a new generation. An async result from an earlier
      generation — a late thread load, a late reading — is dropped, never applied to the conversation now on screen. */
   const conversationGenRef = useRef(0);
@@ -292,37 +354,68 @@ function ScopedWorkConversation({
     setActStatus({ busy: false, text: r.ok ? r.text : r.message });
   }, [onStudioAct]);
 
-  const [draft, setDraft] = useState(initialDraft);
+  /* WS-STEP4 B (founder decision B, 2026-11-20): the composer holds ONLY the writer's own words. It always opens empty. A starter
+     the Studio offers (the starter prop, or a placed text) is shown OUTSIDE the box as a suggestion and enters it only by the writer's
+     explicit "Use this", never merged into text she has typed (Benchmark 01: a pre-filled starter merged with S4/S6). */
+  const [draft, setDraft] = useState('');
+  const [suggestion, setSuggestion] = useState<string | null>(initialDraft.trim() ? initialDraft : null);
+  /* Newcomer walk 2026-11-23: the beginning button is offered as one press, never as words placed in the writer's box. */
+  const [intentOffered, setIntentOffered] = useState(Boolean(startIntent && manuscriptId));
+  /* Founder 2026-11-24: how much an example may change the writer's words. It IS their Revision latitude (one setting for passage
+     edits and examples), read after mount so the server render and the first client render agree; unreadable ⇒ the smallest. */
+  const [exampleLatitude, setExampleLatitude] = useState<EditorialLatitude>(DEFAULT_EDITORIAL_LATITUDE);
+  useEffect(() => { setExampleLatitude(readStoredLatitude().latitude); }, []);
+  /* "Not this one": the writer set an example aside. Sends nothing, keeps nothing: held only while this conversation is on
+     screen, and the writer can bring it back. It is reset whenever the conversation changes, because it is keyed by reply number
+     and reply N of one conversation is not reply N of another (second independent review, finding 7).
+     ⛔ Not remembered across a reload. This surface reads and writes no browser storage (the law stated just below), so making a
+     decline last needs either a ruling on that law or a server record; neither is decided here. */
+  const [setAsideExamples, setSetAsideExamples] = useState<ReadonlySet<number>>(new Set());
+  useEffect(() => { setSetAsideExamples(new Set()); }, [threadId]);
+  const setExampleAside = (turnIndex: number) => setSetAsideExamples((s) => new Set(s).add(turnIndex));
+  const bringExampleBack = (turnIndex: number) => setSetAsideExamples((s) => { const next = new Set(s); next.delete(turnIndex); return next; });
   /* WS-WHOLE-BOOK-CONVERSATION (founder approval 2026-11-10, D1): the writer DECLARES what a question is about. "where I am" is the
      default; "the whole book" carries her complete account. ⛔ A phrase in the draft may only OFFER the whole book, never switch to it. */
   /* Held in component state only: this surface reads and writes no browser storage (identity-is-server-truth law). It lasts while the
      conversation is open and resets to "where I am" when it is reopened. */
   const [carryScope, setCarryScope] = useState<'here' | 'whole_book'>('here');
   const offerWholeBook = carryScope === 'here' && WHOLE_BOOK_OFFER.test(draft);
-  // The Studio's starter, as placed; never sent on its own.
-  const [starter, setStarter] = useState(initialDraft);
+  /* A new `placeDraft.n` offers its text as the suggestion; it never touches the composer, so a late or placed text can neither
+     reset the conversation nor alter the writer's unsent words (founder P0 direction 2026-11-11 still holds). */
   const placedRef = useRef(placeDraft?.n ?? 0);
-  const draftNowRef = useRef(draft);
-  draftNowRef.current = draft;
   useEffect(() => {
     if (!placeDraft || placeDraft.n === placedRef.current) return;
     placedRef.current = placeDraft.n;
-    const text = placeDraft.text;
-    if (!text) return;
-    const current = draftNowRef.current;
-    if (current.length === 0 || current === starter) { setDraft(text); setStarter(text); }
-    else setDraft(`${current}\n\n${text}`);
-  }, [placeDraft, starter]);
+    if (placeDraft.text.trim()) setSuggestion(placeDraft.text);
+  }, [placeDraft]);
+  /* "Use this": into an empty composer it is placed; over the writer's own words it replaces them only if she confirms. Never appended. */
+  const useSuggestion = useCallback(() => {
+    if (suggestion === null) return;
+    if (draft.length > 0 && !window.confirm('Replace what you have written with this suggestion?')) return;
+    draftRevisionRef.current += 1;
+    setDraft(suggestion);
+    setSuggestion(null);
+  }, [suggestion, draft]);
   const [reorientationOffered, setReorientationOffered] = useState(false);
   const [presentationConfirmation, setPresentationConfirmation] = useState<SafePresentationProposal | null>(null);
   const [presentationNotice, setPresentationNotice] = useState<string | null>(null);
   const [pending, setPending] = useState<string | null>(null);
   const [refusal, setRefusal] = useState<string | null>(null);
+  /* WS-F1: set when a dropped connection is checked and the question HAD reached her. */
+  const [deliveryNote, setDeliveryNote] = useState<string | null>(null);
   const [correctingTurn, setCorrectingTurn] = useState<number | null>(null);
   const [correctionKind, setCorrectionKind] = useState<WriterCorrectionKind>('interpretation_rejection');
   const [correctionDraft, setCorrectionDraft] = useState('');
   const [correctionBusy, setCorrectionBusy] = useState(false);
   const [correctionStatus, setCorrectionStatus] = useState<string | null>(null);
+  /* Correction offer (2026-11-19): MAIA turns whose offer the writer has answered (accepted or "Not now"), so it never nags. */
+  const [offerAnswered, setOfferAnswered] = useState<ReadonlySet<number>>(() => new Set());
+  /* Keep my words: which of the writer's turns were placed on the page, and a plain note when one could not be.
+     Keyed by CONVERSATION and turn ("thread:index"): turn numbers restart in every conversation, so an index alone
+     would mark a message in a newly opened conversation as already placed (review of #2383). */
+  const [keptToPage, setKeptToPage] = useState<ReadonlySet<string>>(() => new Set());
+  const [keepWordsNote, setKeepWordsNote] = useState<{ key: string; text: string } | null>(null);
+  const keepKey = (index: number) => `${threadId ?? 'unsaved'}:${index}`;
   const endRef = useRef<HTMLDivElement | null>(null);
   // A draft belongs to its edit generation, not to text equality.
   const draftRevisionRef = useRef(0);
@@ -332,9 +425,8 @@ function ScopedWorkConversation({
   useEffect(() => {
     // Unsent text stays in the mounted conversation. Leaving is an explicit
     // discard; neither browser storage nor a server turn is created for it.
-    // A starter the Studio placed in the box is not the writer's text until they
-    // change it; counting it trapped every other button behind a discard prompt.
-    const writerDraft = draft.length > 0 && draft !== starter;
+    // The box holds only the writer's words (a suggestion lives outside it), so any text in it is hers.
+    const writerDraft = draft.length > 0;
     const hasUnsentText = writerDraft || correctionDraft.length > 0 || pending !== null;
     if (!hasUnsentText) return;
     const warnBeforeLeaving = (event: BeforeUnloadEvent) => {
@@ -353,7 +445,7 @@ function ScopedWorkConversation({
       window.removeEventListener('beforeunload', warnBeforeLeaving);
       window.removeEventListener(CONVERSATION_DEPARTURE_EVENT, confirmDeparture);
     };
-  }, [draft, starter, correctionDraft, pending]);
+  }, [draft, correctionDraft, pending]);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: 'end' });
@@ -476,11 +568,16 @@ function ScopedWorkConversation({
 
   /* G-3: `teach` is a pressed Teach me (the writer's click on MAIA's offer). Its words are the button's own; the writer's draft is
      neither sent nor cleared. */
-  const send = async (teach?: TeachingAnchor) => {
-    const question = teach ? teachingQuestion(teach) : draft.trim();
+  const send = async (teach?: TeachingAnchor, intent?: StudioIntent, example?: { words: string; latitude: EditorialLatitude }) => {
+    /* A pressed button (Teach me, Help me find a beginning, Lighter / Deeper) sends only its own words; the draft is neither sent nor cleared. */
+    const pressed = Boolean(teach || intent || example);
+    const question = teach ? teachingQuestion(teach) : intent ? BEGINNING_WORDS : example ? example.words : draft.trim();
+    const pressedNotAnswered = teach ? TEACH_NOT_ANSWERED : example ? EXAMPLE_NOT_ANSWERED : BEGINNING_NOT_ANSWERED;
+    /* Founder 2026-11-24: every turn says how much an example may change the writer's words, as they selected it. */
+    const latitudeForTurn: EditorialLatitude = example ? example.latitude : exampleLatitude;
     // Synchronous guard: two send events can fire before pending state renders.
     if (!question || pending !== null || inFlightRef.current) return;
-    const requestedPresentation = teach ? null : proposePresentationRequest(question, readWorkingStyle());
+    const requestedPresentation = pressed ? null : proposePresentationRequest(question, readWorkingStyle());
     if (requestedPresentation) {
       setPresentationConfirmation(requestedPresentation);
       setPresentationNotice(null);
@@ -490,9 +587,38 @@ function ScopedWorkConversation({
 
     const submittedRevision = draftRevisionRef.current;
     const gen = conversationGenRef.current;
+    const turnsBefore = thread?.turns.length ?? 0;
+    const knownThreadId = mode.kind === 'resume' ? mode.threadId : null;
+    /* WS-F1: a dropped connection is ambiguous. Ask the server before saying anything; never claim it did not arrive unless it did not. */
+    const afterDrop = async (serverThreadId?: string) => {
+      if (gen !== conversationGenRef.current) return;   // the conversation on screen is no longer the one this send belonged to
+      // G4 isolation: a refusal that names a conversation adopts it AT ONCE (a not-kept exchange is cleared now, not after a load).
+      if (serverThreadId) void adopt(serverThreadId);
+      const checkGen = conversationGenRef.current;
+      const id = serverThreadId ?? knownThreadId;
+      const t = id ? await (manuscriptId ? loadThread(manuscriptId, id) : loadLivingWorkAskThread(work.id, id)).catch(() => null) : null;
+      if (checkGen !== conversationGenRef.current) return;
+      const delivery = id ? deliveryAfterDrop(id === knownThreadId ? turnsBefore : 0, t, question) : 'unknown';
+      if ((delivery === 'answered' || delivery === 'held') && id && t) {
+        setThreadId(id);
+        setThread(t);   // her question (and, if it exists, her answer) is shown as the server holds it
+      }
+      if (delivery === 'answered') {
+        if (!pressed) setDraft((current) => draftRevisionRef.current === submittedRevision ? '' : current);
+        setDeliveryNote(DELIVERED_AFTER_DROP);
+        return;
+      }
+      // 'held' keeps the words in the box (an unchanged resend would reuse the held turn), but does not invite a resend: the first
+      // request may still be running. 'not_arrived' after a transport error is only "nothing visible yet", never proof, so it is
+      // said as unconfirmed (review 2026-11-21).
+      setRefusal(pressed ? pressedNotAnswered
+        : delivery === 'held' ? REFUSAL_SAYS.held
+        : REFUSAL_SAYS.unconfirmed);
+    };
     inFlightRef.current = true;
     setReorientationOffered(false);
     setRefusal(null);
+    setDeliveryNote(null);
     setPending(question);
     try {
       const r = manuscriptId
@@ -504,10 +630,12 @@ function ScopedWorkConversation({
             /* G-3: the writer's own working-style preference, as the observation dialogue sends it; and a pressed Teach me. */
             responseStyle: readWorkingStyle().explanation,
             ...(teach ? { teachingAnchor: teach } : {}),
+            ...(intent ? { studioIntent: intent } : {}),
             /* WS-WHOLE-BOOK-CONVERSATION: the writer's declared scope, exactly as the "About" control shows it. */
             ...(carryScope === 'whole_book' ? { carryScope } : {}),
             /* Only a room that can carry out her acting offers (onStudioAct) says so; elsewhere she is told only about buttons shown here. */
             ...(onStudioAct ? { roomActs: true } : {}),
+            exampleLatitude: latitudeForTurn,
             /* The member's CURRENT posture, read at this gesture. Unresolved ⇒ omitted, and the server then withholds the standing read. */
             ...declaredSanctuaryPosture(),
           })
@@ -515,15 +643,17 @@ function ScopedWorkConversation({
             workId: work.id,
             question,
             ...(mode.kind === 'resume' ? { threadId: mode.threadId } : {}),
+            exampleLatitude: latitudeForTurn,
           });
       if (gen !== conversationGenRef.current) {
         // The conversation on screen is no longer the one this answer belongs to; its text stays where it was.
         return;
       }
       if (r.ok) {
+        if (intent) setIntentOffered(false);
         // Text can be edited away and retyped identically. Compare edit
         // ownership, not string equality; read the live ref in the updater.
-        if (!teach) setDraft((current) => draftRevisionRef.current === submittedRevision ? '' : current);
+        if (!pressed) setDraft((current) => draftRevisionRef.current === submittedRevision ? '' : current);
         if (r.sanctuary) {
           // Not kept: nothing was stored, so there is no thread to reload. Show the exchange here only.
           setSanctuaryTurns((list) => [...list, { question: r.sanctuary!.question, answer: r.sanctuary!.answer, after: thread?.turns.length ?? 0 }]);
@@ -534,15 +664,18 @@ function ScopedWorkConversation({
         }
         setThreadId(r.threadId);
         setThread(r.thread);
+        setAnswerRead({ gen, turns: r.thread.turns.length, read: r.read ?? [] });
         if (onRead && manuscriptId) onRead(r.read ?? []);
         return;
       }
+      // A transport failure (the client's 'unreachable') is ambiguous: checked against the server, never assumed (WS-F1).
+      if (r.refusal === 'unreachable') { await afterDrop(r.threadId); return; }
       // Refusals must retain literal text and any server-returned thread id.
       if (r.threadId) { setThreadId(r.threadId); void adopt(r.threadId); }
-      setRefusal(teach ? TEACH_NOT_ANSWERED : REFUSAL_SAYS[r.refusal] ?? REFUSAL_SAYS.not_answered);
+      setRefusal(pressed ? pressedNotAnswered : REFUSAL_SAYS[r.refusal] ?? REFUSAL_SAYS.not_answered);
     } catch {
-      // A transport error is an ambiguous delivery, never an automatic retry.
-      setRefusal(teach ? TEACH_NOT_ANSWERED : REFUSAL_SAYS.unreachable);
+      // A transport error is an ambiguous delivery, never an automatic retry: checked against the server, never assumed (WS-F1).
+      await afterDrop();
     } finally {
       inFlightRef.current = false;
       setPending(null);
@@ -596,7 +729,13 @@ function ScopedWorkConversation({
       data-maia-focus={focusMode ? 'true' : 'false'}
       style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}
     >
-      {!hideHoldings && manuscriptId ? <ReadScopeControl manuscriptId={manuscriptId} /> : null}
+      {/* D3 (ruling A): with holdings hidden, an ACTIVE permission is still shown with its Stop; the unset choice stays behind More. */}
+      {/* Founder ruling 2026-11-19 (WS B0 + D3 laptop experience): elsewhere the permission is one persistent status line (Change,
+          and Stop always visible when active), not a choice put to the writer before they have said anything. The choice is offered
+          when they turn to the whole book, where a reading permission could serve the question. */}
+      {manuscriptId ? (hideHoldings
+        ? <ReadScopeControl manuscriptId={manuscriptId} compact brief={hasTurns} />
+        : <ReadScopeControl manuscriptId={manuscriptId} status offerNow={carryScope === 'whole_book'} />) : null}
       {!hideHoldings ? <SettledDecisions workId={work.id} /> : null}
       {/* ── The Work this exchange is in, where the member can see it. ── */}
       {showSecondary && <div
@@ -608,11 +747,13 @@ function ScopedWorkConversation({
           borderBottom: `1px solid ${RULE.soft}`, flexWrap: 'wrap',
         }}
       >
-        <StudioText role="metadata" as="span" tone="quiet">In relation to</StudioText>
-        <StudioText role="navItem" as="span" tone="secondary">
+        {/* data-situated-label: at laptop widths MAIA's column already names the Work, so this label steps aside (CSS) and the
+            conversation's controls keep to one row (founder ruling 2026-11-19, laptop experience). */}
+        <StudioText role="metadata" as="span" tone="quiet" data-situated-label="true">In relation to</StudioText>
+        <StudioText role="navItem" as="span" tone="secondary" data-situated-label="true">
           {work.title ?? 'your work'}
         </StudioText>
-        <span style={{ flex: 1 }} />
+        <span style={{ flex: 1 }} data-situated-label="true" />
         <button
           type="button"
           onClick={reorient}
@@ -708,7 +849,16 @@ function ScopedWorkConversation({
                   color: INK.primary, cursor: 'pointer',
                 }}
               >
-                {threadChoiceLabel(t, when)}
+                {/* Founder 2026-11-24: a title in the writer's own first words, then when it was last used. */}
+                {threadChoiceTitle(t) ? (
+                  <span data-resume-title style={{ display: 'block', textTransform: 'none', letterSpacing: 'normal',
+                    fontSize: '0.95rem', lineHeight: 1.35, color: INK.primary }}>
+                    {threadChoiceTitle(t)}
+                  </span>
+                ) : null}
+                <span data-resume-context style={{ display: 'block', color: INK.muted, marginTop: threadChoiceTitle(t) ? 2 : 0 }}>
+                  {threadChoiceContext(t, when)}
+                </span>
               </button>
             ))}
           </div>
@@ -744,6 +894,128 @@ function ScopedWorkConversation({
             >
               {t.speaker === 'maia' ? parseStudioActions(t.body, 'work-conversation').text : t.body}
             </StudioText>
+            {t.speaker === 'author' && onKeepWords && t.body.trim() && !isPressedButtonWords(t.body) ? (
+              keptToPage.has(keepKey(t.index)) ? (
+                /* Says what happened (placed), never "saved": the page's own status line is the authority on saving. */
+                <StudioText role="metadata" tone="quiet" as="p" data-keep-words-done={t.index}>Placed on your page, exactly as you wrote it. It saves like anything you type.</StudioText>
+              ) : (
+                <div data-keep-words={t.index} style={{ marginTop: SPACE.hairline }}>
+                  <button type="button" data-keep-words-button={t.index}
+                    onClick={async () => {
+                      setKeepWordsNote(null);
+                      const placed = await onKeepWords(t.body);
+                      if (placed === true) setKeptToPage((s) => new Set(s).add(keepKey(t.index)));
+                      else setKeepWordsNote({ key: keepKey(t.index), text: placed === 'saving'
+                        ? 'Your page is still saving. Try again in a moment; nothing was changed.'
+                        : 'These words could not be placed on this page. Nothing was changed.' });
+                    }}
+                    style={{ background: 'transparent', border: `1px solid ${RULE.soft}`, borderRadius: RADIUS.sm,
+                      padding: `${SPACE.hairline}px ${SPACE.tight}px`, cursor: 'pointer', color: INK.secondary }}>
+                    <StudioText role="metadata" as="span">Keep my words</StudioText>
+                  </button>
+                  {keepWordsNote?.key === keepKey(t.index) ? (
+                    <StudioText role="metadata" tone="secondary" as="p" data-keep-words-note="true">{keepWordsNote.text}</StudioText>
+                  ) : null}
+                </div>
+              )
+            ) : null}
+            {/* D3 (R3.4.4 ruling A, 2026-11-19): every answer shows which saved sections MAIA read for it. Hosts that show
+                this themselves (onRead, e.g. the Develop stage) keep theirs; everywhere else it is said here, under her answer. */}
+            {/* Package C (R20 decision 1): the server now sends each answer's own receipt, so the line is under EVERY answer and
+                survives reopening. The live `read` remains the fallback for a server that sends no receipt. */}
+            {!onRead && t.speaker === 'maia' && t.receipt ? (
+              <StudioText role="metadata" as="p" data-answer-read={t.receipt.evidence === 'not_recorded' ? 'not_recorded' : t.receipt.reading === 'some_supplied' ? 'sections' : 'none'}
+                data-answer-receipt={t.receipt.evidence}>
+                {receiptSentence(t.receipt)}
+              </StudioText>
+            ) : !onRead && t.speaker === 'maia' && t.index === latestMaiaIndex && answerRead
+              && answerRead.gen === conversationGenRef.current && answerRead.turns === turns.length ? (
+              <StudioText role="metadata" as="p" data-answer-read={answerRead.read.length > 0 ? 'sections' : 'none'}>
+                {answerReadSentence(answerRead.read)}
+              </StudioText>
+            ) : null}
+            {/* An example stays reachable after later turns (founder directive 2026-12-01, #1800 comment 7326127161): under an
+                older reply the writer keeps the two choices that name THAT reply, "Try this on my page" and "Not this one".
+                Lighter and Deeper, and the level line, stay under the latest reply only: they ask for a NEW example in the
+                current conversation and carry no turn, so under an older example they would act on something else and relabel it. */}
+            {t.speaker === 'maia' && containsExample(t.body) && setAsideExamples.has(t.index) ? (
+              <StudioText role="metadata" tone="quiet" as="p" data-example-set-aside={t.index}>
+                Set aside. Nothing was changed, and nothing was sent to MAIA.{' '}
+                <button type="button" data-example-bring-back="true" onClick={() => bringExampleBack(t.index)}
+                  style={{ background: 'transparent', border: 'none', padding: 0, color: INK.secondary, textDecoration: 'underline', cursor: 'pointer', font: 'inherit' }}>
+                  Bring it back
+                </button>
+              </StudioText>
+            ) : null}
+            {t.speaker === 'maia' && containsExample(t.body) && !setAsideExamples.has(t.index) ? (() => {
+              /* Founder 2026-11-24: under an example, the writer sees how much it may change their words and chooses lighter or
+                 deeper. Pressing one changes their Revision latitude (the same setting as Passage Focus) and asks for a new example. */
+              const band = LATITUDE_BANDS[exampleLatitude];
+              const lighter = stepLatitude(exampleLatitude, 'lighter');
+              const deeper = stepLatitude(exampleLatitude, 'deeper');
+              const press = (words: string, latitude: EditorialLatitude) => {
+                setExampleLatitude(latitude);
+                writeStoredLatitude(latitude);
+                void send(undefined, undefined, { words, latitude });
+              };
+              const busy = pending !== null || mode.kind === 'blocked';
+              const buttonStyle = { background: 'transparent', border: `1px solid ${RULE.soft}`, borderRadius: RADIUS.sm,
+                padding: `${SPACE.hairline}px ${SPACE.tight}px`, cursor: 'pointer', color: INK.secondary } as const;
+              const isLatestReply = t.index === latestMaiaIndex;
+              return (
+                <div {...(isLatestReply ? { 'data-example-level': exampleLatitude } : { 'data-example-earlier': t.index })} role="group"
+                  aria-label={isLatestReply ? 'How much an example may change your words' : 'This earlier example'}
+                  style={{ marginTop: SPACE.snug, border: `1px solid ${RULE.soft}`, borderRadius: RADIUS.sm, padding: SPACE.snug, maxWidth: '64ch' }}>
+                  {isLatestReply ? (
+                    <>
+                      <StudioText role="panelLabel" as="p" style={{ margin: 0 }}>
+                        How much this example may change your words: <strong>{band.label}</strong>
+                      </StudioText>
+                      <StudioText role="metadata" tone="secondary" as="p" style={{ margin: `${SPACE.hairline}px 0 0` }}>
+                        {band.description}
+                      </StudioText>
+                      {t.receipt?.current ? (
+                        /* The latest example too: the writer may have moved to another passage since it was written. */
+                        <StudioText role="metadata" tone="secondary" as="p" data-example-written-for="true" style={{ margin: `${SPACE.hairline}px 0 0` }}>
+                          This example was written for {t.receipt.current.name}.
+                        </StudioText>
+                      ) : null}
+                    </>
+                  ) : t.receipt?.current ? (
+                    /* An earlier example was written about the passage the writer was in THEN. "Try this on my page" takes it to
+                       the passage in view NOW, which may be another one, so the box says where it came from (the server's own
+                       receipt for that answer; names only). With no receipt nothing is claimed. */
+                    <StudioText role="metadata" tone="secondary" as="p" data-example-written-for="true" style={{ margin: 0 }}>
+                      This example was written for {t.receipt.current.name}.
+                    </StudioText>
+                  ) : null}
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: SPACE.tight, marginTop: isLatestReply || t.receipt?.current ? SPACE.hairline : 0 }}>
+                    {isLatestReply ? (
+                      <>
+                        <button type="button" data-example-lighter="true" disabled={busy || lighter === exampleLatitude}
+                          onClick={() => press(LIGHTER_EXAMPLE_WORDS, lighter)} style={buttonStyle}>
+                          <StudioText role="metadata" as="span">Lighter{lighter !== exampleLatitude ? ` (${LATITUDE_BANDS[lighter].label})` : ''}</StudioText>
+                        </button>
+                        <button type="button" data-example-deeper="true" disabled={busy || deeper === exampleLatitude}
+                          onClick={() => press(DEEPER_EXAMPLE_WORDS, deeper)} style={buttonStyle}>
+                          <StudioText role="metadata" as="span">Deeper{deeper !== exampleLatitude ? ` (${LATITUDE_BANDS[deeper].label})` : ''}</StudioText>
+                        </button>
+                      </>
+                    ) : null}
+                    {onTryExampleOnPage && manuscriptId && thread?.id && t.body.length <= EXAMPLE_REPLY_MAX ? (
+                      <button type="button" data-example-try-on-page="true" disabled={busy}
+                        onClick={() => onTryExampleOnPage({ askThreadId: thread.id, turnIndex: t.index })} style={buttonStyle}>
+                        <StudioText role="metadata" as="span">Try this on my page</StudioText>
+                      </button>
+                    ) : null}
+                    <button type="button" data-example-set-aside-button="true" disabled={busy}
+                      onClick={() => setExampleAside(t.index)} style={buttonStyle}>
+                      <StudioText role="metadata" as="span">Not this one</StudioText>
+                    </button>
+                  </div>
+                </div>
+              );
+            })() : null}
             {(() => {
               /* Design 1B: only MAIA's latest reply may offer a control, and only
                  one this room can honour. Clicking only takes the writer there. */
@@ -797,6 +1069,43 @@ function ScopedWorkConversation({
                 >
                   <StudioText role="metadata" as="span">{offered.id === 'grant-reading' && parsed.level === 'work' ? 'Let MAIA read my whole saved work' : offered.id === 'grant-reading' ? 'Let MAIA read this saved chapter' : offered.id === 'show' && (SHOW_PLACES as readonly string[]).includes(parsed.target ?? '') ? showLabel(parsed.target as ShowPlace) : offered.id === 'go-chapter' ? `Go to ${chapterName}` : offered.label}</StudioText>
                 </button>
+              );
+            })()}
+            {(() => {
+              /* Correction offer (WS real-model walk 01): a plain-words disagreement was revised in the moment but lost in the next
+                 conversation; kept through "Correct MAIA" it carried. So under MAIA's LATEST reply to a message that plainly
+                 disagreed, offer to keep it. Accepting only opens the existing form with the writer's own words and a pre-selected
+                 kind; nothing is kept until they press "Keep correction". Kept turns only (Sanctuary exchanges are never kept turns),
+                 and never while Sanctuary is on or the posture is undeclared. */
+              if (t.speaker !== 'maia' || !threadId || t.index !== latestMaiaIndex || correctingTurn === t.index) return null;
+              if (offerAnswered.has(t.index)) return null;
+              const prev = position > 0 ? turns[position - 1] : null;
+              if (!prev || prev.speaker !== 'author') return null;
+              const offer = correctionOfferFor(prev.body);
+              const posture = readCurrentSanctuaryPosture();
+              if (!offer || !posture.resolved || posture.sanctuary) return null;
+              const answer = (accept: boolean) => {
+                setOfferAnswered((s) => new Set(s).add(t.index));
+                if (!accept) return;
+                setCorrectingTurn(t.index);
+                setCorrectionKind(offer.kind);
+                setCorrectionDraft(prev.body.trim());
+                setCorrectionStatus(null);
+              };
+              return (
+                <div data-correction-offer={t.index} role="status"
+                  style={{ marginTop: SPACE.tight, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: SPACE.tight }}>
+                  <StudioText role="metadata" tone="secondary" as="span">{CORRECTION_OFFER_COPY}</StudioText>
+                  <button type="button" data-correction-offer-accept="true" onClick={() => answer(true)}
+                    style={{ background: 'transparent', border: `1px solid ${RULE.soft}`, borderRadius: RADIUS.sm,
+                      padding: `${SPACE.hairline}px ${SPACE.tight}px`, cursor: 'pointer', color: INK.secondary }}>
+                    <StudioText role="metadata" as="span">{CORRECTION_OFFER_ACCEPT}</StudioText>
+                  </button>
+                  <button type="button" data-correction-offer-decline="true" onClick={() => answer(false)}
+                    style={{ background: 'transparent', border: 0, cursor: 'pointer', color: INK.quiet }}>
+                    <StudioText role="metadata" as="span">{CORRECTION_OFFER_DECLINE}</StudioText>
+                  </button>
+                </div>
               );
             })()}
             {t.speaker === 'maia' && threadId ? (
@@ -944,6 +1253,11 @@ function ScopedWorkConversation({
             <StudioText role="metadata" as="span">{refusal}</StudioText>
           </div>
         )}
+        {deliveryNote && !refusal && (
+          <p role="status" data-maia-delivery-note="true" style={{ margin: `${SPACE.snug}px 0` }}>
+            <StudioText role="metadata" as="span">{deliveryNote}</StudioText>
+          </p>
+        )}
         <div ref={endRef} />
       </div>
 
@@ -1023,8 +1337,15 @@ function ScopedWorkConversation({
               </button>
             ))}
             {carryScope === 'whole_book' ? (
+              /* A statement of PERMISSION, which is the one thing this line can say truly in every state. Saved text beyond the
+                 passage in view can be supplied only under the WORK-level grant, whose button reads "Let MAIA read my saved work"
+                 (a chapter-level grant sits under the same status label and supplies no other pages, so the button is named).
+                 It says "can read", not "reads": even with that grant, what is supplied is bounded by a budget (selectSections),
+                 and what she actually read for an answer is that answer's own receipt. It says nothing about her earlier
+                 readings, which this chip does carry more fully but in amounts this line cannot state. Three earlier wordings
+                 each claimed more than the code does (independent reviews 1, 2 and 3). */
               <StudioText role="metadata" tone="quiet" as="span" data-whole-book-on="true">
-                Every question here is about {wholeScope} until you choose “where I am”.
+                Your questions here are about {wholeScope} until you choose “where I am”. MAIA can read your other saved pages for them only if you have chosen “Let MAIA read my saved work”.
               </StudioText>
             ) : null}
             {offerWholeBook ? (
@@ -1033,6 +1354,40 @@ function ScopedWorkConversation({
                 Ask about {wholeScope}?
               </button>
             ) : null}
+          </div>
+        ) : null}
+        {intentOffered && startIntent ? (
+          <div data-start-intent={startIntent} role="group" aria-label="Help me find a beginning"
+            style={{ border: `1px dashed ${RULE.soft}`, borderRadius: RADIUS.sm, padding: SPACE.snug, marginBottom: SPACE.tight }}>
+            <StudioText role="metadata" tone="quiet" as="span">MAIA will ask you one question to help you begin. Your words stay yours.</StudioText>
+            <div style={{ display: 'flex', gap: SPACE.tight, marginTop: 6 }}>
+              <button type="button" data-start-intent-send="true" disabled={pending !== null || mode.kind === 'blocked'}
+                onClick={() => void send(undefined, startIntent)}
+                style={{ fontSize: 12, padding: '2px 8px', borderRadius: RADIUS.sm, border: `1px solid ${INK.primary}`, background: 'transparent', color: INK.primary, cursor: 'pointer' }}>
+                Help me find a beginning
+              </button>
+              <button type="button" data-start-intent-dismiss="true" onClick={() => setIntentOffered(false)}
+                style={{ fontSize: 12, padding: '2px 8px', border: 'none', background: 'transparent', color: INK.secondary, textDecoration: 'underline', cursor: 'pointer' }}>
+                Not now
+              </button>
+            </div>
+          </div>
+        ) : null}
+        {suggestion !== null ? (
+          <div data-composer-starter="true" role="group" aria-label="Suggested start"
+            style={{ border: `1px dashed ${RULE.soft}`, borderRadius: RADIUS.sm, padding: SPACE.snug, marginBottom: SPACE.tight }}>
+            <StudioText role="metadata" tone="quiet" as="span">Suggested start (not in your message)</StudioText>
+            <p style={{ fontSize: 13, whiteSpace: 'pre-wrap', margin: '6px 0' }}>{suggestion}</p>
+            <div style={{ display: 'flex', gap: SPACE.tight }}>
+              <button type="button" data-composer-starter-use="true" onClick={useSuggestion}
+                style={{ fontSize: 12, padding: '2px 8px', borderRadius: RADIUS.sm, border: `1px solid ${INK.primary}`, background: 'transparent', color: INK.primary, cursor: 'pointer' }}>
+                Use this
+              </button>
+              <button type="button" data-composer-starter-dismiss="true" onClick={() => setSuggestion(null)}
+                style={{ fontSize: 12, padding: '2px 8px', border: 'none', background: 'transparent', color: INK.secondary, textDecoration: 'underline', cursor: 'pointer' }}>
+                Not now
+              </button>
+            </div>
           </div>
         ) : null}
         <textarea
@@ -1047,6 +1402,7 @@ function ScopedWorkConversation({
           placeholder={WORK_CONVERSATION_PLACEHOLDER}
           rows={3}
           aria-label="Message MAIA"
+          data-maia-composer-input="true"
           data-send-mode={mode.kind === 'blocked' ? `blocked:${mode.why}` : mode.kind}
           style={{
             ...typeStyle('maiaReading'), width: '100%', resize: 'vertical',

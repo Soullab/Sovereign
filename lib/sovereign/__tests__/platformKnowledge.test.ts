@@ -341,9 +341,9 @@ describe('Astrology and Astrology Pro (2026-11-11)', () => {
   });
 
   it('Astrology Pro is an invitation-only preview, never a tier or a guess about this member', () => {
-    expect(invited).toContain('• Astrology Pro —');
+    expect(invited).toContain('• Astrology Studio —');
     expect(lower(invited)).toContain('it is not a tier, plan, or subscription');
-    expect(lower(invited)).toContain('you cannot tell whether this member has astrology pro; never guess');
+    expect(lower(invited)).toContain('you cannot tell whether this member has astrology studio; never guess');
   });
 
   it('the dated entry, and from the main conversation MAIA cannot see charts', () => {
@@ -361,6 +361,6 @@ describe('Astrology and Astrology Pro (2026-11-11)', () => {
   it('public direction keeps live and in-development apart for Astrology', () => {
     expect(PLATFORM_DIRECTION_PUBLIC).toContain('with Astrology open to invited testers');
     const inDev = PLATFORM_DIRECTION_PUBLIC.slice(PLATFORM_DIRECTION_PUBLIC.indexOf('In development'));
-    expect(inDev).toContain('Astrology Pro');
+    expect(inDev).toContain('Astrology Studio');
   });
 });

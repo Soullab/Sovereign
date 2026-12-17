@@ -93,7 +93,10 @@ describe('SAFETY-CRISIS-01 server-side crisis assessment', () => {
   it('safety context is server-authored: a client value is always overwritten', () => {
     const svc = W('lib/sovereign/maiaService.ts');
     expect(svc).toContain('const crisisAssessment = req.crisisAssessment ?? assessCrisis(input);');
-    expect(svc).toMatch(/\(meta as Record<string, unknown>\)\.crisisSafetyAddendum =\s*\n\s*crisisAssessment\.tier === 'none' \? undefined : CRISIS_ADDENDUM\[crisisAssessment\.tier\];/);
+    // CRISIS-HARM-OTHERS-01: the assignment is still unconditional and server-derived;
+    // addendumFor() returns CRISIS_ADDENDUM[tier] for self-directed risk (pinned in the
+    // matrix as byte-identical) and adds harm-to-others guidance when present.
+    expect(svc).toMatch(/\(meta as Record<string, unknown>\)\.crisisSafetyAddendum = addendumFor\(crisisAssessment\);/);
     // FAST, CORE and the CORE repair regeneration all send through the helper.
     expect(svc.match(/systemPrompt: withCrisisSafety\(/g)).toHaveLength(3);
     // A crisis turn is never served by DEEP, whose builder drops addenda.

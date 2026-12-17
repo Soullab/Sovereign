@@ -1,0 +1,52 @@
+{
+  "schema_version": "1",
+  "schema": "E2 D2 (docs/programme/CANONICAL-ADMISSION-ENFORCEMENT-01_E2_CUSTODY_CONTRACT_FALSIFIER_DESIGN_2026-09-23.md), extended by the founder interim custody ruling https://github.com/Soullab/Sovereign/issues/1913#issuecomment-7451661511 with custody_mode and admission_label.",
+  "semantics": "Read only from the base branch (E3 T4). A record authorizes concurrence only when its status is active (E2 D3). Creating or amending this file is Class A governance.",
+  "founder_identities": [
+    {
+      "github_login": "Soullab",
+      "github_user_id": 7103224,
+      "note": "The founder's account. Every Claude Code session also acts as this account."
+    },
+    {
+      "github_login": "SoullabCovenant",
+      "github_user_id": 297414131,
+      "note": "Governed founder alias, founder-custodied per docs/governance/PR_1145_CLASS_A_BOOTSTRAP_EXCEPTION_2026-08-28.md."
+    }
+  ],
+  "agent_reachable_identities": [
+    {
+      "github_login": "Soullab",
+      "github_user_id": 7103224,
+      "reason": "Every human and Claude Code session acts as this account; a review from it cannot be told apart from an agent's (issuecomment-7451661511)."
+    }
+  ],
+  "records": [
+    {
+      "record_id": "cae-founder-interim-01",
+      "custodian_human_name": "The Founder (sole human custodian, interim)",
+      "github_login": "<PENDING_FOUNDER_CONFIRMATION>",
+      "github_user_id": 0,
+      "github_actor_type": "User",
+      "role": "canonical_class_a_custodian",
+      "custody_mode": "founder_interim",
+      "admission_label": "FOUNDER_INTERIM_CUSTODY: not independent concurrence",
+      "distinct_from_founder_assertion": false,
+      "exclusive_control_assertion": "<PENDING_FOUNDER_CONFIRMATION: the founder-only identity; no agent environment holds its credentials (no token in any gh config, CI secret, MCP server or session); protected by the founder's own second factor>",
+      "scope": ["canonical_class_a"],
+      "effective_at": null,
+      "authorized_by_founder_act": "https://github.com/Soullab/Sovereign/issues/1913#issuecomment-7451661511",
+      "status": "candidate",
+      "supersedes": null,
+      "revocation_or_supersession": null,
+      "governed_aliases": [],
+      "activation_requires": [
+        "the founder confirms the identity (login and immutable user id replace the placeholders)",
+        "the founder confirms no agent environment holds its credentials",
+        "the founder confirms it is protected by the founder's own second factor",
+        "a Class A PR sets status to active with effective_at, admitted under E3 B4"
+      ],
+      "ends": "When a second human custodian is appointed by a founder act; this record is then revoked through a Class A PR (E2 D3)."
+    }
+  ]
+}

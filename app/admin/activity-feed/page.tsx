@@ -14,7 +14,8 @@ interface PulseData {
   period: { hours: number; start: string; end: string };
   pulse: {
     activeUsers: number; totalSessions: number; newSignups: number; totalOnboarded: number;
-    avgSessionDuration: number; medianSessionDuration: number;
+    totalMembers: number;
+    avgSessionDuration: number | null; medianSessionDuration: number | null;
     dailyActive: { day: string; count: number }[];
     confidence: string;
   };
@@ -119,7 +120,8 @@ function BarChart({ items }: { items: { label: string; value: number }[] }) {
   );
 }
 
-function msToLabel(ms: number): string {
+function msToLabel(ms: number | null): string {
+  if (ms === null || ms === undefined) return 'not recorded';
   if (ms < 1000) return `${ms}ms`;
   return `${(ms / 1000).toFixed(1)}s`;
 }
@@ -128,19 +130,30 @@ export default function PlatformPulsePage() {
   const [hours, setHours] = useState(168); // default 7 days
   const [data, setData] = useState<PulseData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
+    setError(null);
     try {
       const res = await adminFetch('/api/admin/activity-feed', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ hours }),
       });
-      const json = await res.json();
-      setData(json);
+      if (!res.ok) {
+        setData(null);
+        setError(
+          res.status === 401
+            ? 'Not authorized. Sign in with an admin member account to view Platform Pulse.'
+            : `Platform Pulse could not load (HTTP ${res.status}).`,
+        );
+      } else {
+        setData(await res.json());
+      }
     } catch {
-      // silent
+      setData(null);
+      setError('Platform Pulse could not load (network error).');
     }
     setLoading(false);
   }, [hours]);
@@ -172,6 +185,8 @@ export default function PlatformPulsePage() {
 
         {loading ? (
           <p className="text-white/20 text-sm italic">Loading pulse data...</p>
+        ) : error ? (
+          <p className="text-red-300/80 text-sm">{error}</p>
         ) : !data ? (
           <p className="text-white/20 text-sm italic">No data available</p>
         ) : (
@@ -183,7 +198,7 @@ export default function PlatformPulsePage() {
                 <Stat label="Active Users" value={data.pulse.activeUsers} />
                 <Stat label="Sessions" value={data.pulse.totalSessions} />
                 <Stat label="New Signups" value={data.pulse.newSignups} />
-                <Stat label="Onboarded" value={data.pulse.totalOnboarded} sub={`of ${data.pulse.totalOnboarded + data.pulse.newSignups} total`} />
+                <Stat label="Onboarded" value={data.pulse.totalOnboarded} sub={`of ${data.pulse.totalMembers} members`} />
               </div>
               <div className="grid grid-cols-2 gap-4 mb-4">
                 <Stat label="Avg Response" value={msToLabel(data.pulse.avgSessionDuration)} sub="per oracle turn" />

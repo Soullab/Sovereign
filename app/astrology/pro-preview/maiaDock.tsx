@@ -11,6 +11,8 @@
  * a question goes only when the astrologer asks it in the dock.
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import type { ProShowItem } from '@/lib/astrology/proAskFocus';
+import type { InHand } from './inHand';
 import type { ProAskRequest } from './ProAskMaiaPanel';
 
 export interface MaiaSubject {
@@ -32,6 +34,16 @@ interface Dock {
   /** Point the dock at a subject (opening it unless told not to); null returns it to where the astrologer is. */
   focus: (key: string | null, andOpen?: boolean) => void;
   setOpen: (open: boolean) => void;
+  /** What MAIA has pointed at on the natal wheel (server-validated items of the open chart). */
+  highlights: readonly ProShowItem[];
+  setHighlights: (items: readonly ProShowItem[]) => void;
+  /** The one chart element the astrologer has in hand, so "this" works from any panel. */
+  selection: InHand | null;
+  setSelection: (item: InHand | null) => void;
+  /** A question another panel has put to the box (Explore): filled, never sent. */
+  suggested: { id: number; text: string } | null;
+  suggestQuestion: (text: string) => void;
+  clearSuggested: () => void;
 }
 
 const MaiaDock = createContext<Dock | null>(null);
@@ -40,6 +52,12 @@ export function MaiaDockProvider({ children, defaultOpen = true }: { children: R
   const [subjects, setSubjects] = useState<Map<string, MaiaSubject>>(() => new Map());
   const [focusKey, setFocusKey] = useState<string | null>(null);
   const [open, setOpen] = useState(defaultOpen);
+  const [highlights, setHighlights] = useState<readonly ProShowItem[]>([]);
+  const [selection, setSelection] = useState<InHand | null>(null);
+  const [suggested, setSuggested] = useState<{ id: number; text: string } | null>(null);
+  const suggestSerial = useRef(0);
+  const suggestQuestion = useCallback((text: string) => { suggestSerial.current += 1; setSuggested({ id: suggestSerial.current, text }); }, []);
+  const clearSuggested = useCallback(() => setSuggested(null), []);
 
   const offer = useCallback((subject: MaiaSubject) => {
     setSubjects((current) => {
@@ -61,8 +79,8 @@ export function MaiaDockProvider({ children, defaultOpen = true }: { children: R
   }, []);
   const focus = useCallback((key: string | null, andOpen = true) => { setFocusKey(key); if (andOpen) setOpen(true); }, []);
 
-  const value = useMemo(() => ({ subjects, focusKey, open, offer, withdraw, focus, setOpen }),
-    [subjects, focusKey, open, offer, withdraw, focus]);
+  const value = useMemo(() => ({ subjects, focusKey, open, offer, withdraw, focus, setOpen, highlights, setHighlights, selection, setSelection, suggested, suggestQuestion, clearSuggested }),
+    [subjects, focusKey, open, offer, withdraw, focus, highlights, selection, suggested, suggestQuestion, clearSuggested]);
   return <MaiaDock.Provider value={value}>{children}</MaiaDock.Provider>;
 }
 

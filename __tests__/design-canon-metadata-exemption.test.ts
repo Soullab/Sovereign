@@ -131,6 +131,123 @@ afterAll(() => {
 
 beforeEach(resetLayout);
 
+// ── Route-level generateMetadata (founder ruling 2026-12-03) ────────────────
+// The same boundary, one symbol over: a NAMED route's `generateMetadata` may
+// change without a Contract; what the page renders may not. Narrower than the
+// layout rule on three counts, each pinned below: named files only, named
+// imports only outside the function, and nothing that can end the request.
+const PORTRAIT_REL = path.join('app', 'soul-portrait', 'view', '[slug]', 'page.tsx');
+const UNLISTED_REL = path.join('app', 'other', '[slug]', 'page.tsx');
+
+const PAGE = `import { notFound } from 'next/navigation';
+import type { Metadata } from 'next';
+import { load } from '@/lib/fixture/store';
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}): Promise<Metadata> {
+  const { slug } = await params;
+  const item = await load(slug);
+  return {
+    title: item ? item.name : 'Fixture',
+    robots: { index: false, follow: false },
+  };
+}
+
+export default async function Page({ params }: { params: Promise<{ slug: string }> }) {
+  const { slug } = await params;
+  const item = await load(slug);
+  if (!item) notFound();
+  return <main>{item.name}</main>;
+}
+`;
+
+function resetPages(): void {
+  for (const rel of [PORTRAIT_REL, UNLISTED_REL]) {
+    fs.mkdirSync(path.dirname(path.join(fixture, rel)), { recursive: true });
+    fs.writeFileSync(path.join(fixture, rel), PAGE);
+  }
+}
+
+function editPage(rel: string, fn: (src: string) => string): void {
+  const p = path.join(fixture, rel);
+  fs.writeFileSync(p, fn(fs.readFileSync(p, 'utf8')));
+}
+
+const ADD_HELPER_IMPORT = (s: string) =>
+  s.replace(
+    "import { load } from '@/lib/fixture/store';\n",
+    "import { load } from '@/lib/fixture/store';\nimport { preview } from '@/lib/fixture/preview';\n",
+  );
+const ADD_PREVIEW_TAGS = (s: string) =>
+  s.replace(
+    '    robots: { index: false, follow: false },\n',
+    "    robots: { index: false, follow: false },\n    ...preview(item ? item.name : 'Fixture'),\n",
+  );
+
+describe('design-canon generateMetadata exemption — named routes, the symbol only', () => {
+  beforeAll(() => {
+    resetPages();
+    gitInFixture('add -A');
+    gitInFixture('commit -q -m pages --no-verify');
+  });
+  beforeEach(resetPages);
+  afterAll(() => {
+    // Leave the fixture as the layout suite expects it: nothing pending.
+    resetPages();
+  });
+
+  it('7. generateMetadata change + its named import is ALLOWED on a named route', () => {
+    editPage(PORTRAIT_REL, (s) => ADD_PREVIEW_TAGS(ADD_HELPER_IMPORT(s)));
+    const { code, out } = runGate();
+    expect(code).toBe(0);
+    expect(out).toMatch(/generateMetadata/);
+  });
+
+  it('8. the SAME change on a route that is not named is BLOCKED', () => {
+    editPage(UNLISTED_REL, (s) => ADD_PREVIEW_TAGS(ADD_HELPER_IMPORT(s)));
+    expect(runGate().code).toBe(1);
+  });
+
+  it('9. a change to what the page renders is BLOCKED', () => {
+    editPage(PORTRAIT_REL, (s) => s.replace('<main>{item.name}</main>', '<main><h1>{item.name}</h1></main>'));
+    expect(runGate().code).toBe(1);
+  });
+
+  it('10. mixed generateMetadata + render change is BLOCKED', () => {
+    editPage(PORTRAIT_REL, (s) =>
+      ADD_PREVIEW_TAGS(s).replace('<main>{item.name}</main>', '<main><h1>{item.name}</h1></main>'),
+    );
+    expect(runGate().code).toBe(1);
+  });
+
+  it('11. deletion-only render change is BLOCKED', () => {
+    editPage(PORTRAIT_REL, (s) => s.replace('  if (!item) notFound();\n', ''));
+    expect(runGate().code).toBe(1);
+  });
+
+  it('12. a side-effect or stylesheet import is BLOCKED', () => {
+    editPage(PORTRAIT_REL, (s) => s.replace("import type { Metadata } from 'next';\n", "import type { Metadata } from 'next';\nimport './page.css';\n"));
+    expect(runGate().code).toBe(1);
+  });
+
+  it('13. ending the request from inside generateMetadata is BLOCKED', () => {
+    // notFound()/redirect() are legal there and are experiential, not head content.
+    editPage(PORTRAIT_REL, (s) =>
+      s.replace('  const item = await load(slug);\n  return {', '  const item = await load(slug);\n  if (!item) notFound();\n  return {'),
+    );
+    expect(runGate().code).toBe(1);
+  });
+
+  it('14. --all still reports the named route as uncovered', () => {
+    const { code, out } = runGate(['--all']);
+    expect(code).toBe(1);
+    expect(out).toMatch(/app\/soul-portrait\/view\/\[slug\]\/page\.tsx/);
+  });
+});
+
 describe('design-canon metadata exemption — the symbol, not the file', () => {
   it('premise: an untouched tree has nothing to gate', () => {
     expect(runGate().code).toBe(0);

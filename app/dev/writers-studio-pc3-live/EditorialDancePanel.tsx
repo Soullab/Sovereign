@@ -1,6 +1,8 @@
 'use client';
 
+import type { ExampleOriginRef } from '@/lib/writersStudio/exampleOrigin';
 import { MaiaRelationshipPromise } from './MaiaQuestionsOnlyCopy';
+import { relationshipGateCopy } from '@/lib/writersStudio/relationshipGateCopy';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { chooseReplyLength } from '@/lib/writersStudio/replyLengthPreference';
 import { parseAnswerChoices } from '@/lib/writersStudio/answerChoices';
@@ -24,7 +26,12 @@ import { passageActQuestion, type PassageAct as PassageActId } from '@/lib/write
 import type { ArrivalOriginRef } from '@/lib/writersStudio/arrivalOrigin';
 import { parseStudioActions, type StudioActionId } from '@/lib/writersStudio/studioActions';
 import FocusConversation from './FocusConversation';
+import { CORRECTION_OFFER_ACCEPT, CORRECTION_OFFER_COPY, CORRECTION_OFFER_DECLINE, correctionOfferFor } from '@/lib/writersStudio/correctionOffer';
+import { createWriterCorrection } from '@/lib/writersStudio/writerCorrectionsClient';
 import P4R1VoiceCapture from './P4R1VoiceCapture';
+import { cardBaseFor, PLACE_UNCONFIRMED_NOTE } from '@/lib/writersStudio/conversationPassage';
+import { TURN_SHOWN_IN_FULL_LIMIT } from '@/lib/writersStudio/wordsHeldInThread';
+import { EARLIER_CONVERSATION_NOTE, EARLIER_CONVERSATION_PASSAGE_LABEL } from '@/lib/writersStudio/earlierConversations';
 
 /** A passage act the writer chose: plain data, so a held act runs with the
  *  panel's current props rather than those from before the gates were met. */
@@ -32,7 +39,7 @@ export interface PassageAct {
   label: string;
   prompt: string;
   depth?: EditorialDepth;
-  options?: { proposalPolicy?: 'allow' | 'reply_only'; proposalRequested?: boolean; teachingAnchor?: TeachingAnchor; passageAct?: PassageActId; turnShape?: TurnShape };
+  options?: { proposalPolicy?: 'allow' | 'reply_only'; proposalRequested?: boolean; teachingAnchor?: TeachingAnchor; passageAct?: PassageActId; turnShape?: TurnShape; exampleOrigin?: ExampleOriginRef };
 }
 
 export interface EditorialDancePanelProps {
@@ -68,10 +75,21 @@ export interface EditorialDancePanelProps {
   onSelectVersion: (id: string) => void;
   /** Design 1B: the writer clicked a control MAIA offered. Navigation only. */
   onStudioAction?: (id: StudioActionId) => void;
-  onSend: (text?: string, options?: { proposalPolicy?: 'allow' | 'reply_only'; proposalRequested?: boolean; teachingAnchor?: TeachingAnchor; turnShape?: TurnShape; passageAct?: PassageActId; origin?: ArrivalOriginRef }) => void;
+  /**
+   * Resolves `true` only once MAIA's reply is shown. A composer keeps the writer's
+   * words until then, so a refusal or a failed send never costs them their message.
+   * A host that returns nothing keeps the older clear-on-send behaviour.
+   */
+  onSend: (text?: string, options?: { proposalPolicy?: 'allow' | 'reply_only'; proposalRequested?: boolean; teachingAnchor?: TeachingAnchor; turnShape?: TurnShape; passageAct?: PassageActId; origin?: ArrivalOriginRef; exampleOrigin?: ExampleOriginRef }) => void | Promise<boolean>;
   onSaveMember: (draft: MemberRevisionDraft) => Promise<boolean>;
   onApply: () => void;
   onUndo?: () => void;
+  /**
+   * The Living Work this passage belongs to. Present → the passage room may offer to keep a
+   * plain disagreement as a correction, through the SAME route and wording as the Work
+   * conversation (#2358), so it carries into both conversations. Absent → no offer.
+   */
+  livingWorkId?: string | null;
   onKeep: () => void;
   /** Conversation-first step 3: save MAIA's option as the writer's version and apply it, in one act. */
   onUseVersion?: (draft: MemberRevisionDraft) => Promise<boolean>;
@@ -100,6 +118,8 @@ export interface EditorialDancePanelProps {
    *  first. The writer chooses which to continue (or starts a new one); nothing is chosen
    *  for them, and anything they already asked is held until they do. */
   conversationChoices?: readonly RebuildEditorialThread[];
+  /** The writer reopened this conversation although its words are no longer on the page: read and talk only. */
+  reopenedEarlier?: boolean;
   onChooseConversation?: (threadId: string) => void;
   onStartNewConversation?: () => void;
   /** Plain, writer-facing text when the opening failed (nothing was sent or recorded). */
@@ -136,6 +156,25 @@ function distinctMaiaVersions(thread: RebuildEditorialThread | null): RebuildEdi
 }
 
 const PAUSED_NOTE = 'You paused MAIA’s revisions for this passage. She keeps talking; resume in Preferences for new wording.';
+
+/**
+ * Clear a composer only after the send is shown to have landed, and only if the writer
+ * has not typed more since. A host that returns nothing (older callers, tests) clears
+ * at once, as before. A failed send leaves the writer's words in the box. So does a refused one, except an edit
+ * refused as too big whose words the conversation shows in full (the host then reports them as landed).
+ */
+function clearWhenSent(
+  sent: void | Promise<boolean>,
+  submitted: string,
+  setText: (update: (current: string) => string) => void,
+): void {
+  const clearIfUnchanged = () => setText((current) => (current.trim() === submitted ? '' : current));
+  if (!sent || typeof (sent as Promise<boolean>).then !== 'function') {
+    clearIfUnchanged();
+    return;
+  }
+  (sent as Promise<boolean>).then((ok) => { if (ok) clearIfUnchanged(); }, () => { /* keep the words */ });
+}
 
 /** Step 3: about a sentence of the surrounding text on each side of the option. */
 function aroundBefore(text: string): string {
@@ -290,6 +329,25 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
   /* The act the writer asked for while a gate was still open. It continues by
      itself once the writer has answered both gates, and never before. */
   const [heldAct, setHeldAct] = useState<PassageAct | null>(null);
+  /* Correction offer (E0 walk 2026-11-23): a correction given here never reached the Work
+     conversation, because nothing here offered to keep it. Answered offers are remembered by
+     "thread:turn" so the offer never nags; nothing is kept without the writer's press. */
+  const [correctionAnswered, setCorrectionAnswered] = useState<ReadonlySet<string>>(() => new Set());
+  const [correctionBusy, setCorrectionBusy] = useState(false);
+  const [correctionNote, setCorrectionNote] = useState<{ key: string; text: string } | null>(null);
+  /* Review of #2380 (2026-11-23): keeping a correction is a REVIEWED step, as in the Work
+     conversation. The writer sees their words in an editable box and presses "Keep correction";
+     nothing is kept by the offer itself. */
+  const [correctionDraft, setCorrectionDraft] = useState<{ key: string; text: string } | null>(null);
+  /* Only the writer's own typed or spoken messages may be offered for keeping. A stored author
+     turn can be a composed request that carries draft wording and instructions (sendTalk, the
+     edit acts); those must never become a correction. Exact text, this session only: a missed
+     offer after a reload is the safe failure. */
+  const ownWordsRef = useRef<Set<string>>(new Set());
+  const sendOwnWords = (text: string, options: Parameters<typeof props.onSend>[1]) => {
+    ownWordsRef.current.add(text.trim());
+    return props.onSend(text, options);
+  };
   const relationshipRef = useRef<HTMLDivElement | null>(null);
   const relationshipBlocks = Boolean(props.maiaRelationship && !props.maiaRelationship.active);
 
@@ -326,6 +384,10 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
   const conversation = props.thread?.turns ?? [];
   // Step 3: MAIA's latest turn is shown as the option card, not repeated above it.
   const optionApplied = Boolean(props.appliedVersionId && props.onUndo);
+  /* ⛔ Undo is shown only when the server offers it for this conversation's edit. This is the NON-stage card, which
+     the product does not currently mount; the control the product shows is gated in CraftsmansTableR1.tsx. */
+  const optionUndoable = optionApplied && props.thread?.application?.undone === false
+    && props.thread.application.canUndo === true;
   /* Step 3: "Use this" is one act. The writer's version is MAIA's wording, saved by
      this press, then applied; the controller keeps every gate and read-back. */
   const useThis = async () => {
@@ -447,7 +509,7 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
   const sendTalk = () => {
     const q = talk.trim();
     if (!q || !props.thread) return;
-    props.onSend([
+    const sent = props.onSend([
       'My working revision (not applied):',
       workingText,
       '',
@@ -457,7 +519,7 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
       'Treat my working revision as the wording I am shaping now. Do not silently restore your earlier proposal.',
       'Respond to my intention first. If you suggest wording, explain what it changes and what might be lost. Nothing is to be applied automatically.',
     ].join('\n'));
-    setTalk('');
+    clearWhenSent(sent, q, setTalk);
   };
 
   const saveMemberVersion = async () => {
@@ -491,7 +553,7 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
   const begin = (
     prompt: string,
     depth?: EditorialDepth,
-    options?: { proposalPolicy?: 'allow' | 'reply_only'; proposalRequested?: boolean; teachingAnchor?: TeachingAnchor; passageAct?: PassageActId },
+    options?: { proposalPolicy?: 'allow' | 'reply_only'; proposalRequested?: boolean; teachingAnchor?: TeachingAnchor; passageAct?: PassageActId; exampleOrigin?: ExampleOriginRef },
   ) => {
     if (depth) props.onDepth(depth);
     props.onSend(prompt, withOrigin(options));
@@ -507,8 +569,7 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
     }
     // Design 3C: only the writer's words are their turn; the conversational
     // shape is server-owned (turnShape), like a Teach-me's (F1).
-    props.onSend(q, withOrigin({ turnShape: 'conversation' as const }));
-    setStartPrompt('');
+    clearWhenSent(sendOwnWords(q, withOrigin({ turnShape: 'conversation' as const })), q, setStartPrompt);
   };
 
   const postureBlocksEditorial = !props.sessionPosture.resolved || props.sessionPosture.sanctuary;
@@ -581,12 +642,27 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
     void Promise.resolve(props.onOpenWithMaia?.()).then((sent) => { if (sent === false) setOpeningDeclined(true); });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [conversationKey, openingWanted, postureBlocksEditorial, relationshipBlocks, choiceBlocks, props.busy, threadIsEmpty, props.openingFailure, heldAct, props.requestedAct, props.pendingQuestion]);
-  const heldNotice = heldAct ? (
+  /* A request held only because the panel is busy (every gate already answered): MAIA mid-reply, or an Apply or save in flight,
+     hence "as soon as I'm free" rather than "when I've finished replying". The gate notice below is not shown on most of
+     this path and its words ("When you've answered…") would be wrong for it, so without this the writer saw only "MAIA is
+     reading…" and then their request went by itself, with no way to call it back (independent review 2026-12-01). Each layout
+     shows exactly one of the two notices. */
+  const heldWhileBusy = heldAct && props.busy && !postureBlocksEditorial && !relationshipBlocks && !choiceBlocks ? (
+    <p className="p4r1-dance-held" role="status" data-held-while-busy>
+      As soon as I’m free, I’ll continue with “{heldAct.label}”.{' '}
+      <button type="button" data-held-while-busy-cancel onClick={() => setHeldAct(null)}>Don’t continue</button>
+    </p>
+  ) : null;
+  const heldNotice = heldWhileBusy ?? (heldAct ? (
     <p className="p4r1-dance-held" role="status" data-held-act>
       When you’ve answered, I’ll continue with “{heldAct.label}”.{' '}
       <button type="button" onClick={() => setHeldAct(null)}>Don’t continue</button>
     </p>
+  ) : null);
+  const keepWriting = props.onBackToPage ? (
+    <button type="button" data-gate-keep-writing onClick={() => { setHeldAct(null); props.onBackToPage?.(); }}>Just keep writing</button>
   ) : null;
+  const gateCopy = relationshipGateCopy(props.maiaRelationship?.choices ?? []);
   const relationshipGate = relationshipBlocks && !postureBlocksEditorial && props.maiaRelationship ? (
     <div
       ref={relationshipRef}
@@ -596,27 +672,38 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
       data-relationship-gate
     >
       <div>
-        <b>{props.notYetCopy ?? 'I haven’t read this Work with you yet.'}</b>
+        {/* F1: the gate is about a kept conversation, not about reading; it never claims what MAIA has or hasn't read. */}
+        <b>{props.notYetCopy ?? gateCopy.heading}</b>
         <MaiaRelationshipPromise paused={Boolean(props.revisionsPaused)} />
         {relationshipNudge ? (
-          <span role="status" data-relationship-nudge>Start with me first, and I’ll pick this up. Nothing has been sent.</span>
+          <span role="status" data-relationship-nudge>{gateCopy.nudge}</span>
         ) : null}
         {props.maiaRelationship.message ? <span role="status">{props.maiaRelationship.message}</span> : null}
       </div>
       <div className="p4r1-dance-posture-actions">
+        {gateCopy.primary.kind === 'continue' ? (
+          <button type="button" data-relationship-continue disabled={props.maiaRelationship.busy}
+            onClick={() => props.maiaRelationship!.onChoose((gateCopy.primary as { id: string }).id)}>
+            {gateCopy.primary.label}
+          </button>
+        ) : null}
         <button type="button" disabled={props.maiaRelationship.busy} onClick={props.maiaRelationship.onBegin}>
-          {props.maiaRelationship.busy ? 'Starting…' : 'Start with MAIA'}
+          {props.maiaRelationship.busy ? 'Starting…' : gateCopy.beginInstead ?? gateCopy.primary.label}
         </button>
-        {props.maiaRelationship.choices.map((choice) => (
+        {gateCopy.older.map((choice) => (
           <button
             key={choice.id}
             type="button"
             disabled={props.maiaRelationship!.busy}
             onClick={() => props.maiaRelationship!.onChoose(choice.id)}
           >
-            Continue · {new Date(choice.createdAt).toLocaleDateString()}
+            {choice.label}
           </button>
         ))}
+        {/* Conversation-stage step 1 (founder decision 2026-11-04): Keep this private turns Sanctuary on and drops any held act;
+            it never sends. Just keep writing goes back to the page. */}
+        <button type="button" data-gate-keep-private onClick={() => { setHeldAct(null); props.onChooseSessionPosture(true); }}>Keep this private</button>
+        {keepWriting}
       </div>
     </div>
   ) : null;
@@ -662,12 +749,13 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
             <b>How would you like me to hold this conversation?</b>
             <span>I won’t guess. Ordinary can be remembered; Sanctuary is never saved.</span>
             {postureNudge ? (
-              <span role="status" data-posture-nudge>Choose Ordinary or Sanctuary first, and I’ll continue. Nothing has been sent.</span>
+              <span role="status" data-posture-nudge>Choose Ordinary or Sanctuary first, and I’ll continue. I haven’t sent anything.</span>
             ) : null}
           </div>
           <div className="p4r1-dance-posture-actions">
             <button type="button" onClick={() => props.onChooseSessionPosture(false)}>Ordinary</button>
             <button type="button" onClick={() => props.onChooseSessionPosture(true)}>Sanctuary</button>
+            {keepWriting}
           </div>
         </>
       ) : (
@@ -676,11 +764,12 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
             <b>Sanctuary is on, so I’m not working on passages.</b>
             <span>Nothing here is saved. Switch to Ordinary when you want me to look at this one. Your passage is unchanged.</span>
             {postureNudge ? (
-              <span role="status" data-posture-nudge>Switch to Ordinary and I’ll work on this passage. Nothing has been sent.</span>
+              <span role="status" data-posture-nudge>Switch to Ordinary and I’ll work on this passage. I haven’t sent anything.</span>
             ) : null}
           </div>
           <div className="p4r1-dance-posture-actions">
             <button type="button" onClick={() => props.onChooseSessionPosture(false)}>Switch to Ordinary</button>
+            {keepWriting}
           </div>
         </>
       )}
@@ -743,7 +832,7 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
 
       <P4R1VoiceCapture
         disabled={props.busy || postureBlocksEditorial}
-        onAsk={(text) => props.onSend(text, withOrigin({ turnShape: 'conversation' as const }))}
+        onAsk={(text) => sendOwnWords(text, withOrigin({ turnShape: 'conversation' as const }))}
       />
     </div>
   );
@@ -776,11 +865,23 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
     const turns = props.thread?.turns ?? [];
     const versionById = new Map(versions.map((v) => [v.id, v] as const));
     const application = props.thread?.application;
+    /* The standing edit's wording is on the page once but its place is unconfirmed (`recovery.placeUnconfirmed`). */
+    const placeUnconfirmedNow = Boolean(application && !application.undone
+      && application.placeUnconfirmed === true && application.atItsPlace !== true);
     const appliedWording = application && !application.undone
       ? versionById.get(application.versionId)?.wording ?? null : null;
-    const earlier = props.earlierThread ?? null;
+    /* ⛔ Never beside a reopened earlier conversation: it is not "the previous wording" of this one. */
+    const earlier = props.reopenedEarlier ? null : props.earlierThread ?? null;
     const earlierApp = earlier?.application;
     const earlierUndoable = Boolean(earlierApp && !earlierApp.undone && earlierApp.canUndo && props.onUndo);
+    // An option row offers Undo only when its wording is the applied wording.
+    const appliedShownOnOption = appliedWording !== null && turns.some((t) => {
+      const adj = (t as { adjunct?: { kind: string; id: string } | null }).adjunct;
+      return t.speaker === 'maia' && adj?.kind === 'version'
+        && versionById.get(adj.id)?.wording === appliedWording;
+    });
+    const appliedUndoUnshown = Boolean(application && !application.undone && application.canUndo
+      && props.onUndo && !appliedShownOnOption);
     const lastAuthor = [...turns].reverse().find((t) => t.speaker === 'author')?.body ?? null;
     const pending = props.pendingQuestion && props.pendingQuestion !== lastAuthor ? props.pendingQuestion : null;
     const gatesOpen = Boolean(postureGate || relationshipGate || conversationGate);
@@ -815,13 +916,13 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
       const q = startPrompt.trim();
       if (!q || props.busy) return;
       if (postureBlocksEditorial || relationshipBlocks || choiceBlocks) {
+        ownWordsRef.current.add(q);
         setHeldAct({ label: q.length > 40 ? q.slice(0, 40) + '…' : q, prompt: q, options: { turnShape: 'conversation' } });
         if (postureBlocksEditorial) setPostureNudge(true); else if (relationshipBlocks) setRelationshipNudge(true);
         setStartPrompt('');
         return;
       }
-      props.onSend(q, withOrigin({ turnShape: 'conversation' as const }));
-      setStartPrompt('');
+      clearWhenSent(sendOwnWords(q, withOrigin({ turnShape: 'conversation' as const })), q, setStartPrompt);
     };
 
     const latestTurn = turns.at(-1);
@@ -830,7 +931,7 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
       if (t.speaker === 'author') {
         return (
           <li key={keyPrefix + t.turnIndex} className="ws-stage-turn is-writer" data-turn-speaker="author">
-            <p>{t.body.length > 400 ? t.body.slice(0, 160).trimEnd() + '…' : t.body}</p>
+            <p>{t.body.length > TURN_SHOWN_IN_FULL_LIMIT ? t.body.slice(0, 160).trimEnd() + '…' : t.body}</p>
           </li>
         );
       }
@@ -857,13 +958,26 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
           {version && !keyPrefix ? (
             <div className="ws-stage-option" data-stage-option={version.id}>
               <p className="ws-stage-option-count" data-stage-change-count>
-                {changeCount(wordDiff(props.thread?.locusText ?? props.currentText, version.wording))} to your words
+                {changeCount(wordDiff(cardBaseFor(props.thread, version.id, props.sectionBody) ?? props.currentText, version.wording))} to your words
               </p>
               <p className="ws-stage-option-words">
-                {wordDiff(props.thread?.locusText ?? props.currentText, version.wording).map((part, i) => part.kind === 'remove'
+                {wordDiff(cardBaseFor(props.thread, version.id, props.sectionBody) ?? props.currentText, version.wording).map((part, i) => part.kind === 'remove'
                   ? <del key={i}>{part.text}</del>
                   : part.kind === 'add' ? <ins key={i}>{part.text}</ins> : <span key={i}>{part.text}</span>)}
               </p>
+              {/* Walk 2026-12-03: this was offered on an edit the writer then undid, so what it would change has moved. */}
+              {!applied && version.offeredOnUndoneEdit ? (
+                <p className="ws-stage-option-moved" data-stage-offered-on-undone role="note">
+                  I offered this on an edit you have since undone, so it may change more than I meant. Look at the changes shown above before you use it.
+                </p>
+              ) : null}
+              {/* Walk 2026-12-04: the text AROUND the passage changed, so the place cannot be confirmed and nothing can be
+                  applied here. Said by the Studio, with the true reason and the way on; the conversation stays. */}
+              {applied && placeUnconfirmedNow ? (
+                <p className="ws-stage-option-moved" data-stage-place-unconfirmed role="note">
+                  {PLACE_UNCONFIRMED_NOTE}
+                </p>
+              ) : null}
               {applied ? (
                 <div className="ws-stage-option-actions">
                   <span>You used this.</span>
@@ -872,10 +986,19 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
               ) : (
                 <div className="ws-stage-option-actions">
                   <button type="button" className="is-primary" data-stage-use
-                    disabled={props.busy || Boolean(stageUsing) || !props.onUseVersion || postureBlocksEditorial}
+                    /* ⛔ Place unconfirmed: the server refuses "Use it" here, and the note on the used card says so. A live
+                       button beside that note would offer what cannot be done (review 2026-12-04).
+                       ⛔ Reopened earlier conversation: its words are not on the page, so there is nowhere for this
+                       wording to go. Off, with the reason, like every act that cannot be done here. The two cannot hold
+                       at once: a reopened conversation is bound to no passage, so it has no place to be unconfirmed. */
+                    disabled={props.busy || Boolean(stageUsing) || !props.onUseVersion || postureBlocksEditorial || placeUnconfirmedNow || props.reopenedEarlier === true}
+                    title={placeUnconfirmedNow ? PLACE_UNCONFIRMED_NOTE : props.reopenedEarlier ? EARLIER_CONVERSATION_NOTE : undefined}
                     onClick={() => void useVersion(version)}>{stageUsing === version.id ? 'Using…' : 'Use it'}</button>
-                  <button type="button" data-stage-change disabled={props.busy || props.revisionsPaused}
-                    title={props.revisionsPaused ? PAUSED_NOTE : undefined}
+                  {/* ⛔ Place unconfirmed: "Change it" asks MAIA for another version, and none can be offered here; the
+                      request ended in "MAIA couldn't answer that just now" (review 2026-12-05). Talking stays open.
+                      ⛔ The same holds in a reopened earlier conversation. */}
+                  <button type="button" data-stage-change disabled={props.busy || props.revisionsPaused || placeUnconfirmedNow || props.reopenedEarlier === true}
+                    title={props.revisionsPaused ? PAUSED_NOTE : placeUnconfirmedNow ? PLACE_UNCONFIRMED_NOTE : props.reopenedEarlier ? EARLIER_CONVERSATION_NOTE : undefined}
                     onClick={() => setStageChangeFor(stageChangeFor === version.id ? null : version.id)}>Change it</button>
                   <button type="button" data-stage-talk disabled={props.busy} onClick={talkAbout}>Talk about it</button>
                   {/* WS-DECISION-CONTINUITY: a way to say no. Records nothing by itself; the controller offers (never assumes) to note it. */}
@@ -909,10 +1032,11 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
       <section className="ws-stage" data-conversation-stage>
         <header className="ws-stage-passage" data-stage-passage>
           <div className="ws-stage-passage-head">
-            <span>The passage we’re working on</span>
+            <span>{props.reopenedEarlier ? EARLIER_CONVERSATION_PASSAGE_LABEL : 'The passage we’re working on'}</span>
             {props.onBackToPage ? <button type="button" onClick={props.onBackToPage}>Back to the page</button> : null}
           </div>
           <p>{props.currentText}</p>
+          {props.reopenedEarlier ? <p className="ws-stage-studio-note" role="note" data-stage-earlier-note>{EARLIER_CONVERSATION_NOTE}</p> : null}
         </header>
 
         <ol className="ws-stage-thread" data-stage-thread aria-label="Your conversation with MAIA about this passage">
@@ -955,6 +1079,75 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
 
           {turns.map((t) => renderTurn(t))}
 
+          {(() => {
+            /* Same rule as the Work conversation: under MAIA's LATEST reply to a message that
+               plainly disagreed, offer to keep the writer's own words as a correction. Never in
+               Sanctuary or an undeclared posture; never without a Work; once per reply. */
+            const threadId = props.thread?.threadId;
+            if (!threadId || !props.livingWorkId || postureBlocksEditorial) return null;
+            const last = turns.at(-1);
+            const prev = turns.length > 1 ? turns[turns.length - 2] : null;
+            if (!last || last.speaker !== 'maia' || !prev || prev.speaker !== 'author') return null;
+            const key = `${threadId}:${last.turnIndex}`;
+            if (correctionNote?.key === key) {
+              return <li className="ws-stage-turn is-note" data-correction-note role="status"><p>{correctionNote.text}</p></li>;
+            }
+            if (correctionAnswered.has(key)) return null;
+            if (!ownWordsRef.current.has(prev.body.trim())) return null;
+            const offer = correctionOfferFor(prev.body);
+            if (!offer) return null;
+            const workId = props.livingWorkId;
+            const draft = correctionDraft?.key === key ? correctionDraft.text : null;
+            const keepReviewed = async () => {
+              const correction = (draft ?? '').trim();
+              if (!correction) return;
+              setCorrectionBusy(true);
+              const result = await createWriterCorrection({
+                workId, threadId, maiaTurnIndex: last.turnIndex, kind: offer.kind, correction,
+              });
+              setCorrectionBusy(false);
+              setCorrectionAnswered((s) => new Set(s).add(key));
+              setCorrectionDraft(null);
+              setCorrectionNote({ key, text: !result.ok
+                ? 'That correction was not kept. Nothing else changed.'
+                : result.keptOn && result.keptOn.workId !== workId
+                  /* The manuscript belongs to more than one Work; it was kept where this room reads. */
+                  ? `Kept with ${result.keptOn.title ? `“${result.keptOn.title}”` : 'the first Work this manuscript belongs to'}. MAIA will read it this way here, and in that Work’s whole-Work conversation.`
+                  : 'Kept. MAIA will read your Work this way from now on, here and in the whole-Work conversation.' });
+            };
+            if (draft !== null) {
+              return (
+                <li className="ws-stage-turn is-note" data-correction-review={last.turnIndex}>
+                  <label htmlFor={`correction-review-${key}`}>Your correction, in your words. Change anything before keeping it.</label>
+                  <textarea id={`correction-review-${key}`} data-correction-review-text value={draft} rows={3}
+                    onChange={(e) => setCorrectionDraft({ key, text: e.target.value })} />
+                  <div className="ws-stage-option-actions">
+                    <button type="button" data-correction-review-keep disabled={correctionBusy || !draft.trim()} onClick={() => void keepReviewed()}>
+                      Keep correction
+                    </button>
+                    <button type="button" data-correction-review-cancel disabled={correctionBusy}
+                      onClick={() => { setCorrectionDraft(null); setCorrectionAnswered((s) => new Set(s).add(key)); }}>
+                      Cancel
+                    </button>
+                  </div>
+                </li>
+              );
+            }
+            return (
+              <li className="ws-stage-turn is-note" data-correction-offer={last.turnIndex} role="status">
+                <p>{CORRECTION_OFFER_COPY}</p>
+                <div className="ws-stage-option-actions">
+                  <button type="button" data-correction-offer-accept onClick={() => setCorrectionDraft({ key, text: prev.body.trim() })}>
+                    {CORRECTION_OFFER_ACCEPT}
+                  </button>
+                  <button type="button" data-correction-offer-decline onClick={() => setCorrectionAnswered((s) => new Set(s).add(key))}>
+                    {CORRECTION_OFFER_DECLINE}
+                  </button>
+                </div>
+              </li>
+            );
+          })()}
+
           {/* Responsive length (founder 2026-11-05: "some want more and some need less").
               The writer steers; the choice is remembered because they made it. The words
               stored are exactly what the button says. */}
@@ -973,6 +1166,14 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
             <li className="ws-stage-turn is-writer is-pending" data-turn-speaker="author" data-pending-turn><p>{pending}</p></li>
           ) : null}
           {props.busy && !choiceBlocks ? <li className="ws-stage-turn is-maia is-thinking" aria-live="polite">MAIA is reading…</li> : null}
+          {heldWhileBusy ? <li className="ws-stage-turn is-maia">{heldWhileBusy}</li> : null}
+          {appliedUndoUnshown ? (
+            // The writer's own applied wording appears on no MAIA option, so no
+            // option row can carry its Undo (#1800, production re-walk 2026-12-01).
+            <li className="ws-stage-turn is-maia is-status" data-stage-applied-undo>
+              <p>Your version is on the page. <button type="button" disabled={props.busy} onClick={props.onUndo}>Undo</button></p>
+            </li>
+          ) : null}
           {(localMessage || props.message || props.undoMessage) ? (
             <li className="ws-stage-turn is-maia is-status" role="status">
               <p>{localMessage ?? props.message}{props.undoMessage ? ' ' + props.undoMessage : ''}</p>
@@ -1029,6 +1230,7 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
               <span className="p4r1-eyebrow">Your conversation</span>
               <FocusConversation turns={conversation} pending={props.pendingQuestion} latestAction={props.busy || props.message ? null : replyAction} />
               {props.busy ? <p className="p4r1-dance-status" role="status">MAIA is with the passage…</p> : null}
+              {heldWhileBusy}
               {props.message ? <p className="p4r1-dance-status" role="status">{props.message}</p> : null}
             </>
           ) : (
@@ -1039,6 +1241,7 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
                 : props.message
                   ? 'That turn could not be completed.'
                   : 'Here’s what I’m seeing.'}</h3>
+              {heldWhileBusy}
               {props.message ? (
                 <p className="p4r1-dance-status" role="status">{props.message}</p>
               ) : reply ? (
@@ -1073,6 +1276,7 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
   return (
     <section className="p4r1-dance" data-editorial-dance>
       {noticeLine}
+      {heldWhileBusy}
       {props.showOriginal !== false ? (
         <div className="p4r1-dance-original">
           <div>
@@ -1108,7 +1312,9 @@ export default function EditorialDancePanel(props: EditorialDancePanelProps) {
           {optionApplied ? (
             <>
               <span>Applied to the manuscript.</span>
-              <button type="button" disabled={props.busy} onClick={props.onUndo}>Undo this change</button>
+              {optionUndoable
+                ? <button type="button" disabled={props.busy} onClick={props.onUndo}>Undo this change</button>
+                : null}
             </>
           ) : (
             <>

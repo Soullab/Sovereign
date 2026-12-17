@@ -2,6 +2,7 @@ import { notFound } from 'next/navigation';
 import Link from 'next/link';
 import type { Metadata } from 'next';
 import { getPortrait, listPortraitSlugs } from '@/lib/soulPortrait/registry';
+import { portraitLinkPreview, previewName } from '@/lib/soulPortrait/linkPreview';
 
 /**
  * Gift Portrait — opening threshold  (/soul-portrait/[slug]/welcome)
@@ -29,10 +30,18 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { slug } = await params;
   const portrait = getPortrait(slug);
+  const title = portrait ? `A Soul Portrait — for ${portrait.person.name}` : 'A Soul Portrait';
+  const description = 'A hand-delivered gift — patterns to recognize, never a forecast.';
   return {
-    title: portrait ? `A Soul Portrait — for ${portrait.person.name}` : 'A Soul Portrait',
-    description: 'A hand-delivered gift — patterns to recognize, never a forecast.',
+    title,
+    description,
     robots: { index: false, follow: false },
+    ...portraitLinkPreview(
+      portrait
+        ? `A Soul Portrait — for ${previewName(portrait.person.name, portrait.person.isMinor)}`
+        : title,
+      description,
+    ),
   };
 }
 

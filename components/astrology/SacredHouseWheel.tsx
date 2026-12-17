@@ -90,6 +90,13 @@ interface SacredHouseWheelProps {
   // CURRENT TRANSITS - Live planetary positions
   transits?: Transit[];
   transitAspects?: TransitAspect[];
+  // Optional: select a house (Pro's conversation with MAIA). Absent elsewhere, so other pages are unchanged.
+  onHouseSelect?: (house: number) => void;
+  selectedHouse?: number | null;
+  // Optional: houses MAIA is pointing at (Pro), drawn in her colour. Absent elsewhere.
+  maiaHouses?: readonly number[];
+  // Optional: size the wheel to its width, without the full-page minimum height (Pro's main wheel). Absent elsewhere.
+  fitToWidth?: boolean;
 }
 
 // Spiralogic Spiral Order - House 1 at 12 o'clock (top of wheel)
@@ -299,6 +306,10 @@ export function SacredHouseWheel({
   },
   transits = [],
   transitAspects = [],
+  onHouseSelect,
+  selectedHouse = null,
+  maiaHouses = [],
+  fitToWidth = false,
 }: SacredHouseWheelProps) {
   // Select house order based on layout mode
   const houseOrder = layoutMode === 'traditional' ? traditionalOrder : spiralogicOrder;
@@ -513,7 +524,7 @@ export function SacredHouseWheel({
   };
 
   return (
-    <div className={`relative ${className}`} style={{ minHeight: '1280px' }}>
+    <div className={`relative ${className}`} style={fitToWidth ? undefined : { minHeight: '1280px' }}>
       {/* Central holoflower overlay - Sacred geometry */}
       <img
         src="/holoflower.svg"
@@ -1424,10 +1435,11 @@ export function SacredHouseWheel({
                 <path
                   d={pathData}
                   fill={color}
-                  fillOpacity={hoveredHouse === house ? 0.6 : 0.35}
-                  stroke={color}
-                  strokeWidth="2"
-                  strokeOpacity={hoveredHouse === house ? 0.9 : 0.5}
+                  fillOpacity={hoveredHouse === house || selectedHouse === house || maiaHouses.includes(house) ? 0.6 : 0.35}
+                  stroke={selectedHouse === house ? '#f6e3b5' : maiaHouses.includes(house) ? '#7fe3d2' : color}
+                  strokeWidth={selectedHouse === house || maiaHouses.includes(house) ? 3.5 : 2}
+                  strokeOpacity={hoveredHouse === house || selectedHouse === house || maiaHouses.includes(house) ? 0.95 : 0.5}
+                  data-maia-house={maiaHouses.includes(house) || undefined}
                   className="pointer-events-none transition-all duration-500"
                   style={{
                     filter: hoveredHouse === house
@@ -1442,8 +1454,23 @@ export function SacredHouseWheel({
                   fill="transparent"
                   onMouseEnter={() => setHoveredHouse(house)}
                   onMouseLeave={() => setHoveredHouse(null)}
-                  onClick={() => setClickedHouse(clickedHouse === house ? null : house)}
+                  onClick={() => { setClickedHouse(clickedHouse === house ? null : house); onHouseSelect?.(house); }}
                   className="cursor-pointer"
+                  {...(onHouseSelect ? {
+                    role: 'button',
+                    tabIndex: 0,
+                    'aria-label': `Select house ${house}`,
+                    'aria-pressed': selectedHouse === house,
+                    onFocus: () => setHoveredHouse(house),
+                    onBlur: () => setHoveredHouse(null),
+                    onKeyDown: (event: { key: string; preventDefault: () => void }) => {
+                      if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault();
+                        setClickedHouse(clickedHouse === house ? null : house);
+                        onHouseSelect(house);
+                      }
+                    },
+                  } : {})}
                 />
 
                 {/* Alchemical elemental symbol at inner radius */}
