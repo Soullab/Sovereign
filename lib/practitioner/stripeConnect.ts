@@ -9,6 +9,7 @@
 
 import Stripe from 'stripe';
 import { getStripe, isStripeConfigured } from '../stripe/config';
+import { assertCheckoutOpen } from '../stripe/checkoutPause';
 import { getPractitionerById, updatePractitioner, recordRevenue } from './practitionerService';
 import type { PractitionerProfile } from './types';
 
@@ -140,6 +141,7 @@ interface CreatePaymentOptions {
 export async function createCheckoutWithRevenueShare(
   options: CreatePaymentOptions
 ): Promise<string> {
+  assertCheckoutOpen();
   if (!isStripeConfigured()) {
     throw new Error('Stripe is not configured');
   }
@@ -209,6 +211,7 @@ export async function createPaymentIntentWithRevenueShare(
   currency: string = 'usd',
   metadata?: Record<string, string>
 ): Promise<{ clientSecret: string; paymentIntentId: string }> {
+  assertCheckoutOpen();
   if (!isStripeConfigured()) {
     throw new Error('Stripe is not configured');
   }
