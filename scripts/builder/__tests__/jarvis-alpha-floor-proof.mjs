@@ -326,8 +326,13 @@ console.log('\n==================== exclusions the ruling required =============
     all.includes('jarvis-runtime-pipeline'));
   report('the mechanism is resolved from the BOUND root, not a nearby copy',
     code('builder-mechanism.js').includes('mechanismDir'));
-  report('no Anthropic/Claude model dependency reintroduced',
-    !all.includes('anthropic') && !all.includes('claude-opus'));
+  // Founder ruling 2026-12-01 (#1913, "Yes, start the build") opened Claude as
+  // JARVIS's thinking engine for the talk panel ONLY. The guard is narrowed, not
+  // dropped: the Anthropic SDK and model id may live in exactly one file,
+  // src/talk/claude-thinker.js, and nowhere in main/renderer/governance/preload.
+  report('Anthropic/Claude model dependency only in the ruled talk thinker',
+    !all.includes('anthropic') && !all.includes('claude-opus')
+      && readdirSync(path.join(src, 'talk')).filter(f => /anthropic|claude-opus/.test(code(`talk/${f}`))).join(',') === 'claude-thinker.js');
   const preload = code('preload.js');
   const channels = [...preload.matchAll(/ipcRenderer\.invoke\('([^']+)'/g)].map(m => m[1]).sort();
   // Was four. The three repo-* channels are the persisted-repository binding
@@ -365,6 +370,14 @@ console.log('\n==================== exclusions the ruling required =============
     revealHandler.indexOf('revealed: false') < revealHandler.indexOf('shell.showItemInFolder'));
   report('main.js reveals only — it never opens or executes a path',
     !/shell\.openPath\s*\(/.test(code('main.js')) && !/shell\.openExternal\s*\(/.test(code('main.js')));
+  // JARVIS talk (founder ruling 2026-12-01, #1913): the ONE outward act is opening a
+  // MAIN-composed brief in Claude Code's new-session box, guarded to that exact scheme.
+  {
+    const talkIpc = code('talk/talk-ipc.js');
+    const opens = [...talkIpc.matchAll(/shell\.openExternal\s*\(/g)].length;
+    report('talk opens exactly one external target, guarded to claude://code/new?q=',
+      opens === 1 && talkIpc.includes("url.startsWith('claude://code/new?q=')") && !/shell\.openPath\s*\(/.test(talkIpc));
+  }
 
   // The original guard only counted invoke() channels, so a push channel could
   // have been added without it noticing. Pin those too.

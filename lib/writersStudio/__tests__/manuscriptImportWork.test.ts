@@ -36,6 +36,7 @@ let failStage: Stage | null;
 let unconfirmedStage: Stage | null;
 let events: string[];
 let clientQuery: jest.Mock;
+let txClient: { query: jest.Mock } | null;
 let cabin: { createManuscript: jest.Mock; addManuscriptSections: jest.Mock; close: jest.Mock };
 const env = { capacitor: process.env.CAPACITOR_BUILD, cabin: process.env.MAIA_CABIN_MODE };
 
@@ -52,6 +53,7 @@ beforeEach(() => {
   failStage = null;
   unconfirmedStage = null;
   events = [];
+  txClient = null;
   cabin = { createManuscript: jest.fn().mockReturnValue({ id: MANUSCRIPT }), addManuscriptSections: jest.fn(), close: jest.fn() };
   (cabinStore as jest.Mock).mockReturnValue(cabin);
   (cabinMemberFromRequest as jest.Mock).mockReturnValue({ member: { id: MEMBER }, issuedToken: null });
@@ -79,7 +81,14 @@ beforeEach(() => {
   (transaction as jest.Mock).mockImplementation(async (fn: (client: { query: jest.Mock }) => Promise<unknown>) => {
     events.push('begin');
     try {
-      const result = await fn({ query: clientQuery });
+      // The double-submit guard (2026-11-04) takes a per-member lock and looks for an identical import saved moments
+      // ago before anything is written. Here there is none: both reads answer empty. They are answered outside
+      // `clientQuery`, which stays the record of this import's WRITES, in order.
+      const guardRead = (sql: string) => sql.includes('pg_advisory_xact_lock')
+        || (sql.includes('FROM member_manuscripts m') && sql.includes('make_interval'));
+      const query = jest.fn(async (sql: string, params?: unknown[]) => (guardRead(sql) ? { rows: [] } : clientQuery(sql, params)));
+      txClient = { query };
+      const result = await fn(txClient);
       events.push('commit');
       return result;
     } catch (error) {
@@ -114,7 +123,7 @@ it('commits the exact confirmed manuscript and an explicitly declared same-membe
   expect(clientQuery.mock.calls[2][1]).toEqual([MANUSCRIPT, 1, null, sections[1].body, null, null]);
   expect(clientQuery.mock.calls[3][1]).toEqual([MEMBER, 'Window and Rain']);
   expect(clientQuery.mock.calls[4][1]).toEqual([WORK, MANUSCRIPT, MEMBER]);
-  expect(claimArrivalWithClient).toHaveBeenCalledWith(expect.objectContaining({ query: clientQuery }), ARRIVAL, MANUSCRIPT, MEMBER, null);
+  expect(claimArrivalWithClient).toHaveBeenCalledWith(txClient, ARRIVAL, MANUSCRIPT, MEMBER, null); // the SAME transaction client that wrote the Work
   expect(clientQuery.mock.calls.every(([sql]) => !/consent|editorial|reading_runs|conversation/i.test(sql))).toBe(true);
 });
 

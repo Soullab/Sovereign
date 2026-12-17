@@ -1,0 +1,307 @@
+# CANONICAL-ADMISSION-ENFORCEMENT-01 · E3 · sacred-path census — for founder adjudication
+
+**State:** `RULING_REQUIRED` · working note (not canon) · owner record [#1913](https://github.com/Soullab/Sovereign/issues/1913) · carried by draft PR #2574 · 2026-12-06
+
+**What this is.** The review of #2574 (item 2) asked for the sacred-looking paths outside the Class A floor to be categorized by real sacred-boundary risk, with disputed classifications returned for founder adjudication rather than reclassified in bulk. This document does that. **It changes no floor and no exclusion.** Every recommendation below waits for a ruling; nothing in #2574 acts on it.
+
+**Why it matters now.** Since #2574's second implementation commit, path coverage is part of the canonical-custody decision (`PATH_COVERAGE_GAP`). Any PR that *adds* a file whose path carries a sacred keyword (or a regular inflection of one: *consents*, *memories*, *manuscripts*), outside the floor and outside the excluded map, is refused, Class A included. Existing files are not refused. The census below is the existing population those new files would sit beside.
+
+## Questions of principle (one ruling each, each with a recommendation)
+
+1. **Category A — 78 paths of executable server-side code on a priority boundary.** The largest group is `app/api/sovereign/manuscripts/` (43 routes): the manuscript-sovereignty API sits outside the floor, which covers `lib/manuscript/` and `app/press/manuscript/` but not this. The rest are consent routes and ledgers, privacy, PHI encryption and its backfills, erasure and deletion ledgers, Sanctuary initialisation, memory deletion and memory contracts, invitation and circle revocation).
+   *Recommended ruling:* add them to `floors.class-a` in one Class A contract change, by directory where the directory holds only such code, otherwise by file. Strike `lib/voice/rhythm/phiRhythmController.ts`: there `phi` is the golden ratio, not health information.
+2. **Category D — 133 disputed paths, mostly `memory` with no permission term** (memory loaders, orchestrators, recall plumbing, legacy `app/api/_backend/`), plus client surfaces that show consent or privacy, Soul Portrait pages outside the floored portrait directories, and crisis UI.
+   *Recommended principle:* code that **writes, deletes, grants or scopes** member memory is Class A; code that only **reads or renders** it is not. A UI surface is Class A only where it is the place consent is given or withdrawn (e.g. `components/settings/MemoryConsentSection.tsx`, `components/sovereignty/ForgettingRitual.tsx`). With that principle, the per-group placement is implementation and needs no further ruling.
+3. **Revocation routes under `app/api/auth/`** (device, passkey and session revocation). Ruling 3 keeps authorization at Class B.
+   *Recommended ruling:* leave ruling 3 closed; they stay Class B. The census lists them only because they carry a revocation term.
+4. **Category M — 29 migrations that add or alter consent, PHI, erasure, retention or memory storage.** `database/migrations/` is Class B by ruling 3 and excluded from the coverage check.
+   *Recommended ruling:* keep migrations at Class B (option a in the table) and rely on the Co-Lab release gate for them; reopen only if a migration-borne sacred-boundary change is ever witnessed slipping through.
+5. **Category T — guard tests and refusal registry.** Weakening a refusal test is a quiet way past a boundary.
+   *Recommended ruling:* add `tests/constitutional/` to the floor (as `tests/constitutional/writers-studio` already is); leave the other tests at Class C.
+
+6. **`.github/dependabot.yml`** (does not exist yet). It cannot execute but can open dependency PRs on a schedule.
+   *Recommended ruling:* leave it off the floor; the PRs it opens are classified by their own paths. (`.github/actions/` was added to the floor in #2574 as the executable analogue of `.github/workflows/`; revertible by ruling.)
+7. **Coverage on modified paths.** The security review of #2574 asked that the coverage refusal also apply to *modified* paths, not only new ones. E3R1 C4 scopes it to new paths. Extending it now would refuse every edit to the 333 unfloored, unexcluded paths in this census until they are ruled.
+   *Recommended ruling:* keep it to new paths (added, copied, renamed-into) until questions 1–2 are ruled, then reconsider.
+
+Categories X (documentation, 221), I (inert/legacy/build output, 12) and C (routine surfaces, 11): recommended unchanged. They are listed in full so any line can be overruled.
+
+**How to rule.** A reply on #1913 naming the question number and *accept*, *reject* or an alternative is enough. The resulting floor change is itself a Class A change to `docs/canon/CANONICAL_ADMISSION_CLASSIFICATION_CONTRACT.json` and lands before any PR that depends on it (records are read from the base).
+
+**Regenerate:** `node scripts/canonical-custody/census.cjs origin/clean-main-no-secrets` (read-only; no network).
+
+---
+
+Generated by `scripts/canonical-custody/census.cjs` over the tree at `34ccd1ffd6c7745f2ecfbd8aaf9f136d94f857ce` (`origin/clean-main-no-secrets`), measured against the contract and CODEOWNERS of `b8ca74ce0`. **Proposal only: no floor or exclusion changes.** State of every row: `PROPOSED` or `RULING_REQUIRED`.
+
+Population: 585 paths that carry a contract sacred keyword (consent, sanctuary, privacy, manuscript, memory, phi, portrait, crisis), a revocation-family term (revoke, revocation, revoked, erase, erasure, forget, forgetting, retention, purge, deletion), or a CODEOWNERS Class A pattern, and are not on the Class A floor. 252 of them sit under an excluded glob; 333 are neither floored nor excluded (a new file beside them is a PATH_COVERAGE_GAP).
+
+Rules are applied in order, first match wins: documentation → inert/legacy → migrations → tests → non-code → priority term in server-side code (A) → priority or memory/portrait/crisis term elsewhere (D) → the rest (C). Priority terms: privacy, consent, sanctuary, manuscript, phi, the revocation family, and `memory` together with a permission term (permission, permissions, access, scope, scoping, owner, gate, gating, consent, delete, contract, contracts, sovereignty).
+
+Known limits: matching is by path tokens only, so a keyword can be a false positive (for example `phi` in `phiRhythmController`, the golden ratio) and sacred code with a neutral name is invisible to it. The census is a lead for adjudication, not a classification.
+
+| Category | Paths | Groups | Recommendation |
+|---|---|---|---|
+| A · Recommend Class A floor — executable code on a priority sacred boundary | 78 | 28 | PROPOSED |
+| D · Disputed — founder adjudication required | 133 | 60 | RULING_REQUIRED |
+| M · Migrations on a priority boundary — Class B floor, excluded from coverage | 29 | 1 | RULING_REQUIRED |
+| T · Guard tests and falsifiers of sacred boundaries | 101 | 48 | PROPOSED for tests/constitutional/ only (refusal registry |
+| X · Recommend unchanged — documentation (excluded: docs/**, **/*.md) | 221 | 56 | PROPOSED |
+| I · Recommend unchanged — inert, legacy or build output | 12 | 6 | PROPOSED |
+| C · Recommend unchanged — sacred word, routine surface | 11 | 8 | PROPOSED |
+
+## A · Recommend Class A floor — executable code on a priority sacred boundary (78)
+
+PROPOSED: add the directory (or file) to floors.class-a. Priority boundaries: privacy, consent, revocation/erasure, memory permission, manuscript sovereignty, Sanctuary, PHI.
+
+| Group | n | Terms | Paths |
+|---|---|---|---|
+| `app/api/sovereign/` | 43 | manuscript | `app/api/sovereign/manuscripts/[id]/ask/route.ts`<br>`app/api/sovereign/manuscripts/[id]/attention-map/route.ts`<br>`app/api/sovereign/manuscripts/[id]/candidates/route.ts`<br>`app/api/sovereign/manuscripts/[id]/chapter-reviews/route.ts`<br>`app/api/sovereign/manuscripts/[id]/collections/route.ts`<br>`app/api/sovereign/manuscripts/[id]/coverage/route.ts`<br>`app/api/sovereign/manuscripts/[id]/develop/preparation/route.ts`<br>`app/api/sovereign/manuscripts/[id]/developmental-orientation/route.ts`<br>`app/api/sovereign/manuscripts/[id]/draft/checkpoint/route.ts`<br>`app/api/sovereign/manuscripts/[id]/draft/revisions/[n]/route.ts`<br>`app/api/sovereign/manuscripts/[id]/draft/revisions/route.ts`<br>`app/api/sovereign/manuscripts/[id]/draft/route.ts`<br>`app/api/sovereign/manuscripts/[id]/editorial-letter/decisions/route.ts`<br>`app/api/sovereign/manuscripts/[id]/editorial-letter/route.ts`<br>`app/api/sovereign/manuscripts/[id]/editorial-pass/route.ts`<br>`app/api/sovereign/manuscripts/[id]/keeps/route.ts`<br>`app/api/sovereign/manuscripts/[id]/lineage-chapter/route.ts`<br>`app/api/sovereign/manuscripts/[id]/lineage-orientation/route.ts`<br>`app/api/sovereign/manuscripts/[id]/lineage-scan/route.ts`<br>`app/api/sovereign/manuscripts/[id]/locus/route.ts`<br>`app/api/sovereign/manuscripts/[id]/plans/[planId]/links/route.ts`<br>`app/api/sovereign/manuscripts/[id]/plans/[planId]/route.ts`<br>`app/api/sovereign/manuscripts/[id]/plans/route.ts`<br>`app/api/sovereign/manuscripts/[id]/read-scope/route.ts`<br>`app/api/sovereign/manuscripts/[id]/readings/[readingId]/route.ts`<br>`app/api/sovereign/manuscripts/[id]/readings/[readingId]/standings/route.ts`<br>`app/api/sovereign/manuscripts/[id]/readings/route.ts`<br>`app/api/sovereign/manuscripts/[id]/render/route.ts`<br>`app/api/sovereign/manuscripts/[id]/review-discuss/route.ts`<br>`app/api/sovereign/manuscripts/[id]/route.ts`<br>`app/api/sovereign/manuscripts/[id]/sections/[sectionId]/route.ts`<br>`app/api/sovereign/manuscripts/[id]/structure/proposals/[proposalId]/adopt/route.ts`<br>`app/api/sovereign/manuscripts/[id]/structure/proposals/[proposalId]/route.ts`<br>`app/api/sovereign/manuscripts/[id]/structure/proposals/route.ts`<br>`app/api/sovereign/manuscripts/[id]/structure/read/route.ts`<br>`app/api/sovereign/manuscripts/[id]/structure/route.ts`<br>`app/api/sovereign/manuscripts/[id]/themes/route.ts`<br>`app/api/sovereign/manuscripts/[id]/write-state/route.ts`<br>`app/api/sovereign/manuscripts/blank/route.ts`<br>`app/api/sovereign/manuscripts/ingest/route.ts`<br>`app/api/sovereign/manuscripts/route.ts`<br>`app/api/sovereign/manuscripts/unfinished-uploads/discard/route.ts`<br>`app/api/sovereign/manuscripts/unfinished-uploads/route.ts` |
+| `scripts/ops/` | 4 | erasure | `scripts/ops/sweep-vault-erasure-queue.ts`<br>`scripts/ops/wsBetaR105ErasurePreservingCompose.ts`<br>`scripts/ops/wsBetaR106FictionalErasureProbe.ts`<br>`scripts/ops/wsBetaR106PhysicalOwedErasurePG16.py` |
+| `app/api/circles/` | 2 | consent, revoke | `app/api/circles/[circleId]/consent/route.ts`<br>`app/api/circles/shared/[sharedId]/revoke/route.ts` |
+| `lib/encounters/` | 2 | consent | `lib/encounters/consentDecision.ts`<br>`lib/encounters/consentLedgerStore.ts` |
+| `lib/maia/` | 2 | privacy | `lib/maia/privacyAwareCognitiveVoice.ts`<br>`lib/maia/privacyPermissions.ts` |
+| `lib/privacy/` | 2 | privacy | `lib/privacy/memberRef.ts`<br>`lib/privacy/redactEmails.ts` |
+| `lib/provenance/` | 2 | consent | `lib/provenance/consentState.ts`<br>`lib/provenance/requireConsentState.ts` |
+| `app/api/account/` | 1 | consent | `app/api/account/storage-consent/route.ts` |
+| `app/api/invites/` | 1 | revoke | `app/api/invites/revoke/route.ts` |
+| `app/api/maia/` | 1 | consent | `app/api/maia/living-field/[fieldKey]/consent/route.ts` |
+| `app/api/member/` | 1 | memory | `app/api/member/memory-contracts/route.ts` |
+| `app/api/practitioner/` | 1 | consent | `app/api/practitioner/referrals/requests/[id]/consent/route.ts` |
+| `app/api/relationship-spaces/` | 1 | consent | `app/api/relationship-spaces/[spaceId]/consent/route.ts` |
+| `app/api/scribe/` | 1 | consent | `app/api/scribe/consent/route.ts` |
+| `app/api/sovereignty/` | 1 | memory | `app/api/sovereignty/delete-my-memory/route.ts` |
+| `lib/circles/` | 1 | consent | `lib/circles/consentService.ts` |
+| `lib/recovery/` | 1 | deletion | `lib/recovery/r20DeletionLedger.ts` |
+| `lib/security/` | 1 | phi | `lib/security/phiEncryption.ts` |
+| `lib/settings/` | 1 | sanctuary | `lib/settings/sessionSanctuaryInit.ts` |
+| `lib/teamMeeting/` | 1 | consent | `lib/teamMeeting/consent.ts` |
+| `lib/voice/rhythm/` | 1 | phi | `lib/voice/rhythm/phiRhythmController.ts` |
+| `lib/workbench/` | 1 | sanctuary | `lib/workbench/sanctuary.ts` |
+| `scripts/backfill-phi-encryption.ts` | 1 | phi | `scripts/backfill-phi-encryption.ts` |
+| `scripts/check-no-phi-enc-in-responses.ts` | 1 | phi | `scripts/check-no-phi-enc-in-responses.ts` |
+| `scripts/check-phi-columns-inventory.ts` | 1 | phi | `scripts/check-phi-columns-inventory.ts` |
+| `scripts/phi-backfill-wave2.ts` | 1 | phi | `scripts/phi-backfill-wave2.ts` |
+| `scripts/verify-episodic-sanctuary-guard.ts` | 1 | sanctuary | `scripts/verify-episodic-sanctuary-guard.ts` |
+| `services/user-sovereignty/` | 1 | memory | `services/user-sovereignty/delete-memory-api.js` |
+
+## D · Disputed — founder adjudication required (133)
+
+RULING_REQUIRED: each group below could reasonably go either way; the census does not decide it.
+
+| Group | n | Terms | Paths |
+|---|---|---|---|
+| `app/api/_backend/` | 45 | crisis, memory — *memory without a permission term: may be storage policy or may be recall plumbing; crisis handling: safety-critical, but lib/safety/ (already floored) may own the decision* | `app/api/_backend/src/adapters/memory/InMemoryMemory.ts`<br>`app/api/_backend/src/adapters/memory/SupabaseMemory.ts`<br>`app/api/_backend/src/ain/symbolic/SymbolicMemory.ts`<br>`app/api/_backend/src/controllers/memory.controller.ts`<br>`app/api/_backend/src/core/orchestration/FlowMemory.ts`<br>`app/api/_backend/src/lib/logOracleMemory.ts`<br>`app/api/_backend/src/lib/memorySpiral.ts`<br>`app/api/_backend/src/lib/memoryStore.ts`<br>`app/api/_backend/src/memory/PersonaPrefsStore.ts`<br>`app/api/_backend/src/memory/SoulMemorySystem.ts`<br>`app/api/_backend/src/memory/externalMemory.ts`<br>`app/api/_backend/src/memory/index.ts`<br>`app/api/_backend/src/memory/profileMemory.ts`<br>`app/api/_backend/src/memory/sessionMemory.ts`<br>`app/api/_backend/src/memory/symbolicMemory.ts`<br>`app/api/_backend/src/memory/types.ts`<br>`app/api/_backend/src/protocols/CrisisResourceRouter.ts`<br>`app/api/_backend/src/routes/memory.routes.ts`<br>`app/api/_backend/src/routes/memory.ts`<br>`app/api/_backend/src/routes/soulMemory.routes.ts`<br>`app/api/_backend/src/routes/symbolicMemory.routes.ts`<br>`app/api/_backend/src/schemas/dreamMemory.schema.ts`<br>`app/api/_backend/src/schemas/memory.schema.ts`<br>`app/api/_backend/src/schemas/memory.ts`<br>`app/api/_backend/src/services/CSMConversationMemory.ts`<br>`app/api/_backend/src/services/MemoryCoreIndex.ts`<br>`app/api/_backend/src/services/MemoryOrchestrator.ts`<br>`app/api/_backend/src/services/UserMemoryService.ts`<br>`app/api/_backend/src/services/memory/EnhancedMemoryRetrieval.ts`<br>`app/api/_backend/src/services/memory/LlamaService.ts`<br>`app/api/_backend/src/services/memory/MemoryStore.ts`<br>`app/api/_backend/src/services/memory/TrustEvolutionService.ts`<br>`app/api/_backend/src/services/memory/migrate.ts`<br>`app/api/_backend/src/services/memoryIntegrationService.ts`<br>`app/api/_backend/src/services/memoryService.ts`<br>`app/api/_backend/src/services/psiMemoryBridge.ts`<br>`app/api/_backend/src/services/soulMemoryService.ts`<br>`app/api/_backend/src/types/memory.ts`<br>`app/api/_backend/src/types/memoryItem.ts`<br>`app/api/_backend/src/utils/MemoryDebug.ts`<br>`app/api/_backend/src/utils/initializeSoulMemory.ts`<br>`app/api/_backend/src/utils/memoryStore.ts`<br>`app/api/_backend/src/utils/persistentMemory.ts`<br>`app/api/_backend/test-soul-memory.sh`<br>`app/api/_backend/validate-user-memory.js` |
+| `lib/services/` | 7 | memory — *memory without a permission term: may be storage policy or may be recall plumbing* | `lib/services/FileMemoryIntegration.js`<br>`lib/services/FileMemoryIntegration.ts`<br>`lib/services/InMemoryCacheService.ts`<br>`lib/services/community-field-memory.ts`<br>`lib/services/live-memory-capture.ts`<br>`lib/services/memoryService.ts`<br>`lib/services/simple-memory-capture.ts` |
+| `lib/maia/` | 6 | memory — *memory without a permission term: may be storage policy or may be recall plumbing* | `lib/maia/memoryAtomsLoader.ts`<br>`lib/maia/memoryHealth.ts`<br>`lib/maia/memoryLoaders.ts`<br>`lib/maia/memoryOrchestrator.ts`<br>`lib/maia/memorySelectionPolicy.ts`<br>`lib/maia/memoryTransitionRecord.ts` |
+| `app/api/auth/` | 4 | revoke — *on the Class B floor by ruling 3 (authorization stays Class B); a revocation route there is a sacred boundary only if the founder reopens that ruling* | `app/api/auth/device/revoke/route.ts`<br>`app/api/auth/passkeys/revoke/route.ts`<br>`app/api/auth/session/revoke-others/route.ts`<br>`app/api/auth/session/revoke/route.ts` |
+| `app/api/maia/` | 3 | memory — *memory without a permission term: may be storage policy or may be recall plumbing* | `app/api/maia/memory-enhanced-response/route.ts`<br>`app/api/maia/memory/ingest/route.ts`<br>`app/api/maia/memory/resonance/route.ts` |
+| `lib/agents/modules/` | 3 | memory — *memory without a permission term: may be storage policy or may be recall plumbing* | `lib/agents/modules/FractalMemorySystem.ts`<br>`lib/agents/modules/MemoryEngine.ts`<br>`lib/agents/modules/UnifiedMemoryInterface.ts` |
+| `lib/anamnesis/` | 3 | memory — *memory without a permission term: may be storage policy or may be recall plumbing* | `lib/anamnesis/DecentralizedMemory.ts`<br>`lib/anamnesis/MemoryCoreIndex.ts`<br>`lib/anamnesis/UnifiedMemoryInterface.ts` |
+| `lib/oracle/` | 3 | crisis, memory — *crisis handling: safety-critical, but lib/safety/ (already floored) may own the decision; memory without a permission term: may be storage policy or may be recall plumbing* | `lib/oracle/ExistentialCrisisSupport.ts`<br>`lib/oracle/SimpleConversationMemory.ts`<br>`lib/oracle/SomaticMemory.ts` |
+| `app/api/caseload/` | 2 | memory — *memory without a permission term: may be storage policy or may be recall plumbing* | `app/api/caseload/[caseId]/memories/list/route.ts`<br>`app/api/caseload/[caseId]/memories/search/route.ts` |
+| `app/astrology/pro-preview/` | 2 | memory, portrait — *Soul Portrait surface outside the floored portrait directories; memory without a permission term: may be storage policy or may be recall plumbing* | `app/astrology/pro-preview/ProSoulPortraitPanel.tsx`<br>`app/astrology/pro-preview/panelMemory.tsx` |
+| `app/dashboard/beta/` | 2 | memory — *memory without a permission term: may be storage policy or may be recall plumbing* | `app/dashboard/beta/components/MemoryOrchestrationPanel.tsx`<br>`app/dashboard/beta/components/MemorySystemPanel.tsx` |
+| `app/soul-portrait/[slug]/` | 2 | portrait — *Soul Portrait surface outside the floored portrait directories* | `app/soul-portrait/[slug]/page.tsx`<br>`app/soul-portrait/[slug]/welcome/page.tsx` |
+| `components/circles/` | 2 | consent, memory — *priority term on a client or page surface: enforcement may live elsewhere; memory without a permission term: may be storage policy or may be recall plumbing* | `components/circles/CircleConsentGate.tsx`<br>`components/circles/FieldMemory.tsx` |
+| `lib/cabin/` | 2 | memory — *memory without a permission term: may be storage policy or may be recall plumbing* | `lib/cabin/memoryProjection.ts`<br>`lib/cabin/memorySource.ts` |
+| `lib/voice/` | 2 | memory — *memory without a permission term: may be storage policy or may be recall plumbing* | `lib/voice/ElementalMemoryTraining.ts`<br>`lib/voice/VoicePromptFromMemory.ts` |
+| `.memory-optimization.sh` | 1 | memory — *memory without a permission term: may be storage policy or may be recall plumbing* | `.memory-optimization.sh` |
+| `app/api/oracle/` | 1 | memory — *memory without a permission term: may be storage policy or may be recall plumbing* | `app/api/oracle/memory/route.ts` |
+| `app/api/studio/` | 1 | memory — *memory without a permission term: may be storage policy or may be recall plumbing* | `app/api/studio/review/memories/route.ts` |
+| `app/maia/privacy/` | 1 | privacy — *priority term on a client or page surface: enforcement may live elsewhere* | `app/maia/privacy/page.tsx` |
+| `app/og/soul-portrait/` | 1 | portrait — *Soul Portrait surface outside the floored portrait directories* | `app/og/soul-portrait/opengraph-image.tsx` |
+| `app/privacy/` | 1 | privacy — *priority term on a client or page surface: enforcement may live elsewhere* | `app/privacy/page.tsx` |
+| `app/soul-portrait/generate/` | 1 | portrait — *Soul Portrait surface outside the floored portrait directories* | `app/soul-portrait/generate/page.tsx` |
+| `app/soul-portrait/preview/` | 1 | portrait — *Soul Portrait surface outside the floored portrait directories* | `app/soul-portrait/preview/[id]/page.tsx` |
+| `app/soul-portrait/view/` | 1 | portrait — *Soul Portrait surface outside the floored portrait directories* | `app/soul-portrait/view/[slug]/page.tsx` |
+| `app/studio/soul-portraits/` | 1 | portrait — *Soul Portrait surface outside the floored portrait directories* | `app/studio/soul-portraits/page.tsx` |
+| `components/caseload/` | 1 | memory — *memory without a permission term: may be storage policy or may be recall plumbing* | `components/caseload/CaseMemoryPanel.tsx` |
+| `components/dashboard/` | 1 | privacy — *priority term on a client or page surface: enforcement may live elsewhere* | `components/dashboard/PrivacyAwareVoiceInsights.tsx` |
+| `components/helper/` | 1 | crisis — *crisis handling: safety-critical, but lib/safety/ (already floored) may own the decision* | `components/helper/CrisisGuidance.tsx` |
+| `components/media/` | 1 | consent — *priority term on a client or page surface: enforcement may live elsewhere* | `components/media/ConsentBadges.tsx` |
+| `components/portals/` | 1 | crisis — *crisis handling: safety-critical, but lib/safety/ (already floored) may own the decision* | `components/portals/LeadCrisisPortalView.tsx` |
+| `components/settings/` | 1 | consent, memory — *priority term on a client or page surface: enforcement may live elsewhere* | `components/settings/MemoryConsentSection.tsx` |
+| `components/sovereignty/` | 1 | forgetting — *priority term on a client or page surface: enforcement may live elsewhere* | `components/sovereignty/ForgettingRitual.tsx` |
+| `components/studio/` | 1 | memory — *memory without a permission term: may be storage policy or may be recall plumbing* | `components/studio/CaseMemoryTimeline.tsx` |
+| `components/transformation/` | 1 | sanctuary — *priority term on a client or page surface: enforcement may live elsewhere* | `components/transformation/SanctuaryCreation.tsx` |
+| `hooks/useMemorySystem.ts` | 1 | memory — *memory without a permission term: may be storage policy or may be recall plumbing* | `hooks/useMemorySystem.ts` |
+| `lib/bridges/` | 1 | memory — *memory without a permission term: may be storage policy or may be recall plumbing* | `lib/bridges/memory-systems-bridge.ts` |
+| `lib/caseload/` | 1 | memory — *memory without a permission term: may be storage policy or may be recall plumbing* | `lib/caseload/CaseMemoryService.ts` |
+| `lib/cognitive-engines/` | 1 | memory — *memory without a permission term: may be storage policy or may be recall plumbing* | `lib/cognitive-engines/actr-memory.ts` |
+| `lib/consciousness-computing/` | 1 | memory — *memory without a permission term: may be storage policy or may be recall plumbing* | `lib/consciousness-computing/consciousness-memory-factory.ts` |
+| `lib/email/providers/` | 1 | memory — *memory without a permission term: may be storage policy or may be recall plumbing* | `lib/email/providers/MemoryProvider.ts` |
+| `lib/faith-integration/` | 1 | memory — *memory without a permission term: may be storage policy or may be recall plumbing* | `lib/faith-integration/christian-faith-memory-system.ts` |
+| `lib/hooks/` | 1 | memory — *memory without a permission term: may be storage policy or may be recall plumbing* | `lib/hooks/useConversationMemory.ts` |
+| `lib/maia/prompts/` | 1 | memory — *memory without a permission term: may be storage policy or may be recall plumbing* | `lib/maia/prompts/memoryCanonGuard.ts` |
+| `lib/maia/types/` | 1 | memory — *memory without a permission term: may be storage policy or may be recall plumbing* | `lib/maia/types/memoryOrchestrator.ts` |
+| `lib/memory-keeper.ts` | 1 | memory — *memory without a permission term: may be storage policy or may be recall plumbing* | `lib/memory-keeper.ts` |
+| `lib/oracle/memory/` | 1 | memory — *memory without a permission term: may be storage policy or may be recall plumbing* | `lib/oracle/memory/IndividualFieldMemory.ts` |
+| `lib/oracle/relational/` | 1 | memory — *memory without a permission term: may be storage policy or may be recall plumbing* | `lib/oracle/relational/RelationalMemory.ts` |
+| `lib/spiritual-guidance/` | 1 | memory — *memory without a permission term: may be storage policy or may be recall plumbing* | `lib/spiritual-guidance/ain-faith-memory-schema.ts` |
+| `lib/types/` | 1 | memory — *memory without a permission term: may be storage policy or may be recall plumbing* | `lib/types/bardic-memory.ts` |
+| `scripts/backfill_case_memory_notes.ts` | 1 | memory — *memory without a permission term: may be storage policy or may be recall plumbing* | `scripts/backfill_case_memory_notes.ts` |
+| `scripts/certify-memory.sh` | 1 | memory — *memory without a permission term: may be storage policy or may be recall plumbing* | `scripts/certify-memory.sh` |
+| `scripts/manual-memory-proof.sh` | 1 | memory — *memory without a permission term: may be storage policy or may be recall plumbing* | `scripts/manual-memory-proof.sh` |
+| `scripts/memory-health.sql` | 1 | memory — *memory without a permission term: may be storage policy or may be recall plumbing* | `scripts/memory-health.sql` |
+| `scripts/memory/` | 1 | memory — *memory without a permission term: may be storage policy or may be recall plumbing* | `scripts/memory/audit-memory.py` |
+| `scripts/test-consciousness-memory-system.ts` | 1 | memory — *memory without a permission term: may be storage policy or may be recall plumbing* | `scripts/test-consciousness-memory-system.ts` |
+| `scripts/verify-constitution-memory.ts` | 1 | memory — *memory without a permission term: may be storage policy or may be recall plumbing* | `scripts/verify-constitution-memory.ts` |
+| `scripts/verify-memory-canon-v.sh` | 1 | memory — *memory without a permission term: may be storage policy or may be recall plumbing* | `scripts/verify-memory-canon-v.sh` |
+| `test-memory-palace.ts` | 1 | memory — *memory without a permission term: may be storage policy or may be recall plumbing* | `test-memory-palace.ts` |
+| `test-memory-quick.sh` | 1 | memory — *memory without a permission term: may be storage policy or may be recall plumbing* | `test-memory-quick.sh` |
+| `test-memory-restart.sh` | 1 | memory — *memory without a permission term: may be storage policy or may be recall plumbing* | `test-memory-restart.sh` |
+
+## M · Migrations on a priority boundary — Class B floor, excluded from coverage (29)
+
+RULING_REQUIRED: database/migrations/ is Class B by ruling 3. A migration that adds or alters consent, privacy, PHI or memory-permission storage is a sacred-boundary change carried by a Class B path. Options: (a) leave Class B; (b) floor migrations whose name carries a priority term; (c) a new trailer obligation. Recommended: (a) plus the existing Co-Lab release gate, pending a ruling.
+
+| Group | n | Terms | Paths |
+|---|---|---|---|
+| `database/migrations/` | 29 | consent, deletion, erasure, manuscript, memory, phi, retention | `database/migrations/20260114000002_storage_consent.sql`<br>`database/migrations/20260120_phi_encryption_wave2_case_notes.sql`<br>`database/migrations/20260120_phi_encryption_wave2_emergency_info.sql`<br>`database/migrations/20260121_phi_encryption_phase2b_triggers.sql`<br>`database/migrations/20260121_phi_encryption_wave1.sql`<br>`database/migrations/20260121_phi_encryption_wave2_maia_consultations.sql`<br>`database/migrations/20260301000001_member_astrology_consent.sql`<br>`database/migrations/20260618000002_team_message_deletion_audit.sql`<br>`database/migrations/20260630000005_memory_atoms_scope.sql`<br>`database/migrations/20260705000001_encounter_streams_and_consent.sql`<br>`database/migrations/20260721000003_press_manuscript_room.sql`<br>`database/migrations/20260726000001_manuscript_renders.sql`<br>`database/migrations/20260727000001_manuscript_working_drafts.sql`<br>`database/migrations/20260802000001_manuscript_title_optional.sql`<br>`database/migrations/20260824000001_manuscript_source_custody.sql`<br>`database/migrations/20260830000001_manuscript_draft_sections.sql`<br>`database/migrations/20260830000002_manuscript_structure.sql`<br>`database/migrations/20260830000003_manuscript_structure_contiguity.sql`<br>`database/migrations/20260830000005_manuscript_structure_proposals.sql`<br>`database/migrations/20260906000001_manuscript_section_heading_depth.sql`<br>`database/migrations/20260907000001_vault_erasure_queue.sql`<br>`database/migrations/20260914000002_manuscript_revision_offers.sql`<br>`database/migrations/20260914000004_manuscript_revision_authorizations.sql`<br>`database/migrations/20260916000002_manuscript_render_production_provenance.sql`<br>`database/migrations/20260929000002_writer_declared_manuscript_state.sql`<br>`database/migrations/20261021000002_writer_r20_editorial_erasure.sql`<br>`database/migrations/20261022000002_writer_source_arrival_retention_index.sql`<br>`database/migrations/20261025000001_r20_writer_editorial_constitutional_erasure.sql`<br>`database/migrations/20261027000002_exp21_encounter_consent_ledger.sql` |
+
+## T · Guard tests and falsifiers of sacred boundaries (101)
+
+PROPOSED for tests/constitutional/ only (refusal registry: weakening a refusal test is a quiet way past a boundary). Other test files: leave Class C unless ruled otherwise.
+
+| Group | n | Terms | Paths |
+|---|---|---|---|
+| `app/api/sovereign/` | 25 | manuscript, sanctuary | `app/api/sovereign/app/maia/__tests__/relationalSanctuaryGuard.test.ts`<br>`app/api/sovereign/episodes/mark/__tests__/sanctuaryGuard.test.ts`<br>`app/api/sovereign/manuscripts/[id]/__tests__/cabinDelete.test.ts`<br>`app/api/sovereign/manuscripts/[id]/__tests__/deleteWorkParam.test.ts`<br>`app/api/sovereign/manuscripts/[id]/develop/preparation/__tests__/route.test.ts`<br>`app/api/sovereign/manuscripts/[id]/draft/__tests__/jarvisCurrentRepresentationContractR1.test.ts`<br>`app/api/sovereign/manuscripts/[id]/draft/__tests__/launchLegacyAtomicPG16.test.ts`<br>`app/api/sovereign/manuscripts/[id]/draft/__tests__/legacyHistoryAtomicity.test.ts`<br>`app/api/sovereign/manuscripts/[id]/draft/__tests__/route.test.ts`<br>`app/api/sovereign/manuscripts/[id]/draft/checkpoint/__tests__/route.test.ts`<br>`app/api/sovereign/manuscripts/[id]/draft/revisions/[n]/__tests__/route.test.ts`<br>`app/api/sovereign/manuscripts/[id]/draft/revisions/__tests__/route.test.ts`<br>`app/api/sovereign/manuscripts/[id]/readings/[readingId]/standings/__tests__/standingContainment.test.ts`<br>`app/api/sovereign/manuscripts/[id]/readings/__tests__/route.test.ts`<br>`app/api/sovereign/manuscripts/[id]/render/__tests__/route.test.ts`<br>`app/api/sovereign/manuscripts/[id]/render/__tests__/routeHold.test.ts`<br>`app/api/sovereign/manuscripts/[id]/sections/[sectionId]/__tests__/w2AuthenticatedPg16.test.ts`<br>`app/api/sovereign/manuscripts/__tests__/askPrePersistence.test.ts`<br>`app/api/sovereign/manuscripts/__tests__/claimOutcome.test.ts`<br>`app/api/sovereign/manuscripts/__tests__/presencePredicate.test.ts`<br>`app/api/sovereign/manuscripts/__tests__/writingProvenance.test.ts`<br>`app/api/sovereign/manuscripts/blank/__tests__/route.test.ts`<br>`app/api/sovereign/manuscripts/ingest/__tests__/intakeRefusals.test.ts`<br>`app/api/sovereign/manuscripts/ingest/__tests__/transportBoundary.test.ts`<br>`app/api/sovereign/manuscripts/unfinished-uploads/__tests__/unfinishedUploads.test.ts` |
+| `app/api/_backend/` | 6 | memory | `app/api/_backend/src/routes/tests/memoryRoutes.test.ts`<br>`app/api/_backend/src/services/tests/memoryService.test.ts`<br>`app/api/_backend/src/tests/quick-memory-test.ts`<br>`app/api/_backend/src/tests/soul-memory-integration.test.ts`<br>`app/api/_backend/src/utils/__tests__/memoryModule.test.ts`<br>`app/api/_backend/tests/soul-memory.test.ts` |
+| `scripts/witness/` | 5 | erasure, memory | `scripts/witness/cc-a-memory-provenance-witness.ts`<br>`scripts/witness/r20-writer-editorial-constitutional-erasure-pg16.ts`<br>`scripts/witness/temporal-memory-audit.sql`<br>`scripts/witness/ws-delete-01-erasure-witness-r20.ts`<br>`scripts/witness/ws-delete-01-erasure-witness.ts` |
+| `scripts/witness/whole-manuscript/` | 5 | manuscript | `scripts/witness/whole-manuscript/falsifier.spec.ts`<br>`scripts/witness/whole-manuscript/fixture.ts`<br>`scripts/witness/whole-manuscript/playwright.config.ts`<br>`scripts/witness/whole-manuscript/run.sh`<br>`scripts/witness/whole-manuscript/seed.ts` |
+| `tests/constitutional/refusal-registry/` | 5 | consent, memory, sanctuary | `tests/constitutional/refusal-registry/refusal-01-memory-loader-no-write.ts`<br>`tests/constitutional/refusal-registry/refusal-08-anchor-consent-gated-surfacing.ts`<br>`tests/constitutional/refusal-registry/refusal-18-episodic-mark-sanctuary-guard.ts`<br>`tests/constitutional/refusal-registry/refusal-20-sanctuary-backup-restoration.ts`<br>`tests/constitutional/refusal-registry/refusal-21-sanctuary-store-boundary.ts` |
+| `app/api/members/` | 3 | consent, manuscript | `app/api/members/__tests__/profileConsent.test.ts`<br>`app/api/members/delete-account/__tests__/manuscriptsHeld.test.ts`<br>`app/api/members/recall-preferences/__tests__/episodicRecallConsent.test.ts` |
+| `lib/__tests__/` | 3 | consent, memory | `lib/__tests__/bardic-memory-types.test.ts`<br>`lib/__tests__/bardic-memory.integration.test.ts`<br>`lib/__tests__/smsConsentForm.test.ts` |
+| `app/astrology/pro-preview/` | 2 | memory, portrait | `app/astrology/pro-preview/__tests__/panelMemory.test.tsx`<br>`app/astrology/pro-preview/__tests__/soulPortraitPanel.test.tsx` |
+| `lib/encounters/__tests__/` | 2 | consent | `lib/encounters/__tests__/consentDecision.test.ts`<br>`lib/encounters/__tests__/consentLedgerStore.test.ts` |
+| `lib/maia/__tests__/` | 2 | memory | `lib/maia/__tests__/memoryAtomsLoader.attribution.test.ts`<br>`lib/maia/__tests__/memoryTransitionRecord.test.ts` |
+| `lib/privacy/__tests__/` | 2 | privacy | `lib/privacy/__tests__/memberRef.test.ts`<br>`lib/privacy/__tests__/redactEmails.test.ts` |
+| `lib/security/__tests__/` | 2 | phi | `lib/security/__tests__/phiEncryption.test.ts`<br>`lib/security/__tests__/phiLeakPrevention.test.ts` |
+| `scripts/guards/` | 2 | phi | `scripts/guards/phi-log-gate.ts`<br>`scripts/guards/phi-no-plaintext-drift.sh` |
+| `scripts/repro/` | 2 | consent, sanctuary | `scripts/repro/consent_gate_proof.mjs`<br>`scripts/repro/sanctuary_guard_proof.mts` |
+| `tests/constitutional/` | 2 | sanctuary | `tests/constitutional/sanctuary-s1-behavioral-proof.ts`<br>`tests/constitutional/sanctuary-s5-behavioral-proof.ts` |
+| `__tests__/f10-sanctuary-voice-memory-boundary.test.ts` | 1 | memory, sanctuary | `__tests__/f10-sanctuary-voice-memory-boundary.test.ts` |
+| `__tests__/f10-sanctuary-wire-01-voice-egress.test.ts` | 1 | sanctuary | `__tests__/f10-sanctuary-wire-01-voice-egress.test.ts` |
+| `__tests__/m15-memory-observability-contract.test.ts` | 1 | memory | `__tests__/m15-memory-observability-contract.test.ts` |
+| `__tests__/mipa-p6-doorway-consent-integrity.test.ts` | 1 | consent | `__tests__/mipa-p6-doorway-consent-integrity.test.ts` |
+| `__tests__/privacy-gate-wiring.test.ts` | 1 | privacy | `__tests__/privacy-gate-wiring.test.ts` |
+| `__tests__/privacy-gate.test.ts` | 1 | privacy | `__tests__/privacy-gate.test.ts` |
+| `__tests__/relationship-memory-phase1.test.ts` | 1 | memory | `__tests__/relationship-memory-phase1.test.ts` |
+| `__tests__/soul-portrait-access-gate.test.ts` | 1 | portrait | `__tests__/soul-portrait-access-gate.test.ts` |
+| `__tests__/soul-portrait-link-preview.test.ts` | 1 | portrait | `__tests__/soul-portrait-link-preview.test.ts` |
+| `__tests__/soul-portrait-owner-scoping.test.ts` | 1 | portrait | `__tests__/soul-portrait-owner-scoping.test.ts` |
+| `__tests__/soul-portrait-subject-colab-scope.test.ts` | 1 | portrait | `__tests__/soul-portrait-subject-colab-scope.test.ts` |
+| `__tests__/soulPortrait-consentAccess.test.ts` | 1 | consent, portrait | `__tests__/soulPortrait-consentAccess.test.ts` |
+| `__tests__/voice-crisis-speech-act-01.test.ts` | 1 | crisis | `__tests__/voice-crisis-speech-act-01.test.ts` |
+| `app/privacy/__tests__/` | 1 | privacy | `app/privacy/__tests__/smsDisclosure.test.ts` |
+| `components/__tests__/` | 1 | sanctuary | `components/__tests__/sanctuaryCaptureRefusal.test.ts` |
+| `components/auth/__tests__/` | 1 | consent | `components/auth/__tests__/birthDataConsent.test.ts` |
+| `components/maia/living-field/` | 1 | consent | `components/maia/living-field/__tests__/livingFieldMaiaEntryConsent.test.ts` |
+| `lib/ai/structured/` | 1 | privacy | `lib/ai/structured/__tests__/unwrappedRouterPrivacyHold.test.ts` |
+| `lib/auth/__tests__/` | 1 | deletion | `lib/auth/__tests__/accountDeletionHonesty.test.ts` |
+| `lib/cabin/__tests__/` | 1 | memory | `lib/cabin/__tests__/memoryProjection.test.ts` |
+| `lib/calendar/__tests__/` | 1 | revocation | `lib/calendar/__tests__/tokenRevocation.test.ts` |
+| `lib/maia/prompts/` | 1 | memory | `lib/maia/prompts/__tests__/memoryCanonGuard.test.ts` |
+| `lib/settings/__tests__/` | 1 | sanctuary | `lib/settings/__tests__/sessionSanctuaryInit.test.ts` |
+| `lib/voice/__tests__/` | 1 | privacy | `lib/voice/__tests__/symbolExtract.privacy.test.ts` |
+| `maia-desktop/test/` | 1 | memory | `maia-desktop/test/cabin-memory-source.test.mjs` |
+| `scripts/ci/` | 1 | memory | `scripts/ci/memory-canon-scrub-wiring.test.ts` |
+| `scripts/guards/__proof__/` | 1 | phi | `scripts/guards/__proof__/phi-log-gate.proof.ts` |
+| `tests/__integration__/sanctuary-editorial/` | 1 | sanctuary | `tests/__integration__/sanctuary-editorial/zero-write-witness.integration.test.ts` |
+| `tests/__integration__/sanctuary-keep/` | 1 | sanctuary | `tests/__integration__/sanctuary-keep/zero-write-witness.integration.test.ts` |
+| `tests/constitutional/safety-crisis-continuation/` | 1 | crisis | `tests/constitutional/safety-crisis-continuation/matrix.ts` |
+| `tests/constitutional/safety-crisis/` | 1 | crisis | `tests/constitutional/safety-crisis/matrix.ts` |
+| `tests/constitutional/ws-delete/` | 1 | erasure | `tests/constitutional/ws-delete/dynamic/run-pass-run-letter-erasure-pg16.sh` |
+| `tests/constitutional/ws-sanctuary-closure/` | 1 | sanctuary | `tests/constitutional/ws-sanctuary-closure/frozen.probe.test.ts` |
+
+## X · Recommend unchanged — documentation (excluded: docs/**, **/*.md) (221)
+
+PROPOSED: unchanged. Documentation does not execute; canon documents that govern admission are already on the floor (docs/canon/CANONICAL_ADMISSION_).
+
+| Group | n | Terms | Example |
+|---|---|---|---|
+| `docs/programme/` | 56 | consent, crisis, erasure, manuscript, memory, sanctuary | `docs/programme/AIN-CABIN-MEMORY-01_CENSUS_2026-09-30.md` |
+| `database/migrations/` | 22 | memory, portrait | `database/migrations/014_relationship_memory_tables.sql` |
+| `docs/architecture/` | 20 | consent, memory, portrait, retention, sanctuary | `docs/architecture/CONSENT_VOCABULARY_CONSOLIDATION.md` |
+| `docs/design/contracts/` | 15 | consent, manuscript, memory, portrait, privacy | `docs/design/contracts/cabin-memory-projection.md` |
+| `scripts/memory/fixtures/` | 13 | memory | `scripts/memory/fixtures/memory/MEMORY.md` |
+| `docs/ops/` | 12 | erasure, memory, phi, retention, sanctuary | `docs/ops/DEVELOP_REFUSAL_RETENTION.md` |
+| `data/ain/source/` | 7 | crisis, manuscript, memory, privacy, sanctuary | `data/ain/source/BETA_MEMORY_VALIDATION.md` |
+| `docs/security/` | 7 | phi | `docs/security/free-text-phi-doctrine.md` |
+| `db/migrations/` | 5 | memory | `db/migrations/20241202000001_create_session_memory_tables.sql` |
+| `docs/canon/` | 4 | memory, sanctuary | `docs/canon/LONGITUDINAL_MEMORY_CATEGORY_GRADIENT.md` |
+| `db/supabase/migrations/` | 3 | memory | `db/supabase/migrations/20241202000001_create_session_memory_tables.sql` |
+| `docs/governance/` | 3 | memory | `docs/governance/MEMORY_SELECTION_PHILOSOPHY_RULING_INSTRUMENT_2026-08-04.md` |
+| `docs/specs/` | 3 | manuscript, memory | `docs/specs/MANUSCRIPT_INGEST_SPEC_2026-07-21.md` |
+| `.claude/projects/-Users-soullab-MAIA-SOVEREIGN/` | 2 | memory | `.claude/projects/-Users-soullab-MAIA-SOVEREIGN/memory/project_maia_voice_system.md` |
+| `Community-Commons/09-Technical/` | 2 | memory | `Community-Commons/09-Technical/Memory Truth Constraints - Certified.md` |
+| `docs/book-studio/` | 2 | manuscript | `docs/book-studio/ELEMENTAL_ALCHEMY_MANUSCRIPT.md` |
+| `docs/Community-Commons/` | 2 | memory | `docs/Community-Commons/memory-as-remembrance-not-extraction.md` |
+| `docs/design/author-studio/` | 2 | manuscript | `docs/design/author-studio/MANUSCRIPT_ROOM_EXPERIENCE_CONTRACT_DRAFT_2026-08-14.md` |
+| `docs/design/writers-studio/` | 2 | consent, privacy | `docs/design/writers-studio/flagship/beta-kit/03_CONSENT_PRIVACY_SCRIPT_v1.md` |
+| `docs/programme/evidence/` | 2 | consent | `docs/programme/evidence/living-field-maia-entry-consent-2026-09-30/README.md` |
+| `docs/research/human-experience/` | 2 | memory | `docs/research/human-experience/frameworks/memory/AUTHORITY_X_TIME_2026-09-06.md` |
+| `.claude/commands/` | 1 | memory | `.claude/commands/oracle-memory-integration.md` |
+| `artifacts/CONSCIOUSNESS_MEMORY_IMPLEMENTATION_COMPLETE.md` | 1 | memory | `artifacts/CONSCIOUSNESS_MEMORY_IMPLEMENTATION_COMPLETE.md` |
+| `backups/ultimate-consciousness-system/20251211_080333/` | 1 | consent | `backups/ultimate-consciousness-system/20251211_080333/field-sensing-consent-screens.md` |
+| `BETA_INVITE_MEMORY_SECTION.md` | 1 | memory | `BETA_INVITE_MEMORY_SECTION.md` |
+| `Community-Commons/03-Member-Guides/` | 1 | consent, privacy | `Community-Commons/03-Member-Guides/Member-Privacy-Consent-Principles.md` |
+| `Community-Commons/EXPLAINABLE_MEMORY_TEAM_SCRIPTS.md` | 1 | memory | `Community-Commons/EXPLAINABLE_MEMORY_TEAM_SCRIPTS.md` |
+| `Community-Commons/MEMORY_CERTIFICATION_PROOF_EXCERPT.md` | 1 | memory | `Community-Commons/MEMORY_CERTIFICATION_PROOF_EXCERPT.md` |
+| `Community-Commons/SOVEREIGN_MEMORY_ARCHITECTURE_ANNOUNCEMENT.md` | 1 | memory | `Community-Commons/SOVEREIGN_MEMORY_ARCHITECTURE_ANNOUNCEMENT.md` |
+| `COMPLETE_5_LAYER_MEMORY_PALACE_DEPLOYED.md` | 1 | memory | `COMPLETE_5_LAYER_MEMORY_PALACE_DEPLOYED.md` |
+| `CONSCIOUSNESS_MEMORY_SYSTEM_COMPLETE.md` | 1 | memory | `CONSCIOUSNESS_MEMORY_SYSTEM_COMPLETE.md` |
+| `docs/design/now-what/` | 1 | crisis | `docs/design/now-what/reconciliation/NOW_WHAT_SAFETY_CRISIS_REFERRAL_DISCLOSURE_RECONCILIATION.md` |
+| `docs/incidents/` | 1 | sanctuary | `docs/incidents/INCIDENT_2026-06-14_SANCTUARY_PERSISTENCE.md` |
+| `docs/memory-enhanced-examples.md` | 1 | memory | `docs/memory-enhanced-examples.md` |
+| `docs/NOSTR_DISTRIBUTED_MEMORY_ARCHITECTURE.md` | 1 | memory | `docs/NOSTR_DISTRIBUTED_MEMORY_ARCHITECTURE.md` |
+| `docs/press/` | 1 | manuscript | `docs/press/MANUSCRIPT_AUTHOR_READY_PHASE1.md` |
+| `docs/programme/MAIA_WHOLE_ORGANISM_MAP/` | 1 | memory | `docs/programme/MAIA_WHOLE_ORGANISM_MAP/03_memory.md` |
+| `docs/SESSION_PATTERN_MEMORY_DESIGN.md` | 1 | memory | `docs/SESSION_PATTERN_MEMORY_DESIGN.md` |
+| `docs/SPIRAL_MEMORY_MESH_SPEC.md` | 1 | memory | `docs/SPIRAL_MEMORY_MESH_SPEC.md` |
+| `docs/standards/` | 1 | privacy | `docs/standards/08-security-privacy-release-gating.md` |
+| `docs/youth/` | 1 | consent | `docs/youth/GUARDIAN_CONSENT.md` |
+| `lib/consciousness-computing/` | 1 | consent | `lib/consciousness-computing/field-sensing-consent-screens.md` |
+| `MEMORY_CERTIFICATION_PROOF_EXCERPT.md` | 1 | memory | `MEMORY_CERTIFICATION_PROOF_EXCERPT.md` |
+| `MEMORY_INTEGRATION_COMPLETE.md` | 1 | memory | `MEMORY_INTEGRATION_COMPLETE.md` |
+| `MEMORY_PALACE_DEPLOYMENT_STATUS.md` | 1 | memory | `MEMORY_PALACE_DEPLOYMENT_STATUS.md` |
+| `MEMORY_PERSISTENCE_SEMANTIC_SCORING_COMPLETE.md` | 1 | memory | `MEMORY_PERSISTENCE_SEMANTIC_SCORING_COMPLETE.md` |
+| `MEMORY_TRUTH_CONSTRAINTS_CERTIFIED.md` | 1 | memory | `MEMORY_TRUTH_CONSTRAINTS_CERTIFIED.md` |
+| `MEMORY_TRUTH_CONSTRAINTS_COMPLETE.md` | 1 | memory | `MEMORY_TRUTH_CONSTRAINTS_COMPLETE.md` |
+| `MEMORY_TRUTH_CONSTRAINTS_FINAL_SUMMARY.md` | 1 | memory | `MEMORY_TRUTH_CONSTRAINTS_FINAL_SUMMARY.md` |
+| `MEMORY_TRUTH_CONSTRAINTS_READY.md` | 1 | memory | `MEMORY_TRUTH_CONSTRAINTS_READY.md` |
+| `PERSISTENT_MEMORY_CERTIFIED.md` | 1 | memory | `PERSISTENT_MEMORY_CERTIFIED.md` |
+| `POSTGRESQL_MEMORY_INTEGRATION_COMPLETE.md` | 1 | memory | `POSTGRESQL_MEMORY_INTEGRATION_COMPLETE.md` |
+| `PRIVACY_POLICY.md` | 1 | privacy | `PRIVACY_POLICY.md` |
+| `Privacy-Policy.md` | 1 | privacy | `Privacy-Policy.md` |
+| `scripts/memory/` | 1 | memory | `scripts/memory/README.md` |
+| `SPIRAL_STATE_MEMORY_IMPLEMENTATION.md` | 1 | memory | `SPIRAL_STATE_MEMORY_IMPLEMENTATION.md` |
+
+## I · Recommend unchanged — inert, legacy or build output (12)
+
+PROPOSED: unchanged, and consider removal from the tree. Build output and archives do not run in the current app.
+
+| Group | n | Terms | Example |
+|---|---|---|---|
+| `app/api/_backend/` | 6 | memory | `app/api/_backend/dist-minimal/memory/SoulMemorySystem.js` |
+| `backups/ultimate-consciousness-system/20251211_080333/` | 2 | memory | `backups/ultimate-consciousness-system/20251211_080333/consciousness-memory-factory.ts` |
+| `lib/memory.js.map` | 1 | memory | `lib/memory.js.map` |
+| `lib/services/` | 1 | memory | `lib/services/FileMemoryIntegration.js.map` |
+| `tests/__legacy__/lib/` | 1 | sanctuary | `tests/__legacy__/lib/sanctuary-mode.test.ts` |
+| `tests/__legacy__/memory/` | 1 | memory | `tests/__legacy__/memory/cross-member-isolation.test.ts` |
+
+## C · Recommend unchanged — sacred word, routine surface (11)
+
+PROPOSED: unchanged (Class C). Display or naming only; listed so that the founder can overrule any line.
+
+| Group | n | Terms | Example |
+|---|---|---|---|
+| `ios/App/PrivacyManifests/` | 4 | privacy | `ios/App/PrivacyManifests/AppAuth_PrivacyInfo.xcprivacy` |
+| `ios/App/App/` | 1 | privacy | `ios/App/App/PrivacyInfo.xcprivacy` |
+| `memory/memory.json` | 1 | memory | `memory/memory.json` |
+| `public/sms-alerts-consent.html` | 1 | consent | `public/sms-alerts-consent.html` |
+| `scripts/memory/` | 1 | memory | `scripts/memory/parked-baseline.json` |
+| `scripts/ops/fixtures/` | 1 | erasure | `scripts/ops/fixtures/r104/candidate-erasure-preserving-isolation.synthetic.yml` |
+| `tsconfig.r105-erasure-log.json` | 1 | erasure | `tsconfig.r105-erasure-log.json` |
+| `tsconfig.r106-erasure-physical.json` | 1 | erasure | `tsconfig.r106-erasure-physical.json` |

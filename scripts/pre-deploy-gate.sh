@@ -14,7 +14,7 @@
 #             GIT_COMMIT=unknown unless prefixed; this gate makes that
 #             structurally impossible (see feedback_deploy_container_provenance_gate).
 #
-#   Gate 2 — Co-Lab boundaries : the boundary verifier must pass at least MIN_COLAB_CHECKS (29) with
+#   Gate 2 — Co-Lab boundaries : the boundary verifier must pass at least MIN_COLAB_CHECKS (38) with
 #             0 failed and 0 warned. Previously a manual "before tester waves"
 #             step; now a hard precondition of the deploy path itself
 #             (see docs/ops/COLAB_RELEASE_GATE.md).
@@ -40,8 +40,17 @@
 #   FIRST_DEPLOY=1        — allow Co-Lab gate to skip when no container exists yet
 #   COLAB_VERIFIER_CMD    — override the verifier command (used by the gate's own
 #                           self-test; also lets you run against a local DB)
-#   MIN_COLAB_CHECKS=29   — floor on passing checks (raise when new checks ship)
+#   MIN_COLAB_CHECKS=38   — floor on passing checks (raise when new checks ship)
 #   MIN_FREE_DISK_GB=60   — floor on free space for / before building
+#   EDGE_DRIFT_ACK="why"  — proceed despite a blocking edge drift result (Gate 4);
+#                           the reason is printed, and must be recorded on #1913.
+#
+# Gate 4 — Edge drift (EDGE-DRIFT-01): scripts/edge-drift-check.sh compares the
+#   Caddyfile maia-caddy serves, the checkout file and canonical. A deploy must
+#   never be the moment an edge hold disappears unnoticed, so a missing, altered or
+#   unreadable hold BLOCKS; live-only additions (an emergency hold not yet
+#   committed) WARN, because emergency holds must stay possible.
+#   scripts/pre-deploy-gate.sh edge           # check edge drift, block on missing/altered/unknown
 # ═══════════════════════════════════════════════════════════════════════════════
 
 set -euo pipefail
@@ -78,7 +87,9 @@ log_block()   { echo -e "${RED}[gate:BLOCK]${NC} $1" >&2; }
 # Floor = the check count the v2 verifier measures (29). v1 measured 33 with a floor of 31.
 # RULING_REQUIRED: moving the default from 31 to 29 LOWERS the floor. It is not authorized by this change alone;
 # see docs/ops/COLAB_RELEASE_GATE.md (v2). Raise it when checks are ADDED; lowering it is a recorded founder decision.
-MIN_COLAB_CHECKS="${MIN_COLAB_CHECKS:-29}"
+# 2026-12-05: raised 29 -> 38 (founder ruling, #1896) after production ran 38 passed / 0 failed on 9fdf339a8.
+# 38 is the PRODUCTION count: it includes the checks that run only while the beta journey table is present.
+MIN_COLAB_CHECKS="${MIN_COLAB_CHECKS:-38}"
 CONTAINER="${MAIA_CONTAINER:-maia-sovereign}"
 MIN_FREE_DISK_GB="${MIN_FREE_DISK_GB:-60}"
 
@@ -211,6 +222,31 @@ gate_disk() {
     return 0
 }
 
+# Gate 4 — Edge drift (EDGE-DRIFT-01). Read-only; see scripts/edge-drift-check.sh.
+gate_edge() {
+    local out code=0
+    out="$("$SCRIPT_DIR/edge-drift-check.sh")" || code=$?
+    case "$code" in
+        0)
+            log_ok "Edge: ${out}"
+            return 0 ;;
+        10)
+            log_warn "Edge: ${out}"
+            log_warn "Live edge holds are not in canonical. Commit them by Class A PR; a sync to canonical would drop them."
+            return 0 ;;
+        *)
+            if [ -n "${EDGE_DRIFT_ACK:-}" ]; then
+                log_warn "Edge: ${out}"
+                log_warn "EDGE_DRIFT_ACK set (\"${EDGE_DRIFT_ACK}\"): proceeding despite edge drift. Record this on #1913."
+                return 0
+            fi
+            log_block "Edge: ${out}"
+            log_block "An edge hold in canonical is missing or altered in the live Caddyfile, or the check could not read an input."
+            log_block "Restore the hold (sync the checkout Caddyfile to canonical, validate, reload), or set EDGE_DRIFT_ACK=\"<reason>\" and record it on #1913."
+            return 1 ;;
+    esac
+}
+
 # ───────────────────────────────────────────────────────────────────────────────
 # Composite + deploy driver
 # ───────────────────────────────────────────────────────────────────────────────
@@ -219,6 +255,7 @@ gate_all() {
     sha="$(gate_provenance)"   # exits non-zero (set -e) if provenance blocks
     gate_disk
     gate_colab
+    gate_edge
     log_ok "All pre-deploy gates passed for $sha."
     echo "$sha"
 }
@@ -226,10 +263,24 @@ gate_all() {
 # Quick reader-only deployment is lawful only when the target adds no production
 # schema work. If migrations are pending, the full deploy lane must own the
 # migrate-before-swap review/custody boundary.
+#
+# This is a read-only probe and must never reconcile other services. Without
+# --no-deps, `compose run` honours migrate's depends_on and recreates postgres
+# whenever its compose config has drifted (e.g. after an .env.production edit),
+# which restarts the database inside a "no traffic move" step (2026-12-11).
+# So: require the running postgres to be healthy, and run the probe --no-deps.
 gate_quick_lane_no_pending_migrations() {
-    local raw pending
+    local raw pending pg_state
+    local pg_container="${POSTGRES_CONTAINER:-maia-postgres}"
 
-    if ! raw="$(deploy_ctx_compose --profile migrate run --rm -T migrate sh -c '
+    pg_state="$(docker inspect -f '{{.State.Status}}/{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$pg_container" 2>/dev/null || true)"
+    if [ "$pg_state" != "running/healthy" ]; then
+        log_block "Database container '$pg_container' is not running and healthy (state: ${pg_state:-absent})."
+        log_block "The quick lane only reads the migration ledger; it will not start or recreate the database."
+        return 1
+    fi
+
+    if ! raw="$(deploy_ctx_compose --profile migrate run --rm --no-deps -T migrate sh -c '
         set -eu
         ledger="$(mktemp)"
         trap '"'"'rm -f "$ledger"'"'"' EXIT
@@ -269,6 +320,7 @@ cmd_prepare_maia() {
 
     gate_disk
     gate_colab
+    gate_edge
     gate_quick_lane_no_pending_migrations
 
     deploy_reader_capture_baseline || exit 1
@@ -292,6 +344,7 @@ cmd_cutover_maia() {
     deploy_ctx_assert_descends_from_running "pre-deploy-gate.sh cutover-maia" || exit 1
 
     gate_colab
+    gate_edge
     gate_quick_lane_no_pending_migrations
 
     local candidate_tag
@@ -327,6 +380,7 @@ case "${1:-help}" in
     provenance) gate_provenance ;;
     colab)      gate_colab ;;
     disk)       gate_disk ;;
+    edge)       gate_edge ;;
     all)        gate_all >/dev/null ;;   # SHA already logged to stderr; suppress stdout echo
     prepare-maia) cmd_prepare_maia "${2:-}" ;;
     cutover-maia) cmd_cutover_maia "${2:-}" ;;
@@ -334,7 +388,7 @@ case "${1:-help}" in
     *)
         echo "Pre-Deploy Gate — Construction Gate as structure, not discipline"
         echo ""
-        echo "Usage: $0 <provenance|colab|disk|all> | prepare-maia <SHA> | cutover-maia <SHA>"
+        echo "Usage: $0 <provenance|colab|disk|edge|all> | prepare-maia <SHA> | cutover-maia <SHA>"
         echo ""
         echo "  provenance         Validate GIT_COMMIT (never unknown/empty); echo resolved SHA"
         echo "  colab              Run Co-Lab boundary verifier; block unless >= floor · 0 failed · 0 warned"

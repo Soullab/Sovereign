@@ -1,4 +1,3 @@
-import { describe, expect, it } from 'vitest';
 import { encodePcm24Wav, WAV_EXPORT_MAX_BYTES, WAV_EXPORT_SAMPLE_RATE } from '../wavExport';
 
 const ascii = (data: DataView, at: number, n: number) =>

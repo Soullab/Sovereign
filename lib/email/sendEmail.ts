@@ -39,7 +39,8 @@ import { resolvePriority, type EmailPriority } from './purpose';
 import { openAttempt, settleAttempt, stateForFailure } from './ledger';
 import { memberRef } from '@/lib/privacy/memberRef';
 import { redactEmails } from '@/lib/privacy/redactEmails';
-import { reserveManagedAuthSend } from './senderCapacity';
+import { reserveManagedAuthSend, SMTP_SCOPE_REFUSED_CODE, MANAGED_AUTH_PURPOSE } from './senderCapacity';
+import { isPractitionerPurpose, reservePractitionerSend } from './practitionerMailCapacity';
 import { notifyMailTransportDown } from '@/lib/ops/mailTransportAlert.server';
 
 // ============================================================================
@@ -126,13 +127,20 @@ export interface SendEmailOptions {
   campaignRef?: string;
   /** Member id, when the recipient is a known member. Stored as memberRef(). */
   memberId?: string;
+  /**
+   * `practitioners.id` of the sender. REQUIRED for any `practitioner:*` purpose: admission
+   * (lib/email/practitionerMailCapacity.ts) is per practitioner and fails closed without it.
+   */
+  practitionerId?: string;
+  /** Opaque origin reference for a practitioner send (scheduled_sends id, portrait slug). Never content. */
+  sourceRef?: string;
 }
 
 export interface SendEmailResult {
   success: boolean;
   /** Provider-issued message id on success. */
   id?: string;
-  /** Which provider handled this attempt: 'resend' | 'memory' | ... */
+  /** Which provider handled this attempt: 'smtp' | 'memory' | ... */
   provider?: string;
   /** The lane this send was classified into. Present on success and failure. */
   priority?: EmailPriority;
@@ -175,6 +183,13 @@ export interface SendEmailResult {
    * Unknown attribution is OURS by construction — see classifyProviderError.
    */
   ourFault?: boolean;
+  /**
+   * True ONLY when a practitioner send was refused because the founder has not approved
+   * that practitioner (providerCode 'practitioner_not_approved'). This is "wait", not
+   * "failed": nothing was sent, nothing is wrong, callers should leave the work pending
+   * and tell the practitioner "awaiting Soullab approval".
+   */
+  awaitingApproval?: boolean;
 }
 
 /**
@@ -379,9 +394,19 @@ function logSend(
   // failing — not just this one. It should not have to be inferred from a
   // per-request error line during an outage.
   if (result.failureKind && TRANSPORT_WIDE.has(result.failureKind)) {
-    console.error(
-      `[MAIA/email] TRANSPORT_DOWN kind=${result.failureKind} providerCode=${result.providerCode ?? 'unnamed'} purpose=${purpose} — email delivery is failing for ALL recipients. Check the provider account.`
-    );
+    // A by-design scope refusal (only sign-in codes may use managed SMTP) is
+    // not an outage: say so, in a line distinct from TRANSPORT_DOWN.
+    // Not delegated to isScopeRefusal: tests mock that module. Same rule — a
+    // refused sign-in code is a real outage, so it keeps TRANSPORT_DOWN.
+    if (result.providerCode === SMTP_SCOPE_REFUSED_CODE && purpose !== MANAGED_AUTH_PURPOSE) {
+      console.error(
+        `[MAIA/email] REFUSED_BY_DESIGN kind=${result.failureKind} providerCode=${result.providerCode} purpose=${purpose} — only sign-in codes may be sent; this email was not sent. Sign-in email is not affected.`
+      );
+    } else {
+      console.error(
+        `[MAIA/email] TRANSPORT_DOWN kind=${result.failureKind} providerCode=${result.providerCode ?? 'unnamed'} purpose=${purpose} — email delivery is failing for ALL recipients. Check the provider account.`
+      );
+    }
     // Log lines reach no one. Page a human over a non-email path; never awaited,
     // never allowed to change the send's outcome.
     // `.catch` is load-bearing: a rejection nobody handles crashes the Node
@@ -403,7 +428,7 @@ function logSend(
 // ============================================================================
 
 /**
- * Send one transactional email through the managed Resend client.
+ * Send one transactional email through the configured provider (managed SMTP in production).
  * Always checks `result.error`, always logs, never throws.
  */
 export async function sendEmail(opts: SendEmailOptions): Promise<SendEmailResult> {
@@ -434,13 +459,25 @@ export async function sendEmail(opts: SendEmailOptions): Promise<SendEmailResult
     return result;
   }
 
-  if (provider.name === 'smtp') {
-    const admission = await reserveManagedAuthSend({
-      purpose: opts.purpose, from, to: opts.to,
-      correlationId: opts.correlationId, idempotencyKey: opts.idempotencyKey,
-    });
+  // Practitioner mail has its own admission (grant + daily limit + global ceiling) and its own
+  // budget; it never draws on the sign-in-code budget. It runs for EVERY provider (so dev/test
+  // with the memory provider exercises the same gate) and refuses a practitioner:* send with no
+  // practitionerId. Everything else on smtp takes the unchanged auth path.
+  if (isPractitionerPurpose(opts.purpose) || provider.name === 'smtp') {
+    const admission = isPractitionerPurpose(opts.purpose)
+      ? await reservePractitionerSend({
+          practitionerId: opts.practitionerId, purpose: opts.purpose, from, to: opts.to,
+          sourceRef: opts.sourceRef,
+        })
+      : await reserveManagedAuthSend({
+          purpose: opts.purpose, from, to: opts.to,
+          correlationId: opts.correlationId, idempotencyKey: opts.idempotencyKey,
+        });
     if (!admission.admitted) {
       const result = failure(admission.kind, admission.detail, admission.code, ctx);
+      if ('awaitingApproval' in admission && admission.awaitingApproval) {
+        result.awaitingApproval = true;
+      }
       logSend(opts.purpose, from, toLog, domain, result, trace);
       return result;
     }

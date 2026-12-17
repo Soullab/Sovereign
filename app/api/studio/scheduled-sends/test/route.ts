@@ -13,8 +13,6 @@ import db from '@/lib/db/postgres';
 import { getCurrentPractitioner } from '@/lib/auth/getCurrentPractitioner';
 import { EmailRouter } from '@/lib/comms/emailRouter';
 
-const FROM_EMAIL = 'updates@soullab.life';
-
 export async function POST(request: NextRequest) {
   try {
     const identity = await getCurrentPractitioner(request);
@@ -51,9 +49,23 @@ export async function POST(request: NextRequest) {
 
     const router = new EmailRouter(identity.practitionerId);
     const result = await router.send(
-      { to: selfEmail, subject, bodyText: body, replyTo: selfEmail },
-      { fromEmail: FROM_EMAIL, fromName: `${identity.practitionerName} via SoulLab` },
+      {
+        to: selfEmail, subject, bodyText: body, replyTo: selfEmail,
+        purpose: 'practitioner:send-test', sourceRef: String(id), triggerType: 'route',
+        triggerRef: 'studio/scheduled-sends/test',
+      },
+      { fromName: identity.practitionerName },
     );
+
+    if (result.status === 'awaiting_approval') {
+      // Nothing was sent and nothing failed: remove the self-test row rather than leave a
+      // misleading 'failed' audit entry, and tell the practitioner the truth.
+      await db.query(`DELETE FROM scheduled_sends WHERE id = $1`, [id]);
+      return NextResponse.json(
+        { status: 'awaiting_approval', error: 'Your email sending is awaiting Soullab approval.', message: 'Your email sending is awaiting Soullab approval.' },
+        { status: 409 },
+      );
+    }
 
     await db.query(
       `UPDATE scheduled_sends

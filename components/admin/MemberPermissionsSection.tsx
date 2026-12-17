@@ -15,13 +15,14 @@ import { useEffect, useState } from 'react';
 import { Loader2, ShieldCheck, AlertCircle, Search, X } from 'lucide-react';
 import { adminFetch } from '@/lib/admin/adminFetch';
 
-type AdminRole = 'founder' | 'cto' | 'practitioner_admin' | 'operations' | 'tester';
+type AdminRole = 'founder' | 'cto' | 'practitioner_admin' | 'operations' | 'tester' | 'admin_support';
 
 const ADMIN_OPTIONS: { value: AdminRole | ''; label: string }[] = [
   { value: '', label: 'No admin level' },
   { value: 'founder', label: 'Founder' },
   { value: 'cto', label: 'CTO' },
   { value: 'operations', label: 'Operations' },
+  { value: 'admin_support', label: 'Admin support (marketing workspace only)' },
   { value: 'practitioner_admin', label: 'Practitioner admin' },
   { value: 'tester', label: 'Tester' },
 ];

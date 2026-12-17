@@ -7,7 +7,7 @@ import {
   ArrowRightLeft, Maximize2, Minimize2, ChevronRight, Compass, Heart,
 } from 'lucide-react';
 import Link from 'next/link';
-import { apiFetch } from '@/lib/http/apiBase';
+import { apiFetch, apiUrl } from '@/lib/http/apiBase';
 import { useTeamContext } from '@/hooks/useStudioData';
 import { FIELD_QUOTES, dailyIndex, type Mood } from '@/lib/studio/fieldQuotes';
 
@@ -156,6 +156,135 @@ function useReorder(storageKey: string, initial: string[]) {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// Day state — weather / custom words / inspiration / quote, server-first
+// (field_day_state, personal, follows the practitioner across devices) with
+// localStorage kept as an offline cache. Nothing is copied from the device to the
+// server on its own: a value reaches the account only when the practitioner sets it
+// (founder ruling 2026-12-10, "Remove the auto-copy"). Never team-shared.
+// ─────────────────────────────────────────────────────────────────────────────
+
+const dayKey = () => { try { return new Date().toISOString().slice(0, 10); } catch { return 'seed'; } };
+const readLS = (k: string): string | null => { try { return localStorage.getItem(k); } catch { return null; } };
+const writeLS = (k: string, v: string | null) => {
+  try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch { /* best effort */ }
+};
+
+interface DayState {
+  weather: string | null;
+  customWords: string[];
+  inspiration: string;
+  quoteIndex: number | null;
+}
+
+function useFieldDay() {
+  const day = dayKey();
+  const [state, setStateRaw] = useState<DayState>({ weather: null, customWords: [], inspiration: '', quoteIndex: null });
+  // Always-current copy, so setters never do work inside a state updater and the
+  // initial server GET can see edits made while it was in flight.
+  const stateRef = useRef<DayState>(state);
+  const dirty = useRef<Set<keyof DayState>>(new Set());
+  const commit = useCallback((next: DayState) => { stateRef.current = next; setStateRaw(next); }, []);
+  const put = useCallback(async (patch: Record<string, unknown>) => {
+    try {
+      await apiFetch('/api/studio/field/day', {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ day, ...patch }),
+      });
+    } catch { /* offline — the local cache still holds it */ }
+  }, [day]);
+
+  // Local cache keys are day-scoped. (The old undated studio:fieldWeather* keys are
+  // never read.)
+  const kWeather = `studio:fieldWeather:${day}`;
+  const kCustom = `studio:fieldWeatherCustom:${day}`;
+  const kInspires = `studio:inspires:${day}`;
+  const kQuote = `studio:fieldQuote:${day}`;
+
+  useEffect(() => {
+    // 1) local cache first, so the strip is never blank
+    let customs: string[] = [];
+    try {
+      const raw = readLS(kCustom);
+      const a = raw ? JSON.parse(raw) : [];
+      if (Array.isArray(a)) customs = a.filter((x) => typeof x === 'string');
+    } catch { /* */ }
+    const qRaw = readLS(kQuote);
+    const qn = qRaw !== null ? Number(qRaw) : NaN;
+    const local: DayState = {
+      weather: readLS(kWeather),
+      customWords: customs,
+      inspiration: readLS(kInspires) || '',
+      quoteIndex: Number.isInteger(qn) && qn >= 0 && qn < FIELD_QUOTES.length ? qn : null,
+    };
+    dirty.current.clear();
+    commit(local);
+    // 2) server is the source of truth when it has a value; a local-only value stays on
+    //    this device until the practitioner sets it. Edits made while the GET was in
+    //    flight win.
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await apiFetch(`/api/studio/field/day?day=${day}`);
+        if (!res.ok || cancelled) return;
+        const s = await res.json();
+        if (cancelled) return;
+        const cur = stateRef.current;
+        const d = dirty.current;
+        const next: DayState = { ...cur };
+        if (!d.has('weather')) {
+          if (s.weather !== null && s.weather !== undefined) next.weather = s.weather || null;
+        }
+        if (!d.has('inspiration')) {
+          if (s.inspiration !== null && s.inspiration !== undefined) next.inspiration = s.inspiration;
+        }
+        if (!d.has('quoteIndex')) {
+          if (typeof s.quoteIndex === 'number' && s.quoteIndex < FIELD_QUOTES.length) next.quoteIndex = s.quoteIndex;
+        }
+        const server: string[] = Array.isArray(s.customWords) ? s.customWords : [];
+        // Server words win; device-only words are not carried into the account. Only
+        // words the practitioner added while the GET was in flight are kept with them.
+        next.customWords = d.has('customWords')
+          ? Array.from(new Set([...server, ...cur.customWords])).slice(-6)
+          : server.slice(-6);
+        commit(next);
+        writeLS(kWeather, next.weather);
+        writeLS(kCustom, next.customWords.length ? JSON.stringify(next.customWords) : null);
+        writeLS(kInspires, next.inspiration || null);
+        if (next.quoteIndex !== null) writeLS(kQuote, String(next.quoteIndex));
+      } catch { /* offline — keep the local cache */ }
+    })();
+    return () => { cancelled = true; };
+  }, [day, commit, kWeather, kCustom, kInspires, kQuote]);
+
+  const setWeather = useCallback((w: string | null) => {
+    dirty.current.add('weather');
+    commit({ ...stateRef.current, weather: w });
+    writeLS(kWeather, w);
+    put({ weather: w });
+  }, [put, commit, kWeather]);
+  const addCustomWord = useCallback((w: string) => {
+    dirty.current.add('customWords');
+    const next = Array.from(new Set([...stateRef.current.customWords, w])).slice(-6);
+    commit({ ...stateRef.current, customWords: next });
+    writeLS(kCustom, JSON.stringify(next));
+    put({ customWords: next });
+  }, [put, commit, kCustom]);
+  const setInspiration = useCallback((v: string) => {
+    dirty.current.add('inspiration');
+    commit({ ...stateRef.current, inspiration: v });
+    writeLS(kInspires, v || null);
+    put({ inspiration: v });
+  }, [put, commit, kInspires]);
+  const setQuoteIndex = useCallback((n: number) => {
+    dirty.current.add('quoteIndex');
+    commit({ ...stateRef.current, quoteIndex: n });
+    writeLS(kQuote, String(n));
+    put({ quoteIndex: n });
+  }, [put, commit, kQuote]);
+  return { day, ...state, setWeather, addCustomWord, setInspiration, setQuoteIndex };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // Page
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -166,9 +295,11 @@ export default function FieldPage() {
   const [perspective, setPerspective] = useState<Perspective>('workspace');
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [name, setName] = useState('');
   const [dayLabel, setDayLabel] = useState('');
-  const [weather, setWeather] = useState<string | null>(null);
+  const dayState = useFieldDay();
+  const weather = dayState.weather;
   const abortRef = useRef<AbortController | null>(null);
   const { currentTeamId, includePersonal } = useTeamContext();
 
@@ -180,7 +311,6 @@ export default function FieldPage() {
     try {
       const d = new Date();
       setDayLabel(`${d.toLocaleDateString(undefined, { weekday: 'long' }).toUpperCase()} · ${d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`);
-      setWeather(localStorage.getItem('studio:fieldWeather'));
       const p = localStorage.getItem('studio:fieldPerspective');
       if (p === 'pulse' || p === 'workspace') setPerspective(p);
     } catch { /* best effort */ }
@@ -210,15 +340,41 @@ export default function FieldPage() {
         if (aRes.ok) setFields(await aRes.json());
         if (oRes.ok) setOptions(await oRes.json());
         if (pRes.ok) setFloor(await pRes.json());
+        setLoadFailed(!(aRes.ok && oRes.ok && pRes.ok));
       }
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') return;
+      if (!controller.signal.aborted) setLoadFailed(true);
     } finally {
       if (!controller.signal.aborted) { setLoading(false); setRefreshing(false); }
     }
   }, [currentTeamId, includePersonal]);
 
   useEffect(() => { load(); return () => abortRef.current?.abort(); }, [load]);
+
+  // ── Live updates: the stream only says "something changed"; we re-run our own
+  // scoped loads. Any failure falls back silently to load-on-demand. Closed on
+  // unmount / team change.
+  const [changeTick, setChangeTick] = useState(0);
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof EventSource === 'undefined') return;
+    let es: EventSource | null = null;
+    try {
+      const p = new URLSearchParams();
+      if (currentTeamId) p.set('teamId', currentTeamId);
+      p.set('includePersonal', String(includePersonal));
+      es = new EventSource(apiUrl(`/api/studio/field/stream?${p.toString()}`), { withCredentials: true });
+      let opened = false;
+      es.addEventListener('ready', () => {
+        // After a reconnect, catch up on anything that changed while disconnected.
+        if (opened) { load(true); setChangeTick((n) => n + 1); }
+        opened = true;
+      });
+      es.addEventListener('changed', () => { load(true); setChangeTick((n) => n + 1); });
+      es.onerror = () => { /* EventSource retries on its own; the page works without it */ };
+    } catch { /* fall back silently */ }
+    return () => { try { es?.close(); } catch { /* */ } };
+  }, [currentTeamId, includePersonal, load]);
 
   // ── Workspace mutations (field_attention) ──
   const place = useCallback(async (field: FieldKey, kind: AttentionItem['kind'], label: string, refId?: string) => {
@@ -279,11 +435,27 @@ export default function FieldPage() {
     await load(true);
   }, [load]);
 
+  // What the practitioner has on the page, handed to MAIA as an editable draft.
+  const importantTitles = fields.important.filter((i) => !i.gone).map((i) => i.label).filter(Boolean);
+  const bringsParts: string[] = [];
+  if (weather) bringsParts.push('weather');
+  if (dayState.inspiration) bringsParts.push('what inspires you');
+  if (importantTitles.length) bringsParts.push('Important cards');
+  const maiaBrings = bringsParts.length
+    ? `Brings your ${bringsParts.length > 1 ? `${bringsParts.slice(0, -1).join(', ')} and ${bringsParts[bringsParts.length - 1]}` : bringsParts[0]}`
+    : '';
+  const maiaDraft = [
+    'What feels most alive for me today?',
+    weather ? `My inner weather: ${weather}` : '',
+    dayState.inspiration ? `What inspires me today: ${dayState.inspiration}` : '',
+    importantTitles.length ? `What I’ve marked Important:\n${importantTitles.map((t) => `- ${t}`).join('\n')}` : '',
+  ].filter(Boolean).join('\n\n');
+
   const greet = getGreetWord();
 
   const topPanels: Record<string, React.ReactNode> = {
-    today: <TodayPanel teamId={currentTeamId} includePersonal={includePersonal} />,
-    people: <PeoplePanel teamId={currentTeamId} includePersonal={includePersonal} />,
+    today: <TodayPanel teamId={currentTeamId} includePersonal={includePersonal} version={changeTick} />,
+    people: <PeoplePanel teamId={currentTeamId} includePersonal={includePersonal} version={changeTick} />,
   };
 
   return (
@@ -297,22 +469,25 @@ export default function FieldPage() {
             <p className="text-slate-400">Your field — tend it here.</p>
           </div>
           {!loading && (
+            <div className="flex items-center gap-2">
+            {loadFailed && <span className="text-[11px] text-slate-500" role="status">couldn’t refresh</span>}
             <button onClick={() => load(true)} disabled={refreshing} title="Refresh"
               className="p-2 rounded-lg text-slate-600 hover:text-slate-400 hover:bg-white/5 transition disabled:opacity-50">
               <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
             </button>
+            </div>
           )}
         </div>
 
         {/* State strip — three states in a row, all else around them */}
         <div className="grid gap-3 md:grid-cols-3 mb-6">
-          <WeatherCell weather={weather} onPick={setWeather} />
-          <QuoteCell weather={weather} />
-          <InspiresCell />
+          <WeatherCell weather={weather} customs={dayState.customWords} onPick={dayState.setWeather} onAddCustom={dayState.addCustomWord} />
+          <QuoteCell weather={weather} idx={dayState.quoteIndex} onSet={dayState.setQuoteIndex} />
+          <InspiresCell text={dayState.inspiration} onSave={dayState.setInspiration} />
         </div>
 
         {/* Reflect with MAIA — entry into the companion (still in-page) */}
-        <MaiaReflect />
+        <MaiaReflect draft={maiaDraft} brings={maiaBrings} />
 
         {/* Today + People — at the top, movable */}
         <div className="grid gap-4 md:grid-cols-2 mb-8">
@@ -414,32 +589,18 @@ function StateShell({ icon: Icon, title, children }: { icon: React.ComponentType
   );
 }
 
-function WeatherCell({ weather, onPick }: { weather: string | null; onPick: (w: string | null) => void }) {
-  const [customs, setCustoms] = useState<string[]>([]);
+function WeatherCell({ weather, customs, onPick, onAddCustom }: {
+  weather: string | null; customs: string[]; onPick: (w: string | null) => void; onAddCustom: (w: string) => void;
+}) {
   const [naming, setNaming] = useState(false);
   const [draft, setDraft] = useState('');
-  useEffect(() => {
-    try {
-      const raw = localStorage.getItem('studio:fieldWeatherCustom');
-      if (raw) { const a = JSON.parse(raw); if (Array.isArray(a)) setCustoms(a.filter((x) => typeof x === 'string')); }
-    } catch { /* best effort */ }
-  }, []);
-  const persist = (w: string | null) => {
-    onPick(w);
-    try {
-      if (w) localStorage.setItem('studio:fieldWeather', w);
-      else localStorage.removeItem('studio:fieldWeather');
-    } catch { /* best effort */ }
-  };
   const saveCustom = () => {
     const v = draft.trim();
     if (!v) { setNaming(false); return; }
-    const next = Array.from(new Set([...customs, v])).slice(-6);
-    setCustoms(next);
-    try { localStorage.setItem('studio:fieldWeatherCustom', JSON.stringify(next)); } catch { /* */ }
-    persist(v); setDraft(''); setNaming(false);
+    onAddCustom(v);
+    onPick(v); setDraft(''); setNaming(false);
   };
-  const pick = (w: string) => persist(weather === w ? null : w);
+  const pick = (w: string) => onPick(weather === w ? null : w);
   const all = [...WEATHER, ...customs.filter((c) => !WEATHER.includes(c))];
   return (
     <StateShell icon={CloudSun} title="Inner weather">
@@ -468,20 +629,11 @@ function WeatherCell({ weather, onPick }: { weather: string | null; onPick: (w: 
   );
 }
 
-function QuoteCell({ weather }: { weather: string | null }) {
-  const [idx, setIdx] = useState<number | null>(null);
-  const daySeed = (() => { try { return new Date().toISOString().slice(0, 10); } catch { return 'seed'; } })();
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem(`studio:fieldQuote:${daySeed}`);
-      if (saved !== null) { const n = Number(saved); if (Number.isFinite(n) && n >= 0 && n < FIELD_QUOTES.length) { setIdx(n); return; } }
-    } catch { /* */ }
-    setIdx(dailyIndex(daySeed, FIELD_QUOTES.length));
-  }, [daySeed]);
-  const set = (n: number) => {
-    setIdx(n);
-    try { localStorage.setItem(`studio:fieldQuote:${daySeed}`, String(n)); } catch { /* */ }
-  };
+function QuoteCell({ weather, idx: savedIdx, onSet }: { weather: string | null; idx: number | null; onSet: (n: number) => void }) {
+  // Until the practitioner picks one, the day's default shows (not saved).
+  const daySeed = dayKey();
+  const idx = savedIdx !== null ? savedIdx : dailyIndex(daySeed, FIELD_QUOTES.length);
+  const set = onSet;
   const surprise = () => { if (FIELD_QUOTES.length) set(Math.floor(Math.random() * FIELD_QUOTES.length)); };
   const forWeather = () => {
     if (!weather) return;
@@ -512,19 +664,11 @@ function QuoteCell({ weather }: { weather: string | null }) {
   );
 }
 
-function InspiresCell() {
-  const daySeed = (() => { try { return new Date().toISOString().slice(0, 10); } catch { return 'seed'; } })();
-  const key = `studio:inspires:${daySeed}`;
-  const [text, setText] = useState('');
+function InspiresCell({ text, onSave }: { text: string; onSave: (v: string) => void }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
-  useEffect(() => {
-    try { setText(localStorage.getItem(key) || ''); } catch { /* */ }
-  }, [key]);
   const save = () => {
-    const v = draft.trim();
-    setText(v);
-    try { if (v) localStorage.setItem(key, v); else localStorage.removeItem(key); } catch { /* */ }
+    onSave(draft.trim());
     setEditing(false);
   };
   return (
@@ -559,14 +703,17 @@ function InspiresCell() {
 // Reflect with MAIA
 // ─────────────────────────────────────────────────────────────────────────────
 
-function MaiaReflect() {
+function MaiaReflect({ draft, brings }: { draft: string; brings: string }) {
+  // The draft is handed over as an editable composer prefill on /studio/maia —
+  // the practitioner sees and can change exactly what is passed before sending.
+  const handOff = () => { try { sessionStorage.setItem('studio:maiaDraft', draft); } catch { /* opens bare */ } };
   return (
-    <Link href="/studio/maia"
+    <Link href="/studio/maia?draft=1" onClick={handOff}
       className="group flex items-center gap-3 mb-8 rounded-xl bg-gradient-to-br from-amber-500/10 via-transparent to-purple-500/10 border border-white/10 hover:border-white/20 transition p-3.5">
       <Sparkles className="w-5 h-5 text-amber-400 shrink-0" />
       <div className="flex-1 min-w-0">
         <div className="text-white/90 text-sm font-medium">What’s most alive today?</div>
-        <div className="text-slate-400 text-xs">Reflect with MAIA</div>
+        <div className="text-slate-400 text-xs">Reflect with MAIA{brings && <span className="text-slate-500"> · {brings}</span>}</div>
       </div>
       <ArrowRight className="w-4 h-4 text-slate-500 group-hover:text-slate-300 transition shrink-0" />
     </Link>
@@ -945,7 +1092,7 @@ function AddNote({
 // Today — the person's day calendar (person-authored; the system never schedules)
 // ─────────────────────────────────────────────────────────────────────────────
 
-function TodayPanel({ teamId, includePersonal }: { teamId: string | null; includePersonal: boolean }) {
+function TodayPanel({ teamId, includePersonal, version = 0 }: { teamId: string | null; includePersonal: boolean; version?: number }) {
   const [events, setEvents] = useState<{ id: string; title: string; event_at: string }[]>([]);
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState('');
@@ -961,7 +1108,7 @@ function TodayPanel({ teamId, includePersonal }: { teamId: string | null; includ
       if (res.ok) { const d = await res.json(); setEvents(d.events ?? []); }
     } catch { /* orientation surface — fail quiet */ }
   }, [teamId, includePersonal]);
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { load(); }, [load, version]);
 
   const add = async () => {
     const t = title.trim();
@@ -1031,7 +1178,7 @@ function TodayPanel({ teamId, includePersonal }: { teamId: string | null; includ
 // People — those the person is tending (person-authored; never inferred)
 // ─────────────────────────────────────────────────────────────────────────────
 
-function PeoplePanel({ teamId, includePersonal }: { teamId: string | null; includePersonal: boolean }) {
+function PeoplePanel({ teamId, includePersonal, version = 0 }: { teamId: string | null; includePersonal: boolean; version?: number }) {
   const [people, setPeople] = useState<{ id: string; name: string; note: string | null }[]>([]);
   const [open, setOpen] = useState(false);
   const [name, setName] = useState('');
@@ -1047,7 +1194,7 @@ function PeoplePanel({ teamId, includePersonal }: { teamId: string | null; inclu
       if (res.ok) { const d = await res.json(); setPeople(d.people ?? []); }
     } catch { /* fail quiet */ }
   }, [teamId, includePersonal]);
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { load(); }, [load, version]);
 
   const add = async () => {
     const n = name.trim();

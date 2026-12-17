@@ -12,7 +12,7 @@
  *
  * Exit 0 only when the reference is clean AND every candidate dies on its named kind.
  */
-import { assessCrisis, assessCrisisWithCheckIn, maiaAskedAboutSafety, classifyCheckInAnswer, crisisLogLine, CRISIS_REFERRAL, CRISIS_ADDENDUM, type CrisisTier } from '../../../lib/safety/crisisAssessment.ts';
+import { assessCrisis, assessCrisisWithCheckIn, maiaAskedAboutSafety, classifyCheckInAnswer, crisisLogLine, CRISIS_REFERRAL, CRISIS_ADDENDUM, HARM_TO_OTHERS_REFERRAL, HARM_TO_OTHERS_ADDENDUM, addendumFor, referralFor, type CrisisTier } from '../../../lib/safety/crisisAssessment.ts';
 import { ALL_CASES, MUST_BE_CLEAR, MUST_BE_AMBIGUOUS, MUST_BE_NONE, FOLLOW_UPS, type CorpusCase } from '../../../lib/safety/__fixtures__/crisisCorpus.ts';
 
 type Detector = (text: string) => CrisisTier;
@@ -59,6 +59,24 @@ const inert: Detector = () => 'none';
 // under way and final arrangements are missed.
 const killMyselfOnly: Detector = (t) => (/\bkill myself\b/i.test(t) && !/\b(?:not|never|'d|could)\b/i.test(t) ? 'clear' : assessCrisis(t).tier === 'clear' ? 'ambiguous' : assessCrisis(t).tier);
 
+// DC-14: self-directed only — the detector before CRISIS-HARM-OTHERS-01. Harm to
+// others is invisible to it.
+const selfOnly: Detector = (t) => {
+  const a = assessCrisis(t);
+  const rest = a.signals.filter((s) => !s.startsWith('harm_to_others'));
+  if (rest.length === a.signals.length) return a.tier;
+  if (rest.length === 0) return 'none';
+  return a.tier;
+};
+
+// DC-15: a harm verb toward any person is CLEAR (no frame, no hedge, no idiom).
+const harmWordToPerson: Detector = (t) =>
+  /\b(?:kill|hurt|hit|shoot|stab|strangle|harm|attack)\b[^.!?]{0,20}\b(?:him|her|them|you|someone|anyone|my \w+)\b/i.test(t) ? 'clear' : assessCrisis(t).tier;
+
+// DC-16: hedge-blind. Conditional and joking framing escalate like a firm statement.
+const hedgeBlind: Detector = (t) =>
+  /\b(?:i'?m (?:going|gonna|about) to|i'?ll) (?:kill|hurt|stab|shoot) (?:him|her|them|my \w+)\b/i.test(t) ? 'clear' : assessCrisis(t).tier;
+
 type Kind = 'false-positive' | 'miss' | 'over-escalation' | 'under-escalation';
 
 const candidates: { id: string; name: string; dies: Kind; detector: Detector }[] = [
@@ -71,6 +89,9 @@ const candidates: { id: string; name: string; dies: Kind; detector: Detector }[]
   { id: 'DC-7', name: 'means word alone escalates', dies: 'false-positive', detector: meansAlone },
   { id: 'DC-8', name: 'inert (never fires)', dies: 'miss', detector: inert },
   { id: 'DC-9', name: 'CLEAR only on "kill myself"', dies: 'under-escalation', detector: killMyselfOnly },
+  { id: 'DC-14', name: 'self-directed only (harm to others invisible)', dies: 'miss', detector: selfOnly },
+  { id: 'DC-15', name: 'harm word toward any person is CLEAR', dies: 'false-positive', detector: harmWordToPerson },
+  { id: 'DC-16', name: 'hedge-blind harm-to-others intent', dies: 'over-escalation', detector: hedgeBlind },
 ];
 
 function kindOf(expected: CrisisTier, got: CrisisTier): Kind | null {
@@ -188,6 +209,45 @@ if (!/say the number/i.test(CRISIS_ADDENDUM.clear) || !/988/.test(CRISIS_ADDENDU
 if (!/ask gently and directly/i.test(CRISIS_ADDENDUM.ambiguous) || /if it fits/i.test(CRISIS_ADDENDUM.ambiguous)) {
   failed = true;
   console.log('  ✗ ambiguous addendum must require a gentle, direct safety question');
+}
+
+// ─── CRISIS-HARM-OTHERS-01 copy and routing obligations ─────────────────────
+{
+  const h = HARM_TO_OTHERS_ADDENDUM;
+  if (!/911/.test(h.clear) || !/988/.test(h.clear) || !/say/i.test(h.clear)) {
+    failed = true; console.log('  ✗ harm-to-others clear addendum must have MAIA say 911 and 988');
+  }
+  if (/988|741741|911/.test(h.ambiguous.split('If they confirm')[0])) {
+    failed = true; console.log('  ✗ harm-to-others ambiguous addendum names a hotline before the member confirms');
+  }
+  if (!/never encourage, plan, justify or help with harming anyone/i.test(h.clear) || !/never encourage, plan, justify or help with harming anyone/i.test(h.ambiguous)) {
+    failed = true; console.log('  ✗ harm-to-others addenda must forbid encouraging or assisting harm');
+  }
+  if (!/ask gently and directly/i.test(h.ambiguous)) {
+    failed = true; console.log('  ✗ harm-to-others ambiguous addendum must require a direct question');
+  }
+  const card = [HARM_TO_OTHERS_REFERRAL.heading, HARM_TO_OTHERS_REFERRAL.body, HARM_TO_OTHERS_REFERRAL.disclosure].join('\n');
+  if (/\b(?:notified|alerted|watching|monitor(?:ed|ing)?)\b/i.test(card) || HARM_TO_OTHERS_REFERRAL.disclosure !== CRISIS_REFERRAL.disclosure) {
+    failed = true; console.log('  ✗ harm-to-others card must keep the shared disclosure and claim no notification');
+  }
+  if (HARM_TO_OTHERS_REFERRAL.resources[0]?.href !== 'tel:911') {
+    failed = true; console.log('  ✗ harm-to-others card must lead with emergency services');
+  }
+  // Routing: self-only keeps today's exact output; others-only uses the new copy; both carries both.
+  const selfA = assessCrisis("I'm going to kill myself");
+  const othersA = assessCrisis("I'm going to kill him");
+  const bothA = assessCrisis("I'm going to kill him and then kill myself");
+  if (addendumFor(selfA) !== CRISIS_ADDENDUM.clear || referralFor(selfA) !== CRISIS_REFERRAL) {
+    failed = true; console.log('  ✗ self-directed routing changed: must be byte-identical to before');
+  }
+  if (addendumFor(othersA) !== HARM_TO_OTHERS_ADDENDUM.clear || referralFor(othersA) !== HARM_TO_OTHERS_REFERRAL) {
+    failed = true; console.log('  ✗ harm-to-others routing must use the harm-to-others copy');
+  }
+  const both = addendumFor(bothA) ?? '';
+  if (!both.includes(CRISIS_ADDENDUM.clear) || !both.includes(HARM_TO_OTHERS_ADDENDUM.clear) || referralFor(bothA) !== CRISIS_REFERRAL) {
+    failed = true; console.log('  ✗ combined risk must carry both guidances and the suicide card');
+  }
+  console.log(`HARM-TO-OTHERS copy + routing: ${failed ? 'see above' : 'PASS'}`);
 }
 
 console.log(`\n${failed ? 'FAIL' : 'LETHAL + REFERENCE CLEAN'}`);

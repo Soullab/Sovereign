@@ -95,6 +95,11 @@ export default function ProDerivedPanel({
     }
   }
 
+  // The return on screen goes to MAIA with a progressions question (M3): only one calculated
+  // for this choice, so what she reads is what the astrologer is looking at.
+  const shownReturn = result && choice !== 'progressed' && result.label === CHOICES.find(([c]) => c === choice)?.[1]
+    ? CHOICES.find(([c]) => c === choice) as [Exclude<Choice, 'progressed'>, string] : null;
+
   return (
     <div className={styles.panel} aria-labelledby="pro-derived-title">
       <div className={styles.controls}>
@@ -129,8 +134,11 @@ export default function ProDerivedPanel({
         </>
       )}
       {date && (
-        <ProAskMaiaPanel subjectLabel="progressions and solar arcs" readsWhose={`${chartLabel === 'my chart' ? 'your' : chartLabel + '’s'} chart`}
-          request={{ section: 'progressed', subject: subjectId, houseSystem, at: `${date}T12:00:00` }} />
+        <ProAskMaiaPanel
+          subjectLabel={shownReturn ? `progressions, solar arcs and the ${shownReturn[1].toLowerCase()}` : 'progressions and solar arcs'}
+          readsWhose={`${chartLabel === 'my chart' ? 'your' : chartLabel + '’s'} chart`}
+          request={{ section: 'progressed', subject: subjectId, houseSystem, at: `${date}T12:00:00`,
+            ...(shownReturn ? { returnBody: shownReturn[0] } : {}) }} />
       )}
     </div>
   );

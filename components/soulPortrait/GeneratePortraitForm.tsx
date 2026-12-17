@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { PORTRAIT_THEMES, DEFAULT_PORTRAIT_THEME, type PortraitThemeKey } from '@/lib/soulPortrait/schema';
 import { parseTransitReport } from '@/lib/soulPortrait/generator/transitReportParser';
+import { requestPortraitDraft } from '@/lib/soulPortrait/requestDraft';
 
 /**
  * Practitioner draft generator form. Collects birth data → POST /api/soul-portrait/generate
@@ -225,35 +226,31 @@ export function GeneratePortraitForm() {
     setBusy(true);
     setError(null);
     try {
-      const res = await fetch('/api/soul-portrait/generate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({
-          name: f.name.trim(),
-          mode: f.mode,
-          theme: f.theme,
-          subjectPersonId: subjectPersonId || undefined,
-          age: f.age ? Number(f.age) : undefined,
-          isMinor: f.isMinor,
-          transitReport: transitReport.trim() || undefined,
-          birthPlace: f.place.trim() || undefined,
-          ...(proChart
-            ? { proChartSource: proChart }
-            : {
-                birthData: {
-                  date: f.date,
-                  time: f.time,
-                  location: { lat: latParsed, lng: lngParsed, timezone: f.timezone.trim() },
-                },
-              }),
-        }),
+      // Background job + polling (lib/soulPortrait/requestDraft.ts): a portrait
+      // with a Year Ahead can outlast a single request.
+      const result = await requestPortraitDraft({
+        name: f.name.trim(),
+        mode: f.mode,
+        theme: f.theme,
+        subjectPersonId: subjectPersonId || undefined,
+        age: f.age ? Number(f.age) : undefined,
+        isMinor: f.isMinor,
+        transitReport: transitReport.trim() || undefined,
+        birthPlace: f.place.trim() || undefined,
+        ...(proChart
+          ? { proChartSource: proChart }
+          : {
+              birthData: {
+                date: f.date,
+                time: f.time,
+                location: { lat: latParsed, lng: lngParsed, timezone: f.timezone.trim() },
+              },
+            }),
       });
-      const data = await res.json().catch(() => ({}));
-      if (res.status === 401) setError('Please sign in to generate a portrait.');
-      else if (!res.ok) setError(data.error || 'Generation failed — please try again.');
-      else if (data.previewUrl) {
-        router.push(data.previewUrl);
+      if (result.kind === 'unauthorized') setError('Please sign in to generate a portrait.');
+      else if (result.kind === 'error') setError(result.message);
+      else {
+        router.push(result.previewUrl);
         return;
       }
     } catch {

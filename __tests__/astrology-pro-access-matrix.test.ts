@@ -44,17 +44,22 @@ function urlFor(file: string): string {
 const FILES = routeFiles(PRO_API_DIR);
 const ROUTES = FILES.map((f) => ({ file: path.relative(ROOT, f), url: urlFor(f) }));
 
-// The full census as of 2026-11-12. If a route is added or removed, update
+// The full census as of 2026-12-06 (access, conversation, conversation/carry and help added). If a route is added or removed, update
 // this list and its row together — the census below fails until both agree.
 const EXPECTED_ROUTES = [
+  '/api/astrology/pro/access',
   '/api/astrology/pro/ask',
   `/api/astrology/pro/charts`,
   `/api/astrology/pro/charts/${SAMPLE_ID}`,
   `/api/astrology/pro/charts/${SAMPLE_ID}/share`,
+  '/api/astrology/pro/conversation',
+  '/api/astrology/pro/conversation/carry',
   '/api/astrology/pro/derived',
   '/api/astrology/pro/ephemeris',
+  '/api/astrology/pro/help',
   '/api/astrology/pro/my-chart',
   '/api/astrology/pro/place',
+  '/api/astrology/pro/readings',
   '/api/astrology/pro/sky',
   '/api/astrology/pro/systems',
 ].sort();

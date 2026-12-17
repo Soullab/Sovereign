@@ -32,7 +32,16 @@ export async function GET(request: NextRequest) {
         LIMIT 100`,
       [identity.practitionerId],
     );
-    return NextResponse.json({ sends: result.rows });
+    // Truthful status for the UI: is this practitioner approved to send mail yet?
+    let mailApproved = false;
+    try {
+      const grant = await db.query(
+        `SELECT 1 FROM practitioner_mail_grants WHERE practitioner_id = $1 AND status = 'approved'`,
+        [identity.practitionerId],
+      );
+      mailApproved = grant.rows.length > 0;
+    } catch { /* grants table not migrated yet: treated as not approved */ }
+    return NextResponse.json({ sends: result.rows, mailApproved });
   } catch (error) {
     console.warn('[scheduled-sends] GET error (table pending?):', error instanceof Error ? error.message : error);
     return NextResponse.json({ sends: [] });

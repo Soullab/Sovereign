@@ -1,0 +1,42 @@
+/* READING-DESK-01: "My reading". Same palette as the other Pro panels. */
+.panel { display: grid; gap: 12px; padding: 4px 2px 12px; color: #e8ddcc; }
+.line { margin: 0; color: #d8cdb6; font-size: .86rem; border-left: 3px solid #d3b681; padding: 4px 10px; background: rgba(224, 196, 149, .07); }
+.note { margin: 0; color: #9fb2b9; font-size: .84rem; }
+.alert { margin: 0; color: #f4daac; font-size: .88rem; }
+.alert button, .bar button, .insert button, .blockActions button {
+  border: 1px solid #b7a07e; background: rgba(201, 171, 121, .13); color: #e8ddcc; border-radius: 8px; padding: 6px 10px; font-size: .84rem;
+  display: inline-flex; align-items: center; gap: 6px;
+}
+.bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.bar .primary { background: #e0c495; border-color: #efdab7; color: #14283a; font-weight: 650; }
+.bar button:disabled, .blockActions button:disabled { opacity: .5; cursor: not-allowed; }
+.unsaved { color: #f4daac; font-size: .84rem; font-weight: 650; }
+.saved { color: #9fb2b9; font-size: .84rem; }
+.insert ul { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.insertHead { font-size: .72rem; letter-spacing: .14em; text-transform: uppercase; color: #d3b681; }
+.blocks { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.blocks li { display: grid; gap: 6px; border: 1px solid rgba(205, 187, 151, .22); border-radius: 10px; padding: 10px 12px; background: rgba(4, 14, 22, .5); }
+.blocks textarea {
+  width: 100%; box-sizing: border-box; background: rgba(4, 14, 22, .8); border: 1px solid rgba(205, 187, 151, .4);
+  border-radius: 8px; color: #f1e9db; padding: 10px 12px; font: inherit; line-height: 1.5; resize: vertical;
+}
+.evidence { margin: 0; font-family: Georgia, serif; color: #f0e3c8; }
+.absent { margin: 2px 0 0; color: #f4daac; font-size: .82rem; font-style: italic; }
+.maiaBlock blockquote { margin: 0; padding: 6px 12px; border-left: 3px solid #8faacb; background: rgba(143, 170, 203, .08); display: grid; gap: 4px; }
+.fromMaia { font-size: .7rem; letter-spacing: .16em; text-transform: uppercase; color: #8faacb; }
+.maiaText { white-space: pre-wrap; color: #d6dde2; line-height: 1.5; }
+.blockActions { display: flex; gap: 6px; justify-content: flex-end; }
+
+/* On screen the printed copy does not exist. */
+.printRoot { display: none; }
+@media print {
+  /* Only while the astrologer pressed Print here: everything else under <body> is left out. */
+  :global(body[data-print-reading]) > :not(.printRoot) { display: none !important; }
+  :global(body[data-print-reading]) .printRoot { display: block; color: #111; background: #fff; font-family: Georgia, serif; padding: 0; }
+  .printTitle { font-size: 1.4rem; font-weight: 400; margin: 0 0 14px; }
+  .printText { margin: 0 0 12px; white-space: pre-wrap; line-height: 1.55; }
+  .printEvidence { margin: 0 0 12px; font-weight: 600; }
+  .printMaia { margin: 0 0 12px; padding: 4px 12px; border-left: 3px solid #555; display: grid; gap: 2px; }
+  .printMaia strong { font-size: .72rem; letter-spacing: .14em; text-transform: uppercase; }
+  .printMaia span { white-space: pre-wrap; line-height: 1.5; }
+}

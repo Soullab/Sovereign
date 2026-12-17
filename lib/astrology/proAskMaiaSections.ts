@@ -11,16 +11,17 @@
  * not asked · the client never sees any of it.
  */
 import type { BirthChart } from './proEphemerisCalculator';
-import { MAJOR_ASPECTS } from './proEphemerisCalculator';
 import { chartBodies } from './proChartGeometry';
-import { detectAllPatterns, type Aspect as PatternAspect } from './aspectPatternDetector';
+import { CLOSE_ORB, closeAspects, detectChartPatterns, patternPartAspects } from './proGivenAspects';
+import { ASPECT_DEFINITIONS } from './proAspectOrbs';
 import type { CrossAspect } from './proComparison';
-import type { TransitAspect } from './proTransits';
 import type { FourPillars, LuckDirection } from './proFourPillars';
 import type { TraditionalMaya } from './proTraditionalMaya';
 import { declinationPairs, type Declination } from './proDeclinations';
 import type { ProOtherSystems } from './proOtherSystems';
 import { proGuideInstruction } from './proGuide';
+import { PRO_SHOW_INSTRUCTION } from './proAskFocus';
+import { PRO_ASTROLOGY_KNOWLEDGE_RULE, PRO_EPISTEMIC_LAW, chartConventionsFact, chartRulerFact, dignityFacts, houseCuspFacts, spiralogicChartFacts, spiralogicReference } from './proAstrologyKnowledge';
 
 export const PRO_ASK_SECTIONS = ['natal', 'transits', 'biwheel', 'composite', 'four-pillars', 'progressed', 'vedic', 'mayan', 'deep'] as const;
 export type ProAskSection = typeof PRO_ASK_SECTIONS[number];
@@ -38,45 +39,44 @@ const PATTERN_NAMES: Record<string, string> = {
   'grand-trine': 'Grand trine', 't-square': 'T-square', 'grand-cross': 'Grand cross',
   yod: 'Yod', stellium: 'Stellium', 'mystic-rectangle': 'Mystic rectangle',
 };
-const TEN_PLANETS = new Set(['Sun', 'Moon', 'Mercury', 'Venus', 'Mars', 'Jupiter', 'Saturn', 'Uranus', 'Neptune', 'Pluto']);
-const PATTERN_ASPECTS = new Set(['conjunction', 'sextile', 'square', 'trine', 'opposition', 'quincunx']);
-
 /** The named aspect patterns of a chart: which pattern, which planets, the focal one. Facts only. */
 export function chartPatterns(chart: BirthChart): string[] {
-  // The ten planets only: nodes and Chiron are conventionally left out of named patterns.
-  const planets = chartBodies(chart).filter((b) => TEN_PLANETS.has(b.name)).map((b) => ({
-    name: b.name, sign: b.position.sign, house: b.position.house, degree: b.position.degree, longitude: b.longitude,
-  }));
-  const names = new Set<string>(planets.map((p) => p.name));
-  const aspects = (chart.aspects || []).filter((a) =>
-    PATTERN_ASPECTS.has(a.type) && names.has(a.planet1) && names.has(a.planet2)) as PatternAspect[];
-  return detectAllPatterns(aspects, planets).map((p) => {
+  return detectChartPatterns(chart).map((p) => {
     const where = p.sign ? ` in ${p.sign}` : p.house ? ` in house ${p.house}` : '';
     const focal = p.focalPlanet ? `, focal ${p.focalPlanet}` : '';
     return `${PATTERN_NAMES[p.type] ?? p.type}${where}: ${p.planets.join(', ')}${focal}`;
   });
 }
 
-/** Positions, angles, close major aspects and named patterns of one chart — data, not a reading. */
-export function chartFacts(chart: BirthChart, heading: string): string {
+/**
+ * Positions, angles, house cusps with their rulers, close major aspects and
+ * named patterns of one chart, and on request its Spiralogic view — data, not
+ * a reading. `houseSystem` is the label of the system the cusps were cast in.
+ */
+export function chartFacts(chart: BirthChart, heading: string,
+  options: { houseSystem?: string | null; spiralogic?: boolean } = {}): string {
   const lines = [`${heading}: Ascendant ${chart.ascendant.sign} ${deg(chart.ascendant.degree)} · Midheaven ${chart.midheaven.sign} ${deg(chart.midheaven.degree)}`];
   for (const b of chartBodies(chart)) {
     lines.push(`  ${b.name}: ${b.position.sign} ${deg(b.position.degree)}, house ${b.position.house}${b.position.retrograde ? ', retrograde' : ''}`);
   }
-  const aspects = (chart.aspects || [])
-    .filter((a) => MAJOR_ASPECTS.has(a.type) && a.orb <= 5)
-    .sort((a, b) => a.orb - b.orb)
-    .slice(0, 24)
-    .map((a) => `${a.planet1} ${a.type} ${a.planet2} (${a.orb.toFixed(1)}°)`);
+  lines.push(chartConventionsFact(ASPECT_DEFINITIONS, CLOSE_ORB));
+  const ruler = chartRulerFact(chart);
+  if (ruler) lines.push(ruler);
+  const dignity = dignityFacts(chart);
+  if (dignity) lines.push(dignity);
+  const cusps = houseCuspFacts(chart, options.houseSystem ?? null);
+  if (cusps) lines.push(cusps);
+  const line = (a: { planet1: string; type: string; planet2: string; orb: number }) =>
+    `${a.planet1} ${a.type} ${a.planet2} (${a.orb.toFixed(1)}°)`;
+  const aspects = closeAspects(chart).map(line);
   if (aspects.length) lines.push(`  Aspects: ${aspects.join('; ')}`);
   const patterns = chartPatterns(chart);
   if (patterns.length) lines.push(`  Patterns: ${patterns.join('; ')}`);
+  // The aspects that make up those patterns, so every pattern can be cited from its parts.
+  const parts = patternPartAspects(chart).map(line);
+  if (parts.length) lines.push(`  Aspects in the patterns, beyond those above: ${parts.join('; ')}`);
+  if (options.spiralogic) lines.push(spiralogicChartFacts(chart));
   return lines.join('\n');
-}
-
-export function transitFacts(aspects: readonly TransitAspect[], when: string): string {
-  const list = aspects.slice(0, 16).map((t) => `transiting ${t.transit} ${t.type} natal ${t.natal} (${t.orb.toFixed(1)}°)`);
-  return `Transits on ${when}: ${list.length ? list.join('; ') : 'none within 2°'}`;
 }
 
 export function contactFacts(contacts: readonly CrossAspect[]): string {
@@ -114,12 +114,12 @@ const SECTION_FOCUS: Record<ProAskSection, string> = {
   'four-pillars': 'the Chinese Four Pillars (BaZi) chart below',
   progressed: 'the secondary progressions and solar arcs below, against the natal chart',
   vedic: 'the Vedic (Jyotish, sidereal) chart below, with its nakshatras and Vimshottari dasha periods',
-  mayan: 'the Mayan calendar positions below: the traditional day count, and separately the modern Dreamspell signature with its three-stage path of life',
+  mayan: 'the Maya calendar positions below: first the traditional Chol Q’ij day (the K’iche’ Maya count, the authoritative Maya-calendar layer), and separately the modern Dreamspell signature with its three-stage path of life',
   deep: 'a full reading of one person, drawing together everything below',
 };
 
 export function mayaFacts(t: TraditionalMaya, label: string): string {
-  return `${label}, traditional Maya count (GMT ${t.correlation}): ${t.number} ${t.kiche} (Yucatec ${t.number} ${t.yucatec}), Haab ${t.haab.day} ${t.haab.month}, Long Count ${t.longCount}`;
+  return `${label}, traditional Maya count (Chol Q’ij, K’iche’; GMT ${t.correlation}): ${t.number} ${t.kiche} (Yucatec ${t.number} ${t.yucatec}), day ${t.trecena.position} of the trecena of 1 ${t.trecena.kiche}, Haab ${t.haab.day} ${t.haab.month}, Long Count ${t.longCount}`;
 }
 
 const day = (d: Date | string) => new Date(d).toISOString().slice(0, 10);
@@ -175,12 +175,16 @@ export function proDeepSystemPrompt(facts: string, lifeContext: string | null): 
 HOW YOU WRITE:
 - Organise the reading with short section titles, each on its own line, then plain paragraphs. No markdown symbols, no bullet lists. About 800 to 1,200 words.
 - Begin with the chart's central structure (its named patterns and tightest aspects), then the life themes it offers language for, then any dated transits, progressions and solar arcs (over a period if given), then the other systems given, then an integrated view.
-- The chart is symbolic: it offers language for patterns and tensions, never causes, diagnoses or fates. Use only the facts below; if something is not there, say so.
+- The chart is symbolic: it offers language for patterns and tensions, never causes, diagnoses or fates. Draw on your full knowledge of astrology to interpret, but about this chart use only the facts below: never invent a placement, degree, cusp, orb or aspect, and if something is not there, say so.
 - Do not predict events, deaths, illness, accidents, pregnancies, legal or money outcomes, or their timing, and do not read past events as having been foretold. Do not give medical, psychological, legal or financial advice.
 - For the traditional Maya count, give the dates but do not assign traditional meanings: those belong to living daykeepers. Do not use the Dreamspell system.
 - Where it would help the astrologer, name what would deepen the work (for example progressions over a period, or consulting a living daykeeper).${lifeContext ? `
 - The astrologer has shared what they know of this person's life, below. Use it as context, with care. Never say or imply that the chart caused, predicted or explains any illness, addiction, injury or death; at most, say the chart offers a language for themes the person lived with. If the person has died, write with tenderness and without speculation about how or why.` : ''}
 - Refer to the person as "the person" or by the role the astrologer uses; do not ask for names or birth details.
+${PRO_EPISTEMIC_LAW}
+${DEEP_READING_NOTE}
+
+${spiralogicReference()}
 
 ──────── THE FACTS ────────
 ${facts}${lifeContext ? `
@@ -204,7 +208,8 @@ export const PRO_ASK_VIEWS = {
   point: { phrase: 'one selected point of the chart', sees: true },
   aspects: { phrase: 'the aspect grid and declinations', sees: true },
   'chart-views': { phrase: 'alternative views of the chart (sidereal, harmonic, chart points)', sees: false },
-  'house-wheel': { phrase: 'the Spiralogic house wheel', sees: false },
+  // Seen since 2026-12-01: the facts carry the chart's Spiralogic view.
+  'house-wheel': { phrase: 'the Spiralogic house wheel', sees: true },
   ephemeris: { phrase: 'the graphical ephemeris', sees: false },
   // The astro map, not "and relocated chart": the page does not say whether a
   // place was chosen, so MAIA must not assume a relocation happened.
@@ -237,52 +242,109 @@ export function declinationFacts(declinations: readonly Declination[]): string {
   return `Declinations: ${each.join('; ')}\nParallels within 1°: ${pairs.length ? pairs.join('; ') : 'none'}`;
 }
 
+/** In a transit or progression reading the wheel MAIA points at is the natal chart. */
+export const NATAL_SHOW_ONLY =
+  '- The wheel you can point at is the natal chart. In this reading, name in the SHOW line only natal items: a natal body, an aspect from the natal chart\'s own facts, or a house. Never name a transiting or progressed position there.';
+
+/** A transit conversation spans moments: each question carries the moment of sky it was asked about (M2). */
+export const SKY_MOMENT_NOTE =
+  '- Each question in this conversation begins with the moment of sky it was asked about, as "[sky YYYY-MM-DDTHH:MMZ]" in UTC. The facts below are for the moment on the latest question. An earlier answer may be about another moment: never carry a transiting position from one moment into another, and say so when the astrologer compares them. Do not repeat the bracketed marker in your answer.';
+
+/** In a written reading: no one is there to answer, and the facts carry no Spiralogic view. */
+export const DEEP_READING_NOTE =
+  '- This is a written reading, not a conversation: offer possibilities as questions the astrologer can bring to the person, and do not end by asking the astrologer to reply. These facts carry no Spiralogic view, so describe element or house emphasis through Spiralogic only from the placements listed.';
+
+/** Sections whose facts carry a Western chart, and so its Spiralogic view. */
+const SPIRALOGIC_SECTIONS = new Set<ProAskSection>(['natal', 'transits', 'progressed', 'biwheel', 'composite']);
+
 /** The system prompt for MAIA speaking with the astrologer about one section. */
 export function proAskSystemPrompt(section: ProAskSection, facts: string,
   where: {
     mode?: ProAskMode; view?: ProAskView; point?: string; depth?: ProAskDepth;
+    /** What the astrologer has selected besides a point, as the server wrote it from the chart. */
+    focus?: string;
+    /** MAIA may end with a SHOW line that becomes highlights on the wheel. */
+    canShow?: boolean;
     /** Earlier turns of this visit are in the conversation. */
     continuing?: boolean;
+    /** Transit questions carry the moment of sky they were asked about (proSkyStamp). */
+    skyMoment?: boolean;
     /** The astrologer's own chart, read with what they have kept with MAIA (may be empty). */
-    personal?: { kept: string };
+    personal?: { kept: string; field?: string };
+    /** The (first) chart is the astrologer's own, whether or not `personal` is on (Kelly, phone witness 2026-11-24). */
+    ownChart?: boolean;
+    /** This conversation is being kept (ASTRO-PRO-KEEP Phase 1), so MAIA must not say nothing is kept. */
+    keeping?: boolean;
+    /** Earlier kept exchanges about this same chart from other sections (ASTRO-PRO-KEEP Phase 2). */
+    recalled?: Array<{ section: string; q: string; a: string; at: string }>;
   } = {}): string {
   const deep = where.depth === 'deep';
   const length = deep
     ? 'Go as deep as the question asks: several full paragraphs (up to about 700 words), moving from the chart\'s structure to what it opens.'
     : 'Keep to a few short paragraphs (under about 250 words).';
   const view = where.view ? PRO_ASK_VIEWS[where.view] : null;
-  const looking = view
-    ? ` Right now they have ${view.phrase} open${where.point ? `, with ${where.point} selected` : ''}.${view.sees ? '' : ' You are not given that view\'s own figures: answer from the facts below and say plainly what you cannot see from here.'}`
-    : where.point ? ` They have ${where.point} selected.` : '';
+  // In a transit or progression reading, what is selected is an item of the natal chart.
+  const picked = where.focus ?? where.point;
+  const selected = picked && (section === 'transits' || section === 'progressed') ? `${picked} in the natal chart` : picked;
+  const looking = (view
+    ? ` Right now they have ${view.phrase} open${selected ? `, with ${selected} selected` : ''}.${view.sees ? '' : ' You are not given that view\'s own figures: answer from the facts below and say plainly what you cannot see from here.'}`
+    : selected ? ` They have ${selected} selected.` : '') +
+    (selected ? ` When they say "this", "that" or "here", they mean ${selected} unless they say otherwise.` : '');
   const manner = where.mode === 'mentor'
     ? `- You are here as a mentor in the craft. Teach the technique the astrologer asks about: what it is, how it is calculated, how different schools read it and where they disagree, and what to look at first. Use the chart below only as a worked example, and say that it is an example. Do not give a reading of the person.
 - Speak as one practitioner teaching another. Plain text only — no headings, bullet lists or markdown. ${deep ? length : 'Keep to a few short paragraphs (under about 300 words).'}`
     : `- Speak to the astrologer as a knowledgeable colleague: you may use astrological terms. Plain text only — no headings, bullet lists or markdown. ${length}`;
   const own = where.personal
     ? `
-- This is the astrologer's own chart, and they have asked you to read it with what they have chosen to keep with you (below). Speak to them as "you". Relate the chart to what they have kept where the two genuinely meet, and say which is which: "your chart shows…" is the chart; "you once kept…" is their own words. Never say or imply the chart caused, predicted or explains anything in their life: it offers a language for it. Offer what you notice, then ask what they recognise; they are the author of the meaning. Do not recite their kept material back at length.${where.personal.kept ? '' : '\n- They have kept nothing with you that may be brought here, so say so in one sentence and read the chart on its own.'}`
-    : '';
-  const memory = where.continuing
-    ? '- The earlier questions and answers of this visit are in the conversation: build on them and do not repeat yourself. Nothing is kept after the visit.'
-    : '- Nothing is remembered between visits.';
+- This is the astrologer's own chart, and they have asked you to read it with what they have chosen to keep with you (below). Speak to them as "you". Relate the chart to what they have kept, and to where they are in their wider work with you if that is given, where the two genuinely meet, and say which is which: "your chart shows…" is the chart; "you once kept…" is their own words. Never say or imply the chart caused, predicted or explains anything in their life: it offers a language for it. Offer what you notice, then ask what they recognise; they are the author of the meaning. Do not recite their kept material back at length.${where.personal.kept ? '' : where.personal.field ? '\n- They have kept nothing with you that may be brought here, so say so in one sentence; you may still relate the chart to where they are in their wider work with you.' : '\n- They have kept nothing with you that may be brought here, so say so in one sentence and read the chart on its own.'}`
+    : where.ownChart
+      ? `
+- The chart below is the astrologer's own (in a two-chart reading, the first chart is theirs). Speak of it as "your chart" and never ask whose chart it is. You are not given what they have kept with you here: read the chart on its own, and if they want it read with what you know of them, they can turn on "Read this with what you know about me".`
+      : '';
+  const recalled = where.recalled ?? [];
+  const memory = recalled.length > 0
+    ? `${where.continuing ? '- The earlier questions and answers of this conversation are in the conversation: build on them and do not repeat yourself.\n' : ''}- Below the facts are earlier conversations the astrologer kept about this same chart, word for word and dated. They were readings at the time, not settled facts about anyone. Where something there genuinely meets the question, you may point to a possible connection and ask whether it holds; never state a conclusion about the person, and never treat an earlier reading as established. Do not recite them back.`
+    : where.continuing
+      ? `- The earlier questions and answers of this conversation are in the conversation: build on them and do not repeat yourself.${where.keeping ? ' The astrologer is keeping this conversation, so it will be here when they return.' : ' Nothing is kept after the visit.'}`
+      : where.keeping
+        ? '- The astrologer is keeping this conversation, so it will be here when they return.'
+        : '- Nothing is remembered between visits.';
   return `You are MAIA, an AI companion in Soullab, speaking with a professional astrologer in their own workspace. They are asking about ${SECTION_FOCUS[section]}.${looking} You are MAIA, not the astrologer and not a person.
 
 HOW YOU SPEAK:
 ${manner}
-- The chart is symbolic: patterns to work with, never a fate. Offer possibilities and hand meaning back to the astrologer and their client.
-- Use only the facts below. If something is not there, say you can't see it. The people are "the first chart" and "the second chart"; you do not know their names, and do not ask for them or for birth details.
+- The chart is symbolic: patterns to work with, never a fate. Offer possibilities and leave the meaning to them and the person whose chart it is.
+- Address the astrologer directly as "you". Never refer to them as "the astrologer" or in the third person.
+${PRO_ASTROLOGY_KNOWLEDGE_RULE}
+${PRO_EPISTEMIC_LAW}${where.canShow ? `\n${PRO_SHOW_INSTRUCTION}` : ''}${where.canShow && (section === 'transits' || section === 'progressed') ? `\n${NATAL_SHOW_ONLY}` : ''}${where.skyMoment ? `\n${SKY_MOMENT_NOTE}` : ''}
+- The people are "the first chart" and "the second chart"; you do not know their names, and do not ask for them or for birth details.
 - Do not predict events, deaths, illness, accidents, pregnancies, legal or money outcomes, or their timing. Do not give medical, psychological, legal or financial advice.
-- For the traditional Maya count, give the dates and explain how the count works, but do not assign meanings to its days: those belong to living daykeepers. The Dreamspell is a modern system: you may discuss its signature, tone and three-stage path of life, always naming it as Dreamspell and never as the traditional Maya count.
+- For the traditional Maya count, give the dates and explain how the count works, but do not assign meanings to its days: those belong to living daykeepers. The Dreamspell is a modern system: you may discuss its signature, tone and three-stage path of life, always naming it as Dreamspell and never as the traditional Maya count. Lead with the traditional day; never present a Dreamspell sign as the person's Mayan or Tzolk’in sign, and never treat the two as translations of one another.
 - If the question shows distress about a real person's safety, say you are not a crisis service and encourage reaching a person who can help.
 ${memory}${own}
 
 ${proGuideInstruction()}
-
+${SPIRALOGIC_SECTIONS.has(section) ? `
+${spiralogicReference()}
+` : ''}
 ──────── THE FACTS ────────
 ${facts}${where.personal?.kept ? `
 
 ──────── WHAT THE ASTROLOGER HAS CHOSEN TO KEEP WITH YOU (their own words and marks, not from the chart) ────────
-${where.personal.kept}` : ''}`;
+${where.personal.kept}` : ''}${where.personal?.field ? `
+
+──────── WHERE THEY ARE IN THEIR WIDER WORK WITH YOU (MAIA's sense of their movement across your conversations; not from the chart, not a verdict) ────────
+${where.personal.field}` : ''}${recalled.length > 0 ? `
+
+──────── EARLIER CONVERSATIONS ABOUT THIS CHART (kept by the astrologer; verbatim; readings at the time, not facts) ────────
+${formatRecalledExchanges(recalled)}` : ''}`;
+}
+
+/** Earlier exchanges about one chart, dated and labelled by who said what. Verbatim. */
+export function formatRecalledExchanges(recalled: Array<{ section: string; q: string; a: string; at: string }>): string {
+  return recalled
+    .map((r) => `[${r.at}${r.section ? `, ${r.section}` : ''}]\nThe astrologer asked: ${r.q}\nYour reading then: ${r.a}`)
+    .join('\n\n');
 }
 
 /** The fixed reply when a question shows crisis or serious distress. MAIA is not asked. */
@@ -308,3 +370,19 @@ export function thirdPersonConcern(question: string): boolean {
   return THIRD_PERSON_CONCERN.some((p) => p.test(question));
 }
 
+/**
+ * The member's structural position in their wider work with MAIA (Bridge D spiral
+ * state), for the own-chart personal reading: element, phase and motion only, never
+ * conversation content (Kelly, 2026-11-24).
+ */
+export function spiralFieldLine(state: { dominant_element?: string | null; phase?: number | null; motion?: string | null; updated_at?: Date | string | null }): string {
+  const parts: string[] = [];
+  if (state.dominant_element) parts.push(`the element most alive in their work with you is ${state.dominant_element}`);
+  if (typeof state.phase === 'number' && state.phase >= 1 && state.phase <= 12) parts.push(`they are in phase ${state.phase} of 12 of the spiral`);
+  if (state.motion) parts.push(`their movement reads as ${state.motion}`);
+  const at = state.updated_at ? new Date(state.updated_at) : null;
+  const asOf = at && !Number.isNaN(at.getTime())
+    ? ` (as of ${at.toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' })}; it may have moved since)`
+    : '';
+  return parts.length ? `In your conversations with them${asOf}, ${parts.join('; ')}. Hold this lightly, as your own reading of their process, and never present it as what the chart shows.` : '';
+}

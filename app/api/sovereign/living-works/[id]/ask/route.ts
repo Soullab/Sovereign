@@ -8,6 +8,7 @@
  * ⛔ Declared Source/Idea bodies do not cross here merely because they belong
  * to the Work. This ordinary conversation receives Work declarations + C14.
  */
+import { withoutProvenance } from '@/lib/disclosure/readingReceiptProjection';
 import { isPostureDeclaration, resolveStudioPosture, type KeepWitness } from '@/lib/sanctuary/studioPosture';
 import { NextRequest, NextResponse } from 'next/server';
 import { ageGateForWork, ageGateRefusal } from '@/lib/studios/workAgeGate';
@@ -26,6 +27,7 @@ import { workContextFingerprint } from '@/lib/writersStudio/workContextFingerpri
 import { meteredRoute, bindMaiaMeter } from '@/lib/writersStudio/maiaMeter';
 import { conversationProgram, conversationProgramInstructions } from '@/lib/manuscript/editorialRuntime/workRevisionPause';
 import { currentStage, studioPathById } from '@/lib/writersStudio/studioPaths';
+import { isEditorialLatitude, type EditorialLatitude } from '@/lib/manuscript/editorialScope/contract';
 
 export const dynamic = 'force-dynamic';
 
@@ -52,7 +54,8 @@ export async function GET(
     if (!thread || thread.livingWorkId !== workId) {
       return NextResponse.json({ refusal: 'not_found' }, { status: 404 });
     }
-    return NextResponse.json({ thread });
+    /* Package C (R20 decision 3): raw answer provenance never goes to the browser. */
+    return NextResponse.json({ thread: thread && withoutProvenance(thread) });
   }
 
   return NextResponse.json({
@@ -78,10 +81,16 @@ async function postHandler(
     return NextResponse.json({ refusal: 'malformed' }, { status: 400 });
   }
   const body = raw as Record<string, unknown>;
-  const allowed = new Set(['question', 'threadId', 'sanctuary']);
+  const allowed = new Set(['question', 'threadId', 'sanctuary', 'exampleLatitude']);
   if (Object.keys(body).some((key) => !allowed.has(key))) {
     return NextResponse.json({ refusal: 'malformed', detail: 'unknown field' }, { status: 400 });
   }
+
+  /* Founder 2026-11-24: an example keeps to the writer's selected Revision latitude. ⛔ Invalid is refused; absent is the smallest. */
+  if (!(body.exampleLatitude === undefined || isEditorialLatitude(body.exampleLatitude))) {
+    return NextResponse.json({ refusal: 'malformed', detail: 'exampleLatitude' }, { status: 400 });
+  }
+  const exampleLatitude: EditorialLatitude | undefined = body.exampleLatitude as EditorialLatitude | undefined;
 
   const question = typeof body.question === 'string' ? body.question.trim() : '';
   if (!question) {
@@ -157,6 +166,7 @@ async function postHandler(
     await conversationProgram(memberId, workId, built.facts.manuscript?.id ?? null),
     (id) => studioPathById(id)?.studioPosture ?? null,
     (programId, stageId) => { const p = studioPathById(programId); return p ? currentStage(p, stageId).posture ?? null : null; },
+    exampleLatitude,
   );
   const outcome = await askMaia(
     {
@@ -187,7 +197,7 @@ async function postHandler(
     // Answered in the moment, kept nowhere. An earlier ordinary thread (if continuing) is returned unchanged.
     return NextResponse.json({
       threadId: existing?.id ?? null,
-      thread: existing ? await loadLivingWorkThread(existing.id, memberId) : null,
+      thread: existing ? (await loadLivingWorkThread(existing.id, memberId).then((t) => t && withoutProvenance(t))) : null,
       sanctuary: { notKept: true, question, answer: outcome.answer },
       staleness,
     });
@@ -202,7 +212,8 @@ async function postHandler(
     answerProvenance: outcome.provenance,
   });
 
-  const thread = await loadLivingWorkThread(liveThreadId, memberId);
+  const loaded = await loadLivingWorkThread(liveThreadId, memberId);
+  const thread = loaded && withoutProvenance(loaded);
   if (!thread) {
     return NextResponse.json(
       { threadId: liveThreadId, refusal: 'answer_not_recorded', staleness },

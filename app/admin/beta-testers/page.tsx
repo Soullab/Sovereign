@@ -14,6 +14,7 @@ import {
   Users,
 } from 'lucide-react';
 import { adminFetch } from '@/lib/admin/adminFetch';
+import AstrologyTesters from './AstrologyTesters';
 
 type Tester = {
   id: string;
@@ -154,6 +155,8 @@ export default function BetaTestersAdmin() {
             {error}
           </div>
         )}
+
+        <AstrologyTesters />
 
         {loading && !data ? (
           <div className="flex min-h-64 items-center justify-center gap-3 text-slate-400">

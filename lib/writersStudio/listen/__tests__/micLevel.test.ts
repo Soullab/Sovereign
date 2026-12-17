@@ -1,4 +1,3 @@
-import { describe, expect, it } from 'vitest';
 import { amplitudeToDbfs, measureMicLevels, meterPercentage, QUIET_MIC_LEVELS, voiceLevelGuidance } from '../micLevel';
 
 describe('Listen · live microphone indicators', () => {

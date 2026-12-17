@@ -45,11 +45,12 @@ export default function ScheduledSendsPage() {
   const [error, setError] = useState<string | null>(null);
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState<string | null>(null);
+  const [mailApproved, setMailApproved] = useState<boolean | null>(null);
 
   const load = useCallback(async () => {
     try {
       const res = await apiFetch('/api/studio/scheduled-sends');
-      if (res.ok) { const d = await res.json(); setSends(d.sends ?? []); }
+      if (res.ok) { const d = await res.json(); setSends(d.sends ?? []); setMailApproved(d.mailApproved === true); }
     } catch { /* orientation surface — fail quiet */ } finally { setLoading(false); }
   }, []);
   useEffect(() => { load(); }, [load]);
@@ -97,6 +98,7 @@ export default function ScheduledSendsPage() {
     try {
       const res = await apiFetch('/api/studio/scheduled-sends/test', { method: 'POST' });
       const d = await res.json().catch(() => ({}));
+      if (d.status === 'awaiting_approval') { setTestResult(d.message || 'Your email sending is awaiting Soullab approval.'); return; }
       setTestResult(res.ok && d.ok ? `Sent a test email to you (${d.to}). Check your inbox.` : `Test failed: ${d.error || 'unknown error'}`);
     } catch {
       setTestResult('Test failed.');
@@ -122,6 +124,12 @@ export default function ScheduledSendsPage() {
             Write an email and choose when it goes out. MAIA sends exactly what you wrote, when it&rsquo;s due — nothing more.
           </p>
         </div>
+
+        {mailApproved === false && (
+          <p className="text-sm text-amber-300/90 mb-4">
+            Your email sending is awaiting Soullab approval. Anything you schedule will wait and go out once you are approved.
+          </p>
+        )}
 
         {/* Compose */}
         <section className="rounded-2xl bg-white/[0.02] border border-white/10 p-5 mb-6 space-y-3">

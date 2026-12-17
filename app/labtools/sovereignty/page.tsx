@@ -105,7 +105,6 @@ const DataSovereigntyCenter: React.FC = () => {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          userId,
           confirmationPhrase,
           deleteReason
         }),
@@ -113,7 +112,7 @@ const DataSovereigntyCenter: React.FC = () => {
 
       const result = await response.json();
 
-      if (result.success) {
+      if (response.ok && result.success === true) {
         setDeleteComplete(true);
         setShowDeleteInterface(false);
         // Refresh data summary to show empty state

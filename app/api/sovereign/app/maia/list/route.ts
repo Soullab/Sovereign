@@ -95,7 +95,7 @@ export async function OPTIONS(req: NextRequest) {
   });
 }
 import { getMaiaResponse } from '@/lib/sovereign/maiaService';
-import { assessCrisisWithCheckIn, classifyCheckInAnswer, crisisLogLine, maiaAskedAboutSafety, CRISIS_REFERRAL } from '@/lib/safety/crisisAssessment';
+import { assessCrisisWithCheckIn, classifyCheckInAnswer, crisisLogLine, maiaAskedAboutSafety, referralFor, CRISIS_REFERRAL } from '@/lib/safety/crisisAssessment';
 import { takeSafetyCheckIn, clearSafetyCheckIn, markSafetyCheckIn } from '@/lib/safety/crisisCheckIn';
 import { withoutClientPromptAuthority } from '@/lib/sovereign/clientPromptAuthority';
 import { launchRelationalFieldShadow } from '@/lib/maia/relational-field-shadow/runner';
@@ -108,7 +108,7 @@ import { scrubMemoryAmnesia } from '@/lib/maia/prompts/memoryCanonGuard';
 import { ensureSession, initializeSessionTable } from '@/lib/sovereign/sessionManager';
 import { ensureSchemaReady } from '@/lib/db/schemaGate';
 import { getCognitiveProfile } from '@/lib/consciousness/cognitiveProfileService';
-import { enforceFieldSafety } from '@/lib/field/enforceFieldSafety';
+import { enforceFieldSafety, type FieldSafetyDecision } from '@/lib/field/enforceFieldSafety';
 import { makeCanonHeaders } from '@/lib/sovereign/http/canonHeaders';
 import { randomUUID } from 'crypto';
 import { MemoryBundleService, type MemoryBundle } from '@/lib/memory/MemoryBundle';
@@ -194,6 +194,7 @@ import { classifyAssistantTurn } from '@/lib/ai/quality/assistantTurnType';
 // @ts-ignore
 import type { AetherConsciousnessInterface } from '@/lib/consciousness/aether/AetherConsciousnessInterface';
 import { memberRef } from '@/lib/privacy/memberRef';
+import { adultGateBody, getAdultStanding, guestAttestedFromRequest, guestStanding } from '@/lib/auth/adultStanding';
 
 // Skip during static export (Capacitor builds)
 
@@ -373,6 +374,18 @@ export async function POST(req: NextRequest) {
       finalUserId: userId ? memberRef(userId) : 'null',
     });
 
+    // 🔞 ADULTS-ONLY-01 (founder rulings 2026-11-29; CT PA 26-15 § 6): the single
+    // adult check before MAIA cognition. Members: the verified session's row.
+    // Guests: the device's own confirmation. Fails closed.
+    {
+      const standing = userId
+        ? await getAdultStanding(userId)
+        : guestStanding(guestAttestedFromRequest(req, body));
+      if (standing !== 'adult') {
+        return jsonWithCors(req, adultGateBody(standing), 403);
+      }
+    }
+
     // Validate and sanitize timezone (default to UTC if invalid)
     const timezone = (rawTimezone && isValidTimeZone(rawTimezone)) ? rawTimezone : 'UTC';
 
@@ -487,7 +500,7 @@ export async function POST(req: NextRequest) {
     if (crisisAssessment.tier === 'clear' || classifyCheckInAnswer(message) === 'negative') {
       clearSafetyCheckIn(crisisCheckInKey);
     }
-    if (crisisAssessment.tier === 'clear') safetyReferral = CRISIS_REFERRAL;
+    if (crisisAssessment.tier === 'clear') safetyReferral = referralFor(crisisAssessment);
     if (crisisAssessment.tier !== 'none' && !isSanctuary) {
       console.warn(crisisLogLine(crisisAssessment, '/api/sovereign/app/maia/list'));
     }
@@ -675,7 +688,7 @@ export async function POST(req: NextRequest) {
 
     // 🛡️ FIELD SAFETY GATE: Check if user is safe for field/symbolic work
     let cognitiveProfile = cognitiveProfileResult;
-    let fieldSafety = null;
+    let fieldSafety: FieldSafetyDecision | null = null;
 
     if (cognitiveProfile) {
       fieldSafety = enforceFieldSafety({
@@ -719,7 +732,7 @@ export async function POST(req: NextRequest) {
 
       console.log(
         `🛡️  [Field Safety] Allowed - avg=${cognitiveProfile.rollingAverage.toFixed(2)}, ` +
-          `fieldWorkSafe=true, realm=${fieldSafety.fieldRouting.realm}`,
+          `fieldWorkSafe=${fieldSafety.fieldRouting.fieldWorkSafe}, outOfScope=${!!fieldSafety.outOfScope}, realm=${fieldSafety.fieldRouting.realm}`,
       );
     }
 
@@ -1309,8 +1322,9 @@ ${studioCtx?.clientId ? `Client context ID: ${studioCtx.clientId}` : 'No specifi
         //               formatAtomsForPrompt(...); this is what cognition receives.
         //   canonical → each section under its own truthful producer, shadow only.
         // Practitioner observations are practitioner-AUTHORED, not member-placed:
-        // return_preference defaults to 'contextual_doorway' and member_response_status
-        // is an opt-OUT verdict the system never sets, so no member act places them.
+        // their writer starts return_preference at member_pulled unless a later
+        // authenticated member gesture confers return; member_response_status is
+        // a separate verdict axis the system never manufactures.
         const atomSections = projectAtomSections(loadedAtoms);
         const atomsBlock = joinAtomSections(atomSections);
         if (atomsBlock) {
@@ -1725,7 +1739,7 @@ ${studioCtx?.clientId ? `Client context ID: ${studioCtx.clientId}` : 'No specifi
           memoryContext, // 📝 Formatted memory context for prompt
           cognitiveProfile, // 🧠 Pass cognitive profile for downstream use
           fieldRouting: fieldSafety?.fieldRouting, // 🛡️ Pass field routing decision
-          fieldWorkSafe: fieldSafety?.allowed ?? true, // 🛡️ Pass safety flag
+          fieldWorkSafe: fieldSafety ? fieldSafety.fieldRouting.fieldWorkSafe : true, // 🛡️ Router's answer, not the gate's pass
           timezone, // 📅 User's browser timezone for temporal grounding
           wuxingSnapshotAddendum: wuxingAddendum, // 🌿 Wu Xing elemental awareness (mapped to existing field)
           wuxingSnapshot, // 🌿 Raw Wu Xing data for downstream processing
@@ -1944,7 +1958,10 @@ ${studioCtx?.clientId ? `Client context ID: ${studioCtx.clientId}` : 'No specifi
     // evidence of the runtime being changed by encounter. No raw content persisted — scores and
     // markers only, into agent_runs.meta. Sanctuary turns are refused here AND inside the module.
     // Observation instrument, not an interpreter: rows accumulate; nothing is concluded or surfaced.
-    if (!isSanctuary && sovereignText && process.env.INTERRUPTION_LEDGER_ENABLED !== '0') {
+    // LM-03 (founder gate, 2026-11-29): OPT-IN only (INTERRUPTION_LEDGER_ENABLED='1'), and no
+    // member identifier is written. The ledger is operator-facing aggregate evidence by its own
+    // charter; per-member attribution is the inversion failure mode it excludes by construction.
+    if (!isSanctuary && sovereignText && process.env.INTERRUPTION_LEDGER_ENABLED === '1') {
       try {
         const _priorResponses = (Array.isArray(_convHistory) ? _convHistory : [])
           .map((h: any) => h?.maiaResponse ?? (h?.role === 'assistant' ? h?.content : null))
@@ -1964,7 +1981,6 @@ ${studioCtx?.clientId ? `Client context ID: ${studioCtx.clientId}` : 'No specifi
           });
           logAgentRun({
             sessionId: session.id,
-            userId: effectiveUserId ?? undefined,
             agentName: 'interruption-ledger',
             epistemicMode: 'structured',
             source: 'interruption-ledger',

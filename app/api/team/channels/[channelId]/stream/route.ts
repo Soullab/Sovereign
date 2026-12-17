@@ -31,7 +31,7 @@ export async function GET(
 
   const { channelId } = await params;
 
-  const access = await requireChannelAccess(channelId, memberId);
+  const access = await requireChannelAccess(channelId, memberId, 'read');
   if (!access.allowed) {
     const status = access.reason === 'not_found' ? 404 : 403;
     return new Response(access.reason ?? 'Forbidden', { status });

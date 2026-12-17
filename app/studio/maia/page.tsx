@@ -55,6 +55,19 @@ function StudioMAIAContent() {
     ? 'coaching_practice' as const
     : 'therapist_practitioner' as const;
 
+  // Editable opening draft handed over by another Studio surface (e.g. the Field).
+  // Carried in sessionStorage — not the URL — so personal text never lands in
+  // history or server logs; read once. It only prefills the composer.
+  const [initialDraft, setInitialDraft] = useState<string | undefined>(undefined);
+  useEffect(() => {
+    if (searchParams?.get('draft') !== '1') return;
+    try {
+      const d = sessionStorage.getItem('studio:maiaDraft');
+      sessionStorage.removeItem('studio:maiaDraft');
+      if (d) setInitialDraft(d);
+    } catch { /* no draft */ }
+  }, [searchParams]);
+
   // Load user identity on mount
   useEffect(() => {
     setIsMounted(true);
@@ -129,6 +142,7 @@ function StudioMAIAContent() {
           onCloseSessionSelector={() => setShowSessionSelector(false)}
           onSessionActiveChange={setHasActiveSession}
           initialAction={searchParams?.get('action') || undefined}
+          initialDraft={initialDraft}
           surface="studio"
           teachingSurface={teachingSurface}
           studioContext={{

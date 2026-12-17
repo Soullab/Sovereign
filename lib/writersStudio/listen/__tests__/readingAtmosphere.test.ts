@@ -1,4 +1,3 @@
-import { describe, expect, it } from 'vitest';
 import {
   READING_ATMOSPHERES, isReadingAtmosphere,
   readingAtmosphereById,
@@ -29,12 +28,16 @@ describe('Writer’s Studio Listen · optional reading atmospheres', () => {
   });
 
   it('keeps primary and supporting text readable on every background', () => {
+    // Jest's expect takes no message argument, so the failing pairs are named in the compared value.
+    const tooFaint: string[] = [];
+    const check = (ratio: number, floor: number, name: string) => { if (!(ratio >= floor)) tooFaint.push(`${name}: ${ratio.toFixed(2)} < ${floor}`); };
     for (const a of READING_ATMOSPHERES) {
-      expect(contrast(a.paper, a.text), a.label + ' main').toBeGreaterThanOrEqual(7);
-      expect(contrast(a.paper, a.heading), a.label + ' heading').toBeGreaterThanOrEqual(7);
-      expect(contrast(a.paper, a.muted), a.label + ' supporting').toBeGreaterThanOrEqual(4.5);
-      expect(contrast(a.paper, a.accent), a.label + ' accent').toBeGreaterThanOrEqual(4.5);
+      check(contrast(a.paper, a.text), 7, a.label + ' main');
+      check(contrast(a.paper, a.heading), 7, a.label + ' heading');
+      check(contrast(a.paper, a.muted), 4.5, a.label + ' supporting');
+      check(contrast(a.paper, a.accent), 4.5, a.label + ' accent');
     }
+    expect(tooFaint).toEqual([]);
   });
 
   it('refuses unknown palette values and safely defaults', () => {

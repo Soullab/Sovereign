@@ -1,4 +1,3 @@
-import { describe, expect, it } from 'vitest';
 import { inches, kdpPaperbackCoverGeometry } from '../kdpCoverGeometry';
 
 describe('KDP paperback cover geometry · 6×9 no-bleed interior', () => {

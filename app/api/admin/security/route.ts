@@ -122,7 +122,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ stub: true });
   }
 
-  if (!isAdminRequest(request)) {
+  if (!(await isAdminRequest(request))) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 

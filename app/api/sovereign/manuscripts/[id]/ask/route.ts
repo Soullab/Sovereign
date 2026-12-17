@@ -43,6 +43,8 @@
  */
 
 import { isTeachingAnchor, type TeachingAnchor } from '@/lib/writersStudio/teachingTurn';
+import { isStudioIntent, type StudioIntent } from '@/lib/writersStudio/beginningTurn';
+import { isEditorialLatitude, type EditorialLatitude } from '@/lib/manuscript/editorialScope/contract';
 import { NextRequest, NextResponse } from 'next/server';
 import { ageGateForManuscript, ageGateRefusal } from '@/lib/studios/workAgeGate';
 import { getMemberIdFromRequest } from '@/lib/auth/getMemberFromRequest';
@@ -57,7 +59,11 @@ import { askMaia, withoutCarriedReadings, type StandingRead } from '@/lib/manusc
 import { loadActiveGrant, loadSectionSizes, loadSuppliedSections, loadEarlierDigests, loadEarlierLocusDigests } from '@/lib/disclosure/workReadScopeRead';
 import { chaptersInPlay, loadCarriedReadings, type CarryScope } from '@/lib/manuscript/ask/carriedReadings';
 import { selectSections, movedSince, digestOf, MAX_READ_SECTIONS } from '@/lib/manuscript/ask/workReadScope';
+import { writerSectionLabel } from '@/lib/manuscript/ask/writerSectionLabel';
+import { readRecordOf } from '@/lib/manuscript/ask/readingReceipt';
+import { withReceipts, withoutProvenance } from '@/lib/disclosure/readingReceiptProjection';
 import { decisionContextForWork, dismissedObservationKeys } from '@/lib/writersStudio/decisionRecord';
+import { editingHistoryContextForManuscript } from '@/lib/writersStudio/editingHistory';
 import { livingWorkKind } from '@/lib/writersStudio/workKind';
 import { ANONYMISE_OFFER_INSTRUCTION, anonymiseOfferAlreadyMade } from '@/lib/writersStudio/practiceOffers';
 import { checkQuoteFidelity, NO_TEXT_ANSWER, CORRECTION_NOTE } from '@/lib/manuscript/ask/quoteFidelity';
@@ -234,7 +240,8 @@ export async function GET(
     if (!t || t.manuscriptId !== id) {
       return NextResponse.json({ refusal: 'not_found' }, { status: 404 });
     }
-    return NextResponse.json({ thread: t });
+    /* Package C2: the browser gets each answer's reading receipt, never raw provenance (R20 decisions 1 and 3). */
+    return NextResponse.json({ thread: await withReceipts(t, id, memberId) });
   }
 
   const raw = req.nextUrl.searchParams.get('anchor');
@@ -283,6 +290,18 @@ async function postHandler(
     return NextResponse.json({ refusal: 'malformed', detail: 'teachingAnchor' }, { status: 400 });
   }
   const teachingAnchor: TeachingAnchor | undefined = body.teachingAnchor;
+  /* Newcomer walk 2026-11-23: "Help me find a beginning" is a closed intent, like a Teach me. The answer's shape is server-owned;
+     the writer's turn is only the button's words. ⛔ An unknown intent is refused, never ignored. */
+  if (!(body.studioIntent === undefined || isStudioIntent(body.studioIntent))) {
+    return NextResponse.json({ refusal: 'malformed', detail: 'studioIntent' }, { status: 400 });
+  }
+  const studioIntent: StudioIntent | undefined = body.studioIntent;
+  /* Founder 2026-11-24: an example MAIA shows keeps to the writer's own Revision latitude, as the writer has selected it.
+     ⛔ An invalid level is refused, never widened; an absent one is the smallest (Touch). */
+  if (!(body.exampleLatitude === undefined || isEditorialLatitude(body.exampleLatitude))) {
+    return NextResponse.json({ refusal: 'malformed', detail: 'exampleLatitude' }, { status: 400 });
+  }
+  const exampleLatitude: EditorialLatitude | undefined = body.exampleLatitude;
   /* WS-WHOLE-BOOK-CONVERSATION (founder approval 2026-11-10, D1): the carried account's scope is DECLARED by the writer's "About" control.
      ⛔ Never inferred from the question text: anything but an explicit 'whole_book' is the ordinary chapter scope. */
   const carryScope: CarryScope = body.carryScope === 'whole_book' ? 'whole_book' : 'here';
@@ -344,6 +363,10 @@ async function postHandler(
      A client with no saved settings declares ordinary (canon: Sanctuary is off by default); a posture that exists but cannot be
      read is undeclared, and an undeclared posture keeps nothing. The Work lane can answer without keeping (below). The reading-anchored
      lanes (structure, developmental) are built on kept records, so in Sanctuary or with an undeclared posture they refuse BEFORE any write. */
+  /* A Studio intent belongs to the whole-Work conversation only; elsewhere it would silently do nothing. */
+  if (studioIntent && effectiveAnchor.on !== 'work') {
+    return NextResponse.json({ refusal: 'malformed', detail: 'studioIntent' }, { status: 400 });
+  }
   const studioPosture = await resolveStudioPosture(memberId, body as Record<string, unknown>);
   const postureDeclared = studioPosture.declared;
   const turnPosture = TurnPosture.resolve({ sanctuary: studioPosture.sanctuary });
@@ -437,7 +460,7 @@ async function postHandler(
   if (check.anchor.on === 'work') {
     return workTurn({ keep: studioPosture.witness, manuscriptId: id, memberId, anchor: check.anchor, existing,
                       question, sectionId: bodySectionId, carryScope, posture: turnPosture, postureKnown: postureDeclared,
-                      responseStyle, teachingAnchor, roomActs });
+                      responseStyle, teachingAnchor, roomActs, studioIntent, exampleLatitude });
   }
 
   if (!reading) {
@@ -552,7 +575,7 @@ async function postHandler(
   });
 
   const thread = await loadThread(liveThreadId, memberId);
-  return NextResponse.json({ threadId: liveThreadId, thread, staleness });
+  return NextResponse.json({ threadId: liveThreadId, thread: thread && withoutProvenance(thread), staleness });
 }
 
 export const POST = meteredRoute('ask', postHandler);
@@ -607,10 +630,14 @@ async function workTurn(input: {
   /** WS-CRAFT-CONVENTIONS-01 · G-3: the writer's working style and a pressed Teach me. */
   responseStyle?: ExplanationDepth;
   teachingAnchor?: TeachingAnchor;
+  /** A pressed "Help me find a beginning" (closed intent; server-owned answer shape). */
+  studioIntent?: StudioIntent;
   /** WS-WHOLE-BOOK-CONVERSATION: the writer's declared scope for her carried account. */
   carryScope?: CarryScope;
   /** The conversation's room can carry out MAIA's acting offers (the Develop stage). */
   roomActs?: boolean;
+  /** The writer's selected Revision latitude for examples (founder 2026-11-24); absent ⇒ the smallest. */
+  exampleLatitude?: EditorialLatitude;
 }): Promise<NextResponse> {
   const { manuscriptId, memberId, anchor, existing, question, sectionId, posture, postureKnown, responseStyle, teachingAnchor } = input;
   const carryScope: CarryScope = input.carryScope ?? 'here';
@@ -691,8 +718,9 @@ async function workTurn(input: {
   const grant = (posture.sanctuary || !postureKnown) ? null : await loadActiveGrant(memberId, built.facts.work.id);
   if (grant && built.facts.manuscript) {
     const sizes = await loadSectionSizes(manuscriptId, memberId);
+    /* WS-STEP4 A: the writer's declared "About" scope governs which saved sections are read, within the server-held grant. */
     const picked = selectSections({
-      level: grant.level, question, locusId: sectionId,
+      level: grant.level, scope: carryScope, question, locusId: sectionId,
       sections: built.facts.sections, sizes,
     });
     /* Bound the number of receipts minted per Ask; the rest is reported as not supplied. */
@@ -738,8 +766,11 @@ async function workTurn(input: {
   /* ⭐ WS-DECISION-CONTINUITY — what the writer has settled, in their own words, via the ONE shared read. Sanctuary or an unstated
      posture reads nothing. Rides the existing declared-context channel so MAIA treats it as the writer's, never as a fact about the text. */
   const decisionsText = (posture.sanctuary || !postureKnown) ? '' : await decisionContextForWork(memberId, built.facts.work.id, manuscriptId);
-  const factsWithDecisions = decisionsText
-    ? { ...built.facts, writerUnderstanding: [built.facts.writerUnderstanding, decisionsText].filter(Boolean).join('\n\n') }
+  /* E0 walk 2026-11-23: what the writer did with MAIA's suggested edits (applied / undone), from the desk's
+     receipts — places only, never wording, so reading permission is not widened. Same Sanctuary rule. */
+  const editingText = (posture.sanctuary || !postureKnown) ? '' : await editingHistoryContextForManuscript(memberId, manuscriptId);
+  const factsWithDecisions = decisionsText || editingText
+    ? { ...built.facts, writerUnderstanding: [built.facts.writerUnderstanding, decisionsText, editingText].filter(Boolean).join('\n\n') }
     : built.facts;
   const workHistory = historyFor(priorTurns.map((t) => ({ speaker: t.speaker, body: t.body })), question);
   /* ⭐ A helper's book (DECLARED by the writer, never inferred) gets ONE gentle note about case stories, once ever, never in Sanctuary. */
@@ -764,6 +795,7 @@ async function workTurn(input: {
     await conversationProgram(memberId, built.facts.work.id, built.facts.manuscript?.id ?? manuscriptId),
     (id) => studioPathById(id)?.studioPosture ?? null,
     (programId, stageId) => { const p = studioPathById(programId); return p ? currentStage(p, stageId).posture ?? null : null; },
+    input.exampleLatitude,
   );
   const workCtx = { kind: 'work' as const, anchor, facts: factsWithDecisions, staleness, standingRead, practiceOffer, carriedReadings, locusMovedSinceEarlier,
     /* Walk 2026-11-09: in Sanctuary she suggested granting reading permission. She is now told she is in Sanctuary (and what it refuses). */
@@ -771,6 +803,7 @@ async function workTurn(input: {
     /* WS-CRAFT-CONVENTIONS-01 · G-3: the writer's working style and a pressed Teach me reach the Work conversation, as they do the observation dialogue. */
     ...(responseStyle ? { responseStyle } : {}),
     ...(teachingAnchor ? { teachingAnchor } : {}),
+    ...(input.studioIntent ? { studioIntent: input.studioIntent } : {}),
     ...(input.roomActs ? { roomActs: true } : {}),
     ...(programInstructions.length > 0 ? { programInstructions } : {}) };
   let outcome = await askMaia(workCtx, workHistory, question);
@@ -815,7 +848,7 @@ async function workTurn(input: {
     /* Sanctuary: her answer is returned for this moment only and is not kept anywhere. The client shows it without a thread. */
     return NextResponse.json({
       threadId: existing ? existing.id : null,
-      thread: existing ? await loadThread(existing.id, memberId) : null,
+      thread: existing ? await withReceipts(await loadThread(existing.id, memberId), manuscriptId, memberId) : null,
       sanctuary: { notKept: true, question, answer: outcome.answer },
       staleness, read: [],
     });
@@ -836,14 +869,22 @@ async function workTurn(input: {
       /* WB7 · the writer's declared scope is part of what this answer was made from. */
       ...(carryScope === 'whole_book' ? { carryScope } : {}),
       ...(supplied.length > 0 ? { suppliedSections: supplied.map((x) => ({ sectionId: x.id, digest: x.digest })) } : {}),
+      /* Package C3: what was supplied AND what was left out for length, always present (an empty list records "none"). Ids and
+         body digests only; inside this immutable row, so it lives and is deleted exactly with the answer. */
+      readRecord: readRecordOf(supplied, standingRead ? standingRead.notSupplied.map((n) => n.id) : []),
       /* The passage the writer is at, as she was given it this turn (digest only), so a later turn can tell her it changed. */
       ...(built.facts.locus ? { locus: { sectionId: built.facts.locus.sectionId, digest: digestOf(built.facts.locus.body) } } : {}),
     },
   });
 
-  const thread = await loadThread(liveThreadId, memberId);
-  /* ⭐ L8 · what she actually read stays visible: ids + headings only, never text. */
-  const read = supplied.map((x) => ({ sectionId: x.id, label: x.label }));
+  const thread = await withReceipts(await loadThread(liveThreadId, memberId), manuscriptId, memberId);
+  /* ⭐ L8 · what she actually read stays visible: ids + headings only, never text.
+     WS-F2: named for the WRITER as the manuscript list names it (an unheaded section is "Section N", never "an untitled section").
+     The model's own labels above are untouched. */
+  const read = supplied.map((x) => ({
+    sectionId: x.id,
+    label: writerSectionLabel(built.facts.sections.find((s) => s.id === x.id)) ?? x.label,
+  }));
   return NextResponse.json({ threadId: liveThreadId, thread, staleness, read, ...(carryScope === 'whole_book' ? { carryScope } : {}) });
 }
 
@@ -1047,7 +1088,8 @@ async function developmentalTurn(input: {
        `interrupted` requires a FRESH member act and is never resumable here. */
     const st = claim.state;
     if (st.kind === 'completed') {
-      const thread = await loadThread(liveThreadId, memberId);
+      const loaded = await loadThread(liveThreadId, memberId);
+      const thread = loaded && withoutProvenance(loaded);
       return NextResponse.json({
         result: 'ALREADY_COMPLETED',
         threadId: liveThreadId, thread, staleness,
@@ -1234,7 +1276,8 @@ async function answerFrom(
     }, { status: 500 });
   }
 
-  const thread = await loadThread(o.liveThreadId, o.memberId);
+  const loaded = await loadThread(o.liveThreadId, o.memberId);
+  const thread = loaded && withoutProvenance(loaded);
   return NextResponse.json({
     threadId: o.liveThreadId,
     thread,

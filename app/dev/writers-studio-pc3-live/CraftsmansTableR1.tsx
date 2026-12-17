@@ -211,6 +211,10 @@ export default function CraftsmansTableR1(props: CraftsmansTableR1Props) {
     props.version?.author === 'member'
     && props.appliedVersionId === props.version.id,
   );
+  /* ⛔ Undo is offered only when the server offers it for this conversation's edit (founder 2026-12-03; review the
+     same day found this, not the option card, is the control the product shows). Pressing it otherwise did nothing. */
+  const undoOffered = applied && Boolean(props.onUndo)
+    && props.thread?.application?.undone === false && props.thread.application.canUndo === true;
   // Applied copy is located against current text; its editorial baseline stays frozen.
   const original = applied ? props.thread?.locusText ?? props.held?.text ?? '' : props.held?.text ?? '';
   const focusKey = props.held ? craftTargetKey({ sectionId: props.held.draftSectionId, ...props.held }) : '';
@@ -796,7 +800,7 @@ export default function CraftsmansTableR1(props: CraftsmansTableR1Props) {
 
                     {!directEditing && !(view === 'markup' && activeEdit) ? (
                       <div className="p4r1-craft-r1-focus-actions" data-craft-focus-actions>
-                        <span>{applied ? 'Applied to the manuscript. Undo is available below.' : props.busy ? 'Working with this passage…' : openEdits.length
+                        <span>{applied ? (undoOffered ? 'Applied to the manuscript. Undo is available below.' : 'Applied to the manuscript.') : props.busy ? 'Working with this passage…' : openEdits.length
                           ? 'Edit marks show proposed or chosen wording. Nothing is applied.'
                           : hasWriterChange ? 'Your working copy. Not applied to the manuscript.'
                           : 'Passage selected · no proposed edits yet.'}</span>
@@ -927,7 +931,7 @@ export default function CraftsmansTableR1(props: CraftsmansTableR1Props) {
         </article>
       </div>
 
-      {props.held || (applied && props.onUndo) ? (
+      {props.held || undoOffered ? (
         <footer className="p4r1-craft-r1-footer">
           <span>
             {applied
@@ -970,7 +974,7 @@ export default function CraftsmansTableR1(props: CraftsmansTableR1Props) {
                 Apply my version
               </button>
             ) : null}
-            {applied && props.onUndo ? (
+            {undoOffered ? (
               <button type="button" disabled={props.busy} onClick={props.onUndo}>Undo</button>
             ) : null}
             {props.nextFocus ? (

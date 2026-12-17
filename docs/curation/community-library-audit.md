@@ -40,13 +40,13 @@ Cut if **any** of:
 
 If it weakens — cut or move internal.
 
-Total articles: **19** (19 file-backed, 0 inline)
+Total articles: **20** (20 file-backed, 0 inline)
 
 ---
 
 ## Philosophical Foundations
 
-_Collection id: `philosophical-foundations` — 5 articles_
+_Collection id: `philosophical-foundations` — 6 articles_
 
 ### ★ The Relational Field
 
@@ -86,6 +86,21 @@ _Collection id: `philosophical-foundations` — 5 articles_
 - **dek:** FOUNDATIONAL PAPER: Why AI systems must remain relationally present even when infrastructure fails. Introduces the sovereignty ladder and the principle that the cloud is optional, not required.
 
 > *Toward Local-First, Relationally Resilient AI Companions* --- ## Abstract Contemporary AI systems are architected around centralized infrastructure, continuous connectivity, and cloud-dependent cognition. While this model optimizes scale and performance, it introduces a subtle b…
+
+**bucket:** `[ ] F`  `[ ] A`  `[ ] P`  `[ ] I`  `[ ] X`
+
+**notes:**
+
+---
+
+### Alien Intelligence: Beyond the Human Model of Mind
+
+- **id:** `alien-intelligence`
+- **source:** `Community-Commons/library/alien-intelligence.md`
+- **length:** 4,236 words
+- **dek:** RESEARCH PAPER: What cells, slime moulds, octopuses, bee swarms, whales and AI suggest about minds unlike ours, kept clear about where the evidence ends and speculation begins.
+
+> ## Beyond the Human Model of Mind ### Diverse intelligence, the relational field, and the future of human cultivation Soullab Living Library · Research paper · Version 1.0 · 10 December 2026 An AI-assisted research synthesis, placed in the Soullab Library with founder approval on…
 
 **bucket:** `[ ] F`  `[ ] A`  `[ ] P`  `[ ] I`  `[ ] X`
 

@@ -10,6 +10,7 @@ import {
   Users, FileText, BarChart2, Layers, Zap, Eye, Radio, Inbox,
   HardDrive, Network, FlaskConical, ChevronRight,
 } from 'lucide-react'
+import { monitorVerdict, verdictLabel, formatUptime as formatUptimePct } from '@/lib/monitoring/monitorVerdict'
 
 // --- Types ---
 
@@ -43,6 +44,8 @@ interface ServiceWithStatus {
   response_ms: number | null
   uptime_pct_24h: number
   uptime_pct_7d: number
+  /** 0 = uptime_pct_24h is a fallback, not a measurement. */
+  checks_24h?: number
   open_incident: IncidentRow | null
 }
 
@@ -172,7 +175,10 @@ export default function OpsPage() {
     }
   }
 
+  const healthOverallOk = (h: typeof health) => h?.health === 'ok'
   const downServices = monitoring?.services.filter(s => s.current_status === 'down') ?? []
+  const verdict = monitoring ? monitorVerdict(monitoring.services) : null
+  const allOperational = verdict?.kind === 'operational' && healthOverallOk(health)
   const openIncidents = monitoring?.incidents.filter(i => !i.resolved_at) ?? []
   const totalServices = monitoring?.services.length ?? 0
   const healthOverall = health?.health ?? null
@@ -233,12 +239,16 @@ export default function OpsPage() {
         {/* Status Banner */}
         {!loading && (
           <div className={`px-4 py-3 rounded-lg text-sm font-medium flex items-center gap-2 ${
-            downServices.length === 0 && healthOverall !== 'down'
+            allOperational
               ? 'bg-green-950 border border-green-800 text-green-300'
+              : verdict?.kind !== 'problem' && healthOverall !== 'down'
+              ? 'bg-zinc-900 border border-amber-700 text-amber-300'
               : 'bg-red-950 border border-red-800 text-red-300'
           }`}>
-            {downServices.length === 0 && healthOverall !== 'down'
+            {allOperational
               ? <><CheckCircle className="w-4 h-4" /> All Systems Operational</>
+              : verdict?.kind !== 'problem' && healthOverall !== 'down'
+              ? <><AlertTriangle className="w-4 h-4" /> {verdict ? verdictLabel(verdict) : 'Service status unavailable'}</>
               : <><AlertTriangle className="w-4 h-4" /> {downServices.length} service{downServices.length !== 1 ? 's' : ''} down — {openIncidents.length} open incident{openIncidents.length !== 1 ? 's' : ''}</>
             }
           </div>
@@ -307,7 +317,7 @@ export default function OpsPage() {
               <h2 className="text-sm font-medium text-zinc-300">Services</h2>
               {!loading && monitoring && (
                 <span className="ml-auto text-xs text-zinc-500">
-                  {totalServices - downServices.length}/{totalServices} up
+                  {monitoring.services.filter(s => s.current_status === 'up').length}/{totalServices} up (checked)
                 </span>
               )}
             </div>
@@ -321,7 +331,7 @@ export default function OpsPage() {
                   <div key={svc.id} className="flex items-center gap-2 text-xs">
                     <StatusDot status={svc.current_status} />
                     <span className="text-zinc-300 truncate flex-1">{svc.display_name}</span>
-                    <span className="text-zinc-600 flex-shrink-0">{svc.uptime_pct_24h}%</span>
+                    <span className="text-zinc-600 flex-shrink-0">{formatUptimePct(svc.uptime_pct_24h, svc.checks_24h)}</span>
                   </div>
                 ))}
                 {monitoring.services.length > 8 && (

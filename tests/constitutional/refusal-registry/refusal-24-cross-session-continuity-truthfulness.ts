@@ -75,10 +75,30 @@ const TRUTHFUL_SUMMARY_RE =
   /summary:\s*`Conversation: \$\{conversationContext\.profile\.dominantElement\} element, \$\{effectiveHistory\.length \+ 1\} turns`/;
 const STALE_SUMMARY_RE =
   /summary:\s*`Conversation:[^`]*\$\{conversationHistory\.length \+ 1\} turns`/;
+// Re-anchored 2026-11-29 (LM-03). AIN-CONTEXT-01 A6 (`c8770709cd`, 2026-09-15)
+// replaced the window-length summary, which saturated regardless of true depth
+// (F1a RED). The summary now states the depth on record, and the injected count
+// reaches the model FIRST, as the session-continuity addendum: "N on record · R
+// present · A on record and NOT present". The limb's claim is unchanged: what
+// reaches the model counts the history actually injected, never a variable the
+// branch has established is empty. All four links below must hold.
+const A6_SUMMARY_RE =
+  /summary:\s*`Conversation: \$\{conversationContext\.profile\.dominantElement\} element, \$\{coreContinuity\.depth\} \$\{coreContinuity\.unit\} on record`/;
+const A6_REPRESENTED_RE =
+  /coreRepresentedCurrentSession\s*=\s*conversationHistory\.length\s*>\s*0\s*\?\s*Math\.min\(\s*CORE_PROMPT_HISTORY_APERTURE\s*,\s*effectiveHistory\.length\s*\)\s*:\s*0/;
+const A6_DERIVE_RE =
+  /coreContinuity\s*=\s*deriveSessionContinuity\(\{\s*durableCompletedExchanges\s*,\s*representedExchanges:\s*coreRepresentedTotal\s*,?\s*\}\)/;
+const A6_INJECT_RE = /sessionContinuityAddendum:\s*coreContinuityBlock\s*\|\|\s*undefined/;
+const CONTINUITY = 'lib/maia/continuity/sessionContinuity.ts';
+const A6_PROMPT_STATES_REPRESENTED_RE = /\$\{facts\.represented\} of them are present in your working context/;
 
 // ── Limb 5: pre-existing caps unchanged ──
+// DEEP's literal became the named constant DEEP_CONSULTATION_APERTURE in A6; the
+// constant must still be exactly 5 and must be what the recall site slices by.
 const CORE_CAP_RE = /effectiveHistory = pairs\.slice\(-4\)/;
-const DEEP_CAP_RE = /effectiveHistory = pairs\.slice\(-5\)/;
+const DEEP_CAP_LITERAL_RE = /effectiveHistory = pairs\.slice\(-5\)/;
+const DEEP_CAP_NAMED_RE = /effectiveHistory = pairs\.slice\(-DEEP_CONSULTATION_APERTURE\)/;
+const DEEP_CONST_RE = /const DEEP_CONSULTATION_APERTURE = 5;/;
 
 export const check: RefusalCheck = {
   id: 'R24',
@@ -86,7 +106,7 @@ export const check: RefusalCheck = {
     'Cross-session continuity may not fail silently or misreport itself on any tier: pairing must be one shared tolerant function so no recall site loses a member\'s history to parity drift, every zero-pair outcome must be logged, the context summary must count the history actually injected, and the pre-existing per-tier caps must not widen',
   grade: 'B',
   enforcedBy:
-    'lib/sovereign/maiaService.ts — pairCrossSessionTurns() is the single pairing implementation and is called at both the CORE and DEEP recall sites; each site warns ABSENT from the else of `if (pairs.length > 0)`; MaiaContext.summary counts effectiveHistory; the CORE slice(-4) and DEEP slice(-5) caps are unchanged from the shared parent',
+    'lib/sovereign/maiaService.ts — pairCrossSessionTurns() is the single pairing implementation and is called at both the CORE and DEEP recall sites; each site warns ABSENT from the else of `if (pairs.length > 0)`; what reaches the model counts the history actually injected (since A6: summary = depth on record, continuity addendum = represented of effectiveHistory at the final aperture); the CORE slice(-4) and DEEP slice(-5) caps are unchanged from the shared parent',
   evidence: [
     `${SERVICE}: pairCrossSessionTurns advances past non-user turns, refuses to fabricate a pair from a trailing unreplied user turn, and returns empty on non-array input`,
     `${SERVICE}: no \`i += 2\` stride survives anywhere in the module`,
@@ -166,12 +186,21 @@ export const check: RefusalCheck = {
     }
 
     // ── 4: truthful summary ──
-    const truthful = TRUTHFUL_SUMMARY_RE.test(src);
+    const legacyTruthful = TRUTHFUL_SUMMARY_RE.test(src);
+    const a6Truthful =
+      A6_SUMMARY_RE.test(src) &&
+      A6_REPRESENTED_RE.test(src) &&
+      A6_DERIVE_RE.test(src) &&
+      A6_INJECT_RE.test(src) &&
+      A6_PROMPT_STATES_REPRESENTED_RE.test(io.read(CONTINUITY));
+    const truthful = legacyTruthful || a6Truthful;
     const stale = STALE_SUMMARY_RE.test(src);
     if (truthful && !stale) {
       io.pass(
         'the summary counts the history actually injected',
-        'interpolates effectiveHistory.length — not a variable the enclosing branch has established is empty',
+        legacyTruthful
+          ? 'interpolates effectiveHistory.length — not a variable the enclosing branch has established is empty'
+          : 'A6 form: summary states depth on record; the injected count (final aperture of effectiveHistory) reaches the model first as the continuity addendum',
       );
     } else {
       io.fail(
@@ -181,7 +210,9 @@ export const check: RefusalCheck = {
     }
 
     // ── 5: caps unchanged ──
-    if (CORE_CAP_RE.test(src) && DEEP_CAP_RE.test(src)) {
+    const coreCap4 = CORE_CAP_RE.test(src);
+    const deepCap5 = DEEP_CAP_LITERAL_RE.test(src) || (DEEP_CAP_NAMED_RE.test(src) && DEEP_CONST_RE.test(src));
+    if (coreCap4 && deepCap5) {
       io.pass(
         'no additional memory rode in with the repair',
         'CORE slice(-4) and DEEP slice(-5) unchanged from the shared parent — dropped pairs are recovered, intake is not widened',
@@ -189,7 +220,7 @@ export const check: RefusalCheck = {
     } else {
       io.fail(
         'a per-tier memory cap changed',
-        `coreCap4=${CORE_CAP_RE.test(src)} deepCap5=${DEEP_CAP_RE.test(src)} — a reliability repair must not become a memory expansion`,
+        `coreCap4=${coreCap4} deepCap5=${deepCap5} — a reliability repair must not become a memory expansion`,
       );
     }
   },

@@ -1,0 +1,24 @@
+-- Rollback for 20261130000002_usage_accounting_truth.sql (USAGE-ACCOUNTING-01).
+--
+-- The aggregate holds the only cost/capacity history that survives erasure. Refuses if any
+-- row exists: export it deliberately first. The view stores nothing and can always go.
+-- usage_daily is untouched by this rollback; counts the reconciler raised stay raised
+-- (they equal saved turns, which is what they should always have been).
+BEGIN;
+SET LOCAL lock_timeout = '5s';
+
+DO $$
+BEGIN
+  IF to_regclass('public.usage_daily_aggregate') IS NOT NULL
+     AND EXISTS (SELECT 1 FROM usage_daily_aggregate) THEN
+    RAISE EXCEPTION 'Refusing rollback: usage_daily_aggregate holds day-close history. Export it deliberately first.';
+  END IF;
+END $$;
+
+DROP TRIGGER IF EXISTS usage_daily_aggregate_write_once ON usage_daily_aggregate;
+DROP FUNCTION IF EXISTS usage_daily_aggregate_refuse_update();
+DROP TABLE IF EXISTS usage_daily_aggregate;
+DROP VIEW IF EXISTS usage_turns_truth_daily;
+
+DELETE FROM schema_migrations WHERE filename = '20261130000002_usage_accounting_truth.sql';
+COMMIT;

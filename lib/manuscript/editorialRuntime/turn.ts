@@ -55,6 +55,7 @@ import type { StructuredRequest } from '@/lib/ai/structured/types';
 import { constructEditorialWriterTurn, renderEditorialTurn } from '@/lib/writers-studio/canonicalWriterTurn';
 import { writerUnderstandingContextForManuscript } from '@/lib/writersStudio/writerUnderstandingServer';
 import { decisionContextForManuscript } from '@/lib/writersStudio/decisionRecord';
+import { writerCorrectionContextForManuscript } from '@/lib/writersStudio/writerCorrectionsServer';
 import type { CandidateBlock, MemberIdentity, TierStrategy } from '@/lib/maia/canonical-turn';
 import { buildTeachingRuntimeBridge } from '@/lib/maia/teaching/TeachingRuntimeBridge';
 import { editorialDirective, type EditorialDepth, replyLengthInstruction, responsiveLengthDirective, type ReplyLength } from '@/lib/writersStudio/editorialDepth';
@@ -62,6 +63,7 @@ import { teachingTurnInstruction, type TeachingAnchor } from '@/lib/writersStudi
 import { conversationTurnInstruction, type TurnShape } from '@/lib/writersStudio/conversationTurn';
 import { passageActInstruction, type PassageAct } from '@/lib/writersStudio/passageActs';
 import { arrivalOriginInstruction, type ArrivalOrigin } from '@/lib/writersStudio/arrivalOrigin';
+import { exampleOriginInstruction } from '@/lib/writersStudio/exampleOrigin';
 import { OPENING_STAND_IN, conversationOpeningInstruction, type OpeningGesture } from '@/lib/writersStudio/conversationOpening';
 import { studioGuideInstruction } from '@/lib/writersStudio/studioGuide';
 import { studioActionsInstruction } from '@/lib/writersStudio/studioActions';
@@ -93,6 +95,8 @@ import { workPausesRevisions, workQuestionsOnlyInstruction, workStudioProgram, w
 import { studioPathById } from '@/lib/writersStudio/studioPaths';
 import { persistMaiaEditorialOutcome, type MaiaOutcomeRefusal, type MaiaOutcomeResult } from './maiaOutcome';
 import { detectNoopAdjustment, type NoopAdjustmentReason } from './noopProposal';
+import { evaluateUnchangedProposal } from './unchangedProposal';
+import { acceptedEditChangedInstruction, acceptedEditPlaceUnconfirmedInstruction, standingEditInstruction } from './appliedEditStands';
 
 /** ⭐ The capability owns its model pin. ⛔ Never chosen by HTTP. */
 export const EDITORIAL_MODEL = process.env.MAIA_EDITORIAL_MODEL || 'claude-opus-5';
@@ -164,6 +168,10 @@ export interface EditorialTurnInput {
   /** Where the writer arrived from (F1), resolved by the route from the member's own
    *  frozen reading. Its framing is added here; ⛔ never stored as the writer's turn. */
   readonly arrivalOrigin?: ArrivalOrigin;
+  /** "Try this on my page" (founder 2026-11-24): MAIA's own earlier Work-conversation reply holding an example, resolved
+   *  by the route from the member's own conversation. Its framing is added here; ⛔ never stored as the writer's turn, and
+   *  never applied as it stands: her new proposal is what the latitude check judges. */
+  readonly exampleOrigin?: string;
   /**
    * R2: MAIA speaks first. The writer's gesture is a typed event, never a turn: there is
    * NO author row to read, `currentTurnIndex` must be 0, and the outcome is forced to
@@ -375,6 +383,8 @@ export async function runEditorialTurn(
   const declaredWriterContext = [
     await writerUnderstandingContextForManuscript(memberId, assembly.manuscriptId),
     input.sanctuary ? '' : await decisionContextForManuscript(memberId, assembly.manuscriptId),
+    /* E0 walk 2026-11-23: corrections the writer KEPT (in either conversation) reach this room too. */
+    input.sanctuary ? '' : await writerCorrectionContextForManuscript(memberId, assembly.manuscriptId),
   ].filter(Boolean).join("\n\n");
   const intentionBlocks: CandidateBlock[] = declaredWriterContext
     ? [{
@@ -421,7 +431,14 @@ export async function runEditorialTurn(
   /* Ambiguous, unreadable, or a stored id the registry no longer knows: the conservative common ground (review F3). */
   const workProgramUncertain = workProgram.kind === 'ambiguous' || workProgram.kind === 'unknown'
     || (workProgram.kind === 'one' && workPath === null);
-  const proposalPolicy: ProposalPolicy = input.opening || workPaused
+  /* An accepted edit of this conversation stands on the page (assembly established it, exactly once). The conversation
+     continues and MAIA may propose again: her proposal replaces the standing wording, which is what `assembly.locusText`
+     now is, so every edit law below measures against it. This changes no policy: it is an instruction, not a gate. */
+  const standing = input.opening ? undefined : assembly.standing;
+  /* An accepted edit was changed by hand since: the server applies nothing here, so no proposal is offered (a card
+     would describe a change "Use it" refuses). This one IS a gate, and a client cannot send 'allow' past it. */
+  const editChangedByHand = !input.opening && assembly.acceptedEditChangedByHand === true;
+  const proposalPolicy: ProposalPolicy = input.opening || workPaused || editChangedByHand
     ? 'reply_only' : (input.proposalPolicy ?? 'allow');
 
   /* ⭐⭐ THE SEQUENCE GATE (founder ruling, 2026-09-20): at latitude 1, and only
@@ -485,6 +502,8 @@ export async function runEditorialTurn(
       input.passageAct ? passageActInstruction(input.passageAct) : '',
       // Server-owned arrival framing (F1), from the member's own saved reading.
       input.arrivalOrigin ? arrivalOriginInstruction(input.arrivalOrigin) : '',
+      // Server-owned: the example she showed in the Work conversation, from the member's own conversation.
+      input.exampleOrigin ? exampleOriginInstruction(input.exampleOrigin) : '',
       // R2: the opening's shape is server-owned too.
       input.opening ? conversationOpeningInstruction() : '',
       // Server-owned map of the Studio's real controls (Design 1A), so "how do I"
@@ -501,6 +520,13 @@ export async function runEditorialTurn(
       proposalPolicyInstruction(proposalPolicy),
       // Work-wide "MAIA asks, never rewrites": no wording in any channel (2026-11-15).
       workPaused ? workQuestionsOnlyInstruction() : '',
+      // The writer's own "Use it" stands on the page: stay in the conversation; a further edit replaces it (2026-12-02).
+      standing && !workPaused ? standingEditInstruction(standing.canUndo) : '',
+      /* Same gate, two true accounts: the passage was changed, or only the text around it was (walk 2026-12-04). */
+      editChangedByHand && !workPaused
+        ? (assembly.acceptedEditPlaceUnconfirmed === true
+          ? acceptedEditPlaceUnconfirmedInstruction() : acceptedEditChangedInstruction())
+        : '',
       // The Work's Studio program, in its own posture (registry by id; never client-supplied text).
       workPath ? workPath.studioPosture : workProgramUncertain ? workProgramUncertainInstruction() : '',
       // Last, so the writer's own length choice outranks every default shape.
@@ -629,7 +655,43 @@ export async function runEditorialTurn(
     note: string; unfamiliar: readonly string[]; sampleWords: number;
   } | null = null;
 
+  /* What is persisted. It is `admission.outcome` unless the unchanged-proposal law below
+     withholds the proposal and keeps the reply. */
+  let outcome: typeof admission.outcome = admission.outcome;
+  let withheld = false;
+
   if (admission.outcome.kind === 'reply_with_proposal') {
+    /* 6a1 ⭐⭐ THE UNCHANGED-PROPOSAL LAW (founder rulings 2026-12-01 and 2026-12-02).
+     *
+     * A candidate byte-identical to the passage this conversation is about is not an
+     * edit. ⛔ Measured against `invocation.locusText`, so it holds for a FIRST proposal,
+     * where the no-op law below has no predecessor and stays silent.
+     *
+     * ⭐ THE EDIT IS WITHHELD; THE CONVERSATION IS KEPT. The proposal is not persisted, so
+     * no "No change to your words" card can stand under a reply that describes a change.
+     * MAIA's reply IS persisted, as a reply, with a Studio note appended to the stored
+     * turn itself saying no edit was added. The note is IN the turn, not beside it, so it
+     * is there after a reload, on every surface that shows the conversation, and in the
+     * history MAIA is given next time (third independent review: a note held only on
+     * screen left the stored reply claiming an edit that did not exist). Founder, 2026-12-02: "reject the invalid editorial
+     * operation while preserving any valid and useful conversation… distinguish the
+     * integrity of an editorial action from the continuity of a relationship."
+     *
+     * ⛔ THIS IS THE ONLY LAW HERE THAT KEEPS THE REPLY. The no-op, scope and voice laws
+     * below still refuse the whole turn, by their own rulings; nothing about them changes.
+     * It applies whether or not the page still reads the passage: the card diffs the same
+     * frozen text, so a "restoration" would render as no change too.
+     * Pure: no read, no model.
+     */
+    const unchanged = evaluateUnchangedProposal(
+      invocation.locusText, admission.outcome.proposal.replacementText);
+    if (unchanged.isUnchanged) {
+      outcome = { kind: 'reply_only', reply: `${admission.outcome.reply}\n\n${unchanged.note}` };
+      withheld = true;
+    }
+  }
+
+  if (admission.outcome.kind === 'reply_with_proposal' && !withheld) {
     /* 6a2 ⭐⭐ THE NO-OP LAW — EA-NOOP-ADJUSTMENT-01.
      *
      * ⛔ Measured against the EXACT frozen predecessor this turn was invoked
@@ -695,7 +757,8 @@ export async function runEditorialTurn(
   /* 7 · persist, with the provenance of the answer that ACTUALLY came back */
   const persisted = await persistMaiaEditorialOutcome({
     keep: KeepWitness.fromDeclaration(input.sanctuary),
-    memberId, invocation, outcome: admission.outcome,
+    memberId, invocation, outcome,
+    ...(input.opening ? {} : { answersMemberTurnIndex: input.currentTurnIndex }),
     ...(input.relationshipId !== undefined
       ? { relationshipAdmission: input.opening
           ? {

@@ -15,6 +15,7 @@ export const dynamic = 'force-dynamic';
 import { NextRequest, NextResponse } from 'next/server';
 import { query } from '@/lib/db/postgres';
 import { resolveAdmission, admissionRefusalMessage } from '@/lib/auth/passkeyAdmission';
+import { ADULT_AGE, adultGateBody, ageInYears } from '@/lib/auth/adultStanding';
 import { createSession, revokeSession, validateSession } from '@/lib/auth/serverSessions';
 import { hashPassword } from '@/lib/auth/passwordUtils';
 import {
@@ -113,6 +114,17 @@ export async function POST(request: NextRequest) {
         { error: 'Passkey, username, and password required' },
         { status: 400, headers: corsHeaders }
       );
+    }
+
+    // 🔞 ADULTS-ONLY-01 (founder rulings 2026-11-29): a birth date showing under 18
+    // is refused before the invite is spent. The case-by-case path for minors is
+    // CLOSED until the CT PA 26-15 § 6 safeguards and § 6(b) parental tools exist.
+    {
+      const age = ageInYears(typeof birthDate === 'string' ? birthDate : null);
+      if (age !== null && age < ADULT_AGE) {
+        console.log('[MEMBERS] Registration refused: under 18 (ADULTS-ONLY-01)');
+        return NextResponse.json(adultGateBody('minor'), { status: 403, headers: corsHeaders });
+      }
     }
 
     const normalizedPasskey = passkey.toUpperCase().trim();

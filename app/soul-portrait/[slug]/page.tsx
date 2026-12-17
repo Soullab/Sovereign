@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
 import { getPortrait, listPortraitSlugs } from '@/lib/soulPortrait/registry';
+import { portraitLinkPreview, previewName } from '@/lib/soulPortrait/linkPreview';
 import { SoulPortraitRenderer } from '@/components/soulPortrait/SoulPortraitRenderer';
 import { ReturnToSoullab } from '@/components/soulPortrait/ReturnToSoullab';
 
@@ -25,11 +26,17 @@ export async function generateMetadata({
   const { slug } = await params;
   const portrait = getPortrait(slug);
   if (!portrait) return { title: 'Soul Portrait' };
+  const title = `${portrait.person.name} — A Spiralogic Soul Portrait`;
+  const description =
+    'A human-centered, symbolic soul portrait — patterns to work with, never a prediction.';
   return {
-    title: `${portrait.person.name} — A Spiralogic Soul Portrait`,
-    description:
-      'A human-centered, symbolic soul portrait — patterns to work with, never a prediction.',
+    title,
+    description,
     robots: { index: false, follow: false },
+    ...portraitLinkPreview(
+      `${previewName(portrait.person.name, portrait.person.isMinor)} — A Spiralogic Soul Portrait`,
+      description,
+    ),
   };
 }
 

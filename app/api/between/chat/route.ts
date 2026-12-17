@@ -103,6 +103,7 @@ import { detectIdeaCandidate } from '@/lib/consciousness/ideaDetection';
 import { logAINShapeTelemetry } from '@/lib/db/ainShapeTelemetry';
 import { assessAINResponseShape } from '@/lib/ai/quality/ainResponseShape';
 import { classifyAssistantTurn } from '@/lib/ai/quality/assistantTurnType';
+import { adultGateBody, getAdultStanding, guestAttestedFromRequest, guestStanding } from '@/lib/auth/adultStanding';
 
 // ═══════════════════════════════════════════════════════════════
 // CONTEXT PLUMBING HELPERS
@@ -986,6 +987,21 @@ export async function POST(req: NextRequest) {
     const stableAnonId = isAnon ? (headerAnonId || effectiveUserId) : undefined;
     const selfletEligible = SELFLET_ALLOW_ANON || !isAnon;
 
+    // 🔞 ADULTS-ONLY-01 (founder rulings 2026-11-29; CT PA 26-15 § 6): the single
+    // adult check before MAIA cognition. Members: read from the verified session's
+    // row. Guests: the device's own confirmation. Fails closed.
+    {
+      const standing = authUserId
+        ? await getAdultStanding(authUserId)
+        : guestStanding(guestAttestedFromRequest(req, body));
+      if (standing !== 'adult') {
+        return withSessionCookie(
+          NextResponse.json(adultGateBody(standing), { status: 403 }),
+          sessionCookie
+        );
+      }
+    }
+
     // 🔒 ACTIVE SESSION: Mark this session as active (for maintenance mode tracking)
     await touchActiveSession({
       sessionId: safeSessionId,
@@ -1102,7 +1118,8 @@ This user is in guest mode (no authenticated identity).
     console.log(`[Chat API] Session ensured: ${safeSessionId}`);
 
     // 🏷️ NAME CHANGE DETECTION: Check if user wants to change what MAIA calls them
-    if (!effectiveUserId.startsWith('anon:')) {
+    // 🔒 SANCTUARY: never written from a Sanctuary turn, even on request (absolute boundary).
+    if (!isSanctuary && !effectiveUserId.startsWith('anon:')) {
       const nameChangeResult = await processNameChangeIfDetected(message, effectiveUserId);
       if (nameChangeResult.detected && nameChangeResult.updated) {
         console.log(`[Chat API] 🏷️ Name change detected and updated: "${nameChangeResult.newName}"`);
@@ -1111,12 +1128,13 @@ This user is in guest mode (no authenticated identity).
 
     // 📚 LOAD CONVERSATION HISTORY: Get recent exchanges for continuity
     // First try session-level, then fall back to cross-session user history
-    let conversationHistory = await getConversationHistory(safeSessionId, 20);
+    let conversationHistory = await getConversationHistory(safeSessionId, 20, effectiveUserId);
     let historySource = 'session';
 
     // If this is a new session with no history, load cross-session memory
     // This is what gives MAIA continuity across conversations
-    if (conversationHistory.length === 0 && effectiveUserId && !effectiveUserId.startsWith('anon:')) {
+    // 🔒 SANCTUARY: no cross-session recall (Sanctuary sessions never read memory).
+    if (!isSanctuary && conversationHistory.length === 0 && effectiveUserId && !effectiveUserId.startsWith('anon:')) {
       conversationHistory = await getUserConversationHistory(effectiveUserId, 10, safeSessionId);
       historySource = 'cross-session';
     }
@@ -1127,8 +1145,9 @@ This user is in guest mode (no authenticated identity).
     (normalizedMeta as Record<string, unknown>).messageCount = conversationHistory.length;
 
     // 🧠 LOAD RELATIONSHIP MEMORY: Get relational context (skip for anonymous users)
+    // 🔒 SANCTUARY: skipped, as maiaService already does on every path.
     let relationshipMemory: Awaited<ReturnType<typeof loadRelationshipMemory>> | null = null;
-    if (!effectiveUserId.startsWith('anon:')) {
+    if (!isSanctuary && !effectiveUserId.startsWith('anon:')) {
       try {
         relationshipMemory = await loadRelationshipMemory(effectiveUserId, {
           includeThemes: true,
@@ -1218,7 +1237,8 @@ This user is in guest mode (no authenticated identity).
 
     // 📌 SIGNIFICANT MOMENTS: Load captures, breakthroughs, journals (what matters most)
     let significantMomentsAddendum = '';
-    if (!effectiveUserId.startsWith('anon:')) {
+    // 🔒 SANCTUARY: captures, breakthroughs and journals are memory; not read in Sanctuary.
+    if (!isSanctuary && !effectiveUserId.startsWith('anon:')) {
       try {
         const significantMoments = await loadSignificantMoments(effectiveUserId, {
           maxCaptures: 15,
@@ -1238,7 +1258,8 @@ This user is in guest mode (no authenticated identity).
     // 🌀 SELFLET CONTEXT: Load temporal identity awareness
     console.log('[Chat API] 🌀 SELFLET: Starting selflet context loading for:', effectiveUserId);
     let selfletContext: SelfletLoadResult | null = null;
-    try {
+    // 🔒 SANCTUARY: no selflet read or creation from a Sanctuary turn.
+    if (!isSanctuary) try {
       const currentThemes = relationshipMemory?.themes.map(t => t.theme) || [];
 
       // Ensure user has initial selflet (creates on first interaction if needed)
@@ -1303,12 +1324,14 @@ This user is in guest mode (no authenticated identity).
             const wrappedText = typeof wrappedResult === 'string' ? wrappedResult : wrappedResult.renderedText;
             const wrappedCompliance = typeof wrappedResult === 'string' ? undefined : wrappedResult.compliance;
 
-            // 💾 PERSIST CONVERSATION: Save to database
-            await addConversationExchange(safeSessionId, message, wrappedText, {
-              type: 'canon-wrap',
-              voiceMode: normalizedMode,
-              userId: effectiveUserId,
-            });
+            // 💾 PERSIST CONVERSATION: Save to database (unless Sanctuary mode)
+            if (!isSanctuary) {
+              await addConversationExchange(safeSessionId, message, wrappedText, {
+                type: 'canon-wrap',
+                voiceMode: normalizedMode,
+                userId: effectiveUserId,
+              });
+            }
 
             logRequestComplete(reqId, {
               ok: true,
@@ -1344,11 +1367,13 @@ This user is in guest mode (no authenticated identity).
           }
 
           // NO WRAP: Return canon bead directly
-          // 💾 PERSIST CONVERSATION: Save to database
-          await addConversationExchange(safeSessionId, message, canonResponse, {
-            type: 'canon-direct',
-            userId: effectiveUserId,
-          });
+          // 💾 PERSIST CONVERSATION: Save to database (unless Sanctuary mode)
+          if (!isSanctuary) {
+            await addConversationExchange(safeSessionId, message, canonResponse, {
+              type: 'canon-direct',
+              userId: effectiveUserId,
+            });
+          }
 
           logRequestComplete(reqId, {
             ok: true,
@@ -1777,7 +1802,8 @@ This user is in guest mode (no authenticated identity).
     const governorAddendum = buildGovernorAddendum(decision);
 
     // 💫 RELATIONSHIP MODE: Tier-based relationship depth
-    const relationshipResult = await buildRelationshipAddendumForUser(effectiveUserId);
+    // 🔒 SANCTUARY: relationship depth is drawn from memory; not read in Sanctuary.
+    const relationshipResult = isSanctuary ? null : await buildRelationshipAddendumForUser(effectiveUserId);
     const relationshipModeAddendum = relationshipResult?.addendum ?? null;
 
     // ═══════════════════════════════════════════════════════════════════════════
@@ -2022,7 +2048,8 @@ This user is in guest mode (no authenticated identity).
     }
 
     // TRUST OBSERVATION: Phase 3 behavioral signal capture (fire-and-forget)
-    if (isTrustObservationEnabled() && isRecognisedMember && effectiveUserId) {
+    // 🔒 SANCTUARY: a Sanctuary turn leaves no behavioral signal.
+    if (!isSanctuary && isTrustObservationEnabled() && isRecognisedMember && effectiveUserId) {
       const responseType = classifyResponseType({
         activeFrameworks: orchestratorResult.metadata?.frameworks as string[] | undefined,
         careLensActive: mode === 'counsel',
@@ -2404,7 +2431,9 @@ This user is in guest mode (no authenticated identity).
     });
 
     // 🌀 SELFLET POST: boundary detection + message delivery (non-blocking)
+    // 🔒 SANCTUARY: nothing from a Sanctuary turn reaches the selflet store.
     const SELFLET_WRITE_ENABLED =
+      !isSanctuary &&
       process.env.MAIA_SELFLET_WRITE_ENABLED === '1' &&
       selfletEligible;
 
@@ -2629,19 +2658,9 @@ This user is in guest mode (no authenticated identity).
       response2.headers.set(key, value);
     });
 
-    // ═══════════════════════════════════════════════════════════════════════
-    // 🚦 LIMITS: Record usage after successful response (non-blocking)
-    // ═══════════════════════════════════════════════════════════════════════
-    LimitsEnforcer.recordUsage({
-      memberId: isAnon ? undefined : authUserId ?? undefined,
-      anonId: stableAnonId,
-      tier: memberTier,
-      resource: 'text',
-      tokensIn: orchestratorResult.metadata?.tokensUsed?.input ?? 0,
-      tokensOut: orchestratorResult.metadata?.tokensUsed?.output ?? 0,
-    }).catch(err => {
-      console.error('[LimitsEnforcer] Failed to record usage:', err);
-    });
+    // 🚦 LIMITS: text turns are counted where the member turn is saved
+    // (TurnsStore → LimitsEnforcer.recordUsage), once, on every surface.
+    // Counting here as well would double-count this path and miss the others.
 
     return withSessionCookie(response2, sessionCookie);
   } catch (err: any) {

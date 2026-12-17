@@ -226,4 +226,30 @@ describe('Craftsman Table R1 real component interactions', () => {
     const field = host.querySelector<HTMLTextAreaElement>('textarea[aria-label="Edit your working passage"]');
     expect(field?.value ?? host.querySelector('.p4r1-craft-r1-preview')?.textContent).toBe('A new draft that must not disappear.');
   });
+
+  /* Founder 2026-12-03: an Undo control that does nothing must not be shown. This is the control the product shows. */
+  describe('Undo is offered only when it can work', () => {
+    const applied = (canUndo: boolean) => {
+      const mine = { ...version('m1', proposed), author: 'member' as const };
+      return { version: mine, appliedVersionId: 'm1', onUndo: jest.fn(),
+        thread: { ...props.thread!, versions: [mine], headVersionId: 'm1',
+          application: { authorizationId: 'a1', versionId: 'm1', resultingVersion: 2, undone: false, canUndo } } };
+    };
+    const undoButton = () => Array.from(host.querySelectorAll('button')).find((b) => b.textContent === 'Undo');
+
+    it('applied and the server offers Undo: the control is there and says so', async () => {
+      const patch = applied(true);
+      await render(patch);
+      expect(host.textContent).toContain('Applied to the manuscript. Undo is available below.');
+      await act(async () => undoButton()!.click());
+      expect(patch.onUndo).toHaveBeenCalledTimes(1);
+    });
+
+    it('⛔ applied but Undo is no longer available: no control, and no promise of one', async () => {
+      await render(applied(false));
+      expect(host.textContent).toContain('Applied to the manuscript.');
+      expect(host.textContent).not.toContain('Undo is available below');
+      expect(undoButton()).toBeUndefined();
+    });
+  });
 });

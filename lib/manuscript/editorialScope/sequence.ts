@@ -126,8 +126,8 @@ export function sequenceInstruction(gated: boolean): string | null {
  */
 export const SEQUENCE_REFUSAL_DETAIL =
   'MAIA offered wording before you had talked about this passage. At your tightest setting '
-  + 'she discusses first. Nothing was changed — ask her again, or turn on "suggest wording '
-  + 'straight away" for this Work.';
+  + 'she discusses first. Nothing was changed. To see wording now, press "Show me an edit", '
+  + 'or turn on "suggest wording straight away" for this Work.';
 
 
 export function proposalPolicyInstruction(policy: ProposalPolicy): string | null {

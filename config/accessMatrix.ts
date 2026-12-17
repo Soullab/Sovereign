@@ -7,6 +7,9 @@
  * DO NOT add per-route auth checks. Use this config instead.
  */
 
+import { MARKETING_WORKSPACE_ROLES } from '@/lib/admin/marketingWorkspaceRoles';
+import { TEAM_LIBRARY_READERS } from '@/lib/teamLibrary/readers';
+
 export type Tier = 'free' | 'personal' | 'pro';
 export type Role = 'admin' | 'steward' | 'curator' | 'practitioner' | 'partner' | 'member';
 
@@ -27,6 +30,13 @@ export interface AccessRule {
   minTier?: Tier;
   /** User must have at least one of these roles */
   rolesAnyOf?: Role[];
+  /**
+   * Admin standing instead of tier and roles: the verified members.admin_role must be one of
+   * these. When set, minTier and rolesAnyOf are NOT consulted. Used only for the marketing
+   * workspace pages (founder ruling 2026-12-05, Soullab/Sovereign#2422); each page's API
+   * still enforces the same list itself.
+   */
+  adminRolesAnyOf?: readonly string[];
 
   /** Human-readable note for documentation */
   notes?: string;
@@ -259,6 +269,13 @@ export const ACCESS_RULES: AccessRule[] = [
   // Practitioner pricing (public for discovery)
   { regex: /^\/api\/practitioner\/[^/]+\/pricing$/, public: true, notes: 'Practitioner pricing is public' },
 
+  // Portal contact form. Public ONLY because POST (a visitor writing to a practitioner) must be.
+  // The outer gate therefore asks nothing of GET and PATCH: the handler authorizes those independently
+  // (verified session + ownership of the portal named by the slug) and the matrix must not be read as
+  // protecting them. One exact-shaped rule: no /api/portal/* wildcard, and the sibling portal routes
+  // (messages, pricing, sliding-scale, client/status) are deliberately NOT declared by this entry.
+  { regex: /^\/api\/portal\/[^/]+\/inquiry$/, public: true, notes: 'Portal contact form: POST is public by design; GET (list) and PATCH (status) are independently owner-gated in the handler — a public rule here is not protection for them' },
+
   // -------------------------------------------------------------------------
   // 2) FREE TIER - Auth required but no paid subscription
   // -------------------------------------------------------------------------
@@ -479,6 +496,7 @@ export const ACCESS_RULES: AccessRule[] = [
   // deny a member their own reflections as an unmapped route.
   { exact: '/reflections', minTier: 'free', notes: 'Member reflections feed' },
   { prefix: '/reflections/', minTier: 'free', notes: 'A single member reflection' },
+  { exact: '/api/reflections/river', minTier: 'free', notes: 'Reflections Web view data — read-only, member-scoped by requireMemberId() in the route' },
   // ⛔ NO /labtools/reflections RULE — deliberately. Founder ruling 2026-09-04
   // took Reflections OUT of Lab Tools; app/labtools/reflections/ is deleted.
   // The declaration contradiction that stood here (declared 'free', enforced
@@ -564,6 +582,16 @@ export const ACCESS_RULES: AccessRule[] = [
   // 5) ADMIN / STEWARD - Role-gated (not tier)
   // -------------------------------------------------------------------------
 
+  // Marketing workspace pages: admitted by verified admin_role, not members.roles, so the
+  // "admin support" team role (founder ruling 2026-12-05, #2422) can open exactly these three
+  // without the broad `admin` role. Exact matches win over the '/admin' prefix below.
+  // Never work around this by adding `admin` to a person's members.roles.
+  { exact: '/admin/marketing-roadmap', minTier: 'free', adminRolesAnyOf: MARKETING_WORKSPACE_ROLES, notes: 'Marketing roadmap + growth panel — marketing workspace by admin_role; API enforces the same list' },
+  { exact: '/admin/income-model', minTier: 'free', adminRolesAnyOf: MARKETING_WORKSPACE_ROLES, notes: 'Income model — marketing workspace by admin_role; API enforces the same list' },
+  { exact: '/admin/creative-field', minTier: 'free', adminRolesAnyOf: MARKETING_WORKSPACE_ROLES, notes: 'Creative Field — marketing workspace by admin_role; API enforces the same list' },
+  // Team Library reading page (founder ruling 2026-12-05, "Yes, read-only"): founder and
+  // admin support only. Import and authority changes stay founder-only in the API.
+  { exact: '/admin/team-library', minTier: 'free', adminRolesAnyOf: TEAM_LIBRARY_READERS, notes: 'Team Library — read by founder and admin support; API enforces the same list and keeps import founder-only' },
   { prefix: '/admin', minTier: 'pro', rolesAnyOf: ['admin'], notes: 'Admin panel - admin only' },
   { prefix: '/founder', minTier: 'free', rolesAnyOf: ['admin'], notes: 'Founder ops console - admin only' },
   { prefix: '/api/founder', minTier: 'free', rolesAnyOf: ['admin'], notes: 'Founder ops API - admin only' },
@@ -630,6 +658,8 @@ export const ACCESS_RULES: AccessRule[] = [
   { exact: '/api/auth/device/trust', minTier: 'free', methods: ['POST'], notes: 'Authenticated device-trust mutation; handler independently validates current session' },
   { exact: '/api/onboarding/telemetry', minTier: 'free', methods: ['POST'], notes: 'Authenticated, non-critical onboarding telemetry' },
   { exact: '/api/members/progress', minTier: 'free', methods: ['POST'], notes: 'Session-owned onboarding progress mutation; handler refuses cross-origin and conflicting member claims' },
+  // ADULTS-ONLY-01 (founder rulings 2026-11-29): session-owned 18+ attestation.
+  { exact: '/api/members/attest-age', minTier: 'free', methods: ['GET', 'POST'], notes: 'Session-owned adult attestation; handler refuses cross-origin mutation and conflicting member claims; a recorded under-18 birth date cannot be overridden' },
   { exact: '/api/members/profile', minTier: 'free', methods: ['GET', 'PUT'], notes: 'Session-owned profile and durable consent; exact methods, same-origin mutation, no email-identity changes' },
   // WRITER-IDENTITY-01: canonical member self-read used by Writer's Studio.
   // The outer matrix requires an authenticated member at any tier; the handler
@@ -676,6 +706,10 @@ export const ACCESS_RULES: AccessRule[] = [
   { exact: '/api/astrology/pro/ask', minTier: 'free', notes: 'Ask MAIA about a Pro chart section (POST); chart ids only, birth read server-side, nothing stored but the fact of an answer; Pro access rechecked in handler' },
   { exact: '/api/astrology/pro/systems', minTier: 'free', notes: 'Pro Vedic, Chinese and Mayan views of a chart (POST); owner-only subject, birth read server-side and never returned; Pro access rechecked in handler' },
   { exact: '/api/astrology/pro/help', minTier: 'free', notes: 'Reserved for the Pro MAIA help route being built in the ASTRO-PRO-MAIA-GUIDE-01 R2 lane; the handler must resolve its member through resolveProOwner before any work' },
+  { exact: '/api/astrology/pro/access', minTier: 'free', notes: 'Whether the signed-in member can open Pro (GET); answers only for the verified session member, reads no chart or birth data; Pro access rechecked in handler' },
+  { exact: '/api/astrology/pro/conversation', minTier: 'free', notes: 'Kept Pro Ask-MAIA conversation (ASTRO-PRO-KEEP Phase 1; GET latest kept thread, PATCH keep on/off); owner from verified session on every query; Pro access rechecked in handler' },
+  { exact: '/api/astrology/pro/conversation/carry', minTier: 'free', notes: 'Keep with MAIA (ASTRO-PRO-KEEP Phase 2, POST): carries one own-chart exchange into MAIA memory on the member press; owner from verified session, own kept thread only; Pro access rechecked in handler' },
+  { exact: '/api/astrology/pro/readings', minTier: 'free', notes: 'Pro astrologer-written reading of one chart (READING-DESK-01, #1893); owner from verified session, owner-only chart, content PHI-encrypted, never read by MAIA; Pro access rechecked in handler' },
   { exact: '/api/astrology/pro/charts', minTier: 'free', notes: 'Pro saved charts for other people; owner from verified session, Pro access rechecked in handler' },
   { exact: '/api/astrology/pro/derived', minTier: 'free', notes: 'Pro progressed and return charts; owner-only subject, birth read server-side, Pro access rechecked in handler' },
   { exact: '/api/astrology/pro/ephemeris', minTier: 'free', notes: 'Pro sampled planetary longitudes for a date range; no birth or member data; Pro access rechecked in handler' },
@@ -710,6 +744,10 @@ export const ACCESS_RULES: AccessRule[] = [
   { regex: /^\/api\/commons\/contributions\/[^/]+\/review$/, minTier: 'pro', rolesAnyOf: ['curator', 'steward', 'admin'], notes: 'Review action' },
 
   // Sovereign API - all open to authenticated users (tier check temporarily disabled)
+  // Explicit rule so the member-owned sovereignty routes (e.g. delete-my-memory) no longer
+  // depend on the '/api/sovereign' prefix matching '/api/sovereignty/' by accident.
+  // Listed first so it is the rule matchRule returns for these paths.
+  { prefix: '/api/sovereignty/', minTier: 'free', notes: 'Sovereignty routes (delete-my-memory etc.) — signed-in members; each handler derives identity from the session' },
   { prefix: '/api/sovereign', minTier: 'free', notes: 'Sovereign features' },
 
   /* WRITER'S STUDIO EDITORIAL CORRIDOR — containment, not authorization design.
@@ -812,6 +850,24 @@ export const ACCESS_RULES: AccessRule[] = [
   { exact: '/api/supervision/transcript/list', minTier: 'free', notes: 'Supervision transcript transport — authenticated outer gate; GET is independently Lab Tools-gated in the handler' },
   { prefix: '/api/admin/partners/prelude/', minTier: 'free', rolesAnyOf: ['admin'], notes: 'Partner prelude administration — admin only; route also verifies authority directly' },
   { prefix: '/api/supervision', minTier: 'free', notes: 'Supervision API' },
+
+  /* PRACTITIONER-API-IDENTITY-01 — the caseload and practice APIs, declared EXPLICITLY.
+     /caseload (the PAGE) carried a rule; /api/caseload and /api/practice carried none, so in the
+     default permissive mode an unmapped path reached its handler with no session at all, and in
+     strict mode was refused only as `no-rule-match`. `minTier: 'free'` is the AUTHENTICATION
+     boundary only — the posture /api/supervision and /api/invites/ already declare. Who may act,
+     and on which rows, is enforced INDEPENDENTLY by each handler (session identity via
+     requireSessionMember + an ownership predicate); the matrix is not the handlers' excuse and the
+     handlers do not rely on it.
+
+     ⛔ No role requirement: the handlers never had one, and `rolesAnyOf: ['practitioner']` would
+     refuse the member whose first case auto-enables practitioner mode. ⛔ ACCESS_CONTROL_MODE and
+     the permissive default are unchanged.
+
+     The trailing slash is deliberate: matchRule uses raw `startsWith`, so a bare '/api/practice'
+     would also capture a sibling such as '/api/practices-admin'. */
+  { prefix: '/api/caseload/', minTier: 'free', notes: 'Caseload API — authenticated members only (PRACTITIONER-API-IDENTITY-01); each handler derives the acting practitioner from the session and checks case ownership itself' },
+  { prefix: '/api/practice/', minTier: 'free', notes: 'Practice API — authenticated members only (PRACTITIONER-API-IDENTITY-01); every handler derives the practitioner from the session, and a handler that names a session by id is owner-only (PRACTITIONER-SESSION-OWNERSHIP-01, lib/auth/requireOwnedSession.ts; pinned by app/api/__tests__/practitionerFamiliesIdentityGuard.test.ts)' },
 
   // Scribe API - session review, summaries
   { prefix: '/api/scribe', minTier: 'free', notes: 'Scribe API' },
@@ -985,7 +1041,9 @@ export function checkAccess(
   pathname: string,
   userTier: Tier,
   userRoles: Role[],
-  isAuthenticated: boolean
+  isAuthenticated: boolean,
+  /** Verified members.admin_role. Callers that omit it fail closed on adminRolesAnyOf rules. */
+  adminRole: string | null = null,
 ): { allowed: boolean; reason?: string; rule?: AccessRule; unmapped?: boolean } {
   const rule = matchRule(pathname);
   const mode = getAccessMode();
@@ -1015,6 +1073,13 @@ export function checkAccess(
   // Non-public requires auth
   if (!isAuthenticated) {
     return { allowed: false, reason: 'unauthenticated', rule };
+  }
+
+  // Admin-standing rules decide on the verified admin_role alone.
+  if (rule.adminRolesAnyOf) {
+    return adminRole !== null && rule.adminRolesAnyOf.includes(adminRole)
+      ? { allowed: true, rule }
+      : { allowed: false, reason: 'missing-role', rule };
   }
 
   // Check tier

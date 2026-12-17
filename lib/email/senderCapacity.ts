@@ -4,6 +4,8 @@ import { transaction } from '@/lib/db/postgres';
 
 export const MANAGED_AUTH_MAILBOX = 'noreply@soullab.life' as const;
 export const MANAGED_AUTH_PURPOSE = 'auth:email-code' as const;
+/** The by-design refusal of any other purpose. Not an outage: sign-in email still flows. */
+export const SMTP_SCOPE_REFUSED_CODE = 'smtp_scope_refused' as const;
 
 // Local conservative budgets, not a claim about the provider's account quota.
 // A reservation counts even when SMTP refuses or its response is lost. These
@@ -62,7 +64,7 @@ export async function reserveManagedAuthSend(
     request.idempotencyKey !== `AUTH_CODE:${challengeId}`
   ) {
     return {
-      admitted: false, kind: 'provider_config', code: 'smtp_scope_refused',
+      admitted: false, kind: 'provider_config', code: SMTP_SCOPE_REFUSED_CODE,
       detail: 'Managed SMTP is restricted to one pending email-code challenge and the approved sender.',
     };
   }

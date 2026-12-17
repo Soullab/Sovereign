@@ -21,7 +21,7 @@ export async function POST(request: NextRequest) {
 
   // Route-level admin guard (LABTOOLS_ADMIN_PASSWORD via x-admin-password).
   // Fail-closed: no middleware reliance, no x-member-id.
-  if (!isAdminRequest(request)) {
+  if (!(await isAdminRequest(request))) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 

@@ -8,23 +8,30 @@
  * and one MAIA dock follows whatever is open. Nothing is a long page to scroll.
  *
  * No billing, client records, developmental scoring, auto-interpretation,
- * persistence of member notes, or MAIA runtime modifications.
+ * persistence of member notes, or MAIA runtime modifications. One exception,
+ * founder ruling 2026-12-06 (R1, #1893): the astrologer's own reading text
+ * ("My reading" under Readings) may be kept, encrypted and owner-private, and
+ * only when they press Save. "My notes" stays unsaved. The reading is never
+ * sent to MAIA.
  *
  * Chart loading is an explicit member act. A dedicated owner-scoped server
  * route resolves the verified session and approved birth data privately; no
  * client-supplied third-party birth record or member ID is accepted.
  */
+import { ProVoiceInputContext } from './ProVoiceControls';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import {
-  BookOpen, Bookmark, ChevronDown, ChevronRight, ChevronUp, CircleDot, Clock, Eye, EyeOff, FlaskConical, Globe2,
+  ArrowLeft, BookOpen, Bookmark, ChevronDown, ChevronRight, ChevronUp, CircleDot, Clock, Eye, EyeOff, FlaskConical, Globe2,
   GraduationCap, Info, MapPin, Orbit, Send, Sparkles, Users, X, type LucideIcon,
 } from 'lucide-react';
 import type { BirthChart } from '@/lib/astrology/proEphemerisCalculator';
 import { helpConversationScope } from '@/lib/astrology/proHelp';
 import { apiFetch, apiUrl } from '@/lib/http/apiBase';
 import { chartBodies, hasValidChartGeometry, selectedRelationships, geometricHouseFromCusps, type WheelBody } from '@/lib/astrology/proChartGeometry';
-import { CelestialChartWheel } from './CelestialChartWheel';
+import ProMainWheel from './ProMainWheel';
+import { useMediaQuery } from './useMediaQuery';
+import { WIDE_MIN_PX, highlightedHouses } from './studioActions';
 import ProResearchWorkbench from './ProResearchWorkbench';
 import ProStudyWorkbench from './ProStudyWorkbench';
 import ProRelationshipsWorkbench from './ProRelationshipsWorkbench';
@@ -34,8 +41,11 @@ import ProTransitPanel from './ProTransitPanel';
 import ProAspectGrid from './ProAspectGrid';
 import ProComparePanel from './ProComparePanel';
 import ProDerivedPanel from './ProDerivedPanel';
-import ProSystemsPanel, { type SystemsWork } from './ProSystemsPanel';
+import ProSystemsPanel, { newSystemsWork, type SystemsWork } from './ProSystemsPanel';
 import { PanelMemoryProvider } from './panelMemory';
+import { ReadingDraftProvider } from './readingDraft';
+import ProMyReadingPanel from './ProMyReadingPanel';
+import { buildChartFacts } from '@/lib/astrology/proReading';
 import { askKey } from './ProAskMaiaPanel';
 import ProMaiaStage, { maiaSubjectInHand } from './ProMaiaDock';
 import { MaiaDockProvider, useMaiaDock, useMaiaSubject } from './maiaDock';
@@ -43,6 +53,7 @@ import type { ProAskSection, ProAskView } from '@/lib/astrology/proAskMaiaSectio
 import ProDeepReadingPanel from './ProDeepReadingPanel';
 import ProChartViews from './ProChartViews';
 import ProHouseWheel from './ProHouseWheel';
+import { describeInHand, requestFieldsFor, type InHand } from './inHand';
 import ProEphemerisPanel from './ProEphemerisPanel';
 import ProAstroMapPanel from './ProAstroMapPanel';
 import ProTraditionReport from './ProTraditionReport';
@@ -123,16 +134,19 @@ function typingTarget(target: EventTarget | null): boolean {
   return !!el && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName));
 }
 
-export default function ProAstrologyExperience({ verifiedSessionMemberId, helpEnabled = false }: {
+export default function ProAstrologyExperience({ verifiedSessionMemberId, helpEnabled = false, voiceInputAvailable = false }: {
   verifiedSessionMemberId: string;
   /** "How do I…?" is offered only when the server turns it on (proHelpEnabled). */
   helpEnabled?: boolean;
+  voiceInputAvailable?: boolean;
 }) {
-  return <MaiaDockProvider defaultOpen={false}><Cockpit verifiedSessionMemberId={verifiedSessionMemberId} helpEnabled={helpEnabled} /></MaiaDockProvider>;
+  return <ProVoiceInputContext.Provider value={voiceInputAvailable}><MaiaDockProvider defaultOpen={false}><Cockpit verifiedSessionMemberId={verifiedSessionMemberId} helpEnabled={helpEnabled} /></MaiaDockProvider></ProVoiceInputContext.Provider>;
 }
 
 function Cockpit({ verifiedSessionMemberId, helpEnabled }: { verifiedSessionMemberId: string; helpEnabled: boolean }) {
   const dock = useMaiaDock();
+  // On a wide screen the open tool stays beside MAIA instead of giving way to her (D2).
+  const wide = useMediaQuery(`(min-width: ${WIDE_MIN_PX}px)`);
   // The tools open beside the wheel, most recently opened first; `lead` is the one in hand.
   const [openTools, setOpenTools] = useState<ToolId[]>(['saved']);
   const [lead, setLead] = useState<ToolId | null>('saved');
@@ -146,7 +160,24 @@ function Cockpit({ verifiedSessionMemberId, helpEnabled }: { verifiedSessionMemb
   // Width of the wheel column in px, set by dragging the divider; null = the default split.
   // Remembered in this browser only: it is a layout preference, nothing about a chart.
   const [stageWidth, setStageWidth] = useState<number | null>(null);
+  // Under 900px, with MAIA open, the wheel is pinned above the conversation (M4). The member may tuck it away.
+  const [wheelTucked, setWheelTucked] = useState(false);
   const bodyRef = useRef<HTMLDivElement>(null);
+  // The wheel column's rendered width and the most it can take, for the resize separator's
+  // screen-reader value (M8: a focusable separator must state where it is).
+  const [stageShown, setStageShown] = useState<{ now: number; max: number } | null>(null);
+  useEffect(() => {
+    const stage = document.getElementById('the-chart');
+    if (!stage || typeof ResizeObserver === 'undefined') return;
+    const measure = () => {
+      const room = bodyRef.current?.clientWidth ?? 1400;
+      setStageShown({ now: Math.round(stage.clientWidth), max: Math.max(STAGE_MIN, room - RAIL_WIDTH - WORK_MIN) });
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(stage);
+    measure();
+    return () => observer.disconnect();
+  }, []);
   useEffect(() => {
     try {
       const saved = Number(window.localStorage.getItem(STAGE_WIDTH_KEY));
@@ -203,6 +234,19 @@ function Cockpit({ verifiedSessionMemberId, helpEnabled }: { verifiedSessionMemb
   const [privateViewVerified, setPrivateViewVerified] = useState(false);
   // Working place in panels that unmount while access is re-checked; cleared with the chart.
   const [systemsWork, setSystemsWork] = useState<SystemsWork | null>(null);
+  // `?open=mayan` (from the Free Mayan room's "Ask MAIA about this in Pro"):
+  // once the member's own chart is open, show Traditions → Mayan and calculate
+  // it, so its Ask MAIA is in reach. 'waiting' → 'calculate' → null.
+  const [mayanLink, setMayanLink] = useState<'waiting' | 'calculate' | null>(null);
+  useEffect(() => {
+    try {
+      const url = new URL(window.location.href);
+      if (url.searchParams.get('open') !== 'mayan') return;
+      setMayanLink('waiting');
+      url.searchParams.delete('open');
+      window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+    } catch { /* no deep link: Pro opens as usual */ }
+  }, []);
   const privateVerificationEpoch = useRef(0);
   const [chartError, setChartError] = useState<string | null>(null);
   const [skyStatus, setSkyStatus] = useState<SkyStatus>('loading');
@@ -249,6 +293,13 @@ function Cockpit({ verifiedSessionMemberId, helpEnabled }: { verifiedSessionMemb
       .catch(() => { if (!controller.signal.aborted) setSkyStatus('unavailable'); });
     return () => controller.abort();
   }, []);
+
+  // True while the reading draft holds unsaved changes (kept current by ReadingDraftProvider).
+  const readingDirty = useRef(false);
+  /** Before the astrologer leaves a chart: unsaved reading changes are not dropped without asking. */
+  function leaveReadingOk(): boolean {
+    return !readingDirty.current || window.confirm('You have unsaved changes to your reading. Leave without saving?');
+  }
 
   function closePrivateChart(reason: 'idle' | 'signed-out' | 'unavailable' = 'idle') {
     // Invalidate any in-flight reply before changing the visible subject.
@@ -351,6 +402,7 @@ function Cockpit({ verifiedSessionMemberId, helpEnabled }: { verifiedSessionMemb
 
   async function loadMyChart() {
     if (chartStatus === 'loading') return;
+    if (!leaveReadingOk()) return;
     const epoch = ++chartRequestEpoch.current;
     pendingShareEpoch.current += 1;
     setChartError(null);
@@ -418,6 +470,7 @@ function Cockpit({ verifiedSessionMemberId, helpEnabled }: { verifiedSessionMemb
 
   async function loadSavedChart(saved: SavedChartSummary) {
     if (chartStatus === 'loading') return;
+    if (!leaveReadingOk()) return;
     const epoch = ++chartRequestEpoch.current;
     pendingShareEpoch.current += 1;
     setChartError(null);
@@ -483,6 +536,10 @@ function Cockpit({ verifiedSessionMemberId, helpEnabled }: { verifiedSessionMemb
   // The same chart with its aspects found under the astrologer's orbs.
   const orbChart = useMemo(() => privateChart ? withOrbSettings(privateChart, orbSettings) : null, [privateChart, orbSettings]);
   const bodies = useMemo(() => privateChart ? chartBodies(privateChart) : [], [privateChart]);
+  // The calculated facts My reading checks its evidence against: the chart as shown, aspects under the astrologer's orbs.
+  const readingFacts = useMemo(
+    () => privateChart ? buildChartFacts(privateChart, (orbChart ?? privateChart).aspects || []) : null,
+    [privateChart, orbChart]);
   const selected = bodies.find((body) => body.name === focusedBody) || bodies[0] || null;
   const relationships = useMemo(
     () => orbChart && selected ? selectedRelationships(orbChart, selected.name).filter(
@@ -498,12 +555,37 @@ function Cockpit({ verifiedSessionMemberId, helpEnabled }: { verifiedSessionMemb
     [sky],
   );
 
+  /** Select an aspect or declination pair and take it to MAIA on the natal subject. */
+  function selectPair(kind: 'aspect' | 'parallel', a: string, b: string, type: string) {
+    dock?.setSelection({ kind, a, b, type });
+    dock?.focus(askKey({ section: 'natal', subject: subjectId }));
+  }
+  function selectHouse(house: number) {
+    dock?.setSelection({ kind: 'house', house });
+  }
+
+  /** A transit row: its natal body goes in hand and a question about the transit is offered in the transit reading (M2). */
+  function askTransit({ transit, natal, type }: { transit: string; natal: string; type: string }) {
+    dock?.setSelection({ kind: 'body', name: natal });
+    dock?.suggestQuestion(`What does transiting ${transit} ${type} natal ${natal} open up for this chart right now?`);
+    dock?.focus(askKey({ section: 'transits', subject: subjectId }));
+  }
+
   function selectBody(name: string) {
     pendingShareEpoch.current += 1;
+    dock?.setSelection({ kind: 'body', name });
     setFocusedBody(name);
     setMode('facts');
     // Selecting a point brings its figures up beside the wheel.
     openTool('chart', 'point');
+  }
+
+  /** Put an element in hand and open MAIA on the natal chart about it; a question, if given, fills the box and is not sent. */
+  function askAbout(item: InHand, question?: string) {
+    if (item.kind === 'body') { pendingShareEpoch.current += 1; setFocusedBody(item.name); }
+    dock?.setSelection(item);
+    if (question) dock?.suggestQuestion(question);
+    dock?.focus(askKey({ section: 'natal', subject: subjectId }));
   }
 
   function openTool(id: ToolId, tab?: string) {
@@ -521,7 +603,8 @@ function Cockpit({ verifiedSessionMemberId, helpEnabled }: { verifiedSessionMemb
     if (id === 'timing' && !openTools.includes('timing')) setTransitRequest((n) => n + 1);
     // Asking for a tool leaves the conversation with MAIA and shows the tools.
     dock?.focus(null, false);
-    dock?.setOpen(false);
+    // On a wide screen the conversation stays open beside the tool.
+    if (!wide) dock?.setOpen(false);
   }
   function closeTool(id: ToolId) {
     setOpenTools((current) => current.filter((t) => t !== id));
@@ -530,7 +613,7 @@ function Cockpit({ verifiedSessionMemberId, helpEnabled }: { verifiedSessionMemb
   function toggleTool(id: ToolId) {
     // From the conversation, a tool on the rail is being asked for, never dismissed.
     // Only the tool already in hand closes; one folded further down is brought forward.
-    if (openTools.includes(id) && !dock?.open && lead === id && !folded[id]) closeTool(id);
+    if (openTools.includes(id) && (!dock?.open || wide) && lead === id && !folded[id]) closeTool(id);
     else openTool(id);
   }
 
@@ -546,6 +629,13 @@ function Cockpit({ verifiedSessionMemberId, helpEnabled }: { verifiedSessionMemb
   const chartLabel = savedSubject ? savedSubject.label : 'my chart';
   const readsWhose = savedSubject ? `${savedSubject.label}’s chart` : 'your chart';
   const systemsTab = systemsWork?.tab ?? 'vedic';
+  useEffect(() => {
+    if (mayanLink !== 'waiting' || !chart || !privateViewVerified || subjectId !== 'own') return;
+    setSystemsWork({ ...newSystemsWork('own'), tab: 'mayan' });
+    openTool('traditions', 'systems');
+    setMayanLink('calculate');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mayanLink, chart, privateViewVerified, subjectId]);
 
   const pointPanel = () => selected && (
     <div className={cockpit.point}>
@@ -588,6 +678,12 @@ function Cockpit({ verifiedSessionMemberId, helpEnabled }: { verifiedSessionMemb
         {mode === 'questions' && (
           <>
             <p className={styles.inquiryPrompt}>{INQUIRY[selected.name] || 'What possibilities might this symbol open without defining who you are?'}</p>
+            {privateChart && (
+              <button type="button" className={styles.primaryAction}
+                onClick={() => askAbout({ kind: 'body', name: selected.name }, INQUIRY[selected.name] || 'What possibilities might this symbol open without defining who you are?')}>
+                Ask MAIA about this
+              </button>
+            )}
             <p>Different astrological schools may offer distinct, sometimes contradictory meanings. The astrologer and the person choose which, if any, are illuminating.</p>
           </>
         )}
@@ -613,16 +709,22 @@ function Cockpit({ verifiedSessionMemberId, helpEnabled }: { verifiedSessionMemb
     { id: 'chart', label: 'Chart', icon: CircleDot, tabs: [
       { id: 'point', label: selected ? selected.name : 'Point', view: 'point', render: pointPanel },
       { id: 'aspects', label: 'Aspects', view: 'aspects',
-        render: () => privateChart && <ProAspectGrid chart={orbChart ?? privateChart} declinations={declinations} onSelectBody={selectBody} /> },
+        render: () => privateChart && <ProAspectGrid chart={orbChart ?? privateChart} declinations={declinations} onSelectBody={selectBody}
+          selection={dock?.selection ?? null} highlights={dock?.highlights ?? []}
+          onSelectAspect={(a, b, type) => selectPair('aspect', a, b, type)}
+          onSelectParallel={(a, b, type) => selectPair('parallel', a, b, type)} /> },
       { id: 'views', label: 'Views', view: 'chart-views',
         render: () => privateChart && <ProChartViews chart={privateChart} points={chartPoints} /> },
       { id: 'houses', label: 'Houses', view: 'house-wheel',
-        render: () => privateChart && <ProHouseWheel chart={orbChart ?? privateChart} /> },
+        render: () => privateChart && <ProHouseWheel chart={orbChart ?? privateChart} onSelectHouse={selectHouse}
+          selectedHouse={dock?.selection?.kind === 'house' ? dock.selection.house : null}
+          maiaHouses={highlightedHouses(dock?.highlights ?? [])} /> },
     ] },
     { id: 'timing', label: 'Timing', icon: Clock, tabs: [
       { id: 'transits', label: 'Transits', prefer: ['transits'],
         render: () => <ProTransitPanel natalBodies={bodies} transits={transits} showNowRequest={transitRequest}
           onTransits={(next) => setRing('transits', next, 'Transits')}
+          onAskAspect={privateChart ? askTransit : undefined}
           ask={{ subject: subjectId, houseSystem, readsWhose }} /> },
       { id: 'progress', label: 'Progressions', prefer: ['progressed'],
         render: () => <ProDerivedPanel subjectId={subjectId} chartLabel={chartLabel} houseSystem={houseSystem}
@@ -645,9 +747,12 @@ function Cockpit({ verifiedSessionMemberId, helpEnabled }: { verifiedSessionMemb
     { id: 'traditions', label: 'Traditions', icon: Globe2, tabs: [
       { id: 'systems', label: 'Vedic · Chinese · Mayan',
         prefer: [systemsTab === 'chinese' ? 'four-pillars' : systemsTab],
-        render: () => <ProSystemsPanel subjectId={subjectId} chartLabel={chartLabel} work={systemsWork} onWork={setSystemsWork} /> },
+        render: () => <ProSystemsPanel subjectId={subjectId} chartLabel={chartLabel} work={systemsWork} onWork={setSystemsWork}
+          calculateNow={mayanLink === 'calculate'} onCalculated={() => setMayanLink(null)} /> },
     ] },
     { id: 'readings', label: 'Readings', icon: BookOpen, tabs: [
+      { id: 'mine', label: 'My reading',
+        render: () => <ProMyReadingPanel chartLabel={chartLabel} facts={readingFacts} /> },
       { id: 'deep', label: 'Deep reading',
         render: () => <ProDeepReadingPanel subject={subjectId} houseSystem={houseSystem} readsWhose={readsWhose} /> },
       { id: 'portrait', label: 'Soul Portrait', view: 'soul-portrait', withoutChart: true,
@@ -661,7 +766,8 @@ function Cockpit({ verifiedSessionMemberId, helpEnabled }: { verifiedSessionMemb
         render: () => privateChart && <ProTraditionReport chart={orbChart ?? privateChart} chartLabel={chartLabel} questions={INQUIRY} /> },
     ] },
     { id: 'research', label: 'Research', icon: FlaskConical, tabs: [
-      { id: 'research', label: 'Research', view: 'research', render: () => <ProResearchWorkbench chart={privateChart} subjectLabel={savedSubject?.label ?? null} /> },
+      { id: 'research', label: 'Research', view: 'research', render: () => <ProResearchWorkbench chart={privateChart} subjectLabel={savedSubject?.label ?? null} onAsk={(item) => askAbout(item)}
+        selection={dock?.selection ?? null} highlights={dock?.highlights ?? []} /> },
     ] },
     { id: 'study', label: 'Study', icon: GraduationCap, tabs: [
       { id: 'study', label: 'Study', view: 'study', render: () => <ProStudyWorkbench chart={privateChart} /> },
@@ -685,12 +791,21 @@ function Cockpit({ verifiedSessionMemberId, helpEnabled }: { verifiedSessionMemb
   const natalRequest = {
     section: 'natal' as const, subject: subjectId, houseSystem,
     ...(leadView ? { view: leadView } : {}),
-    ...(selected && (leadView === 'wheel' || leadView === 'point') ? { point: selected.name } : {}),
+    // Whatever is in hand goes with the question, from any panel, so "this" works everywhere.
+    ...requestFieldsFor(dock?.selection ?? null),
   };
   useMaiaSubject(privateChart ? {
     key: askKey(natalRequest), request: natalRequest, readsWhose,
     subjectLabel: savedSubject ? `${savedSubject.label}’s natal chart` : 'your natal chart',
   } : null);
+
+  // What is in hand and what MAIA pointed at belong to the open chart: they end when it changes.
+  const setDockSelection = dock?.setSelection;
+  const setDockHighlights = dock?.setHighlights;
+  useEffect(() => {
+    setDockSelection?.(null);
+    setDockHighlights?.([]);
+  }, [subjectId, sourceRevision, setDockSelection, setDockHighlights]);
 
   // Mark a tab as shown once it is first on screen, so it mounts then and stays.
   const onScreen = openTools.filter((id) => !folded[id])
@@ -730,10 +845,11 @@ function Cockpit({ verifiedSessionMemberId, helpEnabled }: { verifiedSessionMemb
 
   return (
     <PanelMemoryProvider scope={panelScope}>
+        <ReadingDraftProvider scope={memberId && sourceRevision ? `${memberId}|${sourceRevision}` : null} subject={subjectId} dirtyRef={readingDirty}>
     <main className={`${styles.studio} ${cockpit.cockpit}`} id="astrology-pro-preview">
       <header className={cockpit.statusBar}>
         <Link href="/astrology" className={cockpit.brand} aria-label="Return to Soullab Astrology">
-          <span aria-hidden="true">✧</span> <b>Astrology Pro</b>
+          <span aria-hidden="true">✧</span> <b>Astrology Studio</b>
         </Link>
 
         <div className={cockpit.identity}>
@@ -745,6 +861,7 @@ function Cockpit({ verifiedSessionMemberId, helpEnabled }: { verifiedSessionMemb
               onChange={(event) => {
                 const next = event.target.value as ProHouseSystem;
                 if (next === houseSystem) return;
+                if (!leaveReadingOk()) return;
                 closePrivateChart();
                 setHouseSystem(next);
                 setChartError(null);
@@ -770,7 +887,7 @@ function Cockpit({ verifiedSessionMemberId, helpEnabled }: { verifiedSessionMemb
                   <Send size={15} aria-hidden="true" /> Share with client
                 </button>
               )}
-              <button type="button" className={cockpit.quiet} onClick={() => closePrivateChart()}>Close chart</button>
+              <button type="button" className={cockpit.quiet} onClick={() => { if (leaveReadingOk()) closePrivateChart(); }}>Close chart</button>
             </>
           )}
         </div>
@@ -805,6 +922,7 @@ function Cockpit({ verifiedSessionMemberId, helpEnabled }: { verifiedSessionMemb
 
       {methodOpen && privateChart && (
         <section className={cockpit.method} aria-label="Calculation method and limits">
+          <p>The calculation engine is tested on every code change against an independent Swiss Ephemeris reference, generated outside Soullab: planet positions (Sun to Pluto and the mean node) and house cusps, within about 0.025°, on a small set of public test charts. It tests the engine, not each chart, and it is not professional certification.</p>
           <p>Calculated using {calculationQuality?.method || 'a declared'} house method. Professional certification remains pending. Near-station motion is labelled uncertain rather than forced into direct or retrograde. Minor-body positions and motion are provisional.</p>
           <p>The displayed house uses a 5° pre-angular-cusp convention where applicable; geometric membership is distinct. Lunar nodes are approximate mean positions, not certified true nodes.</p>
           <p>The source and accuracy of the stored birth time have not been established by this service. A time written to the minute is not automatically accurate to the minute.</p>
@@ -814,7 +932,7 @@ function Cockpit({ verifiedSessionMemberId, helpEnabled }: { verifiedSessionMemb
         </section>
       )}
 
-      <div className={cockpit.body} ref={bodyRef}
+      <div className={`${cockpit.body} ${dockOpen && privateChart ? cockpit.withMaia : ''}`} ref={bodyRef}
         style={stageWidth ? { gridTemplateColumns: `${RAIL_WIDTH}px ${stageWidth}px 9px minmax(0, 1fr)` } : undefined}>
         <nav className={cockpit.rail} aria-label="Tools">
           {tools.map((tool, index) => {
@@ -833,6 +951,21 @@ function Cockpit({ verifiedSessionMemberId, helpEnabled }: { verifiedSessionMemb
         <section id="the-chart" className={cockpit.stage} aria-labelledby="studio-title">
           {privateChart ? (
             <>
+              {dockOpen && (
+                // Phone only (CSS): the tools row scrolls away under the conversation, so the way back rides with the pinned wheel.
+                <div className={`${cockpit.pinBar} ${wheelTucked ? '' : cockpit.pinBarOver}`}>
+                  <button type="button" className={cockpit.pinToggle} title="Back to the tools (M)"
+                    onClick={() => { dock?.setOpen(false); bodyRef.current?.scrollIntoView({ block: 'start' }); }}>
+                    <ArrowLeft size={15} aria-hidden="true" /> Tools
+                  </button>
+                  <button type="button" className={cockpit.pinToggle} aria-expanded={!wheelTucked} aria-controls="the-chart-wheel"
+                    aria-label={wheelTucked ? 'Show the wheel' : 'Hide the wheel'}
+                    onClick={() => setWheelTucked((tucked) => !tucked)}>
+                    {wheelTucked ? <ChevronDown size={15} aria-hidden="true" /> : <ChevronUp size={15} aria-hidden="true" />}
+                    <span>{wheelTucked ? 'Show the wheel' : 'Hide the wheel'}</span>
+                  </button>
+                </div>
+              )}
               <div className={cockpit.layers} aria-label="Chart layers">
                 <button aria-pressed={showAspects} onClick={() => setShowAspects((s) => !s)}>
                   {showAspects ? <Eye size={15} /> : <EyeOff size={15} />} Aspects
@@ -857,11 +990,20 @@ function Cockpit({ verifiedSessionMemberId, helpEnabled }: { verifiedSessionMemb
                 </label>
                 <ProOrbSettings settings={orbSettings} onChange={setOrbSettings} />
               </div>
-              <CelestialChartWheel chart={orbChart ?? privateChart} focusedBody={focusedBody} onFocusBody={selectBody}
-                centreLabel={savedSubject ? savedSubject.label : 'Your chart'}
-                showAspects={showAspects} showHouseLines={showHouseLines}
-                maxAspectOrb={maxAspectOrb} outerBodies={rings[0]?.bodies} outerLabel={rings[0]?.label}
-                outerBodies2={rings[1]?.bodies} outerLabel2={rings[1]?.label} />
+              <div id="the-chart-wheel" className={`${cockpit.wheelHold} ${wheelTucked ? cockpit.wheelTucked : ''}`}>
+              <ProMainWheel chart={orbChart ?? privateChart}
+                selectedHouse={dock?.selection?.kind === 'house' ? dock.selection.house : null}
+                highlights={dock?.highlights ?? []} onSelectHouse={selectHouse}
+                wheel={{
+                  chart: orbChart ?? privateChart, focusedBody, onFocusBody: selectBody,
+                  selection: dock?.selection ?? null, highlights: dock?.highlights,
+                  onSelectHouse: selectHouse, onSelectAspect: (a, b, type) => selectPair('aspect', a, b, type),
+                  centreLabel: savedSubject ? savedSubject.label : 'Your chart',
+                  showAspects, showHouseLines, maxAspectOrb,
+                  outerBodies: rings[0]?.bodies, outerLabel: rings[0]?.label,
+                  outerBodies2: rings[1]?.bodies, outerLabel2: rings[1]?.label,
+                }} />
+              </div>
               <div className={cockpit.bodies} aria-label="Planet selector">
                 {bodies.map((body) => (
                   <button key={body.name} className={body.name === focusedBody ? cockpit.bodyOn : undefined}
@@ -876,7 +1018,7 @@ function Cockpit({ verifiedSessionMemberId, helpEnabled }: { verifiedSessionMemb
             <div className={cockpit.invitation} role="status" aria-live="polite">
               <h2>Verifying private chart access…</h2>
               <p>Your chart and notes are hidden until your member session and saved chart revision have been checked.</p>
-              <button className={cockpit.quiet} onClick={() => closePrivateChart()}>Close chart</button>
+              <button className={cockpit.quiet} onClick={() => { if (leaveReadingOk()) closePrivateChart(); }}>Close chart</button>
             </div>
           ) : (
             <div className={cockpit.invitation}>
@@ -900,6 +1042,9 @@ function Cockpit({ verifiedSessionMemberId, helpEnabled }: { verifiedSessionMemb
 
         <div className={cockpit.divider} role="separator" aria-orientation="vertical" tabIndex={0}
           aria-label="Resize the chart and the work area"
+          aria-valuemin={STAGE_MIN} aria-valuemax={stageShown?.max ?? STAGE_MIN}
+          aria-valuenow={Math.min(stageShown?.now ?? STAGE_MIN, stageShown?.max ?? STAGE_MIN)}
+          aria-valuetext={stageWidth === null ? 'Default split' : `Chart column ${stageWidth} pixels`}
           title="Drag to resize · double-click to reset · arrow keys to nudge"
           onPointerDown={startDrag} onDoubleClick={() => resizeStage(null)}
           onKeyDown={(event) => {
@@ -910,7 +1055,8 @@ function Cockpit({ verifiedSessionMemberId, helpEnabled }: { verifiedSessionMemb
             else if (event.key === 'Enter') { event.preventDefault(); resizeStage(null); }
           }} />
         <div className={cockpit.work}>
-        <section className={cockpit.deck} aria-label="Open tools" hidden={dockOpen}>
+        <section className={`${cockpit.deck} ${dockOpen && wide ? cockpit.deckBeside : ''}`} aria-label="Open tools"
+          hidden={dockOpen && (!wide || !leadTool)}>
           {openTools.length === 0 && (
             <p className={cockpit.deckEmpty}>No tools open. Choose one from the rail, or press 1–9.</p>
           )}
@@ -921,6 +1067,7 @@ function Cockpit({ verifiedSessionMemberId, helpEnabled }: { verifiedSessionMemb
             const isFolded = !!folded[id];
             return (
               <article key={id} className={`${cockpit.tool} ${lead === id ? cockpit.toolLead : ''} ${isFolded ? cockpit.toolFolded : ''}`} aria-label={tool.label}
+                hidden={dockOpen && wide && lead !== id}
                 onPointerDownCapture={() => { if (lead !== id) { setLead(id); dock?.focus(null, false); } }}>
                 <header className={cockpit.toolHead}
                   onClick={isFolded ? (event) => { if (!(event.target as HTMLElement).closest('button')) openTool(id); } : undefined}>
@@ -980,7 +1127,7 @@ function Cockpit({ verifiedSessionMemberId, helpEnabled }: { verifiedSessionMemb
             <Sparkles size={17} aria-hidden="true" />
             <span>
               {privateChart
-                ? <>Talk with MAIA about <b>{inHand?.subjectLabel ?? 'this chart'}</b></>
+                ? <>Talk with MAIA about <b>{inHand?.subjectLabel ?? 'this chart'}</b>{dock?.selection ? <> · {describeInHand(dock.selection)} selected</> : null}</>
                 : 'Ask MAIA how the workstation works'}
             </span>
             <small>{privateChart ? (helpEnabled ? 'Ask · Mentor · How do I…?' : 'Ask · Mentor · in depth') : (helpEnabled ? 'How do I…? · no chart is read' : 'Open a chart first')}</small>
@@ -994,6 +1141,7 @@ function Cockpit({ verifiedSessionMemberId, helpEnabled }: { verifiedSessionMemb
         </div>
       </div>
     </main>
+    </ReadingDraftProvider>
     </PanelMemoryProvider>
   );
 }

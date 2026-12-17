@@ -17,7 +17,7 @@ export async function DELETE(
 
   const { channelId, messageId } = await params;
 
-  const access = await requireChannelAccess(channelId, memberId);
+  const access = await requireChannelAccess(channelId, memberId, 'write');
   if (!access.allowed) {
     const status = access.reason === 'not_found' ? 404 : 403;
     return NextResponse.json({ error: access.reason ?? 'Forbidden' }, { status });
@@ -42,7 +42,7 @@ export async function PATCH(
 
   const { channelId, messageId } = await params;
 
-  const access = await requireChannelAccess(channelId, memberId);
+  const access = await requireChannelAccess(channelId, memberId, 'write');
   if (!access.allowed) {
     const status = access.reason === 'not_found' ? 404 : 403;
     return NextResponse.json({ error: access.reason ?? 'Forbidden' }, { status });

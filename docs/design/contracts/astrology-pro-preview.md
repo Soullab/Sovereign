@@ -128,6 +128,25 @@ MAIA may read the chart alongside what the astrologer has chosen to keep with he
   chart passages entering the main conversation and being recalled later, is untouched.
 - After such an answer the page says how many kept things MAIA read, including zero.
 
+## Founder ruling 2026-12-06 (R1, R2, R3; owner issue #1893): the astrologer's reading may be kept
+
+The contract's earlier line that the preview keeps no member notes is **reopened for one
+thing only: the astrologer's own reading text**. "My reading" (Readings, first tab) is kept
+when the astrologer presses Save, and only then. **"My notes" stays as it was: unsaved.**
+
+- Stored by the `practitioner_client_notes` doctrine, in its own table
+  (`astro_pro_readings`): encrypted from birth, no plaintext column, no visibility column,
+  owner-private, erased with the chart or the member (`ON DELETE CASCADE`). This decides
+  **nothing** about which registry is the client of record; the table links to neither
+  `practitioner_clients` nor `studio_people`.
+- A reading holds the astrologer's words, chart facts they inserted from the wheel, and
+  passages they chose to add from a MAIA answer. A passage from MAIA is always marked
+  "from MAIA", cannot be edited, and can be removed.
+- **Not built, and not authorized by this ruling:** delivering or sharing a reading with a
+  client; sending the reading or any part of it to MAIA (the ask route refuses a `reading`
+  field); Writer's Studio export; pricing; anything entering MAIA memory.
+- Class A plus B; a security review follows the build.
+
 ## The two brand tests
 
 **Same house?** Yes: the same chart geometry and calculated facts as the Free room.

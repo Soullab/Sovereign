@@ -16,29 +16,42 @@ import { adminFetch } from '@/lib/admin/adminFetch';
 import { FOUNDER_WITNESS_STEPS } from '@/lib/writersStudio/releaseEvidence';
 
 type Status = 'grey' | 'green' | 'amber' | 'red';
+type RuntimeMatch = 'MATCH' | 'MISMATCH' | 'UNBOUND';
+type OverallState = 'UNBOUND' | 'HELD' | 'NOT_READY' | 'READY_FOR_WITNESS' | 'READY_FOR_BETA' | 'IN_BETA';
+
+type ReleaseSummary = {
+  release_key: string;
+  title: string;
+  phase: string;
+  candidate_sha: string;
+  source_sha: string | null;
+  image_id: string | null;
+  canonical_parent_sha: string;
+  status: string;
+  rollback_plan: string;
+  migration_set: unknown;
+  feature_flags: unknown;
+  what_changed: string | null;
+  remains_uncertain: string | null;
+  falsifier: string | null;
+  created_at: string;
+};
 
 type DashboardPayload = {
   runtime: {
     sha: string;
     environment: string;
-    candidateMatch: boolean | null;
+    match: RuntimeMatch;
     observedAt: string;
   };
-  currentRelease: null | {
-    release_key: string;
-    title: string;
-    phase: string;
-    candidate_sha: string;
-    canonical_parent_sha: string;
-    status: string;
-    rollback_plan: string;
-    migration_set: unknown;
-    feature_flags: unknown;
-    what_changed: string | null;
-    remains_uncertain: string | null;
-    falsifier: string | null;
-    created_at: string;
-  };
+  /** The release whose full source SHA the running image is stamped with — decided by identity, not recency. */
+  runningRelease: ReleaseSummary | null;
+  /** A newer release still being qualified, shown beside (never instead of) what is running. */
+  candidateRelease: ReleaseSummary | null;
+  /** The release the gates, metrics and overall verdict below are evaluated for. */
+  currentRelease: ReleaseSummary | null;
+  overall: { state: OverallState; unmet: string[] };
+  openHolds: string[];
   recentReleases: Array<Record<string, unknown>>;
   gates: Array<{
     id: string;
@@ -75,6 +88,17 @@ type DashboardPayload = {
     recorded_at: string;
   };
 };
+
+const OVERALL_STATUS: Record<OverallState, Status> = {
+  UNBOUND: 'grey',
+  HELD: 'red',
+  NOT_READY: 'amber',
+  READY_FOR_WITNESS: 'green',
+  READY_FOR_BETA: 'green',
+  IN_BETA: 'green',
+};
+
+const MATCH_STATUS: Record<RuntimeMatch, Status> = { MATCH: 'green', MISMATCH: 'red', UNBOUND: 'grey' };
 
 const STATUS_STYLE: Record<Status, string> = {
   green: 'border-emerald-500/35 bg-emerald-500/10 text-emerald-200',
@@ -126,15 +150,11 @@ export default function WritersStudioStewardshipDashboard() {
 
   useEffect(() => { void load(); }, [load]);
 
-  const overall = useMemo<Status>(() => {
-    if (!payload) return 'grey';
-    if (payload.runtime.candidateMatch === false) return 'red';
-    const statuses = payload.gates.map((gate) => gate.status);
-    if (statuses.includes('red')) return 'red';
-    if (statuses.includes('amber')) return 'amber';
-    if (statuses.every((status) => status === 'green')) return 'green';
-    return 'grey';
-  }, [payload]);
+  // D6 — the verdict is computed on the server by the same rules that gate advancement.
+  // The page renders it; it never recomputes a friendlier one.
+  const overallState: OverallState = payload?.overall.state ?? 'UNBOUND';
+  const overall = OVERALL_STATUS[overallState];
+  const unmet = useMemo(() => payload?.overall.unmet ?? [], [payload]);
 
   if (phase === 'loading' && !payload) {
     return (
@@ -193,33 +213,36 @@ export default function WritersStudioStewardshipDashboard() {
             </div>
             <div className={`flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium ${STATUS_STYLE[overall]}`}>
               <StatusDot status={overall} />
-              {overall.toUpperCase()}
+              {overallState.replace(/_/g, ' ')}
             </div>
           </div>
 
           <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-5">
             <Fact label="Runtime SHA" value={shortSha(payload?.runtime.sha)} />
-            <Fact label="Release" value={payload?.currentRelease?.release_key ?? 'No release record'} />
-            <Fact label="Phase" value={payload?.currentRelease?.phase ?? 'Evidence foundation'} />
+            <Fact label="Running release" value={payload?.runningRelease?.release_key ?? 'Not bound to a release'} />
+            <Fact label="Candidate" value={payload?.candidateRelease?.release_key ?? 'None in qualification'} />
             <Fact
               label="Provenance"
-              value={
-                payload?.runtime.candidateMatch === true
-                  ? 'MATCH'
-                  : payload?.runtime.candidateMatch === false
-                    ? 'MISMATCH'
-                    : 'UNBOUND'
-              }
-              status={
-                payload?.runtime.candidateMatch === true
-                  ? 'green'
-                  : payload?.runtime.candidateMatch === false
-                    ? 'red'
-                    : 'grey'
-              }
+              value={payload?.runtime.match ?? 'UNBOUND'}
+              status={MATCH_STATUS[payload?.runtime.match ?? 'UNBOUND']}
             />
             <Fact label="Environment" value={payload?.runtime.environment ?? '—'} />
           </div>
+
+          {unmet.length ? (
+            <div className="mt-3 rounded-xl border border-white/10 bg-white/[0.025] px-4 py-3">
+              <div className="text-[10px] uppercase tracking-[0.15em] text-white/40">
+                Not yet established{payload?.currentRelease ? ` for ${payload.currentRelease.release_key}` : ''}
+              </div>
+              <ul className="mt-2 flex flex-wrap gap-2">
+                {unmet.map((item) => (
+                  <li key={item} className="rounded-md border border-white/10 px-2 py-1 font-mono text-[11px] text-white/60">
+                    {item}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
         </section>
 
         <section className="grid gap-4 lg:grid-cols-[1.3fr_.7fr]">
@@ -249,7 +272,9 @@ export default function WritersStudioStewardshipDashboard() {
           <div className="rounded-2xl border border-white/10 bg-white/[0.025] p-5">
             <p className="text-[11px] font-medium uppercase tracking-[0.18em] text-white/35">Release declaration</p>
             <div className="mt-3 space-y-3 text-sm">
-              <Row label="Candidate" value={shortSha(payload?.currentRelease?.candidate_sha)} />
+              <Row label="Release" value={payload?.currentRelease ? `${payload.currentRelease.release_key} · ${payload.currentRelease.status}` : 'No release record'} />
+              <Row label="Source" value={shortSha(payload?.currentRelease?.source_sha ?? payload?.currentRelease?.candidate_sha)} />
+              <Row label="Image" value={payload?.currentRelease?.image_id ? payload.currentRelease.image_id.slice(0, 19) : 'Not yet bound'} />
               <Row label="Canonical parent" value={shortSha(payload?.currentRelease?.canonical_parent_sha)} />
               <Row label="Rollback" value={payload?.currentRelease?.rollback_plan ?? 'Not yet recorded'} />
               <Row label="Falsifier" value={payload?.currentRelease?.falsifier ?? 'Not yet recorded'} />
