@@ -16,9 +16,18 @@ jest.mock('@/lib/db/postgres', () => ({
   transaction: (...a: unknown[]) => (db.transaction as unknown as (...x: unknown[]) => unknown)(...a),
 }));
 
+// Live subscription status as Stripe would report it (read-only retrieve).
+const liveStatus: Record<string, string> = {};
+let liveReadFails = false;
+const retrieve = jest.fn(async (id: string) => {
+  if (liveReadFails) throw new Error('stripe unavailable');
+  return { id, customer: 'cus_test_alice', status: liveStatus[id], current_period_end: 2100000000, metadata: {} };
+});
+
 jest.mock('@/lib/stripe/config', () => ({
   isStripeConfigured: () => true,
   getStripe: () => ({
+    subscriptions: { retrieve: (id: string) => retrieve(id) },
     webhooks: {
       constructEvent: (body: Buffer | string, signature: string) => {
         if (signature !== 'sig-valid') throw new Error('bad signature');
@@ -70,6 +79,9 @@ function aliceIntent(sessionId = 'cs_test_alice', tier = 'personal') {
 }
 
 beforeEach(() => {
+  for (const k of Object.keys(liveStatus)) delete liveStatus[k];
+  liveReadFails = false;
+  retrieve.mockClear();
   state = emptyState();
   state.members[ALICE] = member(ALICE);
   state.members[MALLORY] = member(MALLORY);
@@ -210,11 +222,14 @@ describe('an ended subscription ends the paid tier', () => {
     });
   });
 
-  const updated = (id: string, status: string, customer = 'cus_test_alice') =>
-    webhook({
+  // The live status defaults to the event's status; pass `live` to make them differ.
+  const updated = (id: string, status: string, customer = 'cus_test_alice', live: string = status) => {
+    liveStatus.sub_test_alice = live;
+    return webhook({
       id, type: 'customer.subscription.updated',
       data: { object: { id: 'sub_test_alice', customer, status, current_period_end: 2000000000, metadata: {} } },
     });
+  };
 
   it.each(['canceled', 'incomplete_expired'])('updated to %s: free tier, subscription unlinked (as deletion)', async (status) => {
     const res = await POST(updated(`evt_end_${status}`, status));
@@ -253,10 +268,50 @@ describe('an ended subscription ends the paid tier', () => {
     expect(state.members[ALICE]).toMatchObject({ tier: 'free', stripe_subscription_id: null });
   });
 
-  it('after unpaid, a recovery marks the subscription active but does not restore the paid tier (recorded limitation)', async () => {
+  it('after unpaid, a recovery restores the tier from our completed checkout record', async () => {
+    state.intents.cs_test_alice_done = {
+      stripe_session_id: 'cs_test_alice_done', kind: 'membership', member_id: ALICE, client_id: null,
+      practitioner_id: null, tier: 'pro', billing_interval: 'month', amount_cents: 2400, completed_at: 'earlier',
+    };
     await POST(updated('evt_unpaid_rec', 'unpaid'));
+    expect(state.members[ALICE].tier).toBe('free');
     await POST(updated('evt_recovered', 'active'));
-    expect(state.members[ALICE]).toMatchObject({ tier: 'free', subscription_active: true, stripe_subscription_id: 'sub_test_alice' });
+    expect(state.members[ALICE]).toMatchObject({ tier: 'pro', subscription_active: true, stripe_subscription_id: 'sub_test_alice' });
+  });
+
+  it('a recovery with no completed checkout record marks active but grants no tier', async () => {
+    await POST(updated('evt_unpaid_norec', 'unpaid'));
+    await POST(updated('evt_recovered_norec', 'active'));
+    expect(state.members[ALICE]).toMatchObject({ tier: 'free', subscription_active: true });
+  });
+
+  it('a late unpaid event after the subscription recovered does not end the tier', async () => {
+    const res = await POST(updated('evt_late_unpaid', 'unpaid', 'cus_test_alice', 'active'));
+    expect(res.status).toBe(200);
+    expect(state.members[ALICE]).toMatchObject({ tier: 'pro', subscription_active: true, stripe_subscription_id: 'sub_test_alice' });
+  });
+
+  it('a late active event after the subscription became unpaid does not restore the tier', async () => {
+    state.intents.cs_test_alice_done = {
+      stripe_session_id: 'cs_test_alice_done', kind: 'membership', member_id: ALICE, client_id: null,
+      practitioner_id: null, tier: 'pro', billing_interval: 'month', amount_cents: 2400, completed_at: 'earlier',
+    };
+    await POST(updated('evt_unpaid_first', 'unpaid'));
+    await POST(updated('evt_stale_active', 'active', 'cus_test_alice', 'unpaid'));
+    expect(state.members[ALICE]).toMatchObject({ tier: 'free', subscription_active: false });
+  });
+
+  it('if the live status cannot be read, the tier is left unchanged', async () => {
+    liveReadFails = true;
+    const res = await POST(updated('evt_unreadable', 'canceled'));
+    expect(res.status).toBe(200);
+    expect(state.members[ALICE]).toMatchObject({ tier: 'pro', subscription_active: true, stripe_subscription_id: 'sub_test_alice' });
+  });
+
+  it('a renewal for a member already on a paid tier does not need the live status', async () => {
+    await POST(updated('evt_renewal', 'active'));
+    expect(retrieve).not.toHaveBeenCalled();
+    expect(state.members[ALICE].tier).toBe('pro');
   });
 
   it('incomplete keeps the tier and is marked inactive (not an ended status)', async () => {

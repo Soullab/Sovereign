@@ -9,7 +9,8 @@
  * Key events handled:
  * - checkout.session.completed → Set tier to paid tier
  * - customer.subscription.updated → Active state; canceled / incomplete_expired /
- *   unpaid end the paid tier; past_due keeps it (grace period)
+ *   unpaid end the paid tier and a recovery restores it, decided from the
+ *   subscription's live status in Stripe; past_due keeps it (grace period)
  * - customer.subscription.deleted → Downgrade to free
  * - invoice.payment_failed → Mark inactive (grace period)
  *
@@ -241,25 +242,42 @@ async function handleSubscriptionChange(
     return { outcome: 'ignored', detail: 'no member owns this customer+subscription' };
   }
 
-  // A subscription that has ended ends the paid tier (#1819), as deletion does.
-  // `canceled` and `incomplete_expired` are final, so the link is cleared too.
-  // `unpaid` can still recover in Stripe, so the link is kept; the tier is not
-  // restored automatically on recovery. `past_due` keeps its grace period.
-  if (ENDED_SUBSCRIPTION_STATUSES.has(subscription.status)) {
-    await downgradeToFree(client, memberId, { unlinkSubscription: true });
-    return { outcome: 'applied', detail: `subscription ${subscription.status}: tier ended` };
-  }
-  if (subscription.status === 'unpaid') {
-    await downgradeToFree(client, memberId, { unlinkSubscription: false });
-    return { outcome: 'applied', detail: 'subscription unpaid: tier ended, link kept' };
+  // Tier changes are decided from the subscription's LIVE status in Stripe, not
+  // from the status in the event, so a late or out-of-order event cannot end
+  // or restore a tier wrongly (#1819). This is a read; nothing is changed in
+  // Stripe. If the read fails, the tier is left as it is and the next event
+  // for this subscription decides.
+  if (await mayChangeTier(client, memberId, subscription.status)) {
+    let live: Stripe.Subscription;
+    try {
+      live = await getStripe().subscriptions.retrieve(subscription.id);
+    } catch (error) {
+      console.error('[Stripe Webhook] live subscription status unavailable; tier unchanged', {
+        subscriptionId: subscription.id,
+        error: error instanceof Error ? error.message : 'unknown',
+      });
+      return { outcome: 'ignored', detail: 'live subscription status unavailable; tier unchanged' };
+    }
+    subscription = live;
+
+    // `canceled` and `incomplete_expired` are final: the link is cleared, as on
+    // deletion. `unpaid` can still recover, so the link is kept.
+    if (ENDED_SUBSCRIPTION_STATUSES.has(subscription.status)) {
+      await downgradeToFree(client, memberId, { unlinkSubscription: true });
+      return { outcome: 'applied', detail: `subscription ${subscription.status}: tier ended` };
+    }
+    if (subscription.status === 'unpaid') {
+      await downgradeToFree(client, memberId, { unlinkSubscription: false });
+      return { outcome: 'applied', detail: 'subscription unpaid: tier ended, link kept' };
+    }
+    if (ACTIVE_SUBSCRIPTION_STATUSES.has(subscription.status)) {
+      const restored = await restorePaidTier(client, memberId, periodEnd(subscription));
+      if (restored) return { outcome: 'applied', detail: `subscription recovered: ${restored} restored` };
+    }
   }
 
-  const isActive = ['active', 'trialing'].includes(subscription.status);
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const subAny = subscription as any;
-  const currentPeriodEnd = new Date(
-    (subAny.current_period_end || Math.floor(Date.now() / 1000) + 30 * 24 * 60 * 60) * 1000
-  );
+  const isActive = ACTIVE_SUBSCRIPTION_STATUSES.has(subscription.status);
+  const currentPeriodEnd = periodEnd(subscription);
 
   await client.query(
     `UPDATE members SET
@@ -294,6 +312,56 @@ async function handleSubscriptionCanceled(
 
 /** Subscription statuses that are final in Stripe and end the paid tier. */
 const ENDED_SUBSCRIPTION_STATUSES: ReadonlySet<string> = new Set(['canceled', 'incomplete_expired']);
+const ACTIVE_SUBSCRIPTION_STATUSES: ReadonlySet<string> = new Set(['active', 'trialing']);
+const PAID_TIERS: ReadonlySet<string> = new Set(['personal', 'pro']);
+
+function periodEnd(subscription: Stripe.Subscription): Date {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const subAny = subscription as any;
+  return new Date(
+    (subAny.current_period_end || Math.floor(Date.now() / 1000) + 30 * 24 * 60 * 60) * 1000
+  );
+}
+
+/**
+ * Whether this event could end or restore the paid tier, and so needs the live
+ * status: an ending status, or an active one for a member currently on free.
+ */
+async function mayChangeTier(client: TransactionClient, memberId: string, eventStatus: string): Promise<boolean> {
+  if (ENDED_SUBSCRIPTION_STATUSES.has(eventStatus) || eventStatus === 'unpaid') return true;
+  if (!ACTIVE_SUBSCRIPTION_STATUSES.has(eventStatus)) return false;
+  const { rows } = await client.query('SELECT tier FROM members WHERE id = $1', [memberId]);
+  return rows[0]?.tier === 'free';
+}
+
+/**
+ * Restore the paid tier after a recovery. The tier comes from OUR record: the
+ * member's most recent completed membership checkout, never from the event.
+ * Returns the restored tier, or null when there is no such record.
+ */
+async function restorePaidTier(client: TransactionClient, memberId: string, expiresAt: Date): Promise<string | null> {
+  const { rows } = await client.query(
+    `SELECT tier FROM stripe_checkout_intents
+      WHERE member_id = $1 AND kind = 'membership' AND completed_at IS NOT NULL
+      ORDER BY completed_at DESC LIMIT 1`,
+    [memberId]
+  );
+  const tier = rows[0]?.tier as string | undefined;
+  if (!tier || !PAID_TIERS.has(tier)) {
+    console.warn('[Stripe Webhook] subscription recovered but no completed membership checkout to restore from');
+    return null;
+  }
+  await client.query(
+    `UPDATE members SET
+      tier = $1,
+      subscription_active = true,
+      subscription_expires_at = $2,
+      updated_at = NOW()
+    WHERE id = $3`,
+    [tier, expiresAt, memberId]
+  );
+  return tier;
+}
 
 async function downgradeToFree(
   client: TransactionClient,
