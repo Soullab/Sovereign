@@ -135,3 +135,16 @@ describe('Preferences inside the MAIA popup header', () => {
     expect(panel).toMatch(/never what she notices or how much she writes of your prose/);
   });
 });
+
+/** Founder walk 2026-12-17: "I would say, '...'" must be answered as the writer's wording, not treated as a bare edit request. */
+describe('MAIA answers wording the writer offers', () => {
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const { conversationTurnInstruction } = require('@/lib/writersStudio/conversationTurn') as typeof import('@/lib/writersStudio/conversationTurn');
+  const text = conversationTurnInstruction();
+  it('tells her to answer the offered wording first', () => {
+    expect(text).toMatch(/If I offer my own wording .*answer THAT wording first/);
+  });
+  it('tells her to place the writer\'s words exactly as written when asked to use them', () => {
+    expect(text).toMatch(/offer my words exactly as I wrote them; do not substitute your own version unless I ask for yours/);
+  });
+});
