@@ -44,6 +44,59 @@ function actTableBody(): string {
 
 const FORBIDDEN = ['authorized', 'may_cross', 'consent', 'section_id', 'section_ref', 'scope_kind'];
 
+/**
+ * Index of the delimiter closing the one at `open`, or -1 when unbalanced.
+ * ⛔ Lexical, not a parser: it is only ever run over comment-stripped source
+ * whose braces and parens are balanced, and it refuses rather than guess.
+ */
+function closes(s: string, open: number, o: string, c: string): number {
+  let depth = 0;
+  for (let i = open; i < s.length; i++) {
+    if (s[i] === o) depth++;
+    else if (s[i] === c) { depth--; if (depth === 0) return i; }
+  }
+  return -1;
+}
+
+/**
+ * Top-level `async function NAME(…) { … }` bodies, by name.
+ *
+ * ⭐ THE PARAMETER LIST IS SKIPPED FIRST. These handlers take a single
+ * destructured object, so the first `{` after the name belongs to the parameter
+ * TYPE, not the body — taking it yields a 463-character "workTurn" and a guard
+ * that silently checks nothing. The parameter list's `)` is matched first.
+ */
+function routeFunctions(src: string): Map<string, string> {
+  const out = new Map<string, string>();
+  const re = /(?:export\s+)?async function\s+([A-Za-z0-9_]+)\s*\(/g;
+  for (let m = re.exec(src); m; m = re.exec(src)) {
+    const paren = src.indexOf('(', m.index + m[0].length - 1);
+    const paramsEnd = closes(src, paren, '(', ')');
+    if (paramsEnd < 0) refuse(`G12: unbalanced parameter list on ${m[1]}`);
+    const open = src.indexOf('{', paramsEnd);
+    const end = open < 0 ? -1 : closes(src, open, '{', '}');
+    if (end < 0) refuse(`G12: unbalanced body on ${m[1]}`);
+    out.set(m[1]!, src.slice(open, end + 1));
+  }
+  return out;
+}
+
+/** The [start, end] span of every `transaction(` callback in `src`. */
+function transactionSpans(src: string): readonly (readonly [number, number])[] {
+  const spans: (readonly [number, number])[] = [];
+  for (const m of src.matchAll(/transaction\s*\(/g)) {
+    const open = src.indexOf('{', m.index);
+    const end = open < 0 ? -1 : closes(src, open, '{', '}');
+    if (end < 0) refuse('G12: a transaction callback could not be bounded');
+    spans.push([open, end]);
+  }
+  return spans;
+}
+
+/** A crossing is obtained here. */
+const MINTS = /authorizeStandingRead\s*\(|mayCrossBoundary\s*\(/;
+const CONFIRM = 'confirmDisclosureCrossedWithClient(';
+
 const G1: Guard = {
   id: 'G1',
   law: 'permission may not colonize the identity object',
@@ -278,6 +331,66 @@ const G12: Guard = {
       refuse('G12: a conflicting completion does not abort');
     if (!/throw new CompletionNotRecorded\('no_consumption'\)/.test(body![0]))
       refuse('G12: a missing consumption does not abort');
+
+    /* ─────────────────────────────────────────────────────────────────────────
+       STRENGTHENED 2026-12-17 · ⭐ FOUNDER RULING TAKEN (Kelly, in session:
+       "Strengthen G12"). Amending a constitutional guard is a founder act; this
+       records the authority for it.
+
+       ⛔ WHAT WAS WRONG WITH THIS GUARD. Every check above reasons over the
+       WHOLE route file: the `src.indexOf(symbol, tx)` pass finds the FIRST
+       `transaction(` and then asks only whether the three *WithClient symbols
+       appear SOMEWHERE after it. The law is "the turn, the confirmations and the
+       completion commit together or not at all" — per turn. The check was
+       satisfied by one compliant turn anywhere in the file.
+
+       ⭐ DEMONSTRATED, NOT INFERRED. Mutation M6 (2026-12-17) deleted
+       `workTurn`'s confirmation loop outright — which leaves EVERY standing-read
+       receipt `attempted` on EVERY work turn, the precise RI-X2 anomaly — and
+       this guard reported "all guards pass", because `developmentalTurn`'s
+       confirmations still appeared later in the file. A guard that cannot fail
+       on the wrong answer has not tested the right one.
+
+       The two checks below carry the law per site and per turn. ⛔ Nothing above
+       was removed or relaxed: a reduction is not a strengthening. */
+
+    const fns = routeFunctions(src);
+    if (fns.size === 0) refuse('G12: no route function bodies could be scoped');
+
+    /* ⭐ THE INSTRUMENT CHECKS ITSELF. The scoping above is lexical, and its
+       failure mode is SILENCE, not error: the earlier version took the parameter
+       object's `{` instead of the body's and returned a 463-character
+       "workTurn", so every check below passed over nothing. A guard that has
+       stopped seeing reports the same word as a guard that is satisfied. So:
+       whatever the whole-file scan can see, the scoped bodies must see too. */
+    if (src.includes(CONFIRM) && ![...fns.values()].some((b) => b.includes(CONFIRM)))
+      refuse('G12: the route scoping is blind — a confirmation exists in the file but in no scoped body');
+    if (MINTS.test(src) && ![...fns.values()].some((b) => MINTS.test(b)))
+      refuse('G12: the route scoping is blind — a crossing is obtained in the file but in no scoped body');
+
+    /* ① EVERY confirmation is inside a transaction callback. Not "after the
+       first one" — inside one, by matched braces. */
+    const spans = transactionSpans(src);
+    for (const m of src.matchAll(/confirmDisclosureCrossedWithClient\s*\(/g)) {
+      const at = m.index;
+      if (!spans.some(([a, b]) => at > a && at < b))
+        refuse('G12: a crossing is confirmed outside any transaction — the turn and its confirmation would not commit together');
+    }
+
+    /* ② EVERY turn that obtains a crossing answers for it: the confirmation is
+       in its own body, or in a function it calls (one hop — `developmentalTurn`
+       mints and hands `crossed` to `answerFrom`, which is lawful: the
+       confirmations still commit with the turn, in a helper). */
+    for (const [name, body] of fns) {
+      if (!MINTS.test(body)) continue;
+      if (body.includes(CONFIRM)) continue;
+      const hop = [...fns.keys()].some((callee) =>
+        callee !== name
+        && new RegExp(`\\b${callee}\\s*\\(`).test(body)
+        && fns.get(callee)!.includes(CONFIRM));
+      if (!hop)
+        refuse(`G12: ${name} obtains a crossing and nothing it reaches confirms it — receipts would be left 'attempted'`);
+    }
   },
 };
 
