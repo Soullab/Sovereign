@@ -78,6 +78,7 @@ import {
   DEFAULT_SCOPE_DECLARATION, LATITUDE_BANDS, judgeProposalScope, latitudeInstruction,
   type EditorialScopeDeclaration, type ScopeRefusal, type ScopeMeasure,
 } from '../editorialScope/contract';
+import { replacementIsWritersOwnWords } from '../editorialScope/writerAuthored';
 import {
   UNFAMILIAR_BOUND, measureVoiceIntrusion, voiceNote,
 } from '../editorialScope/voice';
@@ -749,8 +750,15 @@ export async function runEditorialTurn(
     });
     if (noop.isNoop) return { ok: false, reason: noop.reason, detail: noop.detail };
 
-    const verdict = judgeProposalScope(
+    /* ⭐ Founder 2026-12-17: the writer's OWN verbatim words are not MAIA rewriting them. Lifts only the two SIZE refusals;
+       the paragraph-removal permission is decided first inside `judgeProposalScope` and stays exactly as it was. */
+    const writersOwn = replacementIsWritersOwnWords(
+      invocation.locusText, admission.outcome.proposal.replacementText, utterance);
+    const judged = judgeProposalScope(
       invocation.locusText, admission.outcome.proposal.replacementText, scope);
+    const verdict = !judged.ok && writersOwn
+      && (judged.reason === 'scope_removes_too_much' || judged.reason === 'scope_removes_contiguous_passage')
+      ? { ok: true as const, measure: judged.measure } : judged;
     if (!verdict.ok) {
       return {
         ok: false, reason: verdict.reason, detail: verdict.detail,
@@ -773,7 +781,7 @@ export async function runEditorialTurn(
       assembly.authorSample, invocation.locusText,
       admission.outcome.proposal.replacementText);
 
-    if (measure.unfamiliar.length > UNFAMILIAR_BOUND[scope.latitude]) {
+    if (measure.unfamiliar.length > UNFAMILIAR_BOUND[scope.latitude] && !writersOwn) {
       return {
         ok: false, reason: 'voice_intrusion',
         detail: `This suggestion brings in ${measure.unfamiliar.length} words you haven't `
