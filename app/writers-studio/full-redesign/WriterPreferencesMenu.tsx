@@ -13,6 +13,34 @@ import {
 } from '@/lib/writersStudio/presentationRequests';
 import { readStudioReadingSize, setStudioReadingSize, subscribeStudioReadingSize, type StudioReadingSize } from '@/lib/writersStudio/readingSizePreference';
 
+/* Founder walk 2026-12-17: closing Preferences returns the writer to the same selection in their manuscript.
+   Opening keeps focus where it is; the selection is remembered on open and put back on close, unless the writer
+   closed it by touching the manuscript (their touch then sets the new place). */
+function editableHost(node: Node | null): HTMLElement | null {
+  const el = node instanceof Element ? node : node?.parentElement ?? null;
+  return (el?.closest('[contenteditable]:not([contenteditable="false"])') as HTMLElement | null) ?? null;
+}
+export type RememberedSelection = { range: Range; text: string };
+export function rememberManuscriptSelection(): RememberedSelection | null {
+  const s = typeof window === 'undefined' ? null : window.getSelection();
+  if (!s || !s.rangeCount || s.isCollapsed) return null;
+  const r = s.getRangeAt(0);
+  return editableHost(r.commonAncestorContainer) ? { range: r.cloneRange(), text: r.toString() } : null;
+}
+export function restoreManuscriptSelection(saved: RememberedSelection | null): boolean {
+  if (!saved) return false;
+  const { range, text } = saved;
+  const host = editableHost(range.commonAncestorContainer);
+  // The page may have redrawn the manuscript while Preferences was open: restore only the very same words.
+  if (!host || !text || range.toString() !== text) return false;
+  const s = window.getSelection();
+  if (!s) return false;
+  if (s.rangeCount && !s.isCollapsed && editableHost(s.getRangeAt(0).commonAncestorContainer)) return false;
+  host.focus({ preventScroll: true });
+  s.removeAllRanges();
+  s.addRange(range);
+  return true;
+}
 export default function WriterPreferencesMenu() {
   const ref = useRef<HTMLDetailsElement>(null);
   const [style, setStyle] = useState<WriterWorkingStyle>(DEFAULT_WORKING_STYLE);
@@ -21,6 +49,8 @@ export default function WriterPreferencesMenu() {
   const [request, setRequest] = useState('');
   const [proposal, setProposal] = useState<SafePresentationProposal | null>(null);
   const [message, setMessage] = useState('');
+  const savedSelection = useRef<RememberedSelection | null>(null);
+  const closedByManuscriptTouch = useRef(false);
   useEffect(() => {
     setStyle(readWorkingStyle());
     setDepth(readStudioPresentation().depth);
@@ -33,7 +63,10 @@ export default function WriterPreferencesMenu() {
     const unsubDepth = subscribeStudioPresentation(next => setDepth(next.depth));
     const unsubSize = subscribeStudioReadingSize(setSize);
     const outside = (event: PointerEvent) => {
-      if (ref.current?.open && !ref.current.contains(event.target as Node)) ref.current.open = false;
+      if (ref.current?.open && !ref.current.contains(event.target as Node)) {
+        closedByManuscriptTouch.current = Boolean(editableHost(event.target as Node));
+        ref.current.open = false;
+      }
     };
     document.addEventListener('pointerdown', outside);
     return () => {
@@ -62,8 +95,18 @@ export default function WriterPreferencesMenu() {
     setMessage('Presentation adjusted on this device. Your manuscript, permissions, and MAIA consent have not changed.');
     setRequest(''); setProposal(null);
   }
-  return <details ref={ref} className="fr-writer-preferences" data-writer-preferences>
-    <summary aria-label="Writing preferences">Preferences</summary>
+  function toggled() {
+    const open = ref.current?.open;
+    if (open) { closedByManuscriptTouch.current = false; return; }
+    const saved = savedSelection.current;
+    savedSelection.current = null;
+    if (!closedByManuscriptTouch.current) restoreManuscriptSelection(saved);
+    closedByManuscriptTouch.current = false;
+  }
+  return <details ref={ref} className="fr-writer-preferences" data-writer-preferences onToggle={toggled}>
+    <summary aria-label="Writing preferences"
+      onPointerDown={() => { if (!ref.current?.open) savedSelection.current = rememberManuscriptSelection(); }}
+      onMouseDown={event => event.preventDefault()}>Preferences</summary>
     <section className="fr-writer-preference-panel" aria-label="How Writer's Studio meets you">
       {/* Founder 2026-12-17: the first view stays simple. Reading size and how much of the Studio to show; the rest under More settings.
           Every choice applies as soon as it is made. */}
