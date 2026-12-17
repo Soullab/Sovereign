@@ -7,6 +7,7 @@
 export const dynamic = 'force-dynamic';
 
 import { NextRequest, NextResponse } from 'next/server';
+import { getMemberIdFromRequest } from '@/lib/auth/getMemberFromRequest';
 import { getConnector, touchLastUsed } from '@/lib/connectors/connectorDb';
 import { writeTestFile } from '@/lib/connectors/obsidian/obsidianExport';
 import type { ObsidianConfig } from '@/lib/connectors/obsidian/types';
@@ -17,9 +18,10 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const { userId } = await request.json();
+    // The account is the verified session's; any userId the caller sends is ignored.
+    const userId = await getMemberIdFromRequest(request);
     if (!userId) {
-      return NextResponse.json({ error: 'userId is required' }, { status: 400 });
+      return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
     }
 
     const connector = await getConnector(userId, 'obsidian');

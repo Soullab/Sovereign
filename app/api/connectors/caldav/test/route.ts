@@ -9,10 +9,17 @@ export const dynamic = 'force-dynamic';
 
 import { NextRequest, NextResponse } from 'next/server';
 import { CalDAVService } from '@/lib/calendar/CalDAVService';
+import { getMemberIdFromRequest } from '@/lib/auth/getMemberFromRequest';
 
 export async function POST(request: NextRequest) {
   if (process.env.CAPACITOR_BUILD) {
     return NextResponse.json({ error: 'Not available in mobile build' }, { status: 400 });
+  }
+
+  // Only a signed-in member may make the server test a calendar connection.
+  const memberId = await getMemberIdFromRequest(request);
+  if (!memberId) {
+    return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
   }
 
   try {

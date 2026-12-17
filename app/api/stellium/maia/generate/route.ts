@@ -18,6 +18,7 @@ import {
   type ContentType,
   type ContentPillar,
 } from '@/lib/stellium/marketing';
+import { sessionMember } from '@/lib/stellium/sessionPractice';
 
 type GenerationType = 'email' | 'social' | 'caption' | 'nurture_sequence' | 'transit_alert';
 
@@ -45,8 +46,12 @@ interface GenerationRequest {
 export async function POST(request: NextRequest) {
   try {
     const body: GenerationRequest = await request.json();
+    // The owner is the verified session's member; a practitionerId in the body is ignored.
+    const member = await sessionMember(request);
+    if ('response' in member) return member.response;
+    const practitionerId = member.memberId;
+
     const {
-      practitionerId,
       type,
       topic,
       platform,
@@ -61,9 +66,9 @@ export async function POST(request: NextRequest) {
       save = false,
     } = body;
 
-    if (!practitionerId || !type) {
+    if (!type) {
       return NextResponse.json(
-        { error: 'practitionerId and type are required' },
+        { error: 'type is required' },
         { status: 400 }
       );
     }

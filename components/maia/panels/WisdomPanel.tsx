@@ -9,7 +9,7 @@
  */
 
 import { useRouter } from 'next/navigation';
-import { Library, Scroll, GraduationCap, Sparkles, BookOpen, Search } from 'lucide-react';
+import { Library, Scroll, GraduationCap, Sparkles, BookOpen } from 'lucide-react';
 
 interface WisdomPanelProps {
   explorerId: string;
@@ -84,18 +84,6 @@ export function WisdomPanel({ explorerId, onOpenAcademy, onChooseGuide, onShowCu
         <div>
           <p className="text-sm text-[#D4B896]/90 font-light">Personal Library</p>
           <p className="text-xs text-stone-500 mt-0.5">Your curated knowledge collection</p>
-        </div>
-      </button>
-
-      {/* Deep Research */}
-      <button
-        onClick={() => router.push('/maia/library')}
-        className="w-full flex items-start gap-3 p-3 rounded-xl bg-[#D4B896]/5 hover:bg-[#D4B896]/10 border border-[#3a2a1f]/30 hover:border-[#D4B896]/20 transition-all text-left"
-      >
-        <Search className="w-4 h-4 text-[#D4B896]/60 mt-0.5 flex-shrink-0" />
-        <div>
-          <p className="text-sm text-[#D4B896]/90 font-light">Deep Research</p>
-          <p className="text-xs text-stone-500 mt-0.5">Explore across your wisdom library</p>
         </div>
       </button>
     </div>

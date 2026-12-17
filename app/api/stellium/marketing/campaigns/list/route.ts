@@ -13,6 +13,7 @@ import {
   type CampaignType,
   type CampaignStatus,
 } from '@/lib/stellium/marketing';
+import { memberOwnsRow, sessionMember } from '@/lib/stellium/sessionPractice';
 
 export async function GET(request: NextRequest) {
   // Static export: return stub response during pre-rendering
@@ -21,14 +22,11 @@ export async function GET(request: NextRequest) {
   }
   try {
     const { searchParams } = new URL(request.url);
-    const practitionerId = searchParams.get('practitionerId');
-
-    if (!practitionerId) {
-      return NextResponse.json(
-        { error: 'practitionerId is required' },
-        { status: 400 }
-      );
-    }
+    // The owner is the verified session's member (marketing tables reference members.id); a practitionerId
+    // sent with the request is ignored.
+    const member = await sessionMember(request);
+    if ('response' in member) return member.response;
+    const practitionerId = member.memberId;
 
     const options = {
       type: searchParams.get('type') as CampaignType | undefined,
@@ -52,13 +50,23 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const { practitionerId, ...data } = body;
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    const { practitionerId: _ignored, ...data } = body;
 
-    if (!practitionerId || !data.name || !data.type) {
+    const member = await sessionMember(request);
+    if ('response' in member) return member.response;
+    const practitionerId = member.memberId;
+
+    if (!data.name || !data.type) {
       return NextResponse.json(
-        { error: 'practitionerId, name, and type are required' },
+        { error: 'name and type are required' },
         { status: 400 }
       );
+    }
+
+    // A template the campaign names must be this member's own.
+    if (data.template_id && !(await memberOwnsRow('email_templates', practitionerId, data.template_id))) {
+      return NextResponse.json({ error: 'Template not found' }, { status: 404 });
     }
 
     const campaign = await createCampaign(practitionerId, data);

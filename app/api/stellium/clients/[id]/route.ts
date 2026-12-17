@@ -8,6 +8,7 @@ export const dynamic = 'force-dynamic';
 export async function generateStaticParams() { return []; }
 
 import { NextRequest, NextResponse } from 'next/server';
+import { sessionPractice } from '@/lib/stellium/sessionPractice';
 import {
   getClient,
   updateClient,
@@ -25,8 +26,7 @@ interface RouteParams {
  * GET /api/stellium/clients/[id]
  * Get a single client with optional timeline
  *
- * Query params:
- * - practitionerId: required
+ * The practice is the verified session's. Query params:
  * - timeline: if 'true', include full session history
  */
 export async function GET(request: NextRequest, { params }: RouteParams) {
@@ -37,14 +37,9 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
   try {
     const { id: clientId } = await params;
     const searchParams = request.nextUrl.searchParams;
-    const practitionerId = searchParams.get('practitionerId');
-
-    if (!practitionerId) {
-      return NextResponse.json(
-        { error: 'Practitioner ID required' },
-        { status: 400 }
-      );
-    }
+    const practice = await sessionPractice(request);
+    if ('response' in practice) return practice.response;
+    const { practitionerId } = practice;
 
     // Return full timeline if requested
     if (searchParams.get('timeline') === 'true') {
@@ -75,8 +70,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
  * PUT /api/stellium/clients/[id]
  * Update a client
  *
- * Body can include:
- * - practitionerId: required
+ * The practice is the verified session's. Body can include:
  * - birthData: special handling for astrology birth data
  * - ...other client fields
  */
@@ -84,14 +78,11 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
   try {
     const { id: clientId } = await params;
     const body = await request.json();
-    const { practitionerId, birthData, ...updateData } = body;
-
-    if (!practitionerId) {
-      return NextResponse.json(
-        { error: 'Practitioner ID required' },
-        { status: 400 }
-      );
-    }
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    const { practitionerId: _ignored, birthData, ...updateData } = body;
+    const practice = await sessionPractice(request);
+    if ('response' in practice) return practice.response;
+    const { practitionerId } = practice;
 
     // Special handling for birth data updates
     if (birthData) {
@@ -123,23 +114,19 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
  * DELETE /api/stellium/clients/[id]
  * Archive or permanently delete a client
  *
+ * The practitioner is the verified session's; a practitionerId query param, if sent, is ignored.
  * Query params:
- * - practitionerId: required
  * - permanent: if 'true', permanently delete (default: archive)
  */
 export async function DELETE(request: NextRequest, { params }: RouteParams) {
   try {
     const { id: clientId } = await params;
     const searchParams = request.nextUrl.searchParams;
-    const practitionerId = searchParams.get('practitionerId');
     const permanent = searchParams.get('permanent') === 'true';
 
-    if (!practitionerId) {
-      return NextResponse.json(
-        { error: 'Practitioner ID required' },
-        { status: 400 }
-      );
-    }
+    const practice = await sessionPractice(request);
+    if ('response' in practice) return practice.response;
+    const { practitionerId } = practice;
 
     const success = permanent
       ? await deleteClient(practitionerId, clientId)

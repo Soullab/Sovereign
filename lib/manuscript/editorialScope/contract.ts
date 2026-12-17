@@ -393,7 +393,7 @@ export function judgeProposalScope(
 export function latitudeInstruction(declared: EditorialScopeDeclaration): string {
   const band = LATITUDE_BANDS[declared.latitude];
   return [
-    `EDITING LATITUDE — the writer has set this exchange to "${band.label}": ${band.description}`,
+    `EDITING LATITUDE — the Edit strength for this exchange is "${band.label}" (the writer's choice, or the default if they have not chosen): ${band.description}`,
     `A proposal may remove at most ${ALWAYS_PERMITTED_REMOVED_WORDS} of the writer's words `
       + `outright, and beyond that no more than ${Math.round(band.maxRemovedFraction * 100)}% of `
       + `them, with no single unbroken cut longer than ${band.maxContiguousRemovedWords} words.`,
@@ -412,9 +412,10 @@ export function latitudeInstruction(declared: EditorialScopeDeclaration): string
       + 'size it needs; never shrink it to fit this setting. If it goes beyond the setting, the Studio asks them '
       + 'first whether to see it, and nothing changes on their page unless they choose it.',
     /* Design pass 2026-11-05: the writer heard "within this latitude". Name the setting the
-       way the screen does, in plain words. */
-    'If you mention this setting to the writer, say it in plain words — for example "you\'ve '
-      + 'asked me to keep changes small". Never send them to settings to get what they asked for. '
+       way the screen does, in plain words. Founder 2026-12-17: say "Edit strength is set to Light", not
+       "you've asked me to keep changes small" — the writer may never have chosen it; it is often the default. */
+    `If you mention this setting to the writer, name it the way the screen does — for example "Edit strength is set to ${band.label}". `
+      + 'Never say the writer asked for it. Never send them to settings to get what they asked for. '
       + 'Never say "latitude", "band", or a percentage.',
     /* ⭐ The vocabulary clause, added when the voice measurement landed. ⛔ Still
        courtesy: `measureVoiceIntrusion` counts what comes back either way. */

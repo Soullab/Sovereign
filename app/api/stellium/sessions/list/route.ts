@@ -16,13 +16,15 @@ import {
   getSessionsNeedingFollowUp,
 } from '@/lib/stellium/sessions';
 import { SessionStatus } from '@/lib/stellium/types';
+import { practiceOwnsClient, sessionPractice } from '@/lib/stellium/sessionPractice';
 
 /**
  * GET /api/stellium/sessions
  * List sessions with filtering
  *
+ * The owner is the verified session's member (practitioner_sessions.practitioner_id = members.id); a
+ * practitionerId sent with the request is ignored.
  * Query params:
- * - practitionerId: required
  * - clientId: filter by client
  * - status: filter by status (can be comma-separated)
  * - fromDate, toDate: date range
@@ -39,14 +41,9 @@ export async function GET(request: NextRequest) {
   }
   try {
     const searchParams = request.nextUrl.searchParams;
-    const practitionerId = searchParams.get('practitionerId');
-
-    if (!practitionerId) {
-      return NextResponse.json(
-        { error: 'Practitioner ID required' },
-        { status: 400 }
-      );
-    }
+    const practice = await sessionPractice(request);
+    if ('response' in practice) return practice.response;
+    const practitionerId = practice.memberId;
 
     // Return stats if requested
     if (searchParams.get('stats') === 'true') {
@@ -105,14 +102,12 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const { practitionerId, ...sessionData } = body;
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    const { practitionerId: _ignored, ...sessionData } = body;
 
-    if (!practitionerId) {
-      return NextResponse.json(
-        { error: 'Practitioner ID required' },
-        { status: 400 }
-      );
-    }
+    const practice = await sessionPractice(request);
+    if ('response' in practice) return practice.response;
+    const practitionerId = practice.memberId;
 
     if (!sessionData.client_id) {
       return NextResponse.json(
@@ -126,6 +121,11 @@ export async function POST(request: NextRequest) {
         { error: 'Session type required' },
         { status: 400 }
       );
+    }
+
+    // The client the session is for must be this member's own practice's client.
+    if (!(await practiceOwnsClient(practice.practitionerId, sessionData.client_id))) {
+      return NextResponse.json({ error: 'Client not found' }, { status: 404 });
     }
 
     const session = await createSession(practitionerId, sessionData);

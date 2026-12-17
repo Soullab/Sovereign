@@ -13,13 +13,14 @@ import {
   createClient,
   getClientStats,
 } from '@/lib/stellium/clients';
+import { sessionPractice } from '@/lib/stellium/sessionPractice';
 
 /**
  * GET /api/stellium/clients
  * List all clients for a practitioner
  *
+ * The practice is the verified session's; a practitionerId sent with the request is ignored.
  * Query params:
- * - practitionerId: required
  * - status: filter by status
  * - search: search name/email
  * - limit: pagination (default 50)
@@ -35,14 +36,9 @@ export async function GET(request: NextRequest) {
   }
   try {
     const searchParams = request.nextUrl.searchParams;
-    const practitionerId = searchParams.get('practitionerId');
-
-    if (!practitionerId) {
-      return NextResponse.json(
-        { error: 'Practitioner ID required' },
-        { status: 400 }
-      );
-    }
+    const practice = await sessionPractice(request);
+    if ('response' in practice) return practice.response;
+    const { practitionerId } = practice;
 
     // Return stats if requested
     if (searchParams.get('stats') === 'true') {
@@ -77,14 +73,12 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const { practitionerId, ...clientData } = body;
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    const { practitionerId: _ignored, ...clientData } = body;
 
-    if (!practitionerId) {
-      return NextResponse.json(
-        { error: 'Practitioner ID required' },
-        { status: 400 }
-      );
-    }
+    const practice = await sessionPractice(request);
+    if ('response' in practice) return practice.response;
+    const { practitionerId } = practice;
 
     if (!clientData.name) {
       return NextResponse.json(

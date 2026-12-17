@@ -17,6 +17,7 @@ import {
 } from '@/lib/stellium/sessions';
 import { getPersona, generatePersonaPrompt } from '@/lib/stellium/personas';
 import { getTierPricing } from '@/lib/practitioner/tierPricing';
+import { sessionPractice } from '@/lib/stellium/sessionPractice';
 
 const isDev = process.env.NODE_ENV === 'development';
 
@@ -107,7 +108,7 @@ interface OnboardingStatus {
  * Get onboarding checklist status for a practitioner
  */
 async function getOnboardingStatus(
-  practitionerId: string,
+  practitionerId: string, // practitioners.id: the practice's own row and pricing tiers
   clientCount: number,
   hasPersona: boolean
 ): Promise<OnboardingStatus> {
@@ -166,8 +167,8 @@ async function getOnboardingStatus(
  * GET /api/stellium/dashboard
  * Get complete dashboard data for a practitioner
  *
+ * The practice and member are the verified session's; a practitionerId sent with the request is ignored.
  * Query params:
- * - practitionerId: required
  * - upcomingDays: days to look ahead (default 7)
  */
 export async function GET(request: NextRequest) {
@@ -177,14 +178,10 @@ export async function GET(request: NextRequest) {
   }
   try {
     const searchParams = request.nextUrl.searchParams;
-    const practitionerId = searchParams.get('practitionerId');
-
-    if (!practitionerId) {
-      return NextResponse.json(
-        { error: 'Practitioner ID required' },
-        { status: 400 }
-      );
-    }
+    const practice = await sessionPractice(request);
+    if ('response' in practice) return practice.response;
+    // practitioners.id: clients, Stripe, pricing tiers. members.id: sessions and the persona.
+    const { practitionerId, memberId } = practice;
 
     const upcomingDays = parseInt(searchParams.get('upcomingDays') || '7', 10);
 
@@ -197,10 +194,10 @@ export async function GET(request: NextRequest) {
       persona,
     ] = await Promise.all([
       getClientStats(practitionerId),
-      getSessionStats(practitionerId),
-      getUpcomingSessions(practitionerId, upcomingDays),
-      getSessionsNeedingFollowUp(practitionerId),
-      getPersona(practitionerId),
+      getSessionStats(memberId),
+      getUpcomingSessions(memberId, upcomingDays),
+      getSessionsNeedingFollowUp(memberId),
+      getPersona(memberId),
     ]);
 
     // Build actionable items

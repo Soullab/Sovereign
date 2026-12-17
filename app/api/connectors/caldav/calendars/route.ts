@@ -8,6 +8,7 @@
 export const dynamic = 'force-dynamic';
 
 import { NextRequest, NextResponse } from 'next/server';
+import { getMemberIdFromRequest } from '@/lib/auth/getMemberFromRequest';
 import { getConnector } from '@/lib/connectors/connectorDb';
 import { listMemberCalendars, setDefaultCalendar } from '@/lib/connectors/caldav/caldavConnector';
 import { query } from '@/lib/db/postgres';
@@ -17,8 +18,9 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ calendars: [] });
   }
 
-  const userId = request.nextUrl.searchParams.get('userId');
-  if (!userId) return NextResponse.json({ error: 'userId is required' }, { status: 400 });
+  // The account is the verified session's; any userId the caller sends is ignored.
+  const userId = await getMemberIdFromRequest(request);
+  if (!userId) return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
 
   try {
     const connector = await getConnector(userId, 'caldav');
@@ -47,8 +49,10 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const { userId, calendarUrl } = await request.json();
-    if (!userId) return NextResponse.json({ error: 'userId is required' }, { status: 400 });
+    // The account is the verified session's; any userId the caller sends is ignored.
+    const userId = await getMemberIdFromRequest(request);
+    if (!userId) return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
+    const { calendarUrl } = await request.json();
     if (!calendarUrl) return NextResponse.json({ error: 'calendarUrl is required' }, { status: 400 });
 
     await setDefaultCalendar(userId, calendarUrl);

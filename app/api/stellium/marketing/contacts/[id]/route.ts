@@ -16,6 +16,23 @@ import {
   convertContactToClient,
 } from '@/lib/stellium/marketing';
 import { query } from '@/lib/db/postgres';
+import { getMemberIdFromRequest } from '@/lib/auth/getMemberFromRequest';
+
+/**
+ * A contact is reached only by its own practitioner: the verified session member (marketing_contacts.practitioner_id
+ * references members.id). Anyone else gets the same answer as for a contact that does not exist.
+ */
+async function ownContact(request: NextRequest, id: string): Promise<{ memberId: string } | { response: NextResponse }> {
+  const memberId = await getMemberIdFromRequest(request);
+  if (!memberId) {
+    return { response: NextResponse.json({ error: 'Authentication required' }, { status: 401 }) };
+  }
+  const owned = await query('SELECT 1 FROM marketing_contacts WHERE id = $1 AND practitioner_id = $2', [id, memberId]);
+  if (owned.rows.length === 0) {
+    return { response: NextResponse.json({ error: 'Contact not found' }, { status: 404 }) };
+  }
+  return { memberId };
+}
 
 export async function GET(
   request: NextRequest,
@@ -23,6 +40,8 @@ export async function GET(
 ) {
   try {
     const { id } = await params;
+    const own = await ownContact(request, id);
+    if ('response' in own) return own.response;
     const contact = await getContact(id);
 
     if (!contact) {
@@ -48,6 +67,8 @@ export async function PUT(
 ) {
   try {
     const { id } = await params;
+    const own = await ownContact(request, id);
+    if ('response' in own) return own.response;
     const body = await request.json();
     const { action, ...data } = body;
 
@@ -81,6 +102,17 @@ export async function PUT(
             { status: 400 }
           );
         }
+        {
+          // The client it converts into must belong to the same member's own practice.
+          const ownClient = await query(
+            `SELECT 1 FROM practitioner_clients c JOIN practitioners p ON p.id = c.practitioner_id
+              WHERE c.id = $1 AND p.member_id = $2`,
+            [data.clientId, own.memberId],
+          );
+          if (ownClient.rows.length === 0) {
+            return NextResponse.json({ error: 'Client not found' }, { status: 404 });
+          }
+        }
         contact = await convertContactToClient(id, data.clientId, data.conversionValue);
         break;
 
@@ -105,7 +137,18 @@ export async function DELETE(
   try {
     const { id } = await params;
 
-    await query('DELETE FROM marketing_contacts WHERE id = $1', [id]);
+    // Only the contact's own practitioner (the verified session's member) may delete it.
+    const memberId = await getMemberIdFromRequest(request);
+    if (!memberId) {
+      return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
+    }
+    const removed = await query(
+      'DELETE FROM marketing_contacts WHERE id = $1 AND practitioner_id = $2 RETURNING id',
+      [id, memberId],
+    );
+    if ((removed.rowCount ?? removed.rows.length) === 0) {
+      return NextResponse.json({ error: 'Contact not found' }, { status: 404 });
+    }
 
     return NextResponse.json({ success: true });
   } catch (error) {

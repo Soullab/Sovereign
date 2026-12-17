@@ -50,6 +50,35 @@ const GO_FURTHER = new Set([
   'let s', 'let s see', 'let s try', 'let s explore', 'let s explore it', 'let s go further', 'let s try it',
   'show me', 'explore it', 'go further', 'go ahead', 'try it', 'sure', 'ok', 'okay', 'please do', 'do it',
 ]);
+/**
+ * Is this send the writer SPEAKING, rather than pressing a control that names a particular act?
+ *
+ * ⭐ Founder 2026-12-15 made the writer's own short "yes" the answer to MAIA's offer to go further. The first wiring accepted
+ * it only when the send carried NO options at all (`!requestOptions`), which is true of one path: the legacy editorial box.
+ * ⛔ Every send from the conversation panel and the quiet Talk line carries options (at least `proposalPolicy: 'allow'`), so
+ * the yes was treated as an ordinary new message, sent at the saved strength, and MAIA answered with an example in chat and
+ * asked the writer to "widen that" (founder walk 2026-12-17, Elemental Alchemy · Disclaimer ¶2).
+ *
+ * "Plain" means the options name no act of their own. A chip or button that asks for wording, teaching, a named passage act
+ * or an arrival/example origin is an explicit request and is never mistaken for a "yes" (the GO_FURTHER phrases are short and
+ * none of the chip labels is among them, but the options are the stronger signal).
+ */
+export interface SendOptionsShape {
+  proposalPolicy?: string; proposalRequested?: boolean; displayText?: string; turnShape?: string;
+  teachingAnchor?: unknown; passageAct?: unknown; origin?: unknown; exampleOrigin?: unknown;
+}
+export function isPlainSpokenRequest(options: SendOptionsShape | undefined): boolean {
+  if (!options) return true;
+  return options.proposalPolicy !== 'reply_only'
+    && !options.proposalRequested
+    && !options.displayText
+    && (options.turnShape === undefined || options.turnShape === 'conversation')
+    && !options.teachingAnchor
+    && !options.passageAct
+    && !options.origin
+    && !options.exampleOrigin;
+}
+
 /** The writer's own short "yes" to that offer. Anything longer, any question or negation, is an ordinary new message. */
 export function acceptsGoFurther(message: string): boolean {
   if (message.length > 40 || message.includes('?')) return false;

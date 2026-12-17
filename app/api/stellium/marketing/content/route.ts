@@ -12,6 +12,7 @@ import {
   createSocialContent,
   type ContentPlatform,
 } from '@/lib/stellium/marketing';
+import { sessionMember } from '@/lib/stellium/sessionPractice';
 
 export async function GET(request: NextRequest) {
   // Static export: return stub response during pre-rendering
@@ -20,14 +21,11 @@ export async function GET(request: NextRequest) {
   }
   try {
     const { searchParams } = new URL(request.url);
-    const practitionerId = searchParams.get('practitionerId');
-
-    if (!practitionerId) {
-      return NextResponse.json(
-        { error: 'practitionerId is required' },
-        { status: 400 }
-      );
-    }
+    // The owner is the verified session's member (marketing tables reference members.id); a practitionerId
+    // sent with the request is ignored.
+    const member = await sessionMember(request);
+    if ('response' in member) return member.response;
+    const practitionerId = member.memberId;
 
     const options = {
       platform: searchParams.get('platform') as ContentPlatform | undefined,
@@ -53,11 +51,16 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const { practitionerId, ...data } = body;
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    const { practitionerId: _ignored, ...data } = body;
 
-    if (!practitionerId || !data.content_text) {
+    const member = await sessionMember(request);
+    if ('response' in member) return member.response;
+    const practitionerId = member.memberId;
+
+    if (!data.content_text) {
       return NextResponse.json(
-        { error: 'practitionerId and content_text are required' },
+        { error: 'content_text is required' },
         { status: 400 }
       );
     }

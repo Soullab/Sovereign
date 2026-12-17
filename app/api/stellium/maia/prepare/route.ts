@@ -16,24 +16,30 @@ import { getPersonaContext, generatePersonaPrompt } from '@/lib/stellium/persona
 import { MaiaSessionPrep } from '@/lib/stellium/types';
 import { getLLMProvider } from '@/lib/consciousness/LLMProvider';
 import { resolveClientDisplayName } from '@/lib/stellium/clients';
+import { sessionMember } from '@/lib/stellium/sessionPractice';
 
 /**
  * POST /api/stellium/maia/prepare
  * Have MAIA prepare for an upcoming session
  *
+ * The owner is the verified session's member; a practitionerId in the body is ignored, and the session must
+ * be that member's own.
  * Body:
- * - practitionerId: required
  * - sessionId: required
  * - prepType: 'full' | 'quick' (default 'full')
  */
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const { practitionerId, sessionId, prepType = 'full' } = body;
+    const { sessionId, prepType = 'full' } = body;
 
-    if (!practitionerId || !sessionId) {
+    const member = await sessionMember(request);
+    if ('response' in member) return member.response;
+    const practitionerId = member.memberId;
+
+    if (!sessionId) {
       return NextResponse.json(
-        { error: 'Practitioner ID and Session ID required' },
+        { error: 'Session ID required' },
         { status: 400 }
       );
     }

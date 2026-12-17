@@ -8,6 +8,7 @@ export const dynamic = 'force-dynamic';
 
 import { NextRequest, NextResponse } from 'next/server';
 import { getEmailTemplates, createEmailTemplate } from '@/lib/stellium/marketing';
+import { sessionMember } from '@/lib/stellium/sessionPractice';
 
 export async function GET(request: NextRequest) {
   // Static export: return stub response during pre-rendering
@@ -16,14 +17,11 @@ export async function GET(request: NextRequest) {
   }
   try {
     const { searchParams } = new URL(request.url);
-    const practitionerId = searchParams.get('practitionerId');
-
-    if (!practitionerId) {
-      return NextResponse.json(
-        { error: 'practitionerId is required' },
-        { status: 400 }
-      );
-    }
+    // The owner is the verified session's member (marketing tables reference members.id); a practitionerId
+    // sent with the request is ignored.
+    const member = await sessionMember(request);
+    if ('response' in member) return member.response;
+    const practitionerId = member.memberId;
 
     const options = {
       category: searchParams.get('category') || undefined,
@@ -45,11 +43,16 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const { practitionerId, ...data } = body;
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    const { practitionerId: _ignored, ...data } = body;
 
-    if (!practitionerId || !data.name || !data.subject || !data.body_html) {
+    const member = await sessionMember(request);
+    if ('response' in member) return member.response;
+    const practitionerId = member.memberId;
+
+    if (!data.name || !data.subject || !data.body_html) {
       return NextResponse.json(
-        { error: 'practitionerId, name, subject, and body_html are required' },
+        { error: 'name, subject, and body_html are required' },
         { status: 400 }
       );
     }

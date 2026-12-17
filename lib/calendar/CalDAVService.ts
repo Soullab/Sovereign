@@ -14,6 +14,8 @@
 // Error types
 // ─────────────────────────────────────────────────────────────────────────────
 
+import { BlockedDestinationError, fetchPublic } from '@/lib/net/publicOutbound';
+
 export type CalDAVErrorCode =
   | 'AUTH_FAILED'
   | 'SERVER_UNREACHABLE'
@@ -21,6 +23,7 @@ export type CalDAVErrorCode =
   | 'NOT_FOUND'
   | 'PERMISSION_DENIED'
   | 'INVALID_RESPONSE'
+  | 'BLOCKED_DESTINATION'
   | 'UNKNOWN';
 
 export class CalDAVError extends Error {
@@ -92,7 +95,8 @@ export class CalDAVService {
     const timer = setTimeout(() => controller.abort(), this.timeout);
 
     try {
-      const response = await fetch(url, {
+      // Member-named server: public internet only, every redirect hop checked (lib/net/publicOutbound.ts).
+      const response = await fetchPublic(url, {
         ...init,
         signal: controller.signal,
         headers: {
@@ -114,6 +118,9 @@ export class CalDAVService {
       return response;
     } catch (err: any) {
       if (err instanceof CalDAVError) throw err;
+      if (err instanceof BlockedDestinationError || err?.cause instanceof BlockedDestinationError || err?.cause?.code === 'EBLOCKED') {
+        throw new CalDAVError('BLOCKED_DESTINATION', 'This server address is not allowed. Use your calendar provider\'s public address.');
+      }
       if (err.name === 'AbortError') {
         throw new CalDAVError('TIMEOUT', `Request timed out after ${this.timeout}ms`);
       }

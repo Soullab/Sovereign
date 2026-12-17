@@ -8,6 +8,7 @@
 export const dynamic = 'force-dynamic';
 
 import { NextRequest, NextResponse } from 'next/server';
+import { getMemberIdFromRequest } from '@/lib/auth/getMemberFromRequest';
 import { getConnectors } from '@/lib/connectors/connectorDb';
 import { CONNECTOR_DEFINITIONS } from '@/lib/connectors/registry';
 
@@ -16,13 +17,24 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ connectors: [], definitions: [] });
   }
 
-  const userId = request.nextUrl.searchParams.get('userId');
-  if (!userId) {
-    return NextResponse.json({ error: 'userId is required' }, { status: 400 });
-  }
+  // The account is the verified session's; any userId the caller sends is ignored.
+  const userId = await getMemberIdFromRequest(request);
+  if (!userId) return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
 
   try {
-    const connectors = await getConnectors(userId);
+    // Only what a connector list shows: never stored settings or credentials.
+    const connectors = (await getConnectors(userId)).map((c) => ({
+      id: c.id,
+      provider: c.provider,
+      connectorClass: c.connectorClass,
+      status: c.status,
+      displayName: c.displayName,
+      capabilities: c.capabilities,
+      lastConnectedAt: c.lastConnectedAt,
+      lastUsedAt: c.lastUsedAt,
+      lastError: c.lastError,
+      isEnabled: c.isEnabled,
+    }));
     return NextResponse.json({
       connectors,
       definitions: CONNECTOR_DEFINITIONS,

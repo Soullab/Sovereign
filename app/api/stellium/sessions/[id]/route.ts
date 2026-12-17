@@ -17,6 +17,7 @@ import {
   markFollowUpSent,
   getClientJourney,
 } from '@/lib/stellium/sessions';
+import { sessionMember } from '@/lib/stellium/sessionPractice';
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -26,8 +27,8 @@ interface RouteParams {
  * GET /api/stellium/sessions/[id]
  * Get a single session with optional context
  *
+ * The owner is the verified session's member (practitioner_sessions.practitioner_id = members.id).
  * Query params:
- * - practitionerId: required
  * - context: if 'true', include MAIA context (client history, themes)
  * - journey: if 'true', include full client journey
  */
@@ -39,16 +40,11 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
   try {
     const { id: sessionId } = await params;
     const searchParams = request.nextUrl.searchParams;
-    const practitionerId = searchParams.get('practitionerId');
+    const member = await sessionMember(request);
+    if ('response' in member) return member.response;
+    const practitionerId = member.memberId;
 
-    if (!practitionerId) {
-      return NextResponse.json(
-        { error: 'Practitioner ID required' },
-        { status: 400 }
-      );
-    }
-
-    // Get base session first
+    // Get base session first (someone else's session is answered as not found)
     const session = await getSession(practitionerId, sessionId);
     if (!session) {
       return NextResponse.json({ error: 'Session not found' }, { status: 404 });
@@ -84,7 +80,6 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
  * Update a session
  *
  * Body can include:
- * - practitionerId: required
  * - maiaPrep: store MAIA's session preparation
  * - markFollowUpSent: mark follow-up as sent
  * - ...other session fields
@@ -93,13 +88,16 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
   try {
     const { id: sessionId } = await params;
     const body = await request.json();
-    const { practitionerId, maiaPrep, markFollowUpSent: sendFollowUp, ...updateData } = body;
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    const { practitionerId: _ignored, maiaPrep, markFollowUpSent: sendFollowUp, ...updateData } = body;
 
-    if (!practitionerId) {
-      return NextResponse.json(
-        { error: 'Practitioner ID required' },
-        { status: 400 }
-      );
+    const member = await sessionMember(request);
+    if ('response' in member) return member.response;
+    const practitionerId = member.memberId;
+
+    // Every branch below acts on a session only when it is this member's own.
+    if (!(await getSession(practitionerId, sessionId))) {
+      return NextResponse.json({ error: 'Session not found' }, { status: 404 });
     }
 
     // Store MAIA's session prep
@@ -138,22 +136,17 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
  * Cancel a session
  *
  * Query params:
- * - practitionerId: required
  * - reason: optional cancellation reason
  */
 export async function DELETE(request: NextRequest, { params }: RouteParams) {
   try {
     const { id: sessionId } = await params;
     const searchParams = request.nextUrl.searchParams;
-    const practitionerId = searchParams.get('practitionerId');
     const reason = searchParams.get('reason') || undefined;
 
-    if (!practitionerId) {
-      return NextResponse.json(
-        { error: 'Practitioner ID required' },
-        { status: 400 }
-      );
-    }
+    const member = await sessionMember(request);
+    if ('response' in member) return member.response;
+    const practitionerId = member.memberId;
 
     const success = await cancelSession(practitionerId, sessionId, reason);
 

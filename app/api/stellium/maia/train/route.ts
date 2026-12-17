@@ -18,13 +18,15 @@ import {
 } from '@/lib/stellium/personas';
 import { VoicePatterns } from '@/lib/stellium/types';
 import { getLLMProvider } from '@/lib/consciousness/LLMProvider';
+import { sessionMember } from '@/lib/stellium/sessionPractice';
 
 /**
  * POST /api/stellium/maia/train
  * Train MAIA with sample content
  *
+ * The owner is the verified session's member; a practitionerId in the body is ignored, and the persona must
+ * be that member's own.
  * Body:
- * - practitionerId: required
  * - personaId: required
  * - trainingType: 'voice' | 'framework' | 'boundaries' | 'conversation'
  * - content: the training material
@@ -32,11 +34,15 @@ import { getLLMProvider } from '@/lib/consciousness/LLMProvider';
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const { practitionerId, personaId, trainingType, content } = body;
+    const { personaId, trainingType, content } = body;
 
-    if (!practitionerId || !personaId) {
+    const member = await sessionMember(request);
+    if ('response' in member) return member.response;
+    const practitionerId = member.memberId;
+
+    if (!personaId) {
       return NextResponse.json(
-        { error: 'Practitioner ID and Persona ID required' },
+        { error: 'Persona ID required' },
         { status: 400 }
       );
     }

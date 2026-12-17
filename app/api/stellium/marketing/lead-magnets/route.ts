@@ -12,6 +12,7 @@ import {
   createLeadMagnet,
   recordLeadMagnetSubmission,
 } from '@/lib/stellium/marketing';
+import { memberOwnsRow, sessionMember } from '@/lib/stellium/sessionPractice';
 import { queryOne, query } from '@/lib/db/postgres';
 
 export async function GET(request: NextRequest) {
@@ -21,14 +22,11 @@ export async function GET(request: NextRequest) {
   }
   try {
     const { searchParams } = new URL(request.url);
-    const practitionerId = searchParams.get('practitionerId');
-
-    if (!practitionerId) {
-      return NextResponse.json(
-        { error: 'practitionerId is required' },
-        { status: 400 }
-      );
-    }
+    // The owner is the verified session's member (marketing tables reference members.id); a practitionerId
+    // sent with the request is ignored.
+    const member = await sessionMember(request);
+    if ('response' in member) return member.response;
+    const practitionerId = member.memberId;
 
     const status = searchParams.get('status') || undefined;
     const leadMagnets = await getLeadMagnets(practitionerId, status);
@@ -46,9 +44,11 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const { action, practitionerId, ...data } = body;
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    const { action, practitionerId: _ignored, ...data } = body;
 
-    // Handle form submission
+    // Handle form submission. This is the public landing-page form: the visitor has no session, and the owner
+    // is the lead magnet's own practitioner (read from the lead magnet row, never from the request).
     if (action === 'submit') {
       const { leadMagnetId, email, formData, ...trackingData } = data;
 
@@ -140,12 +140,21 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    // Create new lead magnet
-    if (!practitionerId || !data.name) {
+    // Create new lead magnet: the owner is the verified session's member.
+    const member = await sessionMember(request);
+    if ('response' in member) return member.response;
+    const practitionerId = member.memberId;
+
+    if (!data.name) {
       return NextResponse.json(
-        { error: 'practitionerId and name are required' },
+        { error: 'name is required' },
         { status: 400 }
       );
+    }
+
+    // A follow-up campaign the lead magnet names must be this member's own.
+    if (data.follow_up_campaign_id && !(await memberOwnsRow('marketing_campaigns', practitionerId, data.follow_up_campaign_id))) {
+      return NextResponse.json({ error: 'Campaign not found' }, { status: 404 });
     }
 
     const leadMagnet = await createLeadMagnet(practitionerId, data);

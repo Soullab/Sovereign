@@ -38,7 +38,7 @@ describe('the wiring', () => {
   });
 
   it('reaches the page from the editorial box and from MAIA\'s conversation, never in Sanctuary there', () => {
-    expect(controller).toMatch(/if \(!requestOptions && goBackByWordsRef\.current\?\.\(typed\)\)/);
+    expect(controller).toMatch(/if \(plainSpoken && goBackByWordsRef\.current\?\.\(typed\)\)/);
     expect(controller).toMatch(/onGoBackWords=\{\(typed\) => goBackByWordsRef\.current\?\.\(typed\) \?\? false\}/);
     expect(read('app/dev/writers-studio-pc3-live/P4R1Pc3WriteEditView.tsx')).toMatch(/onGoBackWords=\{props\.onGoBackWords\}/);
     expect(read('app/writers-studio/canvas/WorkConversation.tsx'))

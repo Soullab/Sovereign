@@ -24,6 +24,11 @@ export function chooseReplyLength(choice: ReplyLength): void {
   try { window.localStorage.setItem(KEY, choice); } catch { /* the choice still applies to this turn */ }
 }
 
+/** Back to "fit each reply to the request": the writer's own act, like the two choices above. */
+export function clearReplyLength(): void {
+  try { window.localStorage.removeItem(KEY); } catch { /* absent is also the default */ }
+}
+
 /** The request field, present only when the writer has chosen. */
 export function replyLengthField(): { replyLength: ReplyLength } | Record<string, never> {
   const v = readReplyLength();

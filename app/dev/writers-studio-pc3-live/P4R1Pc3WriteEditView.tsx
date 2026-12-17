@@ -88,8 +88,10 @@ import { craftMaiaDialogueTurn, type CraftSendOptions } from '@/lib/writersStudi
 import { assessCraftNavigation, craftNavigationRefusal } from '@/lib/writersStudio/craftNavigationGuardR1';
 import { composeSelected, editorialSegments } from '@/lib/writersStudio/editorialDiff';
 import type { CanvasInsight } from '@/lib/writersStudio/insightCanvas';
-import type { EditorialDepth } from '@/lib/writersStudio/editorialDepth';
-import type { EditorialLatitude } from '@/lib/manuscript/editorialScope/contract';
+import type { EditorialDepth, ReplyLength } from '@/lib/writersStudio/editorialDepth';
+import { chooseReplyLength, clearReplyLength, readReplyLength } from '@/lib/writersStudio/replyLengthPreference';
+import { EDITORIAL_LATITUDES, type EditorialLatitude } from '@/lib/manuscript/editorialScope/contract';
+import { EDIT_STRENGTH_LABEL } from '@/lib/writersStudio/editStrength';
 import type { CurrentPostureRead } from '@/lib/sanctuary/currentClientPosture';
 import type { Appearance } from '@/app/writers-studio/full-redesign/types';
 import { focusPassageShown } from '@/lib/writersStudio/heldPassageContinuity';
@@ -2313,6 +2315,11 @@ const NO_WORK_NOTICE = 'I work with you inside a Living Work, and this manuscrip
     setCompanion(workConversationOpen ? 'work' : null);
   };
   const [maiaExpanded, setMaiaExpanded] = useState(false);
+  /* Founder 2026-12-17: the popup carries its own Preferences. Reply length is the writer's own saved choice (`ws.replyLength`,
+     absent = MAIA fits each reply); explanation detail is `editorialDepth`, the same state every depth button moves. */
+  const [prefsOpen, setPrefsOpen] = useState(false);
+  const [replyLengthNow, setReplyLengthNow] = useState<ReplyLength | null>(null);
+  useEffect(() => { if (prefsOpen) setReplyLengthNow(readReplyLength()); }, [prefsOpen]);
   /* MAIA's column is moved and blurred with CSS, which would hold a fixed panel inside it; while larger, the column lets go. */
   useEffect(() => {
     const root = typeof document === 'undefined' ? null : document.querySelector('.fr-root');
@@ -2334,10 +2341,18 @@ const NO_WORK_NOTICE = 'I work with you inside a Living Work, and this manuscrip
       <header className="nb-companion-head">
         <h2>MAIA</h2>
         {/* Founder walk 2026-12-15 ("we need to be able to enlarge the box"): the same Larger / Smaller as Develop. */}
+        {companionShown === 'passage' || (companionShown === 'work' && props.held) ? (
+          <button type="button" data-maia-preferences-toggle="true" aria-expanded={prefsOpen} aria-controls="nb-maia-preferences"
+            onClick={() => setPrefsOpen((v) => !v)}
+            style={{ marginLeft: 'auto', marginRight: 8, flex: '0 0 auto', whiteSpace: 'nowrap', fontSize: 13, lineHeight: 1.2, padding: '5px 12px',
+              borderRadius: 999, border: '1px solid rgba(200,205,225,.35)', background: prefsOpen ? 'rgba(200,205,225,.14)' : 'transparent', color: 'rgb(214,219,235)', cursor: 'pointer' }}>
+            Preferences
+          </button>
+        ) : null}
         <button type="button" data-maia-expand-toggle="true"
           aria-label={maiaExpanded ? 'Make the conversation smaller' : 'Make the conversation larger'} aria-pressed={maiaExpanded}
           onClick={() => setMaiaExpanded((v) => !v)}
-          style={{ marginLeft: 'auto', marginRight: 8, flex: '0 0 auto', whiteSpace: 'nowrap', fontSize: 13, lineHeight: 1.2, padding: '5px 12px',
+          style={{ marginLeft: companionShown === 'passage' || (companionShown === 'work' && props.held) ? 0 : 'auto', marginRight: 8, flex: '0 0 auto', whiteSpace: 'nowrap', fontSize: 13, lineHeight: 1.2, padding: '5px 12px',
             borderRadius: 999, border: '1px solid rgba(200,205,225,.35)', background: 'transparent', color: 'rgb(214,219,235)', cursor: 'pointer' }}>
           {maiaExpanded ? '⤡ Smaller' : '⤢ Larger'}
         </button>
@@ -2345,6 +2360,48 @@ const NO_WORK_NOTICE = 'I work with you inside a Living Work, and this manuscrip
           <span aria-hidden="true">×</span>
         </button>
       </header>
+      {/* Founder 2026-12-17: "If I am working in the popup window with MAIA the options to adjust that experience should be
+          there." Edit strength is the one setting that decides whether MAIA shows an edit or asks first, so it sits in the
+          conversation it changes, not four menus away. It is the same saved setting as Preferences → Edit strength
+          (`editLatitude` / `onLatitude`): one source, two doors. Nothing here applies a change to the page. */}
+      {companionShown === 'passage' || (companionShown === 'work' && props.held) ? (
+        <div className="nb-edit-strength" data-edit-strength-control="true"
+          style={{ flex: 'none', display: 'flex', alignItems: 'center', gap: 10, padding: '2px 12px 8px 24px', fontSize: 13, color: 'rgb(190,196,215)' }}>
+          <label htmlFor="nb-edit-strength-select" style={{ whiteSpace: 'nowrap' }}>Edit strength</label>
+          <select id="nb-edit-strength-select" value={props.editLatitude} disabled={props.editorialBusy}
+            aria-describedby="nb-edit-strength-note"
+            onChange={(e) => props.onLatitude(Number(e.target.value) as EditorialLatitude)}
+            style={{ fontSize: 13, padding: '3px 8px', borderRadius: 8, border: '1px solid rgba(200,205,225,.35)', background: 'transparent', color: 'rgb(214,219,235)' }}>
+            {EDITORIAL_LATITUDES.map((v) => <option key={v} value={v} style={{ color: '#111' }}>{EDIT_STRENGTH_LABEL[v]}</option>)}
+          </select>
+          <span id="nb-edit-strength-note" style={{ opacity: 0.8 }}>
+            {props.editLatitude === EDITORIAL_LATITUDES[0] ? 'Stays close to your wording.' : 'Allows a larger recast.'} Nothing changes on your page unless you choose it.
+          </span>
+        </div>
+      ) : null}
+      {prefsOpen && (companionShown === 'passage' || (companionShown === 'work' && props.held)) ? (
+        <div id="nb-maia-preferences" className="nb-maia-preferences" data-maia-preferences="true"
+          style={{ flex: 'none', display: 'grid', gap: 8, padding: '2px 12px 10px 24px', fontSize: 13, color: 'rgb(190,196,215)' }}>
+          {([
+            { key: 'length', label: 'Reply length', note: 'Absent, MAIA fits each reply to what you asked.',
+              options: [{ id: 'fit', text: 'Fit each reply', on: replyLengthNow === null }, { id: 'shorter', text: 'Shorter', on: replyLengthNow === 'shorter' }, { id: 'fuller', text: 'Fuller', on: replyLengthNow === 'fuller' }],
+              pick: (id: string) => { if (id === 'fit') clearReplyLength(); else chooseReplyLength(id as ReplyLength); setReplyLengthNow(id === 'fit' ? null : (id as ReplyLength)); } },
+            { key: 'depth', label: 'How she explains', note: 'Changes the language, never what she notices or how much she writes of your prose.',
+              options: [{ id: 'guided', text: 'Plain language', on: props.editorialDepth === 'guided' }, { id: 'learning', text: 'Teach me as we go', on: props.editorialDepth === 'learning' }, { id: 'direct', text: 'Editorial vocabulary', on: props.editorialDepth === 'direct' }],
+              pick: (id: string) => props.onDepth(id as EditorialDepth) },
+          ]).map((row) => (
+            <div key={row.key} role="group" aria-label={row.label} data-maia-pref={row.key} style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+              <span style={{ minWidth: 104 }}>{row.label}</span>
+              {row.options.map((o) => (
+                <button key={o.id} type="button" aria-pressed={o.on} disabled={props.editorialBusy} onClick={() => row.pick(o.id)}
+                  style={{ fontSize: 13, padding: '3px 10px', borderRadius: 999, border: '1px solid rgba(200,205,225,.35)', cursor: 'pointer',
+                    background: o.on ? 'rgba(200,205,225,.22)' : 'transparent', color: 'rgb(214,219,235)' }}>{o.text}</button>
+              ))}
+              <small style={{ flexBasis: '100%', opacity: 0.75 }}>{row.note}</small>
+            </div>
+          ))}
+        </div>
+      ) : null}
       <div className="nb-companion-body">
         {besideCard}
         {/* One conversation to the writer: what was said about the Work stays above, and the passage joins it below. */}
