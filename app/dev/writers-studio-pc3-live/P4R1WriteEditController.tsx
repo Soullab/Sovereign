@@ -102,6 +102,8 @@ import { locateAnchor } from '@/lib/writersStudio/developmentPlan';
 import type { EditorialAct } from '@/lib/writersStudio/editorialActs';
 import { decidePassageHandoff, decodePassageHandoff, PASSAGE_HANDOFF_EVENT, PASSAGE_HANDOFF_KEY, PASSAGE_HANDOFF_REFUSAL_COPY } from '@/lib/writersStudio/passageHandoff';
 import { asksToStepBack, decodeStepBackReturn, discoveryDraft, encodeStepBack, splitUseThenMoveOn, STEP_BACK_KEY, STEP_BACK_RETURN_KEY } from '@/lib/writersStudio/stepBack';
+import { asksToUseExample } from '@/lib/writersStudio/exampleOrigin';
+import { latestOwnOfferedWording } from '@/lib/writersStudio/ownOfferedWording';
 import { P4R1Pc3WriteEditView, UNDO_RESTORED_MESSAGES, type Pc3HeldPassage } from './P4R1Pc3WriteEditView';
 import StudioSignedOut from './StudioSignedOut';
 import { acceptsGoFurther, asksToGoBack, editFurtherOffer, editTooStrongNoFitMessage, GO_BACK_ELSEWHERE, isPlainSpokenRequest } from '@/lib/writersStudio/editStrength';
@@ -348,6 +350,8 @@ export default function FlagshipWriteEditController() {
   const goFurtherOfferRef = useRef<{ text: string; options: { proposalPolicy?: ProposalPolicy; proposalRequested?: boolean; displayText?: string; teachingAnchor?: TeachingAnchor; turnShape?: TurnShape; passageAct?: PassageAct; origin?: ArrivalOriginRef; exampleOrigin?: ExampleOriginRef } | undefined; needed: EditorialLatitude; focusId: string; threadId: string | null } | null>(null);
   /** Typed "go back" (founder 2026-12-15): set after undoSuggested is defined, read by every send box. */
   const goBackByWordsRef = useRef<((typed: string) => boolean) | null>(null);
+  /** Walk A 2026-12-17: "Use that" places the writer's own offered wording when MAIA has offered none since. */
+  const useOwnWordingRef = useRef<((typed: string) => boolean) | null>(null);
   /* Founder 2026-12-15: typed "use that" in a passage conversation; the passage panel registers who answers it. */
   const useByWordsRef = useRef<((typed: string) => boolean) | null>(null);
   /* Founder 2026-12-15: step back from the passage to the whole Work (lib/writersStudio/stepBack.ts). Set after onMode exists. */
@@ -1700,6 +1704,8 @@ export default function FlagshipWriteEditController() {
       const stepping = asksToStepBack(typed);
       if (stepping && stepBackRef.current?.(stepping.question)) { goFurtherOfferRef.current = null; setEditorialDraft(''); return true; }
     }
+    /* The writer's own quoted wording first, when it is newer than any version MAIA offered (else it returns false). */
+    if (plainSpoken && useOwnWordingRef.current?.(typed)) { goFurtherOfferRef.current = null; setEditorialDraft(''); return true; }
     if (plainSpoken && useByWordsRef.current?.(typed)) { goFurtherOfferRef.current = null; setEditorialDraft(''); return true; }
     /* "Use that. Let's move on." The example goes to the page for the writer to accept there; "Let's move on" waits in the box. */
     const both = plainSpoken ? splitUseThenMoveOn(typed) : null;
@@ -2746,6 +2752,22 @@ export default function FlagshipWriteEditController() {
     await applyVersionById(savedId);
     return true;
   }, [saveMemberRevisionForId, applyVersionById]);
+  /* Walk A 2026-12-17 ("Save automatically"): the writer offered their own sentence in quotes, talked it over, and said
+     "Use that"; MAIA had offered no version, so nothing could be placed. Now their quoted wording is saved as their own
+     version and applied, the same act as "Use my version", with Undo. ⛔ Only on the writer's own "Use that"; never when
+     MAIA has offered a version since (that version is "that"); never outside this conversation's passage. */
+  useOwnWordingRef.current = (typed: string): boolean => {
+    if (!asksToUseExample(typed) || !scopedEditorialThread || !focusId || memberVersionBusy) return false;
+    if (scopedEditorialThread.targetSectionId !== focusId) return false;
+    const own = latestOwnOfferedWording(scopedEditorialThread.turns, scopedEditorialThread.locusText);
+    if (!own) return false;
+    void useVersionNow({
+      threadId: scopedEditorialThread.threadId, sectionId: focusId,
+      supersedes: scopedEditorialThread.headVersionId ?? null, text: own, purpose: 'Your own wording',
+    });
+    return true;
+  };
+
   const openWorkspace = useCallback((insight?: { readingId: string; key: string }) => {
     if (!currentWorkGesture() || workReentryRequired.current) return;
     if (!workspaceOpen) {
