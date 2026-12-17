@@ -5,6 +5,7 @@
  * with table of contents for the Book Companion.
  */
 
+import * as fsSync from 'fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
@@ -34,6 +35,10 @@ function slugify(input: string): string {
 }
 
 async function listFiles(dir: string): Promise<string[]> {
+  // PRIVATE-CORPUS-01: the corpus is private and untracked; say so plainly when it is not here.
+  if (!fsSync.existsSync(dir)) {
+    throw new Error(`The private corpus is not present at ${dir} (it is never in the repository).`);
+  }
   const entries = await fs.readdir(dir, { withFileTypes: true });
   const files: string[] = [];
 
