@@ -192,3 +192,16 @@ test('MAIA names the edit setting in the writer’s words, never as "latitude" (
   expect(text).toContain('Never send them to settings to get what they asked for'); // founder 2026-12-15: no settings detour
   expect(text).toContain('Never say "latitude"');
 });
+
+
+describe('latitudeInstruction names the setting without crediting the writer (founder 2026-12-17)', () => {
+  const text = latitudeInstruction(DEFAULT_SCOPE_DECLARATION);
+  it('tells MAIA to say "Edit strength is set to <label>"', () => {
+    expect(text).toContain(`Edit strength is set to ${LATITUDE_BANDS[DEFAULT_SCOPE_DECLARATION.latitude].label}`);
+  });
+  it('no longer says the writer asked for it, which is false when Light is only the default', () => {
+    expect(text).not.toMatch(/you've asked me to keep changes small/);
+    expect(text).not.toMatch(/the writer has set this exchange/);
+    expect(text).toMatch(/Never say the writer asked for it/);
+  });
+});

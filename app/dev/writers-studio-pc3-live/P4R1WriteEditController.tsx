@@ -1690,16 +1690,21 @@ export default function FlagshipWriteEditController() {
     // It is neither a persistable author-turn field nor server authority.
     const typed = (requestText ?? editorialDraft).trim();
     if (!typed) return false;
-    /* Founder 2026-12-15: "Actually, go back." runs the same Undo as the button (see goBackByWords). */
+    /* ⛔ "Plain" is `isPlainSpokenRequest`, not `!requestOptions`: every send from the quiet Talk line carries options
+       (at least `proposalPolicy: 'allow'`), so the by-words routes below were unreachable there (founder walk 2026-12-17). */
+    const plainSpoken = isPlainSpokenRequest(requestOptions);
+    /* Step back ("Develop") stays on the legacy editorial-box route: it writes the passage and question to sessionStorage, and
+       the Sanctuary posture of a quiet-Talk send has not been proven for that. Use that / Go back below are safe for a spoken send:
+       "Use that" refuses Sanctuary itself, and Go back needs a change made in this conversation, which Sanctuary cannot hold. */
     if (!requestOptions) {
       const stepping = asksToStepBack(typed);
       if (stepping && stepBackRef.current?.(stepping.question)) { goFurtherOfferRef.current = null; setEditorialDraft(''); return true; }
     }
-    if (!requestOptions && useByWordsRef.current?.(typed)) { goFurtherOfferRef.current = null; setEditorialDraft(''); return true; }
+    if (plainSpoken && useByWordsRef.current?.(typed)) { goFurtherOfferRef.current = null; setEditorialDraft(''); return true; }
     /* "Use that. Let's move on." The example goes to the page for the writer to accept there; "Let's move on" waits in the box. */
-    const both = !requestOptions ? splitUseThenMoveOn(typed) : null;
+    const both = plainSpoken ? splitUseThenMoveOn(typed) : null;
     if (both && useByWordsRef.current?.(both.use)) { goFurtherOfferRef.current = null; setEditorialDraft('Let’s move on'); return true; }
-    if (!requestOptions && goBackByWordsRef.current?.(typed)) {
+    if (plainSpoken && goBackByWordsRef.current?.(typed)) {
       goFurtherOfferRef.current = null;
       if (requestText === undefined) setEditorialDraft('');
       return true;
@@ -1712,7 +1717,7 @@ export default function FlagshipWriteEditController() {
     const offer = goFurtherOfferRef.current;
     goFurtherOfferRef.current = null;
     const goingFurther = offer !== null && offer.focusId === focusId && offer.threadId === (scopedEditorialThread?.threadId ?? null)
-      && isPlainSpokenRequest(requestOptions) && acceptsGoFurther(typed);
+      && plainSpoken && acceptsGoFurther(typed);
     const text = goingFurther ? offer!.text : typed;
     const options = goingFurther ? offer!.options : requestOptions;
     const latitudeForTurn: EditorialLatitude = goingFurther ? offer!.needed : editLatitude;

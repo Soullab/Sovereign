@@ -26,9 +26,22 @@ describe('acceptsGoFurther', () => {
 describe('the Write room wiring', () => {
   const src = fs.readFileSync(path.join(process.cwd(), 'app/dev/writers-studio-pc3-live/P4R1WriteEditController.tsx'), 'utf8');
   it('takes the yes only for a standing offer on the same passage, typed, and clears the offer on any send', () => {
-    expect(src).toMatch(/goFurtherOfferRef\.current = null;\n\s*const goingFurther = offer !== null && offer\.focusId === focusId && offer\.threadId === \(scopedEditorialThread\?\.threadId \?\? null\)\n\s*&& isPlainSpokenRequest\(requestOptions\) && acceptsGoFurther\(typed\)/);
+    expect(src).toMatch(/goFurtherOfferRef\.current = null;\n\s*const goingFurther = offer !== null && offer\.focusId === focusId && offer\.threadId === \(scopedEditorialThread\?\.threadId \?\? null\)\n\s*&& plainSpoken && acceptsGoFurther\(typed\)/);
     /* ⛔ The earlier condition `!requestOptions` is the defect: it is true only for the legacy editorial box. */
     expect(src.slice(src.indexOf('const goingFurther'), src.indexOf('const goingFurther') + 400)).not.toMatch(/&& !requestOptions/);
+  });
+  it('routes Use that / Go back / step back by words for a plain spoken send, not only a no-options send', () => {
+    /* Same defect as the yes: the quiet Talk line always carries options, so `!requestOptions` made these unreachable. */
+    expect(src).toMatch(/const plainSpoken = isPlainSpokenRequest\(requestOptions\);/);
+    /* Step back deliberately stays on the legacy route (sessionStorage write; Sanctuary not proven for a quiet-Talk send). */
+    expect(src).toMatch(/if \(!requestOptions\) \{\n\s*const stepping = asksToStepBack\(typed\);/);
+    expect(src).toMatch(/if \(plainSpoken && useByWordsRef\.current\?\.\(typed\)\)/);
+    expect(src).toMatch(/const both = plainSpoken \? splitUseThenMoveOn\(typed\) : null;/);
+    expect(src).toMatch(/if \(plainSpoken && goBackByWordsRef\.current\?\.\(typed\)\)/);
+    const start = src.indexOf('const sendEditorial = useCallback');
+    const code = src.slice(start, start + 4000).split('\n').filter((l) => !/^\s*(\/\*|\*|\(at least)/.test(l) && !l.includes('not `!requestOptions`')).join('\n');
+    /* Only the deliberate step-back gate may still use it. */
+    expect((code.match(/!requestOptions/g) ?? []).length).toBe(1);
   });
   it('uses the stronger level for that one request only, and never writes the saved preference', () => {
     expect(src).toMatch(/latitude: latitudeForTurn,/);
