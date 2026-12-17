@@ -96,6 +96,27 @@ describe('standing reading scope · route wiring (static)', () => {
     expect(route).not.toContain('loadSuppliedSections(');
     expect(turn.indexOf('readSuppliedSectionsUnder(')).toBeGreaterThan(turn.indexOf('authorizeStandingRead('));
   });
+  /* G12's law is "the turn, the confirmations and the completion commit together
+   * or not at all", but `tests/constitutional/s3-substrate/guards.ts` enforces it
+   * by finding the FIRST `transaction(` in the whole route and checking that the
+   * three *WithClient symbols appear somewhere after it. That passes even if the
+   * work turn's confirmations sit outside the work turn's own transaction, so
+   * long as the developmental turn's are inside its one. Scoped to workTurn here. */
+  it('⭐ MUST FAIL IF the work turn confirms a crossing outside its transaction', () => {
+    const tx = turn.indexOf('transaction(');
+    expect(tx).toBeGreaterThan(-1);
+    expect(turn).toContain('appendTurnWithClient(client,');
+    expect(turn.indexOf('confirmDisclosureCrossedWithClient(')).toBeGreaterThan(tx);
+  });
+
+  it('⭐ MUST FAIL IF the swallowable boolean confirmation returns to the work turn', () => {
+    /* `confirmDisclosureCrossed(` is RI-X2: a 200 over a receipt left `attempted`.
+       `confirmDisclosureCrossedWithClient(` does not match this — the paren sits
+       after WithClient — so this bans only the droppable form. */
+    expect(turn).not.toContain('confirmDisclosureCrossed(');
+    expect(route).not.toContain('confirmDisclosureCrossed(');
+  });
+
   it('the grant is re-read at every Ask and Sanctuary suspends it', () => {
     expect(turn).toMatch(/posture\.sanctuary \|\| !postureKnown\) \? null : await loadActiveGrant\(/);
   });

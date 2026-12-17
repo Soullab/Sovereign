@@ -68,7 +68,6 @@ import { livingWorkKind } from '@/lib/writersStudio/workKind';
 import { ANONYMISE_OFFER_INSTRUCTION, anonymiseOfferAlreadyMade } from '@/lib/writersStudio/practiceOffers';
 import { checkQuoteFidelity, NO_TEXT_ANSWER, CORRECTION_NOTE } from '@/lib/manuscript/ask/quoteFidelity';
 import { formatWorkSituationForPrompt } from '@/lib/writersStudio/workSituation';
-import { confirmDisclosureCrossed } from '@/lib/disclosure/contextDisclosureReceipt';
 import {
   openThread, appendTurn, appendTurnWithClient, loadThread, threadsOnAnchor,
 } from '@/lib/manuscript/ask/threadStore';
@@ -818,16 +817,6 @@ async function workTurn(input: {
         : { ...outcome, answer: NO_TEXT_ANSWER };
     }
   }
-  if (outcome.ok) {
-    /* The crossing happened when the reader was called; confirm it. A failed call
-       leaves the receipts `attempted`, which is the truthful state. */
-    for (const d of mintedDisclosureIds) {
-      /* A failed confirmation leaves the receipt `attempted` ("a crossing may have occurred"), which is truthful; it is
-         surfaced loudly, never swallowed. */
-      try { if (!(await confirmDisclosureCrossed(d))) console.error('[WORK-READ] receipt left attempted', { n: mintedDisclosureIds.length }); }
-      catch { console.error('[WORK-READ] receipt confirmation threw'); }
-    }
-  }
   if (!outcome.ok) {
     /* The question is already recorded. A failed answer is reported as a
        failure, never rendered as one of hers. */
@@ -845,7 +834,28 @@ async function workTurn(input: {
     });
   }
 
-  const maiaIndex = await appendTurn({ keep,
+  /* ⭐⭐ G12 · THE TURN, THE CONFIRMATIONS AND THE COMPLETION COMMIT TOGETHER OR
+     NOT AT ALL. This tail used to confirm the standing-read receipts with the
+     BOOLEAN form, before the turn was persisted and outside any transaction,
+     logging a `false` return. That is precisely RI-X2, named in
+     `confirmDisclosureCrossedWithClient`: a route answering 200 while its
+     receipt stayed `attempted` — and worse here, the receipt was marked
+     `crossed` BEFORE the turn existed, so a failed append left a confirmed
+     crossing with no record of what crossed.
+
+     The boolean form's carve-out does not reach this path: it is for
+     `focusCrossing`, which "has no transaction to abort". This path persists a
+     turn, so it has one. ⛔ Confirmation never undoes a crossing — prose reached
+     cognition either way. What the abort prevents is the second wrong: a durable
+     canonical outcome recorded as accountable when its accountability was never
+     established. A receipt that cannot be confirmed THROWS, and the turn is
+     never committed.
+
+     Sanctuary needs no case here: the grant is not even read under it, so
+     `mintedDisclosureIds` is empty and the `!storing` return above is reached
+     before this. */
+  await transaction(async (client) => {
+    await appendTurnWithClient(client, { keep,
     threadId: liveThreadId, memberId, speaker: 'maia', body: outcome.answer,
     /* ⭐ PROVENANCE IS PART OF THE ANSWER. What she was supplied and which readings she was given are saved in THIS row, atomically
        with her words, and the row is immutable (ask_turns refuses UPDATE). If the row is not saved, neither is the answer: there is
@@ -866,6 +876,13 @@ async function workTurn(input: {
       /* The passage the writer is at, as she was given it this turn (digest only), so a later turn can tell her it changed. */
       ...(built.facts.locus ? { locus: { sectionId: built.facts.locus.sectionId, digest: digestOf(built.facts.locus.body) } } : {}),
     },
+    });
+
+    /* Confirmed against the turn that now exists — and a confirmation that finds
+       no receipt aborts all of this. */
+    for (const disclosureId of mintedDisclosureIds) {
+      await confirmDisclosureCrossedWithClient(client, disclosureId);
+    }
   });
 
   const thread = await withReceipts(await loadThread(liveThreadId, memberId), manuscriptId, memberId);
