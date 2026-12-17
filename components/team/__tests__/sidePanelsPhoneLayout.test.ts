@@ -6,11 +6,14 @@ import { join } from 'path';
 // up they stay inline, exactly as before.
 const read = (f: string) => readFileSync(join(__dirname, '..', f), 'utf8');
 
-test.each(['ChannelMembersPanel.tsx', 'ThreadPanel.tsx'])(
+test.each([
+  ['ChannelMembersPanel.tsx', '65vw'],
+  ['ThreadPanel.tsx', '85vw'],
+])(
   '%s overlays on phones and stays inline from md up',
-  (file) => {
+  (file, maxWidth) => {
     const src = read(file);
-    expect(src).toMatch(/className="fixed inset-y-0 right-0 z-40 [^"]*max-w-\[85vw\][^"]*md:static[^"]*md:max-w-none/);
+    expect(src).toMatch(new RegExp('className="fixed inset-y-0 right-0 z-40 [^"]*max-w-\\[' + maxWidth + '\\][^"]*md:static[^"]*md:max-w-none'));
   }
 );
 
