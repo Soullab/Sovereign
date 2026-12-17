@@ -28,6 +28,7 @@ import { adminFetch } from '@/lib/admin/adminFetch';
 import type { PlanningStatus, StrategicRoadmap } from '@/lib/marketing/strategicRoadmap2027';
 import WritersGrowthPanel from '@/components/admin/marketing/WritersGrowthPanel';
 import TeamRolesPanel from '@/components/admin/marketing/TeamRolesPanel';
+import ColabPanel, { openInColab, type ColabPayload } from '@/components/admin/marketing/ColabPanel';
 import DraftsPanel from '@/components/admin/marketing/DraftsPanel';
 import TeamSuggestions from '@/components/admin/marketing/workspace/TeamSuggestions';
 import OrientationPanel from '@/components/admin/marketing/OrientationPanel';
@@ -284,6 +285,24 @@ export default function MarketingRoadmapAdminPage() {
     void load();
   }, [load]);
 
+  // The Dream Team channel in Co-Lab and the plan's links to its decisions. Loaded on its own,
+  // so Co-Lab being unreachable never stops the workspace from opening.
+  const [colab, setColab] = useState<ColabPayload | null>(null);
+  const [colabError, setColabError] = useState('');
+  const loadColab = useCallback(async () => {
+    try {
+      const res = await adminFetch('/api/admin/marketing-roadmap?colab=1', { cache: 'no-store' });
+      if (!res.ok) throw new Error(String(res.status));
+      setColab((await res.json()) as ColabPayload);
+      setColabError('');
+    } catch {
+      setColabError('Co-Lab could not be reached just now. Try Refresh.');
+    }
+  }, []);
+  useEffect(() => {
+    void loadColab();
+  }, [loadColab]);
+
   // The area lives in the address's #fragment only: same route, and a refresh or a
   // shared link opens the same area.
   useEffect(() => {
@@ -312,6 +331,18 @@ export default function MarketingRoadmapAdminPage() {
   const strategy = useMemo(() => (rm ? applyStrategyEdits(rm, edits) : null), [rm, edits]);
   const liveIds = useMemo(() => plan.flatMap((m) => m.weeks.flatMap((w) => w.tasks.map((t) => t.id))), [plan]);
   const totalTasks = liveIds.length;
+  const decisionOf = useMemo(() => {
+    const out: Record<string, { title: string | null }> = {};
+    if (!colab) return out;
+    const titles = new Map(colab.colab.state === 'open' ? colab.colab.decisions.map((d) => [d.id, d.title]) : []);
+    for (const [taskId, l] of Object.entries(colab.links)) {
+      if (l.decisionId) out[taskId] = { title: titles.get(l.decisionId) ?? null };
+      else if (l.hidden) out[taskId] = { title: null };
+    }
+    return out;
+  }, [colab]);
+  const colabTeamId = colab?.colab.state === 'open' ? colab.colab.teamId : null;
+  const openDecisions = colabTeamId ? () => openInColab(colabTeamId, '/team/decisions') : undefined;
   const doneTasks = liveIds.filter((id) => shared.tasks[id]?.done).length;
   const statusOf = (studioId: string): PlanningStatus => shared.studios[studioId]?.status ?? 'unassessed';
   const counts = useMemo(() => {
@@ -495,7 +526,7 @@ export default function MarketingRoadmapAdminPage() {
           light={light}
           preference={preference}
           onPreference={setPreference}
-          onRefresh={() => void load()}
+          onRefresh={() => { void load(); void loadColab(); }}
           showLibrary={canReadTeamLibrary(payload?.role)}
         />
 
@@ -718,6 +749,8 @@ export default function MarketingRoadmapAdminPage() {
                               canCorrect={canCorrect}
                               onTick={(id, done) => void save({ kind: 'task', id, done })}
                               onCorrect={correct}
+                              decisionOf={decisionOf}
+                              onOpenDecision={openDecisions}
                             />
                           ))}
                         </div>
@@ -893,6 +926,18 @@ export default function MarketingRoadmapAdminPage() {
                     intro="Each of us writes our own role, in our own words. Everyone here sees every answer, so we can shape our work together."
                   />
                   <TeamRolesPanel />
+                  <div className="mb-5 mt-14">
+                    <div className="dtw-kicker">Co-Lab</div>
+                    <h2 className="dtw-serif mt-1 text-[28px] font-light">Where we talk and decide</h2>
+                  </div>
+                  <ColabPanel
+                    data={colab}
+                    error={colabError}
+                    tasks={plan.flatMap((m) => m.weeks.flatMap((w) => w.tasks.map((t) => ({ id: t.id, text: t.text }))))}
+                    canLink={canEdit}
+                    onChanged={() => void loadColab()}
+                    flash={flash}
+                  />
                 </AreaPanel>
 
                 {/* SUGGESTIONS */}
