@@ -2419,7 +2419,7 @@ const NO_WORK_NOTICE = 'I work with you inside a Living Work, and this manuscrip
             { key: 'length', label: 'Reply length', note: 'Absent, MAIA fits each reply to what you asked.',
               options: [{ id: 'fit', text: 'Fit each reply', on: replyLengthNow === null }, { id: 'shorter', text: 'Shorter', on: replyLengthNow === 'shorter' }, { id: 'fuller', text: 'Fuller', on: replyLengthNow === 'fuller' }],
               pick: (id: string) => { if (id === 'fit') clearReplyLength(); else chooseReplyLength(id as ReplyLength); setReplyLengthNow(id === 'fit' ? null : (id as ReplyLength)); } },
-            { key: 'depth', label: 'How she explains', note: 'Changes the language, never what she notices or how much she writes of your prose.',
+            { key: 'depth', label: 'How she explains edits', note: 'Changes the language, never what she notices or how much she writes of your prose.',
               options: [{ id: 'guided', text: 'Plain language', on: props.editorialDepth === 'guided' }, { id: 'learning', text: 'Teach me as we go', on: props.editorialDepth === 'learning' }, { id: 'direct', text: 'Editorial vocabulary', on: props.editorialDepth === 'direct' }],
               pick: (id: string) => props.onDepth(id as EditorialDepth) },
           ]).map((row) => (

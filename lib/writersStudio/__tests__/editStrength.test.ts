@@ -14,7 +14,7 @@ test('the refusal names the setting and its values as the slider does, and where
   expect(said).toContain('Edit strength');
   expect(said).toContain('“Careful”');
   expect(said).toContain('“Substantial.”');
-  expect(said).toContain('under More, then Preferences');
+  expect(said).toContain('Edit strength at the top of this conversation');
   expect(said).toContain('Nothing was changed.');
 });
 

@@ -65,63 +65,67 @@ export default function WriterPreferencesMenu() {
   return <details ref={ref} className="fr-writer-preferences" data-writer-preferences>
     <summary aria-label="Writing preferences">Preferences</summary>
     <section className="fr-writer-preference-panel" aria-label="How Writer's Studio meets you">
-      <h2>How would you like to work?</h2>
-      <p>The writing stays yours. You can choose how much guidance and detail you see.</p>
-      <form onSubmit={propose}>
-        <label htmlFor="writer-presentation-request">Tell the Studio in your own words</label>
-        <div className="fr-writer-request-entry">
-          <input id="writer-presentation-request" type="text" value={request} maxLength={150}
-            onChange={event => { setRequest(event.target.value); setProposal(null); setMessage(''); }}
-            placeholder="MAIA, show me fewer choices" />
-          <button type="submit" disabled={!request.trim()}>Review</button>
-        </div>
-        <p className="fr-writer-request-hint">Try “guide me step by step,” “use plain language,” or “show all the tools.” Only clear display requests are handled here.</p>
-      </form>
-      {proposal ? <div role="status" className="fr-writer-proposal" data-writer-presentation-proposal>
-        <strong>{proposal.label}</strong>
-        <p>{proposal.explanation}</p>
-        <div className="fr-writer-pref-actions">
-          <button type="button" onClick={apply}>Apply to my Studio</button>
-          <button type="button" onClick={() => setProposal(null)}>Not now</button>
-        </div>
-      </div> : null}
+      {/* Founder 2026-12-17: the first view stays simple. Reading size and how much of the Studio to show; the rest under More settings.
+          Every choice applies as soon as it is made. */}
+      <div className="fr-writer-pref-grid" data-writer-pref-first>
+        <label>Reading size
+          <select aria-label="Reading size preference" value={size}
+            onChange={event=>{const next=event.target.value as StudioReadingSize;if(!['large','larger','largest'].includes(next))return;setSize(next);setStudioReadingSize(next);}}>
+            <option value="large">Large</option>
+            <option value="larger">Larger</option>
+            <option value="largest">Largest</option>
+          </select>
+        </label>
+        <label>How much of the Studio to show
+          <select aria-label="Studio display depth" value={depth}
+            onChange={event => { const v=event.target.value; if(isStudioDepth(v)){setDepth(v);writeStudioPresentation({depth:v});}}}>
+            {STUDIO_DEPTHS.map(d => <option key={d} value={d}>{STUDIO_DEPTH_LABEL[d]}</option>)}
+          </select>
+          <small className="fr-writer-pref-hint">{STUDIO_DEPTH_HINT[depth]}</small>
+        </label>
+      </div>
       {message ? <p className="fr-writer-pref-status" role="status">{message}</p> : null}
-      <details className="fr-writer-fine-tune">
-        <summary>Fine-tune directly</summary>
+      <details className="fr-writer-fine-tune" data-writer-pref-more>
+        <summary>More settings</summary>
         <div className="fr-writer-pref-grid">
-          <label>How much to show
-            <select aria-label="Studio display depth" value={depth}
-              onChange={event => { const v=event.target.value; if(isStudioDepth(v)){setDepth(v);writeStudioPresentation({depth:v});}}}>
-              {STUDIO_DEPTHS.map(d => <option key={d} value={d}>{STUDIO_DEPTH_LABEL[d]} · {STUDIO_DEPTH_HINT[d]}</option>)}
-            </select>
-          </label>
           <label>Working pace
             <select aria-label="Studio working pace" value={style.pace}
               onChange={event => { const pace=event.target.value as WriterWorkingStyle['pace']; if(!PACE_VALUES.includes(pace))return; const next={...style,pace};setStyle(next);writeWorkingStyle(next); }}>
               {PACE_VALUES.map(pace=><option value={pace} key={pace}>{PACE_COPY[pace].label}</option>)}
             </select>
           </label>
-          <label>Explanation
+          {/* Honest label: this setting shapes how MAIA explains her readings of the whole Work in Develop. The MAIA panel in
+              Write has its own, separate "How she explains edits". */}
+          <label>How MAIA explains in Develop
             <select aria-label="Studio explanation depth" value={style.explanation}
               onChange={event => {const explanation=event.target.value as WriterWorkingStyle['explanation'];if(!EXPLANATION_VALUES.includes(explanation))return;const next={...style,explanation};setStyle(next);writeWorkingStyle(next);}}>
               {EXPLANATION_VALUES.map(explanation=><option value={explanation} key={explanation}>{EXPLANATION_COPY[explanation].label}</option>)}
             </select>
           </label>
-          <label>Reading size
-            <select aria-label="Reading size preference" value={size}
-              onChange={event=>{const next=event.target.value as StudioReadingSize;if(!['large','larger','largest'].includes(next))return;setSize(next);setStudioReadingSize(next);}}>
-              <option value="large">Large</option>
-              <option value="larger">Larger</option>
-              <option value="largest">Largest</option>
-            </select>
-          </label>
         </div>
-      </details>
-      <p className="fr-writer-pref-foot">Only presentation preferences are saved locally. Nothing here changes what MAIA may read, your consent, or which words may be revised.</p>
-      <details className="fr-writer-about-access">
-        <summary>About Studio access</summary>
-        <p>Free and Pro belong to the same Studio. Pro offers extended capabilities, not a different atmosphere or lesser care for Free writers.</p>
-        <a href="/writers-studio/plans">Free and Pro</a>
+        <form onSubmit={propose}>
+          <label htmlFor="writer-presentation-request">Tell the Studio in your own words</label>
+          <div className="fr-writer-request-entry">
+            <input id="writer-presentation-request" type="text" value={request} maxLength={150}
+              onChange={event => { setRequest(event.target.value); setProposal(null); setMessage(''); }}
+              placeholder="Show me fewer choices" />
+            <button type="submit" disabled={!request.trim()}>Review suggested settings</button>
+          </div>
+        </form>
+        {proposal ? <div role="status" className="fr-writer-proposal" data-writer-presentation-proposal>
+          <strong>{proposal.label}</strong>
+          <p>{proposal.explanation}</p>
+          <div className="fr-writer-pref-actions">
+            <button type="button" onClick={apply}>Apply to my Studio</button>
+            <button type="button" onClick={() => setProposal(null)}>Not now</button>
+          </div>
+        </div> : null}
+        <p className="fr-writer-pref-foot">These settings stay on this device. What MAIA may read, your consent, and which words may change stay exactly as you set them.</p>
+        <details className="fr-writer-about-access">
+          <summary>About Studio access</summary>
+          <p>Free and Pro belong to the same Studio. Pro offers extended capabilities, not a different atmosphere or lesser care for Free writers.</p>
+          <a href="/writers-studio/plans">Free and Pro</a>
+        </details>
       </details>
     </section>
   </details>;

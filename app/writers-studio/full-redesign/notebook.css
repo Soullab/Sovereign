@@ -268,3 +268,28 @@ html body .fr-root .p4r1-root .fr-maia [data-develop-companion] [data-maia-compo
 .ws-offer-use:disabled{opacity:.6;cursor:default}
 .ws-light-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 @media (prefers-reduced-motion:reduce){.ws-light,.ws-offer{animation:none}}
+
+/* Founder 2026-12-17: Preferences in the top bar, one click, beside •••. The same settings panel that lived under More. */
+.fr-root .fr-bar > .fr-writer-preferences { position: absolute; right: 64px; top: 9px; margin: 0; z-index: 31; }
+.fr-root .fr-bar > .fr-writer-preferences > summary { min-height: 34px; padding: 6px 14px; border-radius: 999px; font: 400 13px/1.2 var(--fr-sans-stack);
+  color: var(--fr-muted); background: transparent; }
+.fr-root .fr-bar > .fr-writer-preferences > summary:hover,
+.fr-root .fr-bar > .fr-writer-preferences[open] > summary { color: var(--fr-title); background: var(--fr-panel-soft); }
+.fr-root .fr-shell .fr-bar > .fr-writer-preferences .fr-writer-preference-panel { position: fixed; top: 54px; right: 12px; left: auto;
+  width: min(400px, calc(100vw - 24px)); max-width: calc(100vw - 24px); max-height: calc(100dvh - 72px); overflow-y: auto; box-sizing: border-box; }
+.fr-root .fr-shell .fr-bar.nb-bar:has(> .fr-writer-preferences) .nb-work { max-width: calc(100% - 360px); }
+@media (max-width: 640px) {
+  .fr-root .fr-bar > .fr-writer-preferences { right: 58px; top: 7px; }
+  .fr-root .fr-bar > .fr-writer-preferences > summary { padding: 6px 10px; font-size: 12.5px; min-height: 32px; }
+  .fr-root .fr-shell .fr-bar.nb-bar:has(> .fr-writer-preferences) .nb-work { display: none; }
+}
+/* Beside Aa when the reading control is in the bar: ••• · Aa · Preferences, right to left. */
+.fr-root .fr-bar:has(> .nb-comfort) > .fr-writer-preferences { right: 112px; }
+@media (max-width: 560px) { .fr-root .fr-bar:has(> .nb-comfort) > .fr-writer-preferences { right: 102px; } }
+/* On Home the header carries "Return Home →" where Preferences sits: the way home steps one place left. */
+.fr-root .fr-bar:has(> .fr-writer-preferences) > .p4r1-bar-return { right: 180px; }
+@media (max-width: 560px) { .fr-root .fr-bar:has(> .fr-writer-preferences) > .p4r1-bar-return { right: 160px; } }
+.fr-root .fr-shell:has(.p4r1-home-dawn) .fr-bar > .fr-writer-preferences > summary { color: rgba(243, 237, 228, .72); border-color: rgba(243, 237, 228, .28); }
+/* The first view: two settings, each with its plain hint. */
+.fr-root .fr-writer-preference-panel .fr-writer-pref-hint { display: block; margin-top: 4px; font-weight: 400; font-size: 12px; opacity: .75; }
+.fr-root .fr-writer-preference-panel [data-writer-pref-more] { margin-top: 12px; }

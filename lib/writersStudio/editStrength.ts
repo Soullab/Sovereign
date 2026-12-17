@@ -17,7 +17,7 @@ export const EDIT_STRENGTH_LABEL: Readonly<Record<EditorialLatitude, string>> = 
 };
 
 /** Where the writer changes it, as the screen names it. */
-export const EDIT_STRENGTH_WHERE = 'Edit strength under More, then Preferences';
+export const EDIT_STRENGTH_WHERE = 'Edit strength at the top of this conversation';
 
 /** MAIA's proposal was bigger than the writer's setting allows, and a stronger setting would allow it. */
 export function editTooStrongMessage(current: EditorialLatitude, needed: EditorialLatitude): string {

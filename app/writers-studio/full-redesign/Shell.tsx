@@ -370,6 +370,8 @@ export function Shell(props: ShellProps) {
             </button>
           ) : null}
           {mode === 'write' ? <PageComfort size={readingSize} width={pageWidth} /> : null}
+          {/* Founder 2026-12-17: Preferences at the top of the Studio, one click, beside •••. */}
+          <WriterPreferencesMenu />
           <details className="fr-view-menu nb-menu" ref={viewMenuRef} data-studio-view-menu>
             <summary aria-label="Outline, tools and settings"><span aria-hidden="true">•••</span></summary>
             <div className="fr-view-menu-body nb-menu-body" onClick={(event) => {
@@ -412,7 +414,6 @@ export function Shell(props: ShellProps) {
                   </select>
                 </label>
                 <div className="fr-bar-accessories" data-studio-topbar-accessories />
-                <WriterPreferencesMenu />
                 <a className="nb-item" href={fromCabin ? cabinReturnPath() : '/home'}>{fromCabin ? 'Return to Cabin' : 'Soullab Home'}</a>
               </div>
               </details>
@@ -446,6 +447,8 @@ export function Shell(props: ShellProps) {
           ) : null}
           {/* Founder 2026-12-15: the same view preferences carry across Write, Develop and Review. */}
           {mode === 'write' || mode === 'develop' || mode === 'review' ? <PageComfort size={readingSize} width={pageWidth} /> : null}
+          {/* Founder 2026-12-17: Preferences at the top of the Studio, one click, beside •••. */}
+          <WriterPreferencesMenu />
           <details className="fr-view-menu nb-menu" ref={viewMenuRef} data-studio-view-menu>
             <summary aria-label="Rooms, tools and settings"><span aria-hidden="true">•••</span></summary>
             <div className="fr-view-menu-body nb-menu-body" onClick={(event) => {
@@ -518,7 +521,6 @@ export function Shell(props: ShellProps) {
                     </select>
                   </label>
                   <div className="fr-bar-accessories" data-studio-topbar-accessories />
-                  <WriterPreferencesMenu />
                   <a className="nb-item" href={fromCabin ? cabinReturnPath() : '/home'}>{fromCabin ? 'Return to Cabin' : 'Soullab Home'}</a>
                 </div>
               </details>
