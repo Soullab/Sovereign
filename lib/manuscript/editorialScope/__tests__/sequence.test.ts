@@ -6,7 +6,7 @@
  */
 
 import {
-  ALL_OUTCOME_KINDS, DISCUSSION_ONLY_KINDS, SEQUENCE_REFUSAL_DETAIL,
+  ALL_OUTCOME_KINDS, DISCUSSION_ONLY_KINDS, SEQUENCE_REFUSAL_DETAIL, sequenceRefusalDetail,
   availableOutcomeKinds, sequenceGateActive, sequenceInstruction,
 } from '../sequence';
 import type { EditorialLatitude } from '../contract';
@@ -71,19 +71,27 @@ describe('WS-EDITORIAL-SCOPE-01 · sequence', () => {
     expect(SEQUENCE_REFUSAL_DETAIL).toMatch(/this Work/);
   });
 
-  it('Q12 · ⭐ the refusal and the setting name the button that asks for an edit (founder, 2026-12-05)', () => {
-    /* A typed request is not read for intent, so "ask her" sent writers to a door that
-       does not open. Both sentences name the one act that does: the button. */
+  it('Q12 · ⭐ the held-back note names only what works at that moment (founder 2026-12-16, "Name what works")', () => {
+    /* Founder 2026-12-16, "Name what works": replaces the 2026-12-05 ruling for the held-back note only. The note
+       names "Show me an edit" only while that button is on screen (it then lifts discuss-first); otherwise it
+       names talking it through first, or the Work's setting. The room's setting text and the button are unchanged. */
     const fs = require('fs') as typeof import('fs');
     const path = require('path') as typeof import('path');
     const live = path.join(__dirname, '../../../../app/dev/writers-studio-pc3-live');
     const room = fs.readFileSync(path.join(live, 'IsolatedEditorialRoom.tsx'), 'utf8');
     const stage = fs.readFileSync(path.join(live, 'EditorialDancePanel.tsx'), 'utf8');
-    expect(SEQUENCE_REFUSAL_DETAIL).toMatch(/press "Show me an edit"/);
-    expect(SEQUENCE_REFUSAL_DETAIL).not.toMatch(/ask her again/);
+    // Button on screen: the note may name it.
+    expect(sequenceRefusalDetail(true)).toMatch(/press "Show me an edit"/);
+    expect(sequenceRefusalDetail(true)).toMatch(/suggest wording straight away/);
+    // ⛔ Button not on screen: the note never names it, and offers what works instead.
+    expect(sequenceRefusalDetail(false)).not.toMatch(/Show me an edit/);
+    expect(sequenceRefusalDetail(false)).toMatch(/Talk it through with her/);
+    expect(sequenceRefusalDetail(false)).toMatch(/suggest wording straight away/);
+    // The server's note is the "not on screen" one: the button row hides once the writer has spoken.
+    expect(SEQUENCE_REFUSAL_DETAIL).toBe(sequenceRefusalDetail(false));
+    expect(stage).toContain("!turns.some((t) => t.speaker === 'author') && !props.pendingQuestion && !gatesOpen");
+    // Unchanged: the room's setting text and the button itself.
     expect(room).toContain('unless you press “Show me an edit”');
-    expect(room).not.toContain('unless you ask her for an edit');
-    /* ⛔ The button the sentences name must exist under that exact name. */
     expect(stage).toContain("label: 'Show me an edit'");
   });
 });

@@ -165,10 +165,22 @@ export function passageRangeInstruction(): string {
   ].join('\n');
 }
 
-export const SEQUENCE_REFUSAL_DETAIL =
-  'MAIA offered wording before you had talked about this passage. At your tightest setting '
-  + 'she discusses first. Nothing was changed. To see wording now, press "Show me an edit", '
-  + 'or turn on "suggest wording straight away" for this Work.';
+/**
+ * The note shown when MAIA's wording is held back. Founder 2026-12-16, "Name what works" (replaces the 2026-12-05
+ * ruling for this note only): it names only what works at that moment. "Show me an edit" is named only while that
+ * button is on screen; otherwise the note offers talking it through first, or the Work's setting.
+ */
+export function sequenceRefusalDetail(showMeAnEditOnScreen: boolean): string {
+  return 'MAIA offered wording before you had talked about this passage. At your tightest setting '
+    + 'she talks it through with you first. Nothing was changed. '
+    + (showMeAnEditOnScreen
+      ? 'To see wording now, press "Show me an edit", or turn on "suggest wording straight away" for this Work.'
+      : 'Talk it through with her, or turn on "suggest wording straight away" for this Work.');
+}
+
+/* The server's note. The writer's own act is kept as their turn, and the "Show me an edit" row shows only before the
+   writer's first turn (EditorialDancePanel), so the button is never on screen when this note arrives. */
+export const SEQUENCE_REFUSAL_DETAIL = sequenceRefusalDetail(false);
 
 
 export function proposalPolicyInstruction(policy: ProposalPolicy): string | null {
