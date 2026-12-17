@@ -139,6 +139,14 @@ body:has(.fr-shell .nb-bar) .p4r1-beta-trigger { display: none !important; }
 .nb-more > .nb-group:first-of-type { border-top: 0; }
 .fr-root .nb-item, .fr-root .nb-settings button, .fr-root .nb-settings select { min-height: 44px; }
 .p4r1-root .nb-menu .p4r1-theme-popover, .fr-root .nb-menu .p4r1-theme-popover { position: static; width: 100%; max-width: none; margin-top: 8px; box-shadow: none; }
+/* Founder walk 2026-12-17: "this area should be able to expand". The Preferences panel opened as a free-floating 390px
+   absolute panel INSIDE this 288px, vertically-scrolling menu, so the menu clipped it twice: on the left (the panel hangs
+   out past the menu's edge) and at the bottom (an absolutely positioned child adds no height to a scrolling box), which
+   hid the request field and every fine-tune control. It now opens IN PLACE, like the theme popover above, so it takes
+   its own height and the menu scrolls; and the menu widens while it is open so the controls are not squeezed.
+   Scoped to the menu: the same panel mounted in the top bar (Shell.tsx) keeps its floating placement. */
+.fr-root .nb-menu-body .fr-writer-preference-panel { position: static; width: 100%; max-width: none; max-height: none; overflow: visible; margin-top: 8px; padding: 14px; box-shadow: none; }
+.fr-root .fr-shell .fr-view-menu-body.nb-menu-body:has(.fr-writer-preferences[open]) { width: min(420px, calc(100vw - 32px)); }
 
 /* Comfortable to touch, and the writer's text size reaches the conversation. */
 .fr-root .nb-talk-field button, .fr-root .nb-selected figcaption button { width: 44px; height: 44px; }
