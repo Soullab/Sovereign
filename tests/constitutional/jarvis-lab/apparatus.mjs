@@ -134,6 +134,44 @@ await check('an empty result reads as "no matches", not as a broken tool', () =>
   eq(r.output, '(no matches)');
 });
 
+await check('a file can be read, with line numbers to cite', () => {
+  const r = runTool(REPO_DEFAULT, 'lab.read_file', { path: 'lib/voice/echoGuard.ts', around: 'ECHO_TAIL_WINDOW_MS', lines: 20 });
+  eq(r.ok, true, r.error);
+  ok(r.output.includes('ECHO_TAIL_WINDOW_MS'), 'did not land on the requested text');
+  ok(/^\s*\d+\s{2}/m.test(r.output), 'lines are not numbered');
+  ok(r.output.includes('lib/voice/echoGuard.ts — lines'), 'no range header');
+});
+
+await check('reading outside the repository is refused', () => {
+  for (const p of ['../../../etc/passwd', '/etc/passwd', 'lib/../../../../etc/passwd']) {
+    const r = runTool(REPO_DEFAULT, 'lab.read_file', { path: p });
+    eq(r.ok, false, `${p} was NOT refused`);
+  }
+});
+
+await check('a sibling directory sharing the repo name prefix is refused', () => {
+  // `startsWith(root)` alone would admit /home/user/Sovereign-evil/secret.
+  const r = runTool(REPO_DEFAULT, 'lab.read_file', { path: `../${path.basename(REPO_DEFAULT)}-elsewhere/x` });
+  eq(r.ok, false);
+});
+
+await check('a missing string is reported, not returned as the wrong lines', () => {
+  const r = runTool(REPO_DEFAULT, 'lab.read_file', { path: 'package.json', around: 'zzz_not_in_this_file' });
+  eq(r.ok, true);
+  ok(r.output.includes('none contain'), r.output.slice(0, 200));
+});
+
+await check('a directory and a missing file each say so', () => {
+  eq(runTool(REPO_DEFAULT, 'lab.read_file', { path: 'lib' }).ok, false);
+  eq(runTool(REPO_DEFAULT, 'lab.read_file', { path: 'no/such/file.ts' }).ok, false);
+});
+
+await check('reading is bounded, however many lines are asked for', () => {
+  const r = runTool(REPO_DEFAULT, 'lab.read_file', { path: 'package.json', lines: 5000 });
+  eq(r.ok, false, 'an out-of-range bound must be refused, not silently clamped');
+  ok(/at most/i.test(r.error), r.error);
+});
+
 await check('git history is reachable, so a repaired defect is still discoverable', () => {
   const r = runTool(REPO_DEFAULT, 'git.file_history', { file: 'components/voice/ContinuousConversation.tsx' });
   eq(r.ok, true, r.error);

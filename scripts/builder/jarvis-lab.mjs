@@ -26,6 +26,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as DET from './deterministic.mjs';
+import { LAB_CAPABILITIES, runLabCapability } from './jarvis-lab-read.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const REPO_DEFAULT = path.resolve(HERE, '..', '..');
@@ -36,6 +37,7 @@ const LOG = () => path.join(LAB_DIR(), 'conversation.jsonl');
 
 /** Capabilities JARVIS may reach for. Read-only inspection, nothing else. */
 export const LAB_TOOLS = Object.freeze([
+  'lab.read_file',
   'repo.grep', 'repo.find_file', 'repo.locate_symbol',
   'git.log', 'git.file_history', 'git.show_stat', 'git.diff_stat', 'git.rev_parse',
   'verify.file_exists', 'verify.count_matches',
@@ -104,6 +106,12 @@ export function systemPrompt({ toolLines, memoryDigest }) {
     "Never run the same search twice. If a result did not help, change the word — do not",
     "change the max_results and try again.",
     "",
+    "Searching only tells you WHERE. Once a search points at a file, READ it with",
+    "lab.read_file — pass `around` with a distinctive string from the matching line to land",
+    "on the right part. Do not try to diagnose from grep output alone: the defect is usually",
+    "in the lines next to the match, not the match itself. Find, then read, then say what",
+    "the code actually does.",
+    "",
     "Available capabilities:",
     toolLines,
     "",
@@ -117,15 +125,21 @@ export function systemPrompt({ toolLines, memoryDigest }) {
  * hand-written list drifts, and every drift shows up as the model guessing an
  * argument name and getting "Unexpected argument".
  */
+/** A capability's declaration, from the governed contract or the lab's own. */
+export function capabilitySpec(name) {
+  return LAB_CAPABILITIES[name] ?? DET.CAPABILITIES[name] ?? null;
+}
+
 export function toolLines() {
   return LAB_TOOLS.map((name) => {
-    const spec = DET.CAPABILITIES[name] || {};
+    const spec = capabilitySpec(name) || {};
     const args = Object.entries(spec.args || {}).map(([arg, s]) => {
       let t = s.type === 'enum' ? (s.enum || []).join('|') : s.type;
       if (s.type === 'number' && (s.min !== undefined || s.max !== undefined)) t += ` ${s.min ?? ''}..${s.max ?? ''}`;
       return `${arg}${s.required ? '' : '?'}:${t}`;
     });
-    return `  ${name} {${args.join(', ')}}`;
+    const why = spec.description ? `  — ${spec.description}` : '';
+    return `  ${name} {${args.join(', ')}}${why}`;
   }).join('\n');
 }
 
@@ -187,7 +201,9 @@ export function runTool(repo, name, args) {
     return { ok: false, error: `${name} is not available. Use one of: ${LAB_TOOLS.join(', ')}` };
   }
   try {
-    const out = DET.runCapability(name, args ?? {}, repo);
+    const out = LAB_CAPABILITIES[name]
+      ? runLabCapability(name, args ?? {}, repo)
+      : DET.runCapability(name, args ?? {}, repo);
     const text = typeof out === 'string' ? out : (out?.stdout ?? JSON.stringify(out));
     const s = String(text);
     // An empty stdout is a real answer — "nothing matched" — and must not look
@@ -206,7 +222,7 @@ const clip = (s, n) => (s.length > n ? s.slice(0, n) + `\n…[${s.length - n} mo
  */
 export function toolSpecs() {
   return LAB_TOOLS.map((name) => {
-    const spec = DET.CAPABILITIES[name] || {};
+    const spec = capabilitySpec(name) || {};
     const properties = {};
     const required = [];
     for (const [arg, s] of Object.entries(spec.args || {})) {
@@ -214,7 +230,7 @@ export function toolSpecs() {
       if (s.type === 'enum' && Array.isArray(s.enum)) properties[arg].enum = s.enum;
       if (s.required) required.push(arg);
     }
-    return { type: 'function', function: { name, description: `Read-only repository inspection: ${name}.`, parameters: { type: 'object', properties, required } } };
+    return { type: 'function', function: { name, description: spec.description || `Read-only repository inspection: ${name}.`, parameters: { type: 'object', properties, required } } };
   });
 }
 
@@ -341,9 +357,13 @@ export async function converse({ repo = REPO_DEFAULT, message, history = [], cal
     });
   }
 
+  // Naming what was looked at, because "I ran out of steps" without it leaves
+  // Kelly unable to tell a thorough dead end from a wasted one.
   return {
     ok: true,
-    reply: "I kept looking and didn't land it within the steps I had. Here's where I got to — want me to keep going?",
+    reply: "I ran out of steps before landing it. I looked at: "
+      + [...seenCalls.keys()].join('; ')
+      + '. Want me to keep going from there?',
     steps,
     exhausted: true,
   };
