@@ -20,7 +20,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { converse, runTool, parseToolCall, toolLines, toolSpecs, capabilitySpec, LAB_TOOLS, REPO_DEFAULT } from '../../../scripts/builder/jarvis-lab.mjs';
+import { converse, runTool, parseToolCall, toolLines, toolSpecs, capabilitySpec, contextPressure, LAB_TOOLS, REPO_DEFAULT } from '../../../scripts/builder/jarvis-lab.mjs';
 import * as DET from '../../../scripts/builder/deterministic.mjs';
 
 // Memory writes must not touch the real lab notebook.
@@ -282,6 +282,29 @@ await check('a lab capability keeps its own description', () => {
   // The overlay must never overwrite a declaration that already exists.
   const spec = capabilitySpec('lab.read_file');
   ok(/numbered lines/i.test(spec.description), spec.description);
+});
+
+await check('a turn under the context ceiling says nothing about it', () => {
+  // Silence here is correct: a warning on every turn is a warning on none.
+  eq(contextPressure({ promptEvalCount: 4000, numCtx: 32768 }), null);
+  eq(contextPressure({ promptEvalCount: 0, numCtx: 32768 }), null);
+  eq(contextPressure({ promptEvalCount: NaN, numCtx: 32768 }), null);
+  eq(contextPressure({ promptEvalCount: 4000, numCtx: 0 }), null);
+});
+
+await check('approaching the ceiling is said out loud, with both numbers', () => {
+  const warn = contextPressure({ promptEvalCount: 26000, numCtx: 32768 });
+  ok(warn, 'no warning at 79% of the ceiling');
+  ok(/26000/.test(warn) && /32768/.test(warn), `the numbers are not in the warning: ${warn}`);
+});
+
+await check('passing the ceiling names what was silently dropped', () => {
+  const warn = contextPressure({ promptEvalCount: 33000, numCtx: 32768 });
+  ok(warn, 'no warning past the ceiling');
+  // Kills a warning that says only "context full". What matters is WHICH end
+  // Ollama discards — the system prompt, so the reply above it is ungoverned.
+  ok(/system prompt/i.test(warn), `the warning does not say what was lost: ${warn}`);
+  ok(/JARVIS_NUM_CTX/.test(warn), `the warning does not say how to fix it: ${warn}`);
 });
 
 // ── the loop ─────────────────────────────────────────────────────────────────

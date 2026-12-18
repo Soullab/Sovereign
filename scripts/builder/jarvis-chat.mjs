@@ -14,7 +14,7 @@
  */
 import readline from 'node:readline';
 import process from 'node:process';
-import { converse, loadHistory, appendHistory, REPO_DEFAULT } from './jarvis-lab.mjs';
+import { converse, loadHistory, appendHistory, contextPressure, REPO_DEFAULT } from './jarvis-lab.mjs';
 import { chat, health } from './jarvis-lab-transport.mjs';
 
 const MODEL = process.env.JARVIS_MODEL || 'gpt-oss:20b';
@@ -22,11 +22,22 @@ const REPO = process.env.JARVIS_REPO_ROOT || REPO_DEFAULT;
 // Not 0: a conversational partner at temperature 0 reads as a vending machine.
 // Not 0.8: the tool-call line has to come back in exactly one shape.
 const TEMP = Number(process.env.JARVIS_TEMP ?? 0.4);
+// A sixteen-step investigation that reads files carries thousands of tokens of
+// tool results. Past the ceiling Ollama drops the system prompt instead of
+// failing, so the ceiling is both raised and watched.
+const NUM_CTX = Number(process.env.JARVIS_NUM_CTX ?? 32768);
 
 const dim = (s) => `\x1b[2m${s}\x1b[0m`;
 const bold = (s) => `\x1b[1m${s}\x1b[0m`;
 
-const callModel = ({ messages, tools }) => chat({ messages, tools, model: MODEL, temperature: TEMP, timeoutMs: 180_000 });
+let peakPromptTokens = 0;
+const callModel = async ({ messages, tools }) => {
+  const res = await chat({ messages, tools, model: MODEL, temperature: TEMP, num_ctx: NUM_CTX, timeoutMs: 180_000 });
+  if (Number.isFinite(res?.prompt_eval_count)) {
+    peakPromptTokens = Math.max(peakPromptTokens, res.prompt_eval_count);
+  }
+  return res;
+};
 
 async function main() {
   const h = await health();
@@ -56,11 +67,17 @@ async function main() {
     appendHistory({ role: 'kelly', text: message });
     history.push({ role: 'kelly', text: message });
 
+    peakPromptTokens = 0;
     const res = await converse({
       repo: REPO, message, history, callModel,
       // Shown as it happens, so a long pause is legible as work rather than a hang.
       onStep: ({ tool, args }) => process.stdout.write(dim(`  · ${tool} ${JSON.stringify(args ?? {})}\n`)),
     });
+
+    // Printed before the reply, because if the ceiling was hit then the reply
+    // above it was produced WITHOUT the system prompt and should be read that way.
+    const pressure = contextPressure({ promptEvalCount: peakPromptTokens, numCtx: NUM_CTX });
+    if (pressure) console.log(`\n  ${dim(pressure)}`);
 
     if (!res.ok) {
       // Say what went wrong and show the backend's own counts, so a silent or

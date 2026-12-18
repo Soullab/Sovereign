@@ -180,6 +180,37 @@ const CAPABILITY_NOTES = Object.freeze({
   'git.rev_parse': 'Resolve a ref to its commit SHA. Defaults to HEAD — use it to say where you are.',
 });
 
+/**
+ * How close a turn came to the context ceiling.
+ *
+ * WHY THIS IS NOT LEFT TO THE BACKEND
+ *   Ollama does not refuse a conversation that exceeds `num_ctx`. It drops
+ *   tokens from the FRONT, which is where the system prompt lives — the tool
+ *   semantics, the pattern-language warning and the mechanism guidance. The
+ *   model then keeps answering, worse, with no error anywhere. Raising maxSteps
+ *   to 16 made that reachable: nine calls of file reads is already thousands of
+ *   tokens of tool results.
+ *
+ *   The same class as every other defect here, so it gets the same treatment:
+ *   the ceiling is made observable rather than trusted. Returns null while
+ *   there is real headroom, a string to print once there is not.
+ */
+export function contextPressure({ promptEvalCount, numCtx }) {
+  if (!Number.isFinite(promptEvalCount) || !Number.isFinite(numCtx) || numCtx <= 0) return null;
+  if (promptEvalCount <= 0) return null;
+  const used = promptEvalCount / numCtx;
+  if (used >= 1) {
+    return `context FULL — ${promptEvalCount}/${numCtx} tokens. `
+      + 'The system prompt has been dropped from the front; this turn is no longer governed by it. '
+      + 'Raise JARVIS_NUM_CTX and run it again.';
+  }
+  if (used >= 0.75) {
+    return `context ${promptEvalCount}/${numCtx} tokens — close to the ceiling. `
+      + 'Past it, Ollama silently drops the system prompt rather than failing.';
+  }
+  return null;
+}
+
 /** A capability's declaration, from the governed contract or the lab's own. */
 export function capabilitySpec(name) {
   const spec = LAB_CAPABILITIES[name] ?? DET.CAPABILITIES[name] ?? null;
