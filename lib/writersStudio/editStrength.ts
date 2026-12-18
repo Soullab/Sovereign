@@ -79,6 +79,21 @@ export function isPlainSpokenRequest(options: SendOptionsShape | undefined): boo
     && !options.exampleOrigin;
 }
 
+/**
+ * Founder 2026-12-18: ordinary conversation in Write, including about a selected passage, is discussion only and the page
+ * stays quiet. Suggested wording, Passage Light, "Use that" and "Undo" come with an explicit request: a control or words that
+ * ask for wording, teaching or a named passage act, or the writer's plain "yes" to MAIA's offer to go further.
+ *
+ * Every send from the quiet Talk line and the conversation panel carries `proposalPolicy: 'allow'`, and the server adds no
+ * discussion-only note under 'allow', so MAIA could offer wording on a turn that only asked to think. This marks such a plain
+ * spoken turn `reply_only`. Sends with no options (the legacy editorial box) are left as they were. Pure; never mutates.
+ */
+export function ordinaryTalkOptions<T extends SendOptionsShape>(options: T | undefined, typed: string): T | undefined {
+  if (!options) return options;
+  if (!isPlainSpokenRequest(options) || acceptsGoFurther(typed)) return options;
+  return { ...options, proposalPolicy: 'reply_only' } as T;
+}
+
 /** The writer's own short "yes" to that offer. Anything longer, any question or negation, is an ordinary new message. */
 export function acceptsGoFurther(message: string): boolean {
   if (message.length > 40 || message.includes('?')) return false;
