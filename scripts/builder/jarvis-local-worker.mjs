@@ -139,7 +139,28 @@ export async function run({
 }
 
 // ── CLI ──────────────────────────────────────────────────────────────────────
-const argv = process.argv.slice(2);
+//
+// ⛔ GUARDED, because this block is top-level and this module is IMPORTED.
+//   Found 2026-12-18: the lab's transport imports isPermittedLocalHost from
+//   here, so every program in that chain inherited this argv parsing. A new
+//   runner passing `--case <id>` was met with `usage: jarvis-local-worker.mjs
+//   <run|health>` and process.exit(4) — the worker reading another program's
+//   arguments and ending it. jarvis-chat.mjs escaped only because it takes no
+//   positional argument, so `cmd` was undefined and the final `else if (cmd)`
+//   fell through. That is luck, not a boundary.
+//
+//   The worker's own behaviour as a CLI and as a library is unchanged; it
+//   simply no longer acts on arguments that were never addressed to it.
+const IS_ENTRYPOINT = (() => {
+  const entry = process.argv[1];
+  if (!entry) return false;
+  try {
+    return new URL(`file://${entry.startsWith('/') ? entry : `/${entry}`}`).pathname
+      === new URL(import.meta.url).pathname;
+  } catch { return false; }
+})();
+
+const argv = IS_ENTRYPOINT ? process.argv.slice(2) : [];
 const opt = (n, d) => { const i = argv.indexOf(n); return i > -1 ? argv[i + 1] : d; };
 const cmd = argv[0];
 

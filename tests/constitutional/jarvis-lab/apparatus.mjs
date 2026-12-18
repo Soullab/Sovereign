@@ -484,6 +484,24 @@ await check('passing the ceiling names what was silently dropped', () => {
   ok(/JARVIS_NUM_CTX/.test(warn), `the warning does not say how to fix it: ${warn}`);
 });
 
+await check('importing the transport does not let the worker eat your arguments', () => {
+  // Found 2026-12-18 by smoke-testing the trial runner: jarvis-local-worker's
+  // CLI block is top-level, and the lab transport imports from it, so the
+  // worker parsed the CALLER's argv and called process.exit(4) on anything it
+  // did not recognise. The first trial runner died printing the worker's usage
+  // line — and the pipeline reported exit 0, so it looked like a no-op.
+  const probe = path.join(SANDBOX, 'probe-import.mjs');
+  fs.writeFileSync(probe,
+    `import '${path.resolve(REPO_DEFAULT, 'scripts/builder/jarvis-lab-transport.mjs')}';\n`
+    + "console.log('IMPORTED CLEANLY');\n");
+  // Hostile argv: exactly the shape that used to be hijacked.
+  const r = spawnSync(process.execPath, [probe, 'run', '--prompt-file', '/nonexistent'], { encoding: 'utf8' });
+  ok(/IMPORTED CLEANLY/.test(String(r.stdout)),
+    `an import ran the worker's CLI instead:\nstdout: ${r.stdout}\nstderr: ${r.stderr}`);
+  ok(!/usage: jarvis-local-worker/.test(String(r.stderr)), 'the worker printed its usage on import');
+  eq(r.status, 0, `the importing program was exited with ${r.status}`);
+});
+
 // ── the frozen answer keys ───────────────────────────────────────────────────
 //
 // A key is only a key if the repository can confirm it. These checks read each
