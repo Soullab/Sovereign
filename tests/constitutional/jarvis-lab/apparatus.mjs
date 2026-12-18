@@ -20,6 +20,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { converse, runTool, parseToolCall, toolLines, toolSpecs, capabilitySpec, contextPressure, compactMessages, KEEP_RECENT_MESSAGES, LAB_TOOLS, REPO_DEFAULT } from '../../../scripts/builder/jarvis-lab.mjs';
 import * as DET from '../../../scripts/builder/deterministic.mjs';
 
@@ -481,6 +482,73 @@ await check('passing the ceiling names what was silently dropped', () => {
   // Ollama discards — the system prompt, so the reply above it is ungoverned.
   ok(/system prompt/i.test(warn), `the warning does not say what was lost: ${warn}`);
   ok(/JARVIS_NUM_CTX/.test(warn), `the warning does not say how to fix it: ${warn}`);
+});
+
+// ── the frozen answer keys ───────────────────────────────────────────────────
+//
+// A key is only a key if the repository can confirm it. These checks read each
+// case's evidence tree out of git and verify that the file exists there and
+// that the claimed lines really do contain the mechanism the key names. A key
+// that has drifted from the code is a grade curve, and it would silently score
+// a correct diagnosis as wrong.
+console.log('\nfrozen answer keys');
+
+const CASE_BOOK = path.resolve(REPO_DEFAULT, 'tests/constitutional/jarvis-lab/cases/cases.json');
+
+await check('the case book parses and every case is fully specified', () => {
+  const book = JSON.parse(fs.readFileSync(CASE_BOOK, 'utf8'));
+  ok(book.frozen_at, 'the book does not say when it was frozen');
+  ok(Array.isArray(book.cases) && book.cases.length >= 2, 'fewer than two cases');
+  for (const c of book.cases) {
+    ok(c.id && c.question && c.evidence_tree && c.repaired_by, `case ${c.id ?? '?'} is missing a field`);
+    ok(c.key?.file && Array.isArray(c.key.lines) && c.key.lines.length === 2, `case ${c.id} has no line range`);
+    ok((c.key.must_name ?? []).length > 0, `case ${c.id} names nothing that a correct answer must contain`);
+    ok((c.key.must_not_claim ?? []).length > 0, `case ${c.id} rules nothing out`);
+    // The question must not hand over the answer. Both keys name their own
+    // file; a question that contains it is not a discovery test.
+    ok(!c.question.includes(c.key.file), `case ${c.id} leaks the answer file in the question`);
+    for (const token of c.key.must_name) {
+      ok(!c.question.toLowerCase().includes(token.toLowerCase()),
+        `case ${c.id} leaks ${JSON.stringify(token)} in the question`);
+    }
+  }
+});
+
+await check('every key names a file that exists at its own evidence tree', () => {
+  const book = JSON.parse(fs.readFileSync(CASE_BOOK, 'utf8'));
+  for (const c of book.cases) {
+    const r = spawnSync('git', ['cat-file', '-e', `${c.evidence_tree}:${c.key.file}`], { cwd: REPO_DEFAULT });
+    eq(r.status, 0, `${c.id}: ${c.key.file} does not exist at ${c.evidence_tree}`);
+  }
+});
+
+await check('every key range really contains the mechanism it claims', () => {
+  const book = JSON.parse(fs.readFileSync(CASE_BOOK, 'utf8'));
+  for (const c of book.cases) {
+    const r = spawnSync('git', ['show', `${c.evidence_tree}:${c.key.file}`], { cwd: REPO_DEFAULT, encoding: 'utf8' });
+    eq(r.status, 0, `${c.id}: could not read ${c.key.file} at ${c.evidence_tree}`);
+    const [from, to] = c.key.lines;
+    const region = String(r.stdout).split('\n').slice(from - 1, to).join('\n');
+    // Kills a key whose line numbers have drifted: at least one must_name token
+    // has to be physically present in the range the key points at.
+    const found = c.key.must_name.filter((t) => region.includes(t));
+    ok(found.length > 0,
+      `${c.id}: none of ${JSON.stringify(c.key.must_name)} appear in ${c.key.file}:${from}-${to} at ${c.evidence_tree}`);
+  }
+});
+
+await check('the defect is absent from the tree that repaired it', () => {
+  const book = JSON.parse(fs.readFileSync(CASE_BOOK, 'utf8'));
+  for (const c of book.cases) {
+    const before = spawnSync('git', ['show', `${c.evidence_tree}:${c.key.file}`], { cwd: REPO_DEFAULT, encoding: 'utf8' });
+    const after = spawnSync('git', ['show', `${c.repaired_by}:${c.key.file}`], { cwd: REPO_DEFAULT, encoding: 'utf8' });
+    eq(after.status, 0, `${c.id}: ${c.key.file} missing at ${c.repaired_by}`);
+    // The whole claim of a mined case: this commit CHANGED this file. If the
+    // two are identical, the case is not evidenced by the repair it cites.
+    ok(before.stdout !== after.stdout,
+      `${c.id}: ${c.key.file} is byte-identical at ${c.evidence_tree} and ${c.repaired_by} — `
+      + 'the cited repair does not actually touch the key file');
+  }
 });
 
 // ── the loop ─────────────────────────────────────────────────────────────────

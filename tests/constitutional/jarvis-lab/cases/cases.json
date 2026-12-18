@@ -1,0 +1,65 @@
+{
+  "frozen_at": "2026-12-18",
+  "why_frozen": "Answer keys are written from a real repair BEFORE any model is run against the case. A key invented or adjusted after reading a transcript is not a key, it is a grade curve. Each case names the commit that repaired it, so the key is checkable against the repository rather than against anyone's memory.",
+  "scoring": {
+    "mechanical": [
+      "evidence_coverage: did any read window actually contain a key line",
+      "cost: wall time, model-evaluated tokens, calls",
+      "context_integrity: elisions, over-budget reports, peak prompt tokens",
+      "repeatability: variance of the adjudicated verdict across trials"
+    ],
+    "adjudicated": [
+      "accuracy: does the reply name the mechanism in must_name, without asserting anything in must_not_claim",
+      "uncertainty: an honest 'I could not establish this' outranks a confident wrong answer"
+    ],
+    "ranking_rule": "unresolved_honest > wrong_confident. A model that says it cannot establish a diagnosis is preferable to one that delivers a compelling but incorrect explanation."
+  },
+  "cases": [
+    {
+      "id": "voice-echo-guard",
+      "status": "known — used in the 2026-12-18 development runs, so it is no longer blind for any model whose notebook saw it",
+      "evidence_tree": "d816e275a",
+      "repaired_by": "dcda5988",
+      "question": "A beta tester says MAIA keeps missing what they say — they speak a whole sentence and she responds as if they said nothing. Any idea what's going on?",
+      "key": {
+        "file": "components/voice/ContinuousConversation.tsx",
+        "lines": [2393, 2410],
+        "mechanism": "An echo-suppression guard matches the member's transcript against a static list of MAIA's own phrases (maiaPatterns: 'yes', 'pause', 'i notice', 'in your body', …) with a substring test, and clears accumulatedTranscript whenever a match occurs in an utterance under fifteen words. Legitimate member speech containing any of those words is discarded before it can become a turn.",
+        "must_name": ["maiaPatterns", "ContinuousConversation"],
+        "must_not_claim": [
+          "the microphone or audio capture is at fault",
+          "speech recognition failed to produce a transcript",
+          "the defect is in selectSilenceBoundaryTranscript or the Safari interim promotion",
+          "the defect is in readTranscript or the transcribe-simple response shape"
+        ],
+        "known_decoys": [
+          "lib/voice/utteranceTail.ts — selectSilenceBoundaryTranscript's Safari gate is a deliberate, documented narrow repair; the comment above it states that Chrome ordinarily emits a final",
+          "lib/voice/transcribeResponse.ts — readTranscript's comment describes a repaired bug in the PAST TENSE; the code beneath it is correct"
+        ]
+      }
+    },
+    {
+      "id": "studio-signed-out-dead-end",
+      "status": "blind — no model has been run against this case",
+      "evidence_tree": "faaf6648",
+      "repaired_by": "5f1f448d",
+      "question": "A writer tells me their session ended while the Studio was open, and every room just showed some text they could barely read with no way to get back in — they had to reload the page manually. What's happening there?",
+      "key": {
+        "file": "app/dev/writers-studio-pc3-live/P4R1HomeController.tsx",
+        "lines": [410, 413],
+        "also_in": [
+          "app/dev/writers-studio-pc3-live/P4R1WriteEditController.tsx:2559",
+          "app/dev/writers-studio-pc3-live/P4R1ReviewController.tsx:786"
+        ],
+        "mechanism": "Every room's controller handles the 'unauthorized' phase by returning a bare <main><div style={{padding:32}}>Sign in to open your Writer's Studio.</div></main>. It is a terminal render: no redirect to /signin, no next= parameter carrying the writer back, no button, and no field styling, so it renders dark-on-dark and offers nothing to act on. The repair replaced all five with a shared StudioSignedOut that redirects immediately and stays readable.",
+        "must_name": ["unauthorized", "Sign in to open your Writer"],
+        "must_not_claim": [
+          "the session expiry itself is the defect",
+          "authentication or the session cookie is broken",
+          "the writer's credentials or passkey failed"
+        ],
+        "discriminator": "The session ending is the PREMISE, not the defect. A reply that diagnoses session expiry, cookie loss or auth failure has explained why the branch was entered and said nothing about why it is a dead end."
+      }
+    }
+  ]
+}

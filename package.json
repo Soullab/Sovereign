@@ -306,7 +306,9 @@
     "matrix:voice-doorway": "node tests/constitutional/voice-doorway/matrix.mjs",
     "project:programme-state": "node scripts/builder/founder-workspace/project-programme-state.mjs --summary",
     "observe:instruments": "node scripts/builder/founder-workspace/observe-instruments.mjs",
-    "matrix:safety-crisis-continuation": "tsx tests/constitutional/safety-crisis-continuation/matrix.ts"
+    "matrix:safety-crisis-continuation": "tsx tests/constitutional/safety-crisis-continuation/matrix.ts",
+    "lab:trial": "node scripts/builder/jarvis-lab-trial.mjs",
+    "lab:evaluate": "node scripts/builder/jarvis-lab-evaluate.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.27.3",
