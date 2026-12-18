@@ -37,7 +37,7 @@ const LOG = () => path.join(LAB_DIR(), 'conversation.jsonl');
 
 /** Capabilities JARVIS may reach for. Read-only inspection, nothing else. */
 export const LAB_TOOLS = Object.freeze([
-  'lab.read_file',
+  'lab.survey', 'lab.read_file',
   'repo.grep', 'repo.find_file', 'repo.locate_symbol',
   'git.log', 'git.file_history', 'git.show_stat', 'git.diff_stat', 'git.rev_parse',
   'verify.file_exists', 'verify.count_matches',
@@ -75,8 +75,9 @@ export function systemPrompt({ toolLines, memoryDigest }) {
     "TOOL <capability> <json-args>",
     "",
     "for example:",
-    '  TOOL repo.grep {"pattern":"maiaPatterns"}',
-    '  TOOL repo.find_file {"pattern":"ContinuousConversation"}',
+    '  TOOL lab.survey {"pattern":"transcript"}',
+    '  TOOL lab.read_file {"path":"components/voice/ContinuousConversation.tsx","around":"silence"}',
+    '  TOOL repo.find_file {"pattern":"*ContinuousConversation*"}',
     '  TOOL verify.count_matches {"file":"lib/voice/echoGuard.ts","pattern":"decideEcho"}',
     "",
     "Nothing else in that reply — no explanation around it. The result comes back and",
@@ -106,11 +107,21 @@ export function systemPrompt({ toolLines, memoryDigest }) {
     "Never run the same search twice. If a result did not help, change the word — do not",
     "change the max_results and try again.",
     "",
-    "Searching only tells you WHERE. Once a search points at a file, READ it with",
-    "lab.read_file — pass `around` with a distinctive string from the matching line to land",
-    "on the right part. Do not try to diagnose from grep output alone: the defect is usually",
-    "in the lines next to the match, not the match itself. Find, then read, then say what",
-    "the code actually does.",
+    // Observed 2026-12-18, clean run: the first call, repo.grep {"transcript"},
+    // was exactly right. 4,451 matches, truncated to 200 in path order with no
+    // notice, so the model read 200 lines from app/ and database/ and moved on.
+    // Survey exists so a correct broad search stops looking like a failed one.
+    "START WIDE WITH lab.survey, NOT grep. Survey counts a word across the whole repository",
+    "and ranks the files that carry it most, so one call turns a hunch into a file. grep",
+    "returns at most 200 lines in path order and does not tell you what it dropped — on a",
+    "common word you are reading the top of the alphabet, not the answer.",
+    "",
+    "Then READ. Surveying and searching only tell you WHERE; neither tells you what the code",
+    "does. Open the top-ranked file with lab.read_file and pass `around` with a distinctive",
+    "string to land on the right part. The defect is usually in the lines next to the match,",
+    "not the match itself. Survey, read, then say what the code actually does. Three or four",
+    "calls should be enough — if you are six searches in without having opened a file, you",
+    "are circling: open the best candidate you have and read it.",
     "",
     "Available capabilities:",
     toolLines,
@@ -125,9 +136,57 @@ export function systemPrompt({ toolLines, memoryDigest }) {
  * hand-written list drifts, and every drift shows up as the model guessing an
  * argument name and getting "Unexpected argument".
  */
+/**
+ * What each governed capability actually does, in the model's words.
+ *
+ * WHY THIS EXISTS
+ *   The governed contract declares schemas, not semantics — no capability in it
+ *   carries a `description`. So twelve of thirteen tools reached the model as a
+ *   bare name and an argument list, and it had to infer behaviour from the name.
+ *   On 2026-12-18 that cost a diagnosis twice over: it searched `transcript`
+ *   (4,451 matches, truncated to 200 in path order, no notice) and read noise,
+ *   then named the right file to repo.find_file as `ContinuousConversation` and
+ *   got nothing, because `git ls-files` takes a PATHSPEC and a bare word matches
+ *   only an exact path. `*ContinuousConversation*` returns it. Neither trap is
+ *   discoverable from a schema.
+ *
+ *   These are advisory text, not behaviour: the contract is untouched, nothing
+ *   here changes what a call does, and a lab capability's own `description`
+ *   always wins.
+ */
+const CAPABILITY_NOTES = Object.freeze({
+  'repo.grep':
+    'Search file CONTENTS for a POSIX basic regular expression. `a.*b` means both on ONE line, '
+    + 'so multi-word patterns almost always return nothing — search single words. '
+    + 'Returns at most 200 matching lines in path order and does NOT say how many it dropped, '
+    + 'so on a common word the result is noise: survey first, then read the file it ranks.',
+  'repo.find_file':
+    'Find files by PATH, not by content. The pattern is a git pathspec: a bare word matches only '
+    + 'an exact path and returns NOTHING for a file whose name merely contains it. '
+    + 'Wrap it in wildcards — `*ContinuousConversation*`, not `ContinuousConversation`.',
+  'repo.locate_symbol':
+    'Find where an identifier is defined or used, matched LITERALLY and only as a whole symbol. '
+    + 'Better than grep for a function, constant or type name; useless for a phrase.',
+  'verify.file_exists': 'Answer true or false for one exact path. Settles a guess; finds nothing.',
+  'verify.count_matches': 'Count a pattern\'s matches in ONE named file. Needs the path already.',
+  'inventory.migrations': 'List the database migration files (defaults to database/migrations).',
+  'inventory.routes':
+    'List the files under one directory, defaulting to `app` — the route tree. '
+    + 'A directory this repository does not have returns empty, so do not guess `src`.',
+  'git.log': 'Recent commits, newest first, optionally only those touching one path.',
+  'git.file_history': 'The commits that touched one file — when a line of code arrived and why.',
+  'git.show_stat': 'Which files one commit changed, and by how much. Defaults to HEAD.',
+  'git.diff_stat': 'Which files differ between two refs. Defaults to HEAD~1 against HEAD.',
+  'git.rev_parse': 'Resolve a ref to its commit SHA. Defaults to HEAD — use it to say where you are.',
+});
+
 /** A capability's declaration, from the governed contract or the lab's own. */
 export function capabilitySpec(name) {
-  return LAB_CAPABILITIES[name] ?? DET.CAPABILITIES[name] ?? null;
+  const spec = LAB_CAPABILITIES[name] ?? DET.CAPABILITIES[name] ?? null;
+  if (!spec) return null;
+  // A lab capability declares its own; never overwrite one, never mutate the contract.
+  if (spec.description || !CAPABILITY_NOTES[name]) return spec;
+  return { ...spec, description: CAPABILITY_NOTES[name] };
 }
 
 export function toolLines() {

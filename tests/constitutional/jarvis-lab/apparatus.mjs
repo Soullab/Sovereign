@@ -20,7 +20,8 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { converse, runTool, parseToolCall, toolLines, LAB_TOOLS, REPO_DEFAULT } from '../../../scripts/builder/jarvis-lab.mjs';
+import { converse, runTool, parseToolCall, toolLines, toolSpecs, capabilitySpec, LAB_TOOLS, REPO_DEFAULT } from '../../../scripts/builder/jarvis-lab.mjs';
+import * as DET from '../../../scripts/builder/deterministic.mjs';
 
 // Memory writes must not touch the real lab notebook.
 const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'jarvis-lab-proof-'));
@@ -176,6 +177,111 @@ await check('git history is reachable, so a repaired defect is still discoverabl
   const r = runTool(REPO_DEFAULT, 'git.file_history', { file: 'components/voice/ContinuousConversation.tsx' });
   eq(r.ok, true, r.error);
   ok(r.output.length > 0 && r.output !== '(no matches)', 'expected commit history');
+});
+
+// ── results that do not lie about their own shape ────────────────────────────
+//
+// WHY THIS SECTION EXISTS
+//   On 2026-12-18 the model ran a clean discovery test and failed it twice over,
+//   both times because a tool answered misleadingly rather than wrongly:
+//     · repo.grep {"transcript"} — 4,451 matches, truncated to the first 200 in
+//       PATH order, with no statement that 4,251 were dropped. A correct search
+//       was indistinguishable from a failed one.
+//     · repo.find_file {"ContinuousConversation"} — the exact right filename,
+//       zero results, because git ls-files takes a pathspec and a bare word
+//       matches only an exact path.
+//   Same class as every other defect this project has found: A MECHANISM WHOSE
+//   NEGATIVE RESULT IS SILENT. These checks pin the two repairs that are the
+//   lab's to make — the governed contract is not ours to change.
+console.log('\nresult honesty');
+
+await check('survey states the TOTAL, not just what it shows', () => {
+  const r = runTool(REPO_DEFAULT, 'lab.survey', { pattern: 'transcript', limit: 5 });
+  eq(r.ok, true, r.error);
+  // Kills a survey that returns only the ranked list — truncation's defect in
+  // new clothes. The count is the whole point: it is what grep refuses to say.
+  ok(/\b\d{2,}\s+matches\b/.test(r.output), `no total match count in:\n${r.output}`);
+  ok(/\bin \d+ files\b/.test(r.output), `no total file count in:\n${r.output}`);
+});
+
+await check('survey ranks by match count, not by path order', () => {
+  const r = runTool(REPO_DEFAULT, 'lab.survey', { pattern: 'transcript', limit: 12 });
+  const counts = r.output.split('\n')
+    .map((l) => /^\s+(\d+)\s+\S/.exec(l))
+    .filter(Boolean)
+    .map((m) => Number(m[1]));
+  ok(counts.length >= 5, `expected a ranked list, got:\n${r.output}`);
+  // Kills a path-ordered survey — i.e. kills reimplementing boundRecords.
+  for (let i = 1; i < counts.length; i++) {
+    ok(counts[i] <= counts[i - 1], `rank ${i} (${counts[i]}) exceeds ${counts[i - 1]}: not sorted by count`);
+  }
+});
+
+await check('survey says when it has hidden files', () => {
+  const r = runTool(REPO_DEFAULT, 'lab.survey', { pattern: 'transcript', limit: 3 });
+  // Kills a silent slice.
+  ok(/further files not shown/.test(r.output), `truncation not announced:\n${r.output}`);
+});
+
+await check('survey names the BRE trap on a zero result', () => {
+  // Assembled at runtime so the needle is not itself a tracked line: written
+  // literally, this check found its own source and reported "1 match".
+  const absent = ['zzzqqq', 'no', 'such', 'token'].join('_');
+  const r = runTool(REPO_DEFAULT, 'lab.survey', { pattern: absent });
+  eq(r.ok, true, r.error);
+  // Kills an empty-string zero result: the model must be told the pattern is
+  // the likely fault, not the codebase.
+  ok(r.output.trim().length > 0, 'a zero result must say so in words');
+  ok(/no file matches/i.test(r.output), r.output);
+});
+
+await check('survey finds the defect file from the symptom word alone', () => {
+  // The acceptance claim, pinned: the mechanism word a programmer would reach
+  // for must rank the file the defect lives in. If this breaks, survey has
+  // stopped being the thing that converts a hunch into a file to open.
+  const r = runTool(REPO_DEFAULT, 'lab.survey', { pattern: 'silence', limit: 5 });
+  ok(/components\/voice\/ContinuousConversation\.tsx/.test(r.output),
+    `expected the voice conversation file in the top 5 for "silence":\n${r.output}`);
+});
+
+await check('every capability reaches the model described, not as a bare name', () => {
+  const specs = toolSpecs();
+  eq(specs.length, LAB_TOOLS.length, 'a tool went missing from the specs');
+  for (const s of specs) {
+    const d = s.function.description || '';
+    ok(d.length > 30, `${s.function.name} has no real description: ${JSON.stringify(d)}`);
+    // Kills the generic fallback standing in for a real one — the state that
+    // left twelve of thirteen tools semantically blank on 2026-12-18.
+    ok(!/^Read-only repository inspection: /.test(d),
+      `${s.function.name} fell back to the generic description`);
+  }
+});
+
+await check('the two traps that cost a diagnosis are stated in the tool list', () => {
+  const lines = toolLines();
+  // find_file's pathspec trap: a bare word returns nothing for a file whose
+  // name merely contains it.
+  ok(/wildcard/i.test(lines) && /\*ContinuousConversation\*/.test(lines),
+    'repo.find_file does not tell the model its pattern needs wildcards');
+  // grep's silent truncation.
+  ok(/200/.test(lines) && /drop/i.test(lines),
+    'repo.grep does not tell the model it truncates');
+});
+
+await check('describing a capability does not mutate the governed contract', () => {
+  toolSpecs(); toolLines(); capabilitySpec('repo.grep');
+  // The contract carries D1–D6 and a byte-identical-schema requirement. The
+  // lab may describe it; the lab may not write to it.
+  eq(DET.CAPABILITIES['repo.grep'].description, undefined,
+    'the lab wrote a description into deterministic.mjs — that is a governance act');
+  eq(DET.CAPABILITIES['repo.find_file'].description, undefined,
+    'the lab wrote a description into deterministic.mjs — that is a governance act');
+});
+
+await check('a lab capability keeps its own description', () => {
+  // The overlay must never overwrite a declaration that already exists.
+  const spec = capabilitySpec('lab.read_file');
+  ok(/numbered lines/i.test(spec.description), spec.description);
 });
 
 // ── the loop ─────────────────────────────────────────────────────────────────

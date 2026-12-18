@@ -21,10 +21,13 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 
 const MAX_LINES = 200;
 const DEFAULT_LINES = 60;
 const MAX_BYTES = 2_000_000;
+const MAX_SURVEY = 60;
+const DEFAULT_SURVEY = 20;
 
 export const LAB_CAPABILITIES = Object.freeze({
   'lab.read_file': {
@@ -36,6 +39,16 @@ export const LAB_CAPABILITIES = Object.freeze({
     },
     description: 'Read a file, optionally centred on a line number or a literal string. Returns numbered lines.',
     handler: readFile,
+  },
+  'lab.survey': {
+    args: {
+      pattern: { type: 'string', required: true, maxLength: 1000 },
+      limit: { type: 'number', required: false, min: 1, max: MAX_SURVEY, integer: true },
+    },
+    description:
+      'Count a pattern across the whole repository and rank the files that carry it most. '
+      + 'Says how many matches exist in total. Use this FIRST on any broad word, then read the top file.',
+    handler: survey,
   },
 });
 
@@ -93,6 +106,83 @@ function readFile(args, repo) {
   const tail = to < all.length || from > 0
     ? `\n\n[${all.length - (to - from)} further lines not shown; read again with line: or around: to move]`
     : '';
+  return { exit_code: 0, stdout: `${head}\n\n${body}${tail}` };
+}
+
+/**
+ * WHY SURVEY EXISTS
+ *   Observed 2026-12-18, second clean run. Asked why a member's speech went
+ *   missing, the model's FIRST call was `repo.grep {pattern: "transcript"}` —
+ *   exactly right. At that commit the pattern has 4,451 matches in 312 files,
+ *   and `boundRecords` returns the first 200 lines in path order and says
+ *   nothing about the 4,251 it dropped. Path order starts at `app/` and
+ *   `database/`, so the model read 200 lines of unrelated noise and reasonably
+ *   concluded the mechanism was elsewhere. A correct search was indistinguish-
+ *   able from a failed one.
+ *
+ *   The governed contract pins repo.grep's shape, so this does not touch it.
+ *   Survey answers the question truncation silently refuses: HOW BIG is this,
+ *   and WHERE is it concentrated. At that same commit, `silence` ranks
+ *   components/voice/ContinuousConversation.tsx first and `transcript` ranks it
+ *   third — the defect's own file, one call from the model's first instinct.
+ *
+ *   Same class as the hanging fixture, the apparatus with no caller, the gate
+ *   blind to its own sensor, the unawaited check() and the empty reply printed
+ *   as blank lines: A MECHANISM WHOSE NEGATIVE RESULT IS SILENT. Here the
+ *   silence dresses as a result, which is worse.
+ */
+function survey(args, repo) {
+  const limit = Math.min(args.limit ?? DEFAULT_SURVEY, MAX_SURVEY);
+  // Same pattern language as the governed repo.grep — POSIX BRE — so that a
+  // file this ranks can be grepped with the identical expression.
+  const cmd = ['grep', '--basic-regexp', '-r', '--count', '--null', args.pattern, '.'];
+
+  let output;
+  try {
+    output = execFileSync('git', cmd, { cwd: repo, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  } catch (err) {
+    // Exit 1 is git grep's "no matches" — a real zero result, not a failure.
+    if (err.status === 1) {
+      return {
+        exit_code: 0,
+        stdout: `No file matches ${JSON.stringify(args.pattern)}. `
+          + 'The pattern language is POSIX basic regular expressions, so `a.*b` is two words on ONE line — '
+          + 'usually zero. Try a single word.',
+      };
+    }
+    throw err;
+  }
+
+  const rows = [];
+  let total = 0;
+  for (const line of String(output).split('\n')) {
+    if (!line) continue;
+    const nul = line.lastIndexOf('\0');
+    if (nul === -1) continue;
+    const file = line.slice(0, nul).replace(/^\.\//, '');
+    const count = Number(line.slice(nul + 1));
+    if (!Number.isFinite(count)) continue;
+    rows.push({ file, count });
+    total += count;
+  }
+  if (rows.length === 0) {
+    return { exit_code: 0, stdout: `No file matches ${JSON.stringify(args.pattern)}.` };
+  }
+
+  rows.sort((a, b) => (b.count - a.count) || a.file.localeCompare(b.file));
+  const shown = rows.slice(0, limit);
+  const width = String(shown[0].count).length;
+
+  const head = `${JSON.stringify(args.pattern)} — ${total} match${total === 1 ? '' : 'es'} `
+    + `in ${rows.length} file${rows.length === 1 ? '' : 's'}.`;
+  const body = shown
+    .map((r) => `  ${String(r.count).padStart(width)}  ${r.file}`)
+    .join('\n');
+  const tail = rows.length > shown.length
+    ? `\n\n[${rows.length - shown.length} further files not shown. `
+      + 'Open one of the above with lab.read_file — ranking is by match count, not by relevance.]'
+    : '\n\n[Open one of the above with lab.read_file.]';
+
   return { exit_code: 0, stdout: `${head}\n\n${body}${tail}` };
 }
 
