@@ -90,6 +90,12 @@ export async function chat({
     ok: true,
     content,
     toolCalls,
+    // When BOTH channels are empty the message itself is the only evidence of
+    // what those tokens were. Observed 2026-12-18: eval_count 12 with nothing
+    // on either channel and no thinking — unexplainable without this.
+    ...(content === '' && toolCalls.length === 0
+      ? { raw_message: JSON.stringify(msg).slice(0, 600) }
+      : {}),
     // Kept so an empty turn is explainable rather than guessed at.
     thinking: String(msg.thinking ?? ''),
     model: j.model ?? model,

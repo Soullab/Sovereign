@@ -244,12 +244,46 @@ await (async () => {
 })();
 
 await (async () => {
-  const model = scriptedModel(['TOOL repo.grep {"pattern":"decideEcho"}']); // never stops
+  // Observed live 2026-12-18: the identical grep ran three times in one turn,
+  // spending the budget on a search whose answer was already in the transcript.
+  const model = scriptedModel(['TOOL repo.grep {"pattern":"decideEcho"}']);
+  const res = await converse({ repo: REPO_DEFAULT, message: 'where?', callModel: model, maxSteps: 8 });
+  await check('the same search is never run twice', () => {
+    const ran = res.steps.filter((s) => s.kind === 'tool' && !s.repeated);
+    eq(ran.length, 1, `the capability ran ${ran.length} times for one distinct call`);
+  });
+  await check('a repeat is refused with what it already returned, not re-run', () => {
+    const repeat = res.steps.find((s) => s.repeated);
+    ok(repeat, 'the repeat was not recorded');
+    eq(repeat.ok, false);
+    // The refusal must carry the earlier result back to the model, or the
+    // model has no more to go on than before and repeats again.
+    ok(flat(model.seen[model.seen.length - 1].messages).includes('already ran this exact search'),
+      'the model was not told it was repeating');
+  });
+  await check('looping on repeats stops the turn honestly, not at the step budget', () => {
+    eq(res.ok, true);
+    eq(res.stuck, true);
+    ok(res.reply.includes('repeating the same search'), res.reply);
+    ok(res.steps.filter((s) => s.kind === 'tool').length < 8, 'it should stop well before the budget');
+  });
+})();
+
+await (async () => {
+  // DISTINCT searches each time, so this tests the step budget and not the
+  // repeat guard above — a model that keeps looking but never concludes.
+  const model = scriptedModel([
+    'TOOL repo.grep {"pattern":"decideEcho"}',
+    'TOOL repo.grep {"pattern":"ECHO_TAIL_WINDOW_MS"}',
+    'TOOL repo.grep {"pattern":"overlapAgainstUtterance"}',
+    'TOOL repo.grep {"pattern":"maiaLastUtterance"}',
+  ]);
   const res = await converse({ repo: REPO_DEFAULT, message: 'loop forever', callModel: model, maxSteps: 3 });
   await check('a model that never stops searching is bounded, and says so honestly', () => {
     eq(res.ok, true);
     eq(res.exhausted, true);
     eq(res.steps.filter((s) => s.kind === 'tool').length, 3);
+    ok(res.steps.every((s) => !s.repeated), 'these are distinct searches, not repeats');
   });
 })();
 

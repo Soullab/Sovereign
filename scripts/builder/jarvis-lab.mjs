@@ -92,6 +92,18 @@ export function systemPrompt({ toolLines, memoryDigest }) {
     "means your pattern was wrong, not that the thing is absent. Try a shorter, plainer",
     "fragment before concluding anything.",
     "",
+    // Observed 2026-12-18: given a symptom, the model searched for the product
+    // name, which matches everywhere and tells it nothing, then repeated it.
+    "When Kelly reports a symptom, do not search for the product name — MAIA, Soullab",
+    "and the like appear in thousands of places and narrow nothing. Search for the",
+    "MECHANISM the symptom describes. Speech going missing means looking for transcript,",
+    "recognition, silence, threshold, discard, filter, guard. Something happening twice",
+    "means looking for the thing that fires it. Pick the two or three words a programmer",
+    "would have typed in the code that does this, and search for those.",
+    "",
+    "Never run the same search twice. If a result did not help, change the word — do not",
+    "change the max_results and try again.",
+    "",
     "Available capabilities:",
     toolLines,
     "",
@@ -248,6 +260,8 @@ export async function converse({ repo = REPO_DEFAULT, message, history = [], cal
 
   const steps = [];
   const tools = toolSpecs();
+  const seenCalls = new Map();   // call key → what it returned, to refuse repeats
+  let repeats = 0;
 
   for (let step = 0; step < maxSteps; step++) {
     const res = await callModel({ messages, tools });
@@ -270,6 +284,7 @@ export async function converse({ repo = REPO_DEFAULT, message, history = [], cal
             eval_count: res.eval_count ?? null,
             prompt_eval_count: res.prompt_eval_count ?? null,
             thinking_chars: (res.thinking ?? '').length,
+            raw_message: res.raw_message ?? null,
           },
           steps,
         };
@@ -279,11 +294,42 @@ export async function converse({ repo = REPO_DEFAULT, message, history = [], cal
     }
 
     onStep?.({ tool: call.name, args: call.args });
-    const result = call.parseError
-      ? { ok: false, error: `could not parse the arguments: ${call.parseError}` }
-      : runTool(repo, call.name, call.args);
 
-    steps.push({ kind: 'tool', name: call.name, args: call.args, ok: result.ok, channel: call.channel });
+    // REPETITION. Observed 2026-12-18: the same grep ran three times in one
+    // turn, spending the step budget on a search whose answer was already in
+    // the transcript. Re-running it cannot teach the model anything, so the
+    // repeat is refused and named — the model is told what it already got.
+    const key = `${call.name} ${JSON.stringify(call.args ?? {})}`;
+    const already = seenCalls.get(key);
+    let result;
+    if (already !== undefined) {
+      repeats += 1;
+      result = {
+        ok: false,
+        error: `You already ran this exact search this turn. It returned:\n${clip(already, 600)}\n`
+          + 'Do not run it again. Search for something different — a word from the mechanism '
+          + 'the symptom describes, not the product name — or answer with what you have.',
+      };
+    } else {
+      result = call.parseError
+        ? { ok: false, error: `could not parse the arguments: ${call.parseError}` }
+        : runTool(repo, call.name, call.args);
+      seenCalls.set(key, result.ok ? result.output : `ERROR: ${result.error}`);
+    }
+
+    steps.push({ kind: 'tool', name: call.name, args: call.args, ok: result.ok, channel: call.channel, repeated: already !== undefined });
+
+    // Looping on repeats is not investigation. Stop and say so rather than
+    // spending the remaining budget on the same call.
+    if (repeats >= 2) {
+      return {
+        ok: true,
+        reply: 'I got stuck repeating the same search and did not land it. '
+          + `What I looked at: ${[...seenCalls.keys()].join(', ')}. Want to point me at a narrower starting place?`,
+        steps,
+        stuck: true,
+      };
+    }
 
     // The assistant turn goes back verbatim, then the result as a tool turn, so
     // the model sees its own call and what it returned.
