@@ -28,6 +28,7 @@ const DEFAULT_LINES = 60;
 const MAX_BYTES = 2_000_000;
 const MAX_SURVEY = 60;
 const DEFAULT_SURVEY = 20;
+const MAX_MAP_ENTRIES = 120;
 
 export const LAB_CAPABILITIES = Object.freeze({
   'lab.read_file': {
@@ -63,6 +64,116 @@ function contain(repo, p) {
   return full;
 }
 
+/**
+ * Which lines are comment, and which are code.
+ *
+ * WHY A READER NEEDS TO KNOW
+ *   Observed 2026-12-18 across two different models, both failing the same way:
+ *   one contradicted a live comment stating the function's premise, the other
+ *   read a past-tense repair note ("every successful transcription WAS read as
+ *   blank") as a live bug while quoting the fixed code directly beneath it.
+ *   A comment states intent or history. The code states behaviour. A reader
+ *   that renders them identically invites exactly that confusion.
+ *
+ * Deliberately crude and deliberately labelled as advisory: prefix comment
+ * markers plus `/* ... *\/` block tracking. It is a hint about where to look,
+ * never an authority about what a line means.
+ */
+function commentMask(all) {
+  const mask = new Array(all.length).fill(false);
+  let inBlock = false;
+  for (let i = 0; i < all.length; i++) {
+    const t = all[i].trim();
+    if (inBlock) {
+      mask[i] = true;
+      if (t.includes('*/')) inBlock = false;
+      continue;
+    }
+    if (t.startsWith('/*')) {
+      mask[i] = true;
+      if (!t.includes('*/')) inBlock = true;
+      continue;
+    }
+    mask[i] = t.startsWith('//') || t.startsWith('*') || t.startsWith('#') || t.startsWith('--');
+  }
+  return mask;
+}
+
+const STRUCTURE_PATTERNS = [
+  // Declarations — the things a reader is usually looking for.
+  /^\s*(?:export\s+)?(?:default\s+)?(?:async\s+)?(?:function|class|interface|type|enum)\s+[A-Za-z_$][\w$]*/,
+  /^\s*(?:export\s+)?(?:const|let|var)\s+[A-Za-z_$][\w$]*\s*(?::[^=]*)?=\s*(?:async\s*)?(?:\(|function|class)/,
+  /^\s*(?:export\s+)?(?:const|let|var)\s+[A-Z][\w$]*\s*(?::|=)\s*(?:\{|\[|Object\.freeze)/,
+  // Test and spec structure.
+  /^\s*(?:describe|it|test|suite)\s*\(/,
+  // Markdown headings, for docs and canon.
+  /^#{1,6}\s+\S/,
+  // SQL.
+  /^\s*(?:CREATE|ALTER|DROP)\s+(?:TABLE|INDEX|TYPE|VIEW|FUNCTION)/i,
+];
+
+/** Section banners: a comment that is clearly a divider or a labelled check. */
+const BANNER_PATTERNS = [
+  /^\s*(?:\/\/|\*|#)\s*[─=—-]{3,}/,
+  /^\s*\/\/\s*(?:Check|Step|Guard|Phase|Stage|Case)\s*\d*\s*[:.—-]/i,
+  /^\s*\/\/\s*[A-Z][A-Z \t]{6,}$/,
+];
+
+function structureOf(all) {
+  const mask = commentMask(all);
+  const out = [];
+  for (let i = 0; i < all.length; i++) {
+    const line = all[i];
+    if (!line.trim()) continue;
+    const isBanner = BANNER_PATTERNS.some((re) => re.test(line));
+    if (isBanner) { out.push({ line: i + 1, text: line.trim(), kind: 'section' }); continue; }
+    if (mask[i]) continue;                        // other comments are not structure
+    if (STRUCTURE_PATTERNS.some((re) => re.test(line))) {
+      out.push({ line: i + 1, text: line.trim().replace(/\s*\{\s*$/, ''), kind: 'decl' });
+    }
+  }
+  return out;
+}
+
+/**
+ * Where an anchor occurs, ranked by how CONCENTRATED it is and whether it is
+ * code.
+ *
+ * WHY NOT THE FIRST MATCH
+ *   Observed 2026-12-18: `around: "transcript"` in a 4,677-line file landed on
+ *   line 60-ish, because the first occurrence of a common word in a large file
+ *   is an import or a leading comment — never the mechanism. The model read the
+ *   top of the file, twice, and concluded it had read the file. The defect was
+ *   at line 2395.
+ */
+function rankOccurrences(all, needle, window) {
+  const mask = commentMask(all);
+  const hits = [];
+  const n = needle.toLowerCase();
+  for (let i = 0; i < all.length; i++) {
+    if (all[i].toLowerCase().includes(n)) hits.push({ idx: i, comment: mask[i] });
+  }
+  if (hits.length === 0) return { hits, ranked: [] };
+  const half = Math.max(10, Math.floor(window / 2));
+  const ranked = hits
+    .map((h) => ({
+      ...h,
+      density: hits.filter((o) => Math.abs(o.idx - h.idx) <= half).length,
+    }))
+    // Code before comment, then concentration, then earliest.
+    .sort((a, b) =>
+      (Number(a.comment) - Number(b.comment))
+      || (b.density - a.density)
+      || (a.idx - b.idx));
+  return { hits, ranked };
+}
+
+function numbered(all, from, to) {
+  return all.slice(from, to)
+    .map((l, i) => `${String(from + i + 1).padStart(5)}  ${l}`)
+    .join('\n');
+}
+
 function readFile(args, repo) {
   const full = contain(repo, args.path);
 
@@ -79,34 +190,86 @@ function readFile(args, repo) {
 
   const all = raw.split('\n');
   const want = Math.min(args.lines ?? DEFAULT_LINES, MAX_LINES);
+  const anchored = Boolean(args.around) || Boolean(args.line);
 
-  let centre = null;
-  if (args.around) {
-    const needle = args.around.toLowerCase();
-    const hit = all.findIndex((l) => l.toLowerCase().includes(needle));
-    if (hit === -1) {
+  // ── UNANCHORED, AND TOO BIG TO SHOW ───────────────────────────────────────
+  // Returning the first 60 lines of a 4,677-line file and calling it the file
+  // is the truncation defect again: a 1.3% sample presented as the contents.
+  // A map of what is IN the file is the honest answer to "read this file", and
+  // it is the thing that makes a second, aimed read possible.
+  if (!anchored && all.length > MAX_LINES && args.lines === undefined) {
+    const entries = structureOf(all);
+    if (entries.length >= 3) {
+      const shown = entries.slice(0, MAX_MAP_ENTRIES);
+      const width = String(shown[shown.length - 1].line).length;
+      const body = shown
+        .map((e) => `  ${String(e.line).padStart(width)}  ${clipLine(e.text, 110)}`)
+        .join('\n');
+      const omitted = entries.length - shown.length;
       return {
         exit_code: 0,
-        stdout: `${args.path} has ${all.length} lines, but none contain ${JSON.stringify(args.around)}. `
-          + 'Read it without `around`, or search for a different string.',
+        stdout: `${args.path} — ${all.length} lines. This is its STRUCTURE, not its contents:\n\n${body}\n\n`
+          + (omitted > 0 ? `[${omitted} further entries not shown.] ` : '')
+          + 'Nothing above is the code itself. Pick a line and read it: '
+          + `lab.read_file {"path":"${args.path}","line":<n>} — or anchor on a distinctive string with around:.`,
       };
     }
-    centre = hit;
+    // No recognizable structure (prose, data). Say that, and show the head.
+    const to = Math.min(all.length, want);
+    return {
+      exit_code: 0,
+      stdout: `${args.path} — lines 1-${to} of ${all.length}. No function or section structure found, `
+        + `so this is the head of the file, not a map.\n\n${numbered(all, 0, to)}\n\n`
+        + `[${all.length - to} further lines not shown; move with line: or around:.]`,
+    };
+  }
+
+  // ── ANCHORED ──────────────────────────────────────────────────────────────
+  let centre = null;
+  let anchorNote = '';
+  if (args.around) {
+    const { hits, ranked } = rankOccurrences(all, args.around, want);
+    if (hits.length === 0) {
+      const entries = structureOf(all);
+      return {
+        exit_code: 0,
+        stdout: `${args.path} has ${all.length} lines, but none contain ${JSON.stringify(args.around)}.`
+          + (entries.length >= 3
+            ? ` Read it without around: to see what is in it.`
+            : ' Read it without around:, or anchor on a different string.'),
+      };
+    }
+    const best = ranked[0];
+    centre = best.idx;
+    const inComments = hits.filter((h) => h.comment).length;
+    const others = ranked.slice(1, 9).map((h) => `${h.idx + 1}${h.comment ? ' (comment)' : ''}`);
+    anchorNote =
+      `${JSON.stringify(args.around)} occurs ${hits.length} time${hits.length === 1 ? '' : 's'} here`
+      + (inComments > 0 ? `, ${inComments} of them in comments` : '')
+      + `. Showing the densest ${best.comment ? 'occurrence' : 'CODE occurrence'} (line ${best.idx + 1}).`
+      + (others.length ? `\nAlso at: ${others.join(', ')}${ranked.length > 9 ? ', …' : ''}` : '')
+      + (inComments > 0
+        ? '\nA comment states intent or history; the code under it states behaviour. Read the code.'
+        : '');
   } else if (args.line) {
     centre = Math.min(args.line - 1, all.length - 1);
   }
 
   const from = centre === null ? 0 : Math.max(0, centre - Math.floor(want / 2));
   const to = Math.min(all.length, from + want);
-  const body = all.slice(from, to)
-    .map((l, i) => `${String(from + i + 1).padStart(5)}  ${l}`)
-    .join('\n');
 
   const head = `${args.path} — lines ${from + 1}-${to} of ${all.length}`;
   const tail = to < all.length || from > 0
     ? `\n\n[${all.length - (to - from)} further lines not shown; read again with line: or around: to move]`
     : '';
-  return { exit_code: 0, stdout: `${head}\n\n${body}${tail}` };
+  return {
+    exit_code: 0,
+    stdout: `${head}${anchorNote ? `\n${anchorNote}` : ''}\n\n${numbered(all, from, to)}${tail}`,
+  };
+}
+
+function clipLine(s, max) {
+  return s.length <= max ? s : `${s.slice(0, max - 1)}…`;
 }
 
 /**

@@ -70,8 +70,15 @@ async function main() {
     peakPromptTokens = 0;
     const res = await converse({
       repo: REPO, message, history, callModel,
+      // Four characters a token, six-tenths of the window left for the
+      // conversation so generation and the system prompt both survive.
+      maxContextChars: Math.floor(NUM_CTX * 4 * 0.6),
       // Shown as it happens, so a long pause is legible as work rather than a hang.
-      onStep: ({ tool, args }) => process.stdout.write(dim(`  · ${tool} ${JSON.stringify(args ?? {})}\n`)),
+      onStep: (ev) => process.stdout.write(
+        ev.elided
+          ? dim(`  · compacted ${ev.elided} earlier result${ev.elided === 1 ? '' : 's'} to stay inside the context window\n`)
+          : dim(`  · ${ev.tool} ${JSON.stringify(ev.args ?? {})}\n`),
+      ),
     });
 
     // Printed before the reply, because if the ceiling was hit then the reply

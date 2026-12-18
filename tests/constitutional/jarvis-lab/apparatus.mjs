@@ -20,7 +20,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { converse, runTool, parseToolCall, toolLines, toolSpecs, capabilitySpec, contextPressure, LAB_TOOLS, REPO_DEFAULT } from '../../../scripts/builder/jarvis-lab.mjs';
+import { converse, runTool, parseToolCall, toolLines, toolSpecs, capabilitySpec, contextPressure, compactMessages, KEEP_RECENT_MESSAGES, LAB_TOOLS, REPO_DEFAULT } from '../../../scripts/builder/jarvis-lab.mjs';
 import * as DET from '../../../scripts/builder/deterministic.mjs';
 
 // Memory writes must not touch the real lab notebook.
@@ -283,6 +283,182 @@ await check('a lab capability keeps its own description', () => {
   const spec = capabilitySpec('lab.read_file');
   ok(/numbered lines/i.test(spec.description), spec.description);
 });
+
+// ── reading a file you have not seen ─────────────────────────────────────────
+//
+// Two models, two confident misdiagnoses, one shared cause: neither ever had
+// the defect on screen. ContinuousConversation.tsx is 4,677 lines and the guard
+// is at 2395. An unanchored read returned lines 1-60 — 1.3% — and both models
+// treated that as having read the file. `around` returned the FIRST occurrence,
+// which in a file that size is an import or a leading comment.
+console.log('\nreading at scale');
+
+const BIG = 'components/voice/ContinuousConversation.tsx';
+
+await check('a large file answers with its structure, not its first page', () => {
+  const r = runTool(REPO_DEFAULT, 'lab.read_file', { path: BIG });
+  eq(r.ok, true, r.error);
+  ok(/STRUCTURE, not its contents/.test(r.output), `still returning a head:\n${r.output.slice(0, 200)}`);
+  // Kills a map that is really just the top of the file renamed: entries must
+  // reach deep into it.
+  const lineNos = [...r.output.matchAll(/^\s+(\d+)\s{2}\S/gm)].map((m) => Number(m[1]));
+  ok(lineNos.length >= 10, `too few map entries: ${lineNos.length}`);
+  ok(Math.max(...lineNos) > 1000, `the map never goes past line ${Math.max(...lineNos)}`);
+  ok(/line:|around:/.test(r.output), 'the map does not say how to read a region');
+});
+
+await check('a small file is still returned as its contents', () => {
+  const r = runTool(REPO_DEFAULT, 'lab.read_file', { path: 'package.json' });
+  ok(!/STRUCTURE, not its contents/.test(r.output), 'a short file should be read, not mapped');
+  ok(/^\s+1\s{2}\{/m.test(r.output), `expected numbered contents:\n${r.output.slice(0, 120)}`);
+});
+
+await check('an explicit line count still reads the head, as asked', () => {
+  // The map must not override an instruction the caller gave deliberately.
+  const r = runTool(REPO_DEFAULT, 'lab.read_file', { path: BIG, lines: 20 });
+  ok(!/STRUCTURE, not its contents/.test(r.output), 'an explicit lines: was overridden by the map');
+});
+
+await check('an anchor lands on the densest CODE region, not the first match', () => {
+  const r = runTool(REPO_DEFAULT, 'lab.read_file', { path: BIG, around: 'echo' });
+  eq(r.ok, true, r.error);
+  const m = /lines (\d+)-(\d+) of/.exec(r.output);
+  ok(m, `no line range in:\n${r.output.slice(0, 200)}`);
+  // Kills first-match anchoring: the first "echo" in this file is far above the
+  // guard, in a comment.
+  ok(Number(m[1]) > 500, `anchored at line ${m[1]} — that is the first match, not the densest`);
+  ok(/densest/.test(r.output), 'the reader does not say how it chose this region');
+});
+
+await check('an anchor exposes the other places it could have gone', () => {
+  const r = runTool(REPO_DEFAULT, 'lab.read_file', { path: BIG, around: 'echo' });
+  ok(/occurs \d+ times/.test(r.output), 'the occurrence count is not reported');
+  // Kills a reader that silently picks one window and hides the alternatives.
+  ok(/Also at: \d+/.test(r.output), `no alternative locations offered:\n${r.output.slice(0, 300)}`);
+});
+
+await check('comment matches are counted and named as comments', () => {
+  const r = runTool(REPO_DEFAULT, 'lab.read_file', { path: BIG, around: 'echo' });
+  // Both observed misdiagnoses came from reading a comment as behaviour.
+  ok(/in comments/.test(r.output), 'comment occurrences are not distinguished from code');
+  ok(/code under it states behaviour/i.test(r.output),
+    'the reader does not warn that a comment states intent, not behaviour');
+});
+
+await check('an anchor that matches nothing says so, and offers the map', () => {
+  const r = runTool(REPO_DEFAULT, 'lab.read_file', { path: BIG, around: 'zzqq_absent_anchor' });
+  eq(r.ok, true, r.error);
+  ok(/none contain/.test(r.output), r.output);
+  ok(/without around:/.test(r.output), 'no route forward offered');
+});
+
+// ── context integrity ────────────────────────────────────────────────────────
+console.log('\ncontext integrity');
+
+await check('a conversation inside the budget is left exactly alone', () => {
+  const ms = [{ role: 'system', content: 'S' }, { role: 'user', content: 'u' }];
+  const out = compactMessages(ms, 80_000);
+  eq(out.elided, 0);
+  eq(out.messages, ms, 'the array should be returned untouched when nothing needs doing');
+});
+
+await (async () => {
+  const build = () => {
+    const ms = [{ role: 'system', content: 'SYSTEM PROMPT — the governing instruction'.padEnd(2000, '.') }];
+    for (let i = 0; i < 12; i++) {
+      ms.push({ role: 'assistant', content: `TOOL lab.survey {"pattern":"w${i}"}` });
+      ms.push({ role: 'tool', tool_name: 'lab.survey', content: `result ${i} `.padEnd(5000, 'x') });
+    }
+    ms.push({ role: 'user', content: 'and now?' });
+    return ms;
+  };
+
+  await check('over the budget, the SYSTEM PROMPT is what survives', () => {
+    const out = compactMessages(build(), 20_000);
+    ok(out.elided > 0, 'nothing was compacted despite being far over budget');
+    // The whole point. Ollama would have dropped exactly this.
+    ok(/SYSTEM PROMPT/.test(out.messages[0].content), 'the system prompt was elided');
+    eq(out.messages[0].content.length, build()[0].content.length, 'the system prompt was shortened');
+  });
+
+  await check('over the budget, the latest turn and recent work survive', () => {
+    const out = compactMessages(build(), 20_000);
+    eq(out.messages[out.messages.length - 1].content, 'and now?');
+    const recent = out.messages.slice(-KEEP_RECENT_MESSAGES);
+    ok(recent.every((m) => !/elided to stay inside/.test(String(m.content))),
+      'recent exchanges were elided — those are the ones being reasoned over');
+  });
+
+  await check('what is dropped is named, not silently blanked', () => {
+    const out = compactMessages(build(), 20_000);
+    const markers = out.messages.filter((m) => /elided to stay inside/.test(String(m.content)));
+    ok(markers.length === out.elided, 'the elided count does not match the markers');
+    // Kills a compactor that empties a message: the model must be able to tell
+    // that something was there and not re-run it.
+    ok(markers.every((m) => /characters/.test(m.content)), 'a marker does not say what it replaced');
+    ok(markers.every((m) => /Do not re-run it/.test(m.content)), 'a marker invites a repeat');
+  });
+
+  await check('compaction gets the conversation under the budget', () => {
+    const out = compactMessages(build(), 20_000);
+    const size = out.messages.reduce((n, m) => n + String(m.content ?? '').length, 0);
+    ok(size <= 20_000, `still ${size} characters after compaction`);
+  });
+
+  // The floor is the system prompt plus the protected recent exchanges. A
+  // budget BELOW that floor cannot be met, and the first version of this check
+  // asked for 3,000 characters against a 5,727-character system prompt — which
+  // exposed the real gap: compaction did its best and reported success.
+  await check('a budget below the incompressible floor is reported, not faked', () => {
+    const ms = [{ role: 'system', content: 'S'.repeat(6000) }, { role: 'user', content: 'u' }];
+    const out = compactMessages(ms, 3_000);
+    eq(out.withinBudget, false, 'an unreachable budget was reported as met');
+    ok(out.size > 3_000, 'the shortfall is not reported');
+  });
+
+  await check('the loop compacts before sending, and says that it did', async () => {
+    const seenSizes = [];
+    const events = [];
+    let i = 0;
+    const model = async ({ messages }) => {
+      seenSizes.push(messages.reduce((n, m) => n + String(m.content ?? '').length, 0));
+      i += 1;
+      return i < 8
+        ? { ok: true, content: `TOOL lab.survey {"pattern":"word${i}"}`, toolCalls: [] }
+        : { ok: true, content: 'done', toolCalls: [] };
+    };
+    // Above the floor, so the budget is actually reachable.
+    const BUDGET = 24_000;
+    const res = await converse({
+      repo: REPO_DEFAULT, message: 'go', callModel: model,
+      maxContextChars: BUDGET,
+      onStep: (ev) => { if (ev.elided || ev.overBudget) events.push(ev); },
+    });
+    eq(res.ok, true, res.error);
+    // Kills a loop that computes a bound and sends the unbounded array anyway.
+    ok(seenSizes[seenSizes.length - 1] <= BUDGET,
+      `the last request was ${seenSizes[seenSizes.length - 1]} characters against ${BUDGET}`);
+  });
+
+  await check('the loop says out loud when it cannot stay inside the budget', async () => {
+    const events = [];
+    let i = 0;
+    const model = async () => {
+      i += 1;
+      return i < 4
+        ? { ok: true, content: `TOOL lab.survey {"pattern":"w${i}"}`, toolCalls: [] }
+        : { ok: true, content: 'done', toolCalls: [] };
+    };
+    await converse({
+      repo: REPO_DEFAULT, message: 'go', callModel: model,
+      maxContextChars: 2_000,                      // below the system prompt alone
+      onStep: (ev) => { if (ev.overBudget) events.push(ev); },
+    });
+    // Kills silent best-effort: the caller must learn the bound was not met.
+    eq(events.length, 1, 'an unreachable budget was never reported, or was reported every step');
+    ok(events[0].overBudget > 2_000, 'the report does not carry the actual size');
+  });
+})();
 
 await check('a turn under the context ceiling says nothing about it', () => {
   // Silence here is correct: a warning on every turn is a warning on none.

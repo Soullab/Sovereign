@@ -123,6 +123,20 @@ export function systemPrompt({ toolLines, memoryDigest }) {
     "calls should be enough — if you are six searches in without having opened a file, you",
     "are circling: open the best candidate you have and read it.",
     "",
+    // Observed 2026-12-18 on two different models: one read lines 1-60 of a
+    // 4,677-line file and treated that as having read it; both then diagnosed
+    // from comments. The reader now answers a bare read with a map, and labels
+    // comment matches — these two lines say what to DO with that.
+    "A big file answers a bare read with its STRUCTURE — function and section lines with",
+    "their line numbers. That is a table of contents, not the code. Pick the entry that",
+    "matches the mechanism and read it with line:.",
+    "",
+    "COMMENTS ARE NOT BEHAVIOUR. A comment says what someone intended, or what used to be",
+    "wrong and was fixed. The code under it says what runs now. When the reader tells you a",
+    "match is in a comment, that is a warning: read the code beneath it before you conclude",
+    "anything. A comment in the past tense — 'was read as blank', 'used to' — is describing a",
+    "REPAIR, and quoting it as a live defect is the most embarrassing mistake available here.",
+    "",
     "Available capabilities:",
     toolLines,
     "",
@@ -179,6 +193,66 @@ const CAPABILITY_NOTES = Object.freeze({
   'git.diff_stat': 'Which files differ between two refs. Defaults to HEAD~1 against HEAD.',
   'git.rev_parse': 'Resolve a ref to its commit SHA. Defaults to HEAD — use it to say where you are.',
 });
+
+/**
+ * Keep the conversation inside a character budget, by CHOOSING what to lose.
+ *
+ * WHY REPORTING THE OVERFLOW IS NOT ENOUGH
+ *   `contextPressure` below says the ceiling was hit. The founder's
+ *   qualification on it was exact: observability is not prevention. Ollama
+ *   enforces `num_ctx` by dropping tokens from the FRONT, which is where the
+ *   system prompt lives — so the first thing lost is the governing instruction,
+ *   and the model keeps answering without it. Nothing in that path fails.
+ *
+ *   So the loop bounds itself. The system prompt is never droppable; the most
+ *   recent exchanges are never droppable; the final user turn is never
+ *   droppable. What gives way is the CONTENT of the oldest tool results, which
+ *   are the bulk of a long investigation and the least load-bearing once their
+ *   finding has been acted on — and each one is replaced by a marker that says
+ *   what it was, so the elision is visible to the model rather than silent.
+ */
+export const KEEP_RECENT_MESSAGES = 6;
+
+export function compactMessages(messages, maxChars) {
+  const size = (ms) => ms.reduce((n, m) => n + String(m.content ?? '').length, 0);
+  if (!Array.isArray(messages) || messages.length === 0) return { messages, elided: 0 };
+  if (!Number.isFinite(maxChars) || maxChars <= 0 || size(messages) <= maxChars) {
+    return { messages, elided: 0, withinBudget: true, size: size(messages) };
+  }
+
+  const out = messages.map((m) => ({ ...m }));
+  // Index 0 is the system prompt. The tail is recent work. Neither is eligible.
+  const lastEligible = Math.max(1, out.length - KEEP_RECENT_MESSAGES);
+  let elided = 0;
+
+  const elide = (m, label) => {
+    const n = String(m.content ?? '').length;
+    m.content = `[${label} elided to stay inside the context window — it was ${n} characters. `
+      + 'Do not re-run it; act on what you already concluded from it.]';
+    elided += 1;
+  };
+
+  // Oldest tool results first.
+  for (let i = 1; i < lastEligible && size(out) > maxChars; i++) {
+    if (out[i].role === 'tool' && !/^\[.* elided to stay inside/.test(String(out[i].content ?? ''))) {
+      elide(out[i], `earlier result of ${out[i].tool_name ?? 'a tool'}`);
+    }
+  }
+  // Then older assistant turns, which are mostly the call lines themselves.
+  for (let i = 1; i < lastEligible && size(out) > maxChars; i++) {
+    if (out[i].role === 'assistant' && String(out[i].content ?? '').length > 200) {
+      elide(out[i], 'an earlier turn of yours');
+    }
+  }
+
+  // There is an incompressible floor: the system prompt plus the recent
+  // exchanges. If the budget is below it, compaction CANNOT deliver what was
+  // asked, and saying nothing here would be the same silent failure this whole
+  // mechanism exists to prevent — a caller believing it is bounded when it is
+  // not. So the shortfall is returned, and the loop reports it.
+  const finalSize = size(out);
+  return { messages: out, elided, withinBudget: finalSize <= maxChars, size: finalSize };
+}
 
 /**
  * How close a turn came to the context ceiling.
@@ -361,7 +435,12 @@ export function extractCall(res) {
  * hypotheses WITH their reads. Circling is bounded by the repeat guard, not by
  * this number, so raising it does not buy the model room to go in circles.
  */
-export async function converse({ repo = REPO_DEFAULT, message, history = [], callModel, maxSteps = 16, onStep }) {
+export async function converse({
+  repo = REPO_DEFAULT, message, history = [], callModel, maxSteps = 16, onStep,
+  // ~20k tokens at four characters each, leaving generation room under a
+  // 32,768 ceiling. The CLI derives it from JARVIS_NUM_CTX.
+  maxContextChars = 80_000,
+}) {
   const sys = systemPrompt({ toolLines: toolLines(), memoryDigest: memoryDigest(history) });
 
   // Real roles, not one flattened prompt string: the harmony template needs
@@ -377,7 +456,23 @@ export async function converse({ repo = REPO_DEFAULT, message, history = [], cal
   const seenCalls = new Map();   // call key → what it returned, to refuse repeats
   let repeats = 0;
 
+  let elidedTotal = 0;
+  let overBudgetReported = false;
   for (let step = 0; step < maxSteps; step++) {
+    // Bound what is SENT, every time, rather than discover afterwards that the
+    // backend dropped the system prompt to make room.
+    const bounded = compactMessages(messages, maxContextChars);
+    if (bounded.elided > elidedTotal) {
+      onStep?.({ elided: bounded.elided - elidedTotal });
+      elidedTotal = bounded.elided;
+    }
+    if (bounded.withinBudget === false && !overBudgetReported) {
+      // Compaction hit its floor. Said once, not every step.
+      onStep?.({ overBudget: bounded.size, budget: maxContextChars });
+      overBudgetReported = true;
+    }
+    for (let i = 0; i < messages.length; i++) messages[i] = bounded.messages[i];
+
     const res = await callModel({ messages, tools });
     if (!res?.ok) return { ok: false, error: res?.error ?? 'model unavailable', failure_class: res?.failure_class, steps };
 
