@@ -24,9 +24,9 @@ describe('ordinaryTalkOptions', () => {
     expect(ordinaryTalkOptions({ ...act }, 'Another way')?.proposalPolicy).toBe('allow');
   });
 
-  it('the writer’s plain "yes" to an offer to go further keeps proposals on', () => {
+  it('the writer’s plain "yes" to an invitation MAIA made keeps proposals on', () => {
     for (const yes of ['yes', 'Yes please', 'let’s try it', 'go ahead']) {
-      expect(ordinaryTalkOptions({ ...ordinary }, yes)?.proposalPolicy).toBe('allow');
+      expect(ordinaryTalkOptions({ ...ordinary }, yes, true)?.proposalPolicy).toBe('allow');
     }
   });
 
@@ -42,5 +42,12 @@ describe('ordinaryTalkOptions', () => {
     const given = { ...ordinary };
     ordinaryTalkOptions(given, 'What is this passage really about?');
     expect(given.proposalPolicy).toBe('allow');
+  });
+
+  it('a standalone "yes", with no invitation before it, is ordinary talk and stays discussion only', () => {
+    for (const yes of ['yes', 'Yes please', 'go ahead']) {
+      expect(ordinaryTalkOptions({ ...ordinary }, yes)?.proposalPolicy).toBe('reply_only');
+      expect(ordinaryTalkOptions({ ...ordinary }, yes, false)?.proposalPolicy).toBe('reply_only');
+    }
   });
 });

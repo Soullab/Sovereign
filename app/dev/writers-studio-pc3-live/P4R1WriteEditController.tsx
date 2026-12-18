@@ -106,7 +106,7 @@ import { asksToUseExample } from '@/lib/writersStudio/exampleOrigin';
 import { latestOwnOfferedWording } from '@/lib/writersStudio/ownOfferedWording';
 import { P4R1Pc3WriteEditView, UNDO_RESTORED_MESSAGES, type Pc3HeldPassage } from './P4R1Pc3WriteEditView';
 import StudioSignedOut from './StudioSignedOut';
-import { acceptsGoFurther, asksToGoBack, editFurtherOffer, editTooStrongNoFitMessage, GO_BACK_ELSEWHERE, isPlainSpokenRequest, ordinaryTalkOptions } from '@/lib/writersStudio/editStrength';
+import { acceptsGoFurther, asksToGoBack, editFurtherOffer, editTooStrongNoFitMessage, GO_BACK_ELSEWHERE, invitesWording, isPlainSpokenRequest, ordinaryTalkOptions } from '@/lib/writersStudio/editStrength';
 import { wordsHeldInThread } from '@/lib/writersStudio/wordsHeldInThread';
 /** The declared posture a gesture sends: the switch as set, or "no setting on this device" for the server to resolve. */
 const postureForRequest = (p: CurrentPostureRead): { sanctuary?: boolean | 'no_live_settings' } =>
@@ -1727,7 +1727,8 @@ export default function FlagshipWriteEditController() {
       && plainSpoken && acceptsGoFurther(typed);
     const text = goingFurther ? offer!.text : typed;
     /* Founder 2026-12-18: ordinary conversation is discussion only; an explicit request or the plain "yes" keeps proposals on. */
-    const options = goingFurther ? offer!.options : ordinaryTalkOptions(requestOptions, typed);
+    const lastMaiaWords = scopedEditorialThread ? ([...scopedEditorialThread.turns].reverse().find((turn) => turn.speaker === 'maia')?.body ?? null) : null;
+    const options = goingFurther ? offer!.options : ordinaryTalkOptions(requestOptions, typed, invitesWording(lastMaiaWords));
     const latitudeForTurn: EditorialLatitude = goingFurther ? offer!.needed : editLatitude;
     if (goingFurther && requestText === undefined) setEditorialDraft('');
     if (editorialBusy) {

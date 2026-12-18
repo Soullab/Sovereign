@@ -4,6 +4,9 @@
  * wording ("Use that"). It is sent only when the writer's turn asks for it.
  */
 import { refineForTurn } from '../refineWithMaia';
+import { invitesWording } from '../editStrength';
+
+const INVITATION = 'That moment stays because you caught yourself mid-reflex. Shall we explore a version of this paragraph together?';
 
 const ordinary = { explicitControl: false, wordingAsked: false } as const;
 
@@ -24,10 +27,29 @@ describe('refineForTurn', () => {
     expect(refineForTurn({ ...ordinary, question: 'Take me through them one at a time' })).toBe(true);
   });
 
-  it('the writer’s plain "yes" to an offer to go further keeps refine on', () => {
+  it('the writer’s plain "yes" to an invitation MAIA actually made keeps refine on', () => {
     for (const yes of ['yes', 'Yes please', 'let’s try it', 'go ahead']) {
-      expect(refineForTurn({ ...ordinary, question: yes })).toBe(true);
+      expect(refineForTurn({ ...ordinary, question: yes, lastMaiaReply: INVITATION })).toBe(true);
     }
+  });
+
+  it('a standalone "yes" (no conversation, or MAIA did not invite) is ordinary talk: refine stays off', () => {
+    for (const yes of ['yes', 'Yes please', 'go ahead']) {
+      expect(refineForTurn({ ...ordinary, question: yes })).toBe(false);
+      expect(refineForTurn({ ...ordinary, question: yes, lastMaiaReply: null })).toBe(false);
+      expect(refineForTurn({ ...ordinary, question: yes, lastMaiaReply: 'That moment stays because you named it.' })).toBe(false);
+      expect(refineForTurn({ ...ordinary, question: yes, lastMaiaReply: 'What do you notice in your voice there?' })).toBe(false);
+    }
+  });
+
+  it('what counts as an invitation: a closing question offering wording or a version, and nothing broader', () => {
+    expect(invitesWording(INVITATION)).toBe(true);
+    expect(invitesWording('Would you like me to suggest a revision?')).toBe(true);
+    expect(invitesWording('Shall we explore a more substantial rewrite?')).toBe(true);
+    expect(invitesWording('What is the habit you hear?')).toBe(false);
+    expect(invitesWording('I can suggest a revision.')).toBe(false);
+    expect(invitesWording('Shall we explore a version of this? I think the habit matters.')).toBe(false);
+    expect(invitesWording(null)).toBe(false);
   });
 
   it('a longer reply that merely begins with yes is still conversation', () => {

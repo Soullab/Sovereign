@@ -4,7 +4,7 @@
  */
 /* The page follows MAIA's typed acts (lib/writersStudio/editorialActs.ts), never markers or phrasing in her prose. */
 
-import { acceptsGoFurther } from '@/lib/writersStudio/editStrength';
+import { acceptsGoFurther, invitesWording } from '@/lib/writersStudio/editStrength';
 
 /** A message the writer sends to MAIA, not words for the manuscript: never offered for placing on the page. */
 export function isRequestToMaia(message: string): boolean {
@@ -26,8 +26,10 @@ export function asksForWalk(message: string): boolean {
  * the passages, or the plain "yes" to MAIA's offer to go further. Everything else is conversation and the page stays quiet.
  * `wordingAsked` is the caller's reading of the words (`plainRequest(...) === 'wording'`).
  */
-export function refineForTurn(input: { question: string; explicitControl: boolean; wordingAsked: boolean }): boolean {
-  return input.explicitControl || input.wordingAsked || asksForWalk(input.question) || acceptsGoFurther(input.question);
+export function refineForTurn(input: { question: string; explicitControl: boolean; wordingAsked: boolean; lastMaiaReply?: string | null }): boolean {
+  /* A bare "yes" counts only as the answer to an invitation MAIA actually made; with none before it, it is ordinary talk. */
+  return input.explicitControl || input.wordingAsked || asksForWalk(input.question)
+    || (acceptsGoFurther(input.question) && invitesWording(input.lastMaiaReply));
 }
 
 /** The instruction MAIA receives in the Work conversation (an addition to the Studio action instructions). */

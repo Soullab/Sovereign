@@ -831,6 +831,7 @@ function ScopedWorkConversation({
               question,
               explicitControl: Boolean(teach || intent || example),
               wordingAsked: plainRequest(question) === 'wording',
+              lastMaiaReply: [...(thread?.turns ?? [])].reverse().find((t) => t.speaker === 'maia')?.body ?? null,
             }) ? { refine: true } : {}),
             ...(room ? { room } : {}),
             exampleLatitude: latitudeForTurn,

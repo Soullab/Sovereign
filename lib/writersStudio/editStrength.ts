@@ -88,10 +88,25 @@ export function isPlainSpokenRequest(options: SendOptionsShape | undefined): boo
  * discussion-only note under 'allow', so MAIA could offer wording on a turn that only asked to think. This marks such a plain
  * spoken turn `reply_only`. Sends with no options (the legacy editorial box) are left as they were. Pure; never mutates.
  */
-export function ordinaryTalkOptions<T extends SendOptionsShape>(options: T | undefined, typed: string): T | undefined {
+export function ordinaryTalkOptions<T extends SendOptionsShape>(options: T | undefined, typed: string, invited = false): T | undefined {
   if (!options) return options;
-  if (!isPlainSpokenRequest(options) || acceptsGoFurther(typed)) return options;
+  /* A plain "yes" is a request only when MAIA's last words actually invited one (`invited`). A yes with nothing before it is ordinary talk. */
+  if (!isPlainSpokenRequest(options) || (invited && acceptsGoFurther(typed))) return options;
   return { ...options, proposalPolicy: 'reply_only' } as T;
+}
+
+/**
+ * Did MAIA's last reply end by inviting the writer to see wording or go further? ("Shall we explore a version of this together?",
+ * "Would you like me to suggest a revision?"). Only then does the writer's bare "yes" count as asking for wording (founder 2026-12-18:
+ * a standalone yes triggers no edit). Deliberately narrow: a missed invitation leaves the yes as ordinary talk, which is the safe side.
+ */
+export function invitesWording(reply: string | null | undefined): boolean {
+  if (!reply) return false;
+  const tail = reply.trim().split(/(?<=[.!?])\s+/).pop() ?? '';
+  if (!/\?["”’')\]]*$/.test(tail)) return false;
+  const asks = /\b(shall we|would you like|do you want|want me to|should i|can i|could i|may i|like me to|care to|are you ready to)\b/i.test(tail);
+  const aboutWording = /\b(explore|try|look at|see|offer|suggest|draft|rewrite|rework|revise|revision|wording|version|edit|go further|go deeper)\b/i.test(tail);
+  return asks && aboutWording;
 }
 
 /** The writer's own short "yes" to that offer. Anything longer, any question or negation, is an ordinary new message. */
