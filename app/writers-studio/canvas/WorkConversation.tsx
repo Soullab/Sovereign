@@ -3,7 +3,8 @@
 /** A note carried back from Develop (stepBackDraft) holds MAIA's words, so it is never placed on the page as the writer's own. */
 const isCarriedNote = (body: string): boolean => /^\s*Coming back from the whole Work, with this:/.test(body);
 
-import { isRequestToMaia } from '@/lib/writersStudio/refineWithMaia';
+import { isRequestToMaia, refineForTurn } from '@/lib/writersStudio/refineWithMaia';
+import { plainRequest } from '@/app/dev/writers-studio-pc3-live/notebookSelection';
 import { leadingAct, type EditorialAct } from '@/lib/writersStudio/editorialActs';
 import { deleteOpeningConversation } from '@/lib/writersStudio/openingConversation';
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
@@ -825,7 +826,12 @@ function ScopedWorkConversation({
             /* Only a room that can carry out her acting offers (onStudioAct) says so; elsewhere she is told only about buttons shown here. */
             ...(onStudioAct ? { roomActs: true } : {}),
             /* Refine with MAIA: only the room that walks the writer through passages says so. */
-            ...(onEditorialAct ? { refine: true } : {}),
+            /* Founder 2026-12-18: ordinary talk is discussion only. Refine (Passage Light, offered wording) only on a turn that asks. */
+            ...(onEditorialAct && refineForTurn({
+              question,
+              explicitControl: Boolean(teach || intent || example),
+              wordingAsked: plainRequest(question) === 'wording',
+            }) ? { refine: true } : {}),
             ...(room ? { room } : {}),
             exampleLatitude: latitudeForTurn,
             /* The member's CURRENT posture, read at this gesture. Unresolved ⇒ omitted, and the server then withholds the standing read. */

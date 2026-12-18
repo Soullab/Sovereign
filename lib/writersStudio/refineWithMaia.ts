@@ -4,6 +4,8 @@
  */
 /* The page follows MAIA's typed acts (lib/writersStudio/editorialActs.ts), never markers or phrasing in her prose. */
 
+import { acceptsGoFurther } from '@/lib/writersStudio/editStrength';
+
 /** A message the writer sends to MAIA, not words for the manuscript: never offered for placing on the page. */
 export function isRequestToMaia(message: string): boolean {
   const t = message.normalize('NFKC').trim().toLowerCase();
@@ -15,6 +17,17 @@ export function isRequestToMaia(message: string): boolean {
 export function asksForWalk(message: string): boolean {
   const t = message.normalize('NFKC').toLowerCase();
   return /\bone (?:at a time|by one)\b|\b(?:take|walk|lead|guide) me through\b|\bgo through (?:them|each|every|all)\b/.test(t);
+}
+
+/**
+ * Founder 2026-12-18: ordinary conversation in Write is discussion only. In the Work conversation (what the Talk line opens when
+ * nothing is selected), `refine` is what lets MAIA declare where the page should be (Passage Light) and offer wording ("Use that").
+ * It is sent only when the writer's turn asks for it: a pressed control, words that ask for wording, a request to be taken through
+ * the passages, or the plain "yes" to MAIA's offer to go further. Everything else is conversation and the page stays quiet.
+ * `wordingAsked` is the caller's reading of the words (`plainRequest(...) === 'wording'`).
+ */
+export function refineForTurn(input: { question: string; explicitControl: boolean; wordingAsked: boolean }): boolean {
+  return input.explicitControl || input.wordingAsked || asksForWalk(input.question) || acceptsGoFurther(input.question);
 }
 
 /** The instruction MAIA receives in the Work conversation (an addition to the Studio action instructions). */
