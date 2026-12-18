@@ -63,7 +63,12 @@ async function main() {
     });
 
     if (!res.ok) {
-      console.log(`\n  ${dim(`model unavailable: ${res.error}`)}\n`);
+      // Say what went wrong and show the backend's own counts, so a silent or
+      // empty turn is diagnosable from the transcript instead of looking like
+      // JARVIS simply having nothing to say.
+      console.log(`\n  ${dim(`${res.failure_class ?? 'FAILED'}: ${res.error}`)}`);
+      if (res.diagnostics) console.log(`  ${dim(JSON.stringify(res.diagnostics))}`);
+      console.log();
       rl.prompt();
       continue;
     }

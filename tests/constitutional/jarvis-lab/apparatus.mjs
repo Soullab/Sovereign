@@ -189,6 +189,23 @@ await (async () => {
   });
 })();
 
+await (async () => {
+  // Observed live 2026-12-16: the model answered ok with an empty string. Passed
+  // through as a reply it printed two blank lines and the prompt came back — the
+  // turn looked like JARVIS having nothing to say rather than a failed call.
+  for (const [label, out] of [['empty string', ''], ['whitespace only', '   \n  '], ['missing field', undefined]]) {
+    const model = async () => ({ ok: true, output: out, model: 'gpt-oss:20b', done_reason: 'stop', eval_count: 0 });
+    const res = await converse({ repo: REPO_DEFAULT, message: 'hello', callModel: model });
+    await check(`an empty model reply is a reported failure, not a blank answer (${label})`, () => {
+      eq(res.ok, false, 'an empty reply must not be returned as ok');
+      eq(res.failure_class, 'EMPTY_MODEL_REPLY');
+      // The backend's own counts must survive, or the failure is unexplainable.
+      eq(res.diagnostics.done_reason, 'stop');
+      eq(res.diagnostics.eval_count, 0);
+    });
+  }
+})();
+
 // ── memory ───────────────────────────────────────────────────────────────────
 console.log('\nmemory');
 

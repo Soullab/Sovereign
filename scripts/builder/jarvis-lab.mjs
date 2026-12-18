@@ -215,6 +215,26 @@ export async function converse({ repo = REPO_DEFAULT, message, history = [], cal
     if (!res?.ok) return { ok: false, error: res?.error ?? 'model unavailable', failure_class: res?.failure_class, steps };
 
     const text = String(res.output ?? '').trim();
+
+    // An empty reply is a FAILURE, never an answer. Returned as a reply it
+    // printed as two blank lines and the prompt came back — indistinguishable
+    // from JARVIS having nothing to say. Same class as the hanging fixture and
+    // the unawaited check: a mechanism whose negative result is silence.
+    if (text === '') {
+      return {
+        ok: false,
+        error: 'the model returned an empty reply',
+        failure_class: 'EMPTY_MODEL_REPLY',
+        diagnostics: {
+          model: res.model ?? null,
+          done_reason: res.done_reason ?? null,
+          eval_count: res.eval_count ?? null,
+          prompt_eval_count: res.prompt_eval_count ?? null,
+        },
+        steps,
+      };
+    }
+
     const call = parseToolCall(text);
 
     if (!call) {
