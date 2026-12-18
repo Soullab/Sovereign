@@ -322,7 +322,15 @@ export function extractCall(res) {
  * `callModel({system, messages, tools})` is injected so the loop is testable
  * without a model. It must return `{ok, content, toolCalls}`.
  */
-export async function converse({ repo = REPO_DEFAULT, message, history = [], callModel, maxSteps = 8, onStep }) {
+/**
+ * `maxSteps` was 8, sized for a loop that only searched. Survey-then-read costs
+ * two calls per hypothesis, so eight steps bought three or four hypotheses and
+ * left nothing for a conclusion — on 2026-12-18 the budget ended on the call
+ * that would have landed the diagnosis. Sixteen buys the same number of
+ * hypotheses WITH their reads. Circling is bounded by the repeat guard, not by
+ * this number, so raising it does not buy the model room to go in circles.
+ */
+export async function converse({ repo = REPO_DEFAULT, message, history = [], callModel, maxSteps = 16, onStep }) {
   const sys = systemPrompt({ toolLines: toolLines(), memoryDigest: memoryDigest(history) });
 
   // Real roles, not one flattened prompt string: the harmony template needs
@@ -416,12 +424,45 @@ export async function converse({ repo = REPO_DEFAULT, message, history = [], cal
     });
   }
 
-  // Naming what was looked at, because "I ran out of steps" without it leaves
-  // Kelly unable to tell a thorough dead end from a wasted one.
+  // EXHAUSTION — ASK BEFORE GIVING UP.
+  //
+  // Observed 2026-12-18, third clean run. With survey and read working, the
+  // model spent seven of eight steps productively: surveyed `transcript`, read
+  // the top-ranked file, surveyed `silence`, read the same file again,
+  // surveyed `discard`, read it a third time, then opened
+  // lib/voice/utteranceTail.ts — and the budget ended on the call that would
+  // have landed it. It had four windows of the defect's own file in context
+  // and reported NONE of them. The loop threw the evidence away and printed
+  // the list of searches instead.
+  //
+  // Partial findings discarded in silence: the same defect class as the rest,
+  // and the most expensive instance of it, because the work had already been
+  // done. An exhausted investigation still knows something, so ask it. One
+  // final turn, no tools, for its reading of what it has already read.
+  messages.push({
+    role: 'user',
+    content: 'You are out of steps — no more searching, and no more reading. '
+      + 'From what you have ALREADY read, say what you think is happening and name the file '
+      + 'and the lines it is in. If you are not certain, say what you know, what you suspect, '
+      + 'and the one thing you would read next. Do not list the searches you ran — Kelly can '
+      + 'see those. Tell them what the code does.',
+  });
+
+  const closing = await callModel({ messages, tools: [] });
+  const closingText = String(closing?.content ?? '').trim();
+  // A TOOL line here is not a reading — it is the model ignoring the stop.
+  if (closing?.ok && closingText !== '' && !parseToolCall(closingText)) {
+    steps.push({ kind: 'closing' });
+    return { ok: true, reply: closingText, steps, exhausted: true };
+  }
+
+  // Only if it has nothing to say: name what was looked at, because "I ran out
+  // of steps" alone leaves Kelly unable to tell a thorough dead end from a
+  // wasted one.
   return {
     ok: true,
-    reply: "I ran out of steps before landing it. I looked at: "
-      + [...seenCalls.keys()].join('; ')
+    reply: "I ran out of steps before landing it, and could not summarise what I read. "
+      + 'I looked at: ' + [...seenCalls.keys()].join('; ')
       + '. Want me to keep going from there?',
     steps,
     exhausted: true,

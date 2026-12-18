@@ -431,6 +431,77 @@ await (async () => {
   });
 })();
 
+// Observed 2026-12-18, third clean run: survey and read working, seven of eight
+// steps productive, four windows of the defect's own file read — and the turn
+// ended by printing the list of searches and none of what it had read. The most
+// expensive instance of the class, because the work was already done.
+await (async () => {
+  const model = scriptedModel([
+    'TOOL lab.survey {"pattern":"transcript"}',
+    'TOOL lab.read_file {"path":"components/voice/ContinuousConversation.tsx","around":"silence"}',
+    'TOOL lab.survey {"pattern":"discard"}',
+    'A guard drops short transcripts matching a static phrase list, in ContinuousConversation.tsx.',
+  ]);
+  const res = await converse({ repo: REPO_DEFAULT, message: 'why is speech going missing', callModel: model, maxSteps: 3 });
+
+  await check('an exhausted turn reports what it READ, not what it searched', () => {
+    eq(res.ok, true);
+    eq(res.exhausted, true);
+    // Kills the canned call-list reply: the evidence is in context, so ask for it.
+    ok(/static phrase list/.test(res.reply), `the model's reading was discarded:\n${res.reply}`);
+    ok(!/lab\.survey \{/.test(res.reply), `the call list was printed instead of a reading:\n${res.reply}`);
+  });
+
+  await check('the closing turn is asked with no tools, for a reading', () => {
+    const closing = model.seen[model.seen.length - 1];
+    // Kills a closing turn that still offers tools — that is a fourth search,
+    // not a conclusion.
+    ok(!closing.tools || closing.tools.length === 0, 'the closing turn still carried tools');
+    const last = closing.messages[closing.messages.length - 1];
+    eq(last.role, 'user');
+    ok(/already read/i.test(last.content), `the closing turn does not ask for a reading: ${last.content}`);
+  });
+
+  await check('the evidence it read is still in front of it when asked', () => {
+    const closing = model.seen[model.seen.length - 1];
+    const toolTurns = closing.messages.filter((m) => m.role === 'tool');
+    // A closing question asked without the reads attached is a memory test,
+    // not a diagnosis.
+    eq(toolTurns.length, 3, 'the reads were dropped before the closing question');
+    ok(toolTurns.some((m) => /ContinuousConversation/.test(m.content)),
+      'the file it read is not in the closing context');
+  });
+})();
+
+await (async () => {
+  const model = scriptedModel([
+    'TOOL lab.survey {"pattern":"transcript"}',
+    'TOOL lab.survey {"pattern":"silence"}',
+    // Ignores the stop and searches again instead of concluding.
+    'TOOL lab.survey {"pattern":"discard"}',
+  ]);
+  const res = await converse({ repo: REPO_DEFAULT, message: 'loop past the stop', callModel: model, maxSteps: 2 });
+  await check('a tool call in the closing turn is not passed off as a reading', () => {
+    eq(res.exhausted, true);
+    ok(/could not summarise/i.test(res.reply), `a TOOL line was printed as a diagnosis:\n${res.reply}`);
+  });
+})();
+
+await (async () => {
+  // Survey-then-read is two calls per hypothesis. A budget of 8 bought three
+  // hypotheses and no conclusion; the default must leave room to finish.
+  const replies = [];
+  for (let i = 0; i < 14; i++) replies.push(`TOOL lab.survey {"pattern":"word${i}"}`);
+  replies.push('Found it: the guard in ContinuousConversation.tsx.');
+  const model = scriptedModel(replies);
+  const res = await converse({ repo: REPO_DEFAULT, message: 'work it properly', callModel: model });
+  await check('the default budget leaves room to survey, read and conclude', () => {
+    eq(res.ok, true);
+    ok(!res.exhausted, 'a fifteen-step investigation was cut off by the default budget');
+    ok(/Found it/.test(res.reply), res.reply);
+  });
+})();
+
 await (async () => {
   const model = async () => ({ ok: false, error: 'connect ECONNREFUSED 127.0.0.1:11434', failure_class: 'TRANSPORT_UNREACHABLE' });
   const res = await converse({ repo: REPO_DEFAULT, message: 'hello', callModel: model });
