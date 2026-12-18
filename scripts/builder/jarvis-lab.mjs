@@ -189,55 +189,91 @@ export function runTool(repo, name, args) {
 const clip = (s, n) => (s.length > n ? s.slice(0, n) + `\n…[${s.length - n} more characters]` : s);
 
 /**
+ * The capability contract as native tool specs, for models that take a `tools`
+ * array. Generated from CAPABILITIES, never hand-written.
+ */
+export function toolSpecs() {
+  return LAB_TOOLS.map((name) => {
+    const spec = DET.CAPABILITIES[name] || {};
+    const properties = {};
+    const required = [];
+    for (const [arg, s] of Object.entries(spec.args || {})) {
+      properties[arg] = { type: s.type === 'enum' ? 'string' : (s.type || 'string') };
+      if (s.type === 'enum' && Array.isArray(s.enum)) properties[arg].enum = s.enum;
+      if (s.required) required.push(arg);
+    }
+    return { type: 'function', function: { name, description: `Read-only repository inspection: ${name}.`, parameters: { type: 'object', properties, required } } };
+  });
+}
+
+/**
+ * Normalize a turn into at most one tool call, from EITHER channel.
+ *
+ * Which channel carries the call is a property of the model, not the question.
+ * gpt-oss emits it as a parsed `tool_calls` object with `content` empty; other
+ * models write the TOOL line as text. Reading only one channel is what made
+ * JARVIS look silent while it was in fact calling repo.find_file correctly
+ * (probe, 2026-12-18).
+ */
+export function extractCall(res) {
+  const native = Array.isArray(res?.toolCalls) ? res.toolCalls[0] : null;
+  if (native?.function?.name) {
+    let args = native.function.arguments;
+    if (typeof args === 'string') {
+      try { args = JSON.parse(args); } catch (e) { return { name: native.function.name, args: null, parseError: e.message, channel: 'native' }; }
+    }
+    return { name: native.function.name, args: args ?? {}, channel: 'native' };
+  }
+  const fromText = parseToolCall(res?.content ?? '');
+  return fromText ? { ...fromText, channel: 'text' } : null;
+}
+
+/**
  * One turn. Loops model → tool → model until JARVIS answers rather than
  * reaching for another tool, or the step budget runs out.
  *
- * `callModel({prompt})` is injected so the loop is testable without a model.
+ * `callModel({system, messages, tools})` is injected so the loop is testable
+ * without a model. It must return `{ok, content, toolCalls}`.
  */
 export async function converse({ repo = REPO_DEFAULT, message, history = [], callModel, maxSteps = 8, onStep }) {
   const sys = systemPrompt({ toolLines: toolLines(), memoryDigest: memoryDigest(history) });
-  const recent = history.slice(-8)
-    .map((h) => (h.role === 'kelly' ? `Kelly: ${h.text}` : `JARVIS: ${h.text}`)).join('\n');
 
-  let scratch = '';
+  // Real roles, not one flattened prompt string: the harmony template needs
+  // them to decide which channel a reply belongs on.
+  const messages = [
+    { role: 'system', content: sys },
+    ...history.slice(-8).map((h) => ({ role: h.role === 'kelly' ? 'user' : 'assistant', content: String(h.text ?? '') })),
+    { role: 'user', content: message },
+  ];
+
   const steps = [];
+  const tools = toolSpecs();
 
   for (let step = 0; step < maxSteps; step++) {
-    const prompt = [
-      sys, '',
-      recent ? 'CONVERSATION SO FAR\n' + recent + '\n' : '',
-      `Kelly: ${message}`, '',
-      scratch ? 'WHAT YOU HAVE LOOKED UP THIS TURN\n' + scratch + '\n' : '',
-      'JARVIS:',
-    ].filter(Boolean).join('\n');
-
-    const res = await callModel({ prompt });
+    const res = await callModel({ messages, tools });
     if (!res?.ok) return { ok: false, error: res?.error ?? 'model unavailable', failure_class: res?.failure_class, steps };
 
-    const text = String(res.output ?? '').trim();
-
-    // An empty reply is a FAILURE, never an answer. Returned as a reply it
-    // printed as two blank lines and the prompt came back — indistinguishable
-    // from JARVIS having nothing to say. Same class as the hanging fixture and
-    // the unawaited check: a mechanism whose negative result is silence.
-    if (text === '') {
-      return {
-        ok: false,
-        error: 'the model returned an empty reply',
-        failure_class: 'EMPTY_MODEL_REPLY',
-        diagnostics: {
-          model: res.model ?? null,
-          done_reason: res.done_reason ?? null,
-          eval_count: res.eval_count ?? null,
-          prompt_eval_count: res.prompt_eval_count ?? null,
-        },
-        steps,
-      };
-    }
-
-    const call = parseToolCall(text);
+    const call = extractCall(res);
+    const text = String(res.content ?? '').trim();
 
     if (!call) {
+      // Neither channel carried anything. A failure, never an answer: returned
+      // as a reply it printed as two blank lines and the prompt came back.
+      if (text === '') {
+        return {
+          ok: false,
+          error: 'the model returned neither a reply nor a tool call',
+          failure_class: 'EMPTY_MODEL_REPLY',
+          diagnostics: {
+            model: res.model ?? null,
+            done_reason: res.done_reason ?? null,
+            eval_count: res.eval_count ?? null,
+            prompt_eval_count: res.prompt_eval_count ?? null,
+            thinking_chars: (res.thinking ?? '').length,
+          },
+          steps,
+        };
+      }
       steps.push({ kind: 'reply' });
       return { ok: true, reply: text, steps };
     }
@@ -247,9 +283,16 @@ export async function converse({ repo = REPO_DEFAULT, message, history = [], cal
       ? { ok: false, error: `could not parse the arguments: ${call.parseError}` }
       : runTool(repo, call.name, call.args);
 
-    steps.push({ kind: 'tool', name: call.name, args: call.args, ok: result.ok });
-    scratch += `\nTOOL ${call.name} ${JSON.stringify(call.args ?? {})}\n`
-      + (result.ok ? clip(result.output, 4000) : `ERROR: ${result.error}`) + '\n';
+    steps.push({ kind: 'tool', name: call.name, args: call.args, ok: result.ok, channel: call.channel });
+
+    // The assistant turn goes back verbatim, then the result as a tool turn, so
+    // the model sees its own call and what it returned.
+    messages.push({ role: 'assistant', content: text, ...(call.channel === 'native' ? { tool_calls: res.toolCalls.slice(0, 1) } : {}) });
+    messages.push({
+      role: 'tool',
+      tool_name: call.name,
+      content: result.ok ? clip(result.output, 4000) : `ERROR: ${result.error}`,
+    });
   }
 
   return {

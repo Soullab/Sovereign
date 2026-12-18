@@ -15,7 +15,7 @@
 import readline from 'node:readline';
 import process from 'node:process';
 import { converse, loadHistory, appendHistory, REPO_DEFAULT } from './jarvis-lab.mjs';
-import { run as runModel, health } from './jarvis-local-worker.mjs';
+import { chat, health } from './jarvis-lab-transport.mjs';
 
 const MODEL = process.env.JARVIS_MODEL || 'gpt-oss:20b';
 const REPO = process.env.JARVIS_REPO_ROOT || REPO_DEFAULT;
@@ -26,7 +26,7 @@ const TEMP = Number(process.env.JARVIS_TEMP ?? 0.4);
 const dim = (s) => `\x1b[2m${s}\x1b[0m`;
 const bold = (s) => `\x1b[1m${s}\x1b[0m`;
 
-const callModel = ({ prompt }) => runModel({ prompt, model: MODEL, temperature: TEMP, timeoutMs: 180_000 });
+const callModel = ({ messages, tools }) => chat({ messages, tools, model: MODEL, temperature: TEMP, timeoutMs: 180_000 });
 
 async function main() {
   const h = await health();

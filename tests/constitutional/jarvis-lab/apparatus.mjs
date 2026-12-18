@@ -41,17 +41,29 @@ async function check(name, fn) {
 const eq = (a, b, m) => { if (!Object.is(a, b)) throw new Error(m || `expected ${JSON.stringify(b)}, got ${JSON.stringify(a)}`); };
 const ok = (c, m) => { if (!c) throw new Error(m || 'expected truthy'); };
 
-/** A model that replays a fixed script of replies, and records what it saw. */
+/** Flatten a messages array for assertions about what the model was shown. */
+const flat = (messages) => messages.map((m) => `${m.role}: ${m.content ?? ''}`).join('\n');
+
+/**
+ * A model that replays a fixed script, and records what it was sent.
+ *
+ * A reply may be a string (the TEXT channel) or an object such as
+ * `{toolCalls:[...]}` (the NATIVE channel) — because which channel carries a
+ * tool call is a property of the model, and the loop must handle both.
+ */
 function scriptedModel(replies) {
-  const prompts = [];
+  const seen = [];
   let i = 0;
-  const call = async ({ prompt }) => {
-    prompts.push(prompt);
+  const call = async ({ messages, tools }) => {
+    seen.push({ messages: messages.map((m) => ({ ...m })), tools });
     const r = replies[Math.min(i, replies.length - 1)];
     i += 1;
-    return { ok: true, output: typeof r === 'function' ? r(prompt) : r };
+    const v = typeof r === 'function' ? r(messages) : r;
+    return typeof v === 'string'
+      ? { ok: true, content: v, toolCalls: [] }
+      : { ok: true, content: '', toolCalls: [], ...v };
   };
-  call.prompts = prompts;
+  call.seen = seen;
   return call;
 }
 
@@ -135,8 +147,8 @@ await (async () => {
   const model = scriptedModel([
     'TOOL repo.grep {"pattern":"decideEcho"}',
     (prompt) => {
-      // The loop must have fed the REAL tool output back into the next prompt.
-      if (!prompt.includes('lib/voice/echoGuard.ts')) return 'I never saw the result.';
+      // The loop must have fed the REAL tool output back into the next turn.
+      if (!flat(prompt).includes('lib/voice/echoGuard.ts')) return 'I never saw the result.';
       return 'The echo decision lives in lib/voice/echoGuard.ts and is called from ContinuousConversation.tsx:2430.';
     },
   ]);
@@ -151,8 +163,69 @@ await (async () => {
     eq(res.steps[res.steps.length - 1].kind, 'reply');
   });
   await check('the model is told the capabilities and the protocol', () => {
-    ok(model.prompts[0].includes('TOOL <capability> <json-args>'), 'protocol missing from prompt');
-    ok(model.prompts[0].includes('repo.grep {pattern:string'), 'capability list missing from prompt');
+    const sys = model.seen[0].messages[0];
+    eq(sys.role, 'system', 'the persona must be a system turn, not a flattened prompt');
+    ok(sys.content.includes('TOOL <capability> <json-args>'), 'protocol missing');
+    ok(sys.content.includes('repo.grep {pattern:string'), 'capability list missing');
+  });
+  await check('the capabilities are also offered as native tool specs', () => {
+    const specs = model.seen[0].tools;
+    ok(Array.isArray(specs) && specs.length === LAB_TOOLS.length, `expected ${LAB_TOOLS.length} specs`);
+    const grep = specs.find((s) => s.function.name === 'repo.grep');
+    ok(grep, 'repo.grep spec missing');
+    eq(grep.function.parameters.properties.pattern.type, 'string');
+    ok(grep.function.parameters.required.includes('pattern'), 'pattern must be required');
+  });
+  await check('real roles are used, never one flattened prompt string', () => {
+    const roles = model.seen[0].messages.map((m) => m.role);
+    eq(roles[0], 'system');
+    eq(roles[roles.length - 1], 'user');
+  });
+})();
+
+await (async () => {
+  // THE 2026-12-18 DEFECT. gpt-oss emits its tool call as a parsed tool_calls
+  // object with content EMPTY. Reading only the text channel discarded it, and
+  // the turn looked like JARVIS saying nothing while it had in fact called
+  // repo.find_file correctly.
+  const model = scriptedModel([
+    { toolCalls: [{ id: 'call_x', function: { name: 'repo.grep', arguments: { pattern: 'decideEcho' } } }] },
+    (messages) => (flat(messages).includes('lib/voice/echoGuard.ts')
+      ? 'It is in lib/voice/echoGuard.ts.' : 'I never saw the result.'),
+  ]);
+  const res = await converse({ repo: REPO_DEFAULT, message: 'where is the echo decision?', callModel: model });
+  await check('a tool call on the NATIVE channel is honoured, not discarded', () => {
+    eq(res.ok, true, res.error);
+    eq(res.steps.filter((s) => s.kind === 'tool').length, 1);
+    eq(res.steps[0].channel, 'native');
+    ok(res.reply.includes('echoGuard.ts'), res.reply);
+  });
+})();
+
+await (async () => {
+  // Ollama may hand arguments back as a JSON string rather than an object.
+  const model = scriptedModel([
+    { toolCalls: [{ function: { name: 'repo.grep', arguments: '{"pattern":"decideEcho"}' } }] },
+    'Found it in lib/voice/echoGuard.ts.',
+  ]);
+  const res = await converse({ repo: REPO_DEFAULT, message: 'where?', callModel: model });
+  await check('native arguments arriving as a JSON string are parsed', () => {
+    eq(res.ok, true, res.error);
+    eq(res.steps[0].ok, true, 'the capability should have run');
+    eq(res.steps[0].args.pattern, 'decideEcho');
+  });
+})();
+
+await (async () => {
+  // A native call with content alongside it: both channels used at once.
+  const model = scriptedModel([
+    { content: 'Let me look.', toolCalls: [{ function: { name: 'repo.grep', arguments: { pattern: 'decideEcho' } } }] },
+    'It is in lib/voice/echoGuard.ts.',
+  ]);
+  const res = await converse({ repo: REPO_DEFAULT, message: 'where?', callModel: model });
+  await check('a native call wins over prose in the same turn', () => {
+    eq(res.steps.filter((s) => s.kind === 'tool').length, 1);
+    eq(res.steps[0].channel, 'native');
   });
 })();
 
@@ -194,9 +267,9 @@ await (async () => {
   // through as a reply it printed two blank lines and the prompt came back — the
   // turn looked like JARVIS having nothing to say rather than a failed call.
   for (const [label, out] of [['empty string', ''], ['whitespace only', '   \n  '], ['missing field', undefined]]) {
-    const model = async () => ({ ok: true, output: out, model: 'gpt-oss:20b', done_reason: 'stop', eval_count: 0 });
+    const model = async () => ({ ok: true, content: out, toolCalls: [], model: 'gpt-oss:20b', done_reason: 'stop', eval_count: 0, thinking: 'we need to investigate' });
     const res = await converse({ repo: REPO_DEFAULT, message: 'hello', callModel: model });
-    await check(`an empty model reply is a reported failure, not a blank answer (${label})`, () => {
+    await check(`BOTH channels empty is a reported failure, not a blank answer (${label})`, () => {
       eq(res.ok, false, 'an empty reply must not be returned as ok');
       eq(res.failure_class, 'EMPTY_MODEL_REPLY');
       // The backend's own counts must survive, or the failure is unexplainable.
@@ -241,7 +314,12 @@ await (async () => {
       repo: REPO_DEFAULT, message: 'same thing as before?', callModel: model,
       history: [{ role: 'kelly', text: 'the voice keeps cutting me off' }, { role: 'jarvis', text: 'I saw that.' }],
     });
-    ok(model.prompts[0].includes('the voice keeps cutting me off'), 'prior turn missing from prompt');
+    const sent = model.seen[0].messages;
+    ok(flat(sent).includes('the voice keeps cutting me off'), 'prior turn missing');
+    // Carried as real turns, so the model reads them as conversation rather
+    // than as text quoted inside one blob.
+    ok(sent.some((m) => m.role === 'user' && m.content.includes('cutting me off')), 'prior turn is not a user turn');
+    ok(sent.some((m) => m.role === 'assistant' && m.content.includes('I saw that')), 'prior reply is not an assistant turn');
   });
 
   await check('a notebook that cannot be written does not break the turn', () => {
