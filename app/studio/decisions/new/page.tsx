@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { apiFetch } from '@/lib/http/apiBase';
-import { pickCaptureTeamId, type CaptureTeamOption } from '@/lib/studio/decisions/captureTeam';
+import { pickCaptureTeamId, endWithStop, type CaptureTeamOption } from '@/lib/studio/decisions/captureTeam';
 import { GitBranch } from 'lucide-react';
 import { FacetCarryNotice, type FacetCarryRef } from '@/components/house/FacetCarryNotice';
 import {
@@ -365,7 +365,7 @@ export default function NewDecisionPage() {
 
           {submitError && (
             <p role="alert" className="text-sm text-red-300 border border-red-800/40 bg-red-950/20 rounded-lg px-3 py-2">
-              {submitError} Your text is still here.
+              {endWithStop(submitError)} Your text is still here.
             </p>
           )}
 

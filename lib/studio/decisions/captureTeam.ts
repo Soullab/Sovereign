@@ -22,3 +22,9 @@ export function pickCaptureTeamId(stored: string | null | undefined, teams: Capt
   const team = teams.find(t => t.id === stored);
   return team && team.role && CAPTURE_ROLES.includes(team.role) ? stored : null;
 }
+
+/** Ends a message with sentence punctuation so another sentence can follow it (no double stop). */
+export function endWithStop(message: string): string {
+  const m = message.trim();
+  return /[.!?…]["')\]]?$/.test(m) ? m : `${m}.`;
+}

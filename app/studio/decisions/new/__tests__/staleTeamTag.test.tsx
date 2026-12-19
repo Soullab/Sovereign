@@ -24,14 +24,14 @@ import NewDecisionPage from '../page';
 
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 let host: HTMLDivElement; let root: Root;
-let teams: any[] | 'fail'; let createStatus = 200;
+let teams: any[] | 'fail'; let createStatus = 200; let createError = 'Failed to create decision';
 const posts: any[] = [];
 const alertSpy = jest.fn();
 
 const json = (status: number, body: unknown) => ({ ok: status < 400, status, json: async () => body }) as any;
 
 beforeEach(() => {
-  posts.length = 0; push.mockReset(); alertSpy.mockReset(); createStatus = 200; teams = [];
+  posts.length = 0; push.mockReset(); alertSpy.mockReset(); createStatus = 200; createError = 'Failed to create decision'; teams = [];
   (window as any).alert = alertSpy;
   apiFetch.mockReset().mockImplementation(async (path: string, init?: RequestInit) => {
     if (path.startsWith('/api/studio/clients')) return json(200, { clients: [] });
@@ -41,7 +41,7 @@ beforeEach(() => {
     }
     if (path === '/api/studio/decisions' && init?.method === 'POST') {
       posts.push(JSON.parse(String(init.body)));
-      return createStatus === 200 ? json(200, { decision: { id: 'd-1' } }) : json(createStatus, { error: 'Failed to create decision' });
+      return createStatus === 200 ? json(200, { decision: { id: 'd-1' } }) : json(createStatus, { error: createError });
     }
     if (path.includes('/consult')) return json(200, {});
     return json(404, {});
@@ -126,10 +126,16 @@ describe('remaining failure', () => {
     const { title, ctx } = await setup(null);
     await click('Consult Council');
     expect(alertSpy).not.toHaveBeenCalled();
-    expect(host.querySelector('[role="alert"]')!.textContent).toContain('Failed to create decision');
+    expect(host.querySelector('[role="alert"]')!.textContent).toBe('Failed to create decision. Your text is still here.');
     expect(title.value).toBe('Fictional decision');
     expect(ctx.value).toBe('Fictional context text');
     expect(push).not.toHaveBeenCalled();
     expect(host.textContent).toContain('Consult Council');
+  });
+  it('a server message that already ends with a full stop is not doubled', async () => {
+    createStatus = 500; createError = 'Could not save right now.';
+    await setup(null);
+    await click('Save Draft');
+    expect(host.querySelector('[role="alert"]')!.textContent).toBe('Could not save right now. Your text is still here.');
   });
 });
