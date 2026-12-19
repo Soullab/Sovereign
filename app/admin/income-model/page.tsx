@@ -25,6 +25,7 @@ import {
 } from '@/lib/marketing/incomeModel';
 import type { Scenario } from '@/lib/marketing/incomeModelState';
 import { RefinedMeasures } from './RefinedMeasures';
+import { PrinciplesPanel } from './PrinciplesPanel';
 import type { Actual, IncomeActuals } from '@/lib/marketing/incomeActuals';
 
 type Payload = {
@@ -288,6 +289,8 @@ export default function IncomeModelAdminPage() {
 
         {payload && inputs && result && (
           <>
+            <PrinciplesPanel />
+
             <section className="space-y-4">
               <p className="max-w-3xl text-sm text-white/60">
                 Move the levers to see what a month looks like. Start from an example or a saved scenario, compare plans,
