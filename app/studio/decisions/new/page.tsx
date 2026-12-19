@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { apiFetch } from '@/lib/http/apiBase';
+import { pickCaptureTeamId, type CaptureTeamOption } from '@/lib/studio/decisions/captureTeam';
 import { GitBranch } from 'lucide-react';
 import { FacetCarryNotice, type FacetCarryRef } from '@/components/house/FacetCarryNotice';
 import {
@@ -61,6 +62,7 @@ export default function NewDecisionPage() {
   const [clients, setClients] = useState<ClientOption[]>([]);
   const [saving, setSaving] = useState(false);
   const [consulting, setConsulting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const [parentTitle, setParentTitle] = useState<string | null>(null);
 
   const [situationType, setSituationType] = useState<SituationType>(personalLens ? 'self' : 'individual');
@@ -125,6 +127,7 @@ export default function NewDecisionPage() {
     if (!title.trim() || !context.trim()) return;
     if (carrySourceRef && carrySourceValid !== true) return;
 
+    setSubmitError(null);
     if (andConsult) {
       setConsulting(true);
     } else {
@@ -133,9 +136,20 @@ export default function NewDecisionPage() {
 
     try {
       // Practice can bind an active Co-lab; personal Decisions never inherit team context.
+      // The remembered tag may be stale (another account, removed, viewer, deleted team):
+      // check it against the member's current teams and quietly save untagged if unusable.
       let teamId: string | null = null;
       if (!personalLens) {
-        try { teamId = JSON.parse(localStorage.getItem('studio_team_context') || '{}')?.teamId ?? null; } catch {}
+        let stored: string | null = null;
+        try { stored = JSON.parse(localStorage.getItem('studio_team_context') || '{}')?.teamId ?? null; } catch {}
+        if (stored) {
+          let teams: CaptureTeamOption[] | null = null;
+          try {
+            const teamsRes = await apiFetch('/api/studio/teams');
+            if (teamsRes.ok) teams = (await teamsRes.json()).teams ?? [];
+          } catch {}
+          teamId = pickCaptureTeamId(stored, teams);
+        }
       }
       const createRes = await apiFetch('/api/studio/decisions', {
         method: 'POST',
@@ -155,8 +169,8 @@ export default function NewDecisionPage() {
       });
 
       if (!createRes.ok) {
-        const err = await createRes.json();
-        alert(err.error || 'Failed to create decision');
+        const err = await createRes.json().catch(() => ({}));
+        setSubmitError(err.error || 'Failed to create decision');
         return;
       }
 
@@ -174,6 +188,8 @@ export default function NewDecisionPage() {
       }
 
       router.push(`${basePath}/${decision.id}`);
+    } catch {
+      setSubmitError('Something went wrong. Your text is still here; please try again.');
     } finally {
       setSaving(false);
       setConsulting(false);
@@ -346,6 +362,12 @@ export default function NewDecisionPage() {
               />
             </div>
           </div>
+
+          {submitError && (
+            <p role="alert" className="text-sm text-red-300 border border-red-800/40 bg-red-950/20 rounded-lg px-3 py-2">
+              {submitError} Your text is still here.
+            </p>
+          )}
 
           {/* Actions */}
           <div className="flex gap-3 pt-4 border-t border-slate-800">
